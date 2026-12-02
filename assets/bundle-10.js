@@ -16043,6 +16043,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   }
   function handlePrintSlotPaste(e, slot) {
     if (!e.clipboardData) return;
+    // Preserve the whole-document selection before clearing its state.
+    const hadAllBody = isPrintDocumentBodySelected();
     clearPrintDocumentSelection(false);
     if (insertPlainClipboardText(e)) { syncFromPageSlots({ recompose: true, preserveSelection: true }); return; }
     window._paperussActivePrintSlot = slot;
@@ -62011,6 +62013,24 @@ Finalize budget & deliverables</textarea>
     requestAnimationFrame(()=>{targets.forEach(m=>{const box=document.querySelector(`[data-foliage-element-id="${CSS.escape(m.id)}"]`);if(box&&m.style?.autoFit!==false)foliageAutoFitTextElement?.(box,m)})});
     return{ok:true,count:targets.length};
   }
+  function foliageAiInsertText(text) {
+    if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
+    const cur = foliageCurrent?.();
+    if (!cur?.slide) return { ok: false, message: "Open a Foliage slide first." };
+    const value = String(text || "").trim();
+    if (!value) return { ok: false, message: "No content to insert." };
+    if (value.length > 12000) return { ok: false, message: "This response is too long for one slide text box. Copy it or convert it to Foliage instead." };
+    if (cur.slide.elements.length >= FOLIAGE_MAX_ELEMENTS) return { ok: false, message: "This slide has reached its element limit." };
+    const before = foliageHistoryCapture?.(cur);
+    const model = normalizeFoliageElement({
+      type: "text", role: "freeform", x: .1, y: .18, w: .8, h: .58,
+      content: value, style: { fontSize: 20, align: "left", color: cur.deck.theme.bodyColor || "#172033", autoFit: true, wrap: true }
+    }, cur.slide.elements.length);
+    cur.slide.elements.push(model);
+    foliageAiFinish(cur, before, "PapeRuss AI · insert text", { selectIds: [model.id], primary: model.id });
+    return { ok: true, message: "Inserted response into the slide." };
+  }
+
   function foliageAiSetNotes(text,{append=false}={}){
     const cur=foliageCurrent?.();if(!cur?.slide)return{ok:false,message:"Open a Foliage slide first."};
     const before=foliageHistoryCapture?.(cur),next=String(text||"").slice(0,50000);
@@ -62074,7 +62094,7 @@ Finalize budget & deliverables</textarea>
     },true)}
   }
 
-  window._paperussFoliageAI={version:PAPERUSS_AI_FOLIAGE_ADAPTER_VERSION,context:foliageAiCurrentContext,replaceSelectedText:foliageAiReplaceSelectedText,setNotes:foliageAiSetNotes,setChartType:foliageAiSetChartType,createSlides:foliageAiCreateSlides,createSlide:foliageAiApplySlideSpec};
+  window._paperussFoliageAI={version:PAPERUSS_AI_FOLIAGE_ADAPTER_VERSION,context:foliageAiCurrentContext,replaceSelectedText:foliageAiReplaceSelectedText,insertText:foliageAiInsertText,setNotes:foliageAiSetNotes,setChartType:foliageAiSetChartType,createSlides:foliageAiCreateSlides,createSlide:foliageAiApplySlideSpec};
   window._paperussFoliage={...(window._paperussFoliage||{}),aiAdapterVersion:PAPERUSS_AI_FOLIAGE_ADAPTER_VERSION,aiContext:foliageAiCurrentContext,aiReplaceSelectedText:foliageAiReplaceSelectedText,aiSetNotes:foliageAiSetNotes,aiCreateSlides:foliageAiCreateSlides};
     /* END BUTTERFLAI FOLIAGE ADAPTER */
 
@@ -62085,7 +62105,11 @@ Finalize budget & deliverables</textarea>
      PapeRuss AI / ButterflAI - main app adapter r1
      Safe public seam for Note/Leaf context and AI deck creation.
      ============================================================ */
-  const PAPERUSS_AI_APP_ADAPTER_VERSION="butterflai-app-adapter-r1";
+  const PAPERUSS_AI_APP_ADAPTER_VERSION="butterflai-app-adapter-r1";
+  const PAPERUSS_AI_LOADING_MESSAGE = "The workspace is still loading. Please try again when the Note opens.";
+  function paperussAiWorkspaceLoading() {
+    return !v4563BootState.coreReady || paperussIsLazyNote(getNote(state2.currentId));
+  }
   function paperussAiStrip(html){try{return stripHtml(String(html||"")).replace(/\s+/g," ").trim()}catch{return String(html||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()}}
   function paperussAiActiveCalcuLeaf(){
     const cell=tableState?.activeCell||tableState?.editCell||tableState?.formulaCell||null,tbl=cell?.closest?.("table.calculeaf-table")||document.activeElement?.closest?.("table.calculeaf-table")||null;if(!tbl)return null;
@@ -62124,7 +62148,8 @@ Finalize budget & deliverables</textarea>
     const suiteContext=window._paperussContext?.get?.()||null;
     return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body.slice(0,50000),calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
   }
-  function paperussAiCreateFoliageDeck(spec = {}) {
+  function paperussAiCreateFoliageDeck(spec = {}) {
+    if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
     const note = (typeof getNote === "function") ? getNote(state2.currentId) : null;
     if (!note) return { ok: false, message: "Open a Note first." };
     
@@ -62675,7 +62700,117 @@ Finalize budget & deliverables</textarea>
     window._paperussFoliage.addAttachment = foliageAddAttachment;
   } catch(_) {}
 
-  window._paperussAiApp = { version: PAPERUSS_AI_APP_ADAPTER_VERSION, context: paperussAiAppContext, createFoliageDeck: paperussAiCreateFoliageDeck, executeHerbariumAction: (a, p) => window._paperussHerbariumAI?.executeAction?.(a, p) };
+  function paperussAiInsertResponseHtml(html) {
+    if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
+    const note = getNote(state2.currentId);
+    const leaf = note && getActiveLeaf(note);
+    if (!note || !leaf) return { ok: false, message: "Open a document first." };
+    if (isFoliageLeaf(leaf) || isPdfSmartLeaf(leaf)) return { ok: false, message: "Open a text document to insert this response." };
+    const cleanHtml = sanitizeForStorage(html);
+    if (!cleanHtml.trim()) return { ok: false, message: "No content to insert." };
+    const roots = getEditorLayout() === "print"
+      ? Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"))
+      : [bodyEl()].filter(Boolean);
+    if (!roots.length) return { ok: false, message: "No active document is available." };
+    const selection = window.getSelection();
+    if (!selection) return { ok: false, message: "Could not access the document selection." };
+    let range = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    const root = roots.find(el => range && el.contains(range.commonAncestorContainer)) || roots[roots.length - 1];
+    if (!range || !root.contains(range.commonAncestorContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(root);
+    }
+    // Insertion must not silently replace a selection in the document.
+    range.collapse(false);
+    try { root.focus({ preventScroll: true }); } catch (_) { root.focus(); }
+    selection.removeAllRanges();
+    selection.addRange(range);
+    paperussModules.require("editor.history").snapshot(note.id, true);
+    insertHTMLAtCaret(cleanHtml);
+    save();
+    paperussModules.require("editor.history").snapshot(note.id, true);
+    return { ok: true, message: "Inserted response into the document." };
+  }
+
+  function paperussAiCreateFoliageFromResponse(title, html) {
+    if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
+    const cleanHtml = sanitizeForStorage(html);
+    const doc = new DOMParser().parseFromString(cleanHtml, "text/html");
+    if (!(doc.body?.textContent || "").trim() && !doc.querySelector("img,table")) {
+      return { ok: false, message: "No content to convert." };
+    }
+    // The Foliage planner treats paragraphs as plain text; retain word breaks.
+    doc.querySelectorAll("br").forEach(br => br.replaceWith(" "));
+    const deckTitle = String(title || "ButterflAI Response").trim().slice(0, 180) || "ButterflAI Response";
+    const plan = foliageBuildSlidesFromHtml(doc.body.innerHTML, { fallbackTitle: deckTitle, composition: "faithful" });
+    // Keep outline sections that contain only a heading; the planner otherwise
+    // omits them when there are no paragraphs or bullets beneath the heading.
+    for (const [index, section] of (plan.sections || []).entries()) {
+      const heading = String(section.headingText || "").trim();
+      if (!heading || plan.slides.some(slide => slide.sectionIndex === index)) continue;
+      const slide = { kind: "content", title: heading, contextTitle: "", items: [], images: [],
+        continuation: false, sectionIndex: index, sectionTitle: heading, bodyFont: 22, variant: "clean" };
+      const before = plan.slides.findIndex(existing => existing.sectionIndex > index);
+      if (before < 0) plan.slides.push(slide); else plan.slides.splice(before, 0, slide);
+      if (plan.slides.length > FOLIAGE_MAX_SLIDES) break;
+    }
+    const tooLong = plan.slides.some(slide => [slide.title, slide.contextTitle, slide.subtitle,
+      ...(slide.items || []).map(item => item.text)].some(value => String(value || "").length > 12000));
+    if (plan.slides.length > FOLIAGE_MAX_SLIDES || tooLong) {
+      return { ok: false, message: "This response is too long for one Foliage deck. Split it into smaller sections first." };
+    }
+
+    let note = getNote(state2.currentId);
+    if (!note) note = createNote({ title: deckTitle });
+    if (!note) return { ok: false, message: "Open a Note before creating a Foliage deck." };
+    note = getNote(note.id) || note;
+    const created = createFoliage(note.id, deckTitle);
+    if (!created) return { ok: false, message: "Could not create a Foliage deck." };
+    // createFoliage renders and normalizes the note, so reacquire its Leaf.
+    const leaf = ensureLeaves(note).find(item => item.id === created.id) || created;
+    const theme = normalizeFoliageTheme(leaf.slideDeck?.theme);
+    leaf.slideDeck = normalizeFoliageDeck({
+      version: FOLIAGE_MODEL_VERSION,
+      theme,
+      slides: plan.slides.map(slide => foliageMakeGeneratedSlide(slide, null, null, theme))
+    });
+    note.activeLeafId = leaf.id;
+    state2.currentLeafId = leaf.id;
+    leaf.updatedAt = note.updatedAt = Date.now();
+    syncActiveLeafProjection(note);
+    const firstSlideId = leaf.slideDeck.slides[0]?.id;
+    if (firstSlideId) foliageUiState.selectedSlideByLeaf.set(leaf.id, firstSlideId);
+    save();
+    renderAll();
+    requestAnimationFrame(() => {
+      const cur = foliageCurrent();
+      if (cur?.leaf.id === leaf.id) {
+        foliageAutoFitSlide(cur.slide, { persist: true });
+        renderFoliageCanvas(cur);
+        renderFoliageNavigator(cur);
+      }
+    });
+    return { ok: true, count: leaf.slideDeck.slides.length,
+      skipped: !!plan.skipped.length || !!doc.querySelector("img:not([data-media-id])") };
+  }
+
+  window._paperussAiApp = {
+    version: PAPERUSS_AI_APP_ADAPTER_VERSION,
+    context: paperussAiAppContext,
+    isWorkspaceLoading: paperussAiWorkspaceLoading,
+    createFoliageDeck: paperussAiCreateFoliageDeck,
+    createFoliageFromResponse: paperussAiCreateFoliageFromResponse,
+    executeHerbariumAction: (a, p) => window._paperussHerbariumAI?.executeAction?.(a, p),
+    insertResponseHtml: paperussAiInsertResponseHtml,
+    createResponseNote: (title, html) => {
+      if (paperussAiWorkspaceLoading()) throw new Error(PAPERUSS_AI_LOADING_MESSAGE);
+      return createNote({
+        title,
+        content: sanitizeForStorage(html),
+        tags: ["butterflai-response"]
+      });
+    }
+  };
   try { if (typeof foliageCurrent !== "undefined") window.foliageCurrent = foliageCurrent; } catch(_) {}
   try { if (typeof foliageWorkflowText !== "undefined") window.foliageWorkflowText = foliageWorkflowText; } catch(_) {}
   try { if (typeof normalizeFoliageSlide !== "undefined") window.normalizeFoliageSlide = normalizeFoliageSlide; } catch(_) {}
