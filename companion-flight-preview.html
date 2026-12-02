@@ -219,6 +219,12 @@ function bezier(from,to,t){
 }
 function fly(to,onDone){
   const from={left:parseFloat(comp.style.left),top:parseFloat(comp.style.top)};
+  const path=document.querySelector('#trace path');
+  if(path){
+    const pct=(v,total)=>Math.round(v/total*100);
+    const st=document.getElementById('stage').getBoundingClientRect();
+    path.setAttribute('d',`M ${pct(from.left,st.width)} ${pct(from.top,st.height)} Q ${pct((from.left+to.left)/2,st.width)} ${pct(Math.min(from.top,to.top)-90,st.height)} ${pct(to.left,st.width)} ${pct(to.top,st.height)}`);
+  }
   const t0=performance.now(), dur=reduced?0:560;
   comp.classList.add('flying'); trace.classList.add('on');
   const step=()=>{
@@ -234,7 +240,9 @@ function fly(to,onDone){
 function goHome(){
   clearTimeout(stayTimer);
   if(phase==='idle') return;
-  phase='returning'; comp.classList.remove('hovering'); bubble.classList.remove('show');
+  phase='returning';
+  comp.classList.remove('hovering'); bubble.classList.remove('show');
+  if(reduced){ rest(); return; }
   fly(REST,()=>{ phase='idle'; });
 }
 function startFlight(){

@@ -5456,11 +5456,34 @@
     }
 
     // Remember the corner without touching inline styles: measure on the way out.
+    // Capture where the companion belongs when it is not flying: its rect, plus
+    // the exact inline styling it rests with. Without the latter a return would
+    // leave it pinned wherever arrival put it — the corner offsets were gone.
     function park() {
       const el = comp();
       if (!el) return;
       const r = el.getBoundingClientRect();
-      parked = { left: r.left, top: r.top };
+      parked = {
+        left: r.left,
+        top: r.top,
+        style: {
+          left: el.style.left,
+          top: el.style.top,
+          right: el.style.right,
+          bottom: el.style.bottom,
+          transform: el.style.transform,
+        },
+      };
+    }
+
+    // Put the inline styling back exactly as it was before the flight.
+    function restoreParkedStyle(el, parkedStyle) {
+      if (!el || !parkedStyle) return;
+      el.style.left = parkedStyle.left;
+      el.style.top = parkedStyle.top;
+      el.style.right = parkedStyle.right;
+      el.style.bottom = parkedStyle.bottom;
+      el.style.transform = parkedStyle.transform;
     }
 
     // The mascot art is decorative, so the <svg> itself carries aria-hidden.
@@ -5565,29 +5588,68 @@
       const el = comp();
       clearTimers();
       if (!el) { phase = "idle"; target = null; return; }
+
+      const home = parked;
+      // Never actually left: nothing to fly back to.
+      if (!home) { phase = "idle"; target = null; return; }
+
       phase = "returning";
       el.classList.remove(FLIGHT_CLASS, "is-hovering");
-      el.style.transition = "";
-      el.style.transform = "";
+      el.classList.add("is-returning");
       reveal(el);
       target = null;
       if (typeof ButterflaiEmotion !== "undefined" && ButterflaiEmotion.current === "inspired") {
         ButterflaiEmotion.set("peaceful", 600);
       }
+
       const settle = () => {
+        el.classList.remove("is-returning");
+        restoreParkedStyle(el, home.style);
         el.style.transition = "";
+        el.style.transform = "";
+        reveal(el);   // the sprite carried the silhouette home; hand it back
         phase = "idle";
         parked = null;
       };
-      if (prefersReduced()) settle();
-      else setTimeout(settle, settings.travelMs + 60);
+
+      // Reduced motion: snap straight back, no arc.
+      if (prefersReduced()) { settle(); return; }
+
+      // Fly back along the same arc, then hand the styling back untouched.
+      const from = { left: parseFloat(el.style.left) || home.left, top: parseFloat(el.style.top) || home.top };
+      const to = { left: home.left, top: home.top };
+      const t0 = now();
+      const dur = Math.max(220, settings.travelMs);
+      const craft = sprite();
+      if (craft) {
+        el.style.opacity = "0";
+        el.style.pointerEvents = "none";
+        craft.style.transform = `translate3d(${from.left}px, ${from.top}px, 0)`;
+      } else {
+        // No sprite: the real node must stay visible while it slides back.
+        el.style.left = Math.round(to.left) + "px";
+        el.style.top = Math.round(to.top) + "px";
+      }
+      const step = () => {
+        const t = Math.min(1, (now() - t0) / dur);
+        const e = 1 - Math.pow(1 - t, 3);
+        const p = bezier(from, to, e);
+        if (craft) craft.style.transform = `translate3d(${p.left}px, ${p.top}px, 0)`;
+        if (t < 1) { rafId = requestAnimationFrame(step); }
+        else {
+          craft?.remove();
+          rafId = null;
+          settle();
+        }
+      };
+      rafId = requestAnimationFrame(step);
     }
 
     function cancel() {
       clearTimers();
       const el = comp();
       if (el) {
-        el.classList.remove(FLIGHT_CLASS, "is-hovering");
+        el.classList.remove(FLIGHT_CLASS, "is-hovering", "is-returning");
         el.style.transition = "";
         el.style.transform = "";
         el.style.left = "";

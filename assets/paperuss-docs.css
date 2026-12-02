@@ -41530,12 +41530,16 @@ body.dark .butterflai-header-avatar .butterflai-avatar-icon,
   to   { transform: scaleX(0.76) translateY(-2px); }
 }
 
-/* The companion itself: transition only while travelling, so a drag stays 1:1. */
+/* The companion itself: transition only while travelling, so a drag stays 1:1.
+   `.is-returning` is the trip home — same vehicle, calmer wings. */
 #paperussButterflaiCompanion.is-flying {
   transition:
     left var(--bf-flight-travel-ms) var(--bf-flight-ease),
     top var(--bf-flight-travel-ms) var(--bf-flight-ease),
     filter 0.2s ease !important;
+}
+#paperussButterflaiCompanion.is-returning {
+  transition: none !important;
 }
 
 /* Hovering beside the mascot: leaning in, breathing, wings slowed. */
