@@ -40389,3 +40389,162 @@ html[data-workspace-canvas-theme="neutral"] .paperuss-ai-starter-chip {
   background: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #121E17)) !important;
   background-color: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #121E17)) !important;
 }
+/* ==========================================================================
+   v61.0.0 · BUTTERFLAI COMPOSE SCROLL CHEVRON
+   A small control docked above the composer card. It reveals messages that
+   are clipped out of the visible stream, jumps back to the newest message,
+   and (on hold / shift-click) compacts older turns into a single digest row.
+   Every colour derives from the --bf-* bridge so it tracks the workspace
+   theme instead of carrying its own palette.
+   ========================================================================== */
+.paperuss-ai-composer{position:relative}
+
+.paperuss-ai-scroll-chevron{
+  position:absolute;
+  left:50%;
+  top:0;
+  transform:translate(-50%,calc(-100% - 10px));
+  z-index:6;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-width:44px;
+  height:26px;
+  padding:0 11px;
+  margin:0;
+  border:1px solid var(--bf-line,var(--line,rgba(0,0,0,.12)));
+  border-radius:999px;
+  background:var(--bf-surface,var(--surface,#fff));
+  color:var(--bf-ink-soft,var(--fg-muted,#6b6577));
+  box-shadow:0 2px 8px -2px var(--bf-shadow,rgba(0,0,0,.18));
+  cursor:pointer;
+  font:inherit;
+  line-height:1;
+  -webkit-tap-highlight-color:transparent;
+  transition:opacity .18s ease,transform .18s ease,background .15s ease,
+             border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+.paperuss-ai-scroll-chevron svg,
+.paperuss-ai-scroll-chevron i{
+  width:14px;
+  height:14px;
+  stroke-width:2.4;
+  color:currentColor;
+  transition:transform .2s ease;
+}
+/* Idle (nothing clipped, nothing collapsed): the control stays out of the way */
+.paperuss-ai-scroll-chevron[aria-hidden="true"]{
+  opacity:0;
+  pointer-events:none;
+  transform:translate(-50%,calc(-100% - 2px)) scale(.9);
+}
+.paperuss-ai-scroll-chevron:not([aria-hidden="true"]):hover{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.04)));
+  border-color:var(--bf-accent-ring,var(--line,rgba(0,0,0,.12)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  box-shadow:0 4px 14px -4px var(--bf-shadow,rgba(0,0,0,.24));
+}
+.paperuss-ai-scroll-chevron:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:2px;
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.paperuss-ai-scroll-chevron:active{transform:translate(-50%,calc(-100% - 10px)) scale(.96)}
+
+/* Down = more content below; the glyph gets a soft nudge to say "keep going" */
+.paperuss-ai-scroll-chevron.is-down:not([aria-hidden="true"]) svg,
+.paperuss-ai-scroll-chevron.is-down:not([aria-hidden="true"]) i{
+  animation:bf-chevron-nudge 2.4s ease-in-out infinite;
+  color:var(--bf-accent,var(--accent,#7c5ce6));
+}
+.paperuss-ai-scroll-chevron.is-up svg,
+.paperuss-ai-scroll-chevron.is-up i{color:var(--bf-ink-soft,var(--fg-muted,#6b6577))}
+
+/* Unread pill: messages landed while the reader was scrolled away */
+.paperuss-ai-scroll-chevron.has-unread{
+  border-color:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 58%,var(--bf-line,var(--line,#e3e0ec)));
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.paperuss-ai-scroll-chevron.is-collapsed{
+  background:var(--bf-primary-bg,var(--bf-accent,var(--accent,#7c5ce6)));
+  color:var(--bf-primary-fg,#fff);
+  border-color:transparent;
+}
+.paperuss-ai-scroll-chevron.is-collapsed svg,
+.paperuss-ai-scroll-chevron.is-collapsed i{color:var(--bf-primary-fg,#fff)}
+.paperuss-ai-scroll-chevron.is-collapsed .bf-chevron-badge{
+  background:var(--bf-primary-fg,#fff);
+  color:var(--bf-primary-bg,var(--bf-accent,var(--accent,#7c5ce6)));
+  box-shadow:none;
+}
+
+/* Count pill: tinted instead of solid accent so the numerals stay legible
+   even on pale accents (amber/blueprint/catppuccin) in the light theme. */
+.bf-chevron-badge{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:16px;
+  height:16px;
+  padding:0 4px;
+  border-radius:999px;
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 42%,transparent);
+  font-size:10px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:0;
+  line-height:1;
+}
+.bf-chevron-badge[hidden]{display:none}
+
+/* Digest row that stands in for collapsed earlier turns */
+.bf-collapsed-digest{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  width:100%;
+  margin:4px 0 10px;
+  padding:7px 12px;
+  border:1px dashed color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 34%,var(--bf-line,var(--line,#e3e0ec)));
+  border-radius:10px;
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  font:inherit;
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background .15s ease,color .15s ease,border-color .15s ease;
+}
+.bf-collapsed-digest svg,
+.bf-collapsed-digest i{width:14px;height:14px;stroke-width:2.2;color:currentColor}
+.bf-collapsed-digest:hover{
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-hover,11%),var(--bf-surface,var(--surface,#fff)));
+  border-color:var(--bf-accent-ring,var(--bf-line,var(--line,#e3e0ec)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.bf-collapsed-digest:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:2px;
+}
+.bf-msg-collapsed{display:none !important}
+
+@keyframes bf-chevron-nudge{
+  0%,100%{transform:translateY(0)}
+  45%{transform:translateY(2px)}
+}
+
+@media (max-height:560px){
+  .paperuss-ai-scroll-chevron{height:24px}
+}
+@media (prefers-reduced-motion:reduce){
+  .paperuss-ai-scroll-chevron,
+  .paperuss-ai-scroll-chevron svg,
+  .paperuss-ai-scroll-chevron i,
+  .bf-collapsed-digest,
+  .bf-msg-collapsed{transition:none !important;animation:none !important}
+}

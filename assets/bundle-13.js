@@ -1153,7 +1153,9 @@
     state.messages = [];
     state.busy = false;
     state.lastResult = null;
+    try { chevronState.unread = 0; chevronState.collapsedCount = 0; } catch(_) {}
     renderMessages();
+    wireScrollChevron();
     renderComposer();
     const p = document.getElementById("paperussAiPrompt");
     if (p) { p.value = ""; p.focus(); }
@@ -5462,6 +5464,151 @@
     window.addEventListener("scroll", hideRailTooltip, true);
   })();
 
+  /* =========================================================================
+     BUTTERFLAI COMPOSER SCROLL CHEVRON (v61.0.0)
+     A compact pill floating just above the composer card. It reveals the rest
+     of the conversation when the stream is clipped, flips to point up once the
+     user reaches the bottom so they can jump back to the latest message, shows
+     an unread counter for messages that arrived while scrolled away, and can
+     collapse older messages into a digest to make room for new ones.
+     ========================================================================= */
+  const chevronState = { collapsed: false, collapsedCount: 0, unread: 0, atBottom: true };
+  const CHEVRON_PAGE_PX = 0.82;      // scroll ~a viewport per press
+  const CHEVRON_TOP_PX = 28;         // "already at the newest message"
+  const CHEVRON_MIN_OVERFLOW = 26;   // ignore sub-pixel / 1-line overflow
+
+  function getMessagesEl(){ return document.getElementById("paperussAiMessages"); }
+
+  function measureChevron(){
+    const el = getMessagesEl();
+    const btn = document.getElementById("paperussAiScrollChevron");
+    if(!el || !btn) return;
+    const overflow = el.scrollHeight - el.clientHeight;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    chevronState.atBottom = distance <= CHEVRON_TOP_PX;
+    const canScroll = overflow > CHEVRON_MIN_OVERFLOW;
+    const show = canScroll || !!chevronState.collapsedCount;
+
+    btn.dataset.dir = chevronState.atBottom ? "up" : "down";
+    btn.classList.toggle("is-up", chevronState.atBottom);
+    btn.classList.toggle("is-down", !chevronState.atBottom);
+    btn.classList.toggle("is-collapsed", !!chevronState.collapsedCount);
+    btn.classList.toggle("has-unread", chevronState.unread > 0);
+    btn.setAttribute("aria-hidden", show ? "false" : "true");
+    btn.setAttribute("aria-expanded", canScroll ? "true" : "false");
+    btn.tabIndex = show ? 0 : -1;
+    btn.setAttribute("aria-label", chevronState.atBottom
+      ? "Jump to latest message"
+      : (chevronState.unread ? `${chevronState.unread} new message${chevronState.unread===1?"":"s"} — scroll down` : "Show more messages (scroll down)"));
+    btn.title = btn.getAttribute("aria-label");
+
+    const badge = document.getElementById("paperussAiChevronBadge");
+    if(badge){
+      const n = chevronState.unread || chevronState.collapsedCount;
+      badge.hidden = n <= 0;
+      badge.textContent = n > 99 ? "99+" : String(n);
+    }
+    // Icons are re-created by lucide on each swap
+    const icon = btn.querySelector("i, svg");
+    if(icon){
+      icon.setAttribute("data-lucide", chevronState.atBottom ? "chevron-up" : "chevron-down");
+      if(typeof refreshIcons === "function") refreshIcons(btn);
+    }
+  }
+
+  function scrollStreamBy(direction){
+    const el = getMessagesEl();
+    if(!el) return;
+    const page = Math.max(180, el.clientHeight * CHEVRON_PAGE_PX);
+    if(direction === "up"){
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      chevronState.unread = 0;
+    }else{
+      // If we are effectively at the bottom but content above is collapsed,
+      // the first press reveals that digest instead of doing nothing.
+      if(chevronState.atBottom && chevronState.collapsedCount){
+        expandCollapsedMessages();
+        return;
+      }
+      el.scrollTo({ top: Math.min(el.scrollTop + page, el.scrollHeight), behavior: "smooth" });
+    }
+    setTimeout(measureChevron, 260);
+  }
+
+  function collapseOlderMessages(){
+    const el = getMessagesEl();
+    if(!el) return;
+    if(el.querySelector("[data-bf-digest]")) return;
+    const msgs = Array.from(el.querySelectorAll(".paperuss-ai-msg")).filter(m => !m.classList.contains("thinking"));
+    // Keep the last two exchanges readable; collapse everything above them.
+    const keep = 4;
+    const older = msgs.slice(0, Math.max(0, msgs.length - keep));
+    if(older.length < 2) return;
+    const digest = document.createElement("button");
+    digest.type = "button";
+    digest.className = "bf-collapsed-digest";
+    digest.dataset.bfDigest = "1";
+    digest.innerHTML = '<i data-lucide="chevrons-up"></i><span>Show ' + older.length + ' earlier message' + (older.length===1?"":"s") + '</span>';
+    digest.onclick = (ev) => { ev.stopPropagation(); expandCollapsedMessages(); };
+    older.forEach(m => { m.classList.add("bf-msg-collapsed"); m.setAttribute("aria-hidden","true"); });
+    el.insertBefore(digest, older[0]);
+    chevronState.collapsedCount = older.length;
+    if(typeof refreshIcons === "function") refreshIcons(digest);
+    measureChevron();
+  }
+
+  function expandCollapsedMessages(){
+    const el = getMessagesEl();
+    if(!el) return;
+    el.querySelectorAll("[data-bf-digest]").forEach(d => d.remove());
+    el.querySelectorAll(".bf-msg-collapsed").forEach(m => { m.classList.remove("bf-msg-collapsed"); m.removeAttribute("aria-hidden"); });
+    chevronState.collapsedCount = 0;
+    chevronState.unread = 0;
+    measureChevron();
+  }
+
+  function wireScrollChevron(){
+    const btn = document.getElementById("paperussAiScrollChevron");
+    const el = getMessagesEl();
+    if(!btn || !el || btn.dataset.wired) return measureChevron();
+    btn.dataset.wired = "1";
+
+    btn.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      // Long-press / shift-click collapses older turns to free space.
+      if(e.shiftKey){ collapseOlderMessages(); measureChevron(); return; }
+      scrollStreamBy(chevronState.atBottom ? "up" : "down");
+    });
+    // Holding the chevron compacts the stream.
+    let holdTimer = 0;
+    btn.addEventListener("pointerdown", () => {
+      holdTimer = setTimeout(() => { collapseOlderMessages(); measureChevron(); }, 620);
+    });
+    ["pointerup","pointerleave","pointercancel"].forEach(evt =>
+      btn.addEventListener(evt, () => { clearTimeout(holdTimer); })
+    );
+
+    el.addEventListener("scroll", () => {
+      if(chevronState.atBottom) chevronState.unread = 0;
+      measureChevron();
+    }, { passive: true });
+
+    // Track content growth so the unread badge only counts messages that land
+    // while the reader is scrolled away from the newest message.
+    if(typeof ResizeObserver === "function"){
+      let lastCount = el.querySelectorAll(".paperuss-ai-msg").length;
+      const ro = new ResizeObserver(() => {
+        const count = el.querySelectorAll(".paperuss-ai-msg").length;
+        if(count > lastCount && !chevronState.atBottom) chevronState.unread += (count - lastCount);
+        if(count < lastCount) chevronState.unread = 0;
+        lastCount = count;
+        measureChevron();
+      });
+      ro.observe(el);
+    }
+    measureChevron();
+  }
+
   function ensureDrawer(){
     let d=document.getElementById("paperussAiDrawer");if(d)return d;
     d=document.createElement("aside");
@@ -5539,6 +5686,10 @@
     </div>
 
     <div class="paperuss-ai-composer">
+      <button type="button" class="paperuss-ai-scroll-chevron" id="paperussAiScrollChevron" data-dir="down" aria-expanded="false" aria-hidden="true" tabindex="-1" aria-label="Show more messages (scroll down)" aria-controls="paperussAiMessages" aria-live="polite" title="Show more messages (scroll down)">
+        <i data-lucide="chevron-down"></i>
+        <span class="bf-chevron-badge" id="paperussAiChevronBadge" hidden></span>
+      </button>
       <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
         <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
         <textarea id="paperussAiPrompt" rows="1" placeholder="Ask ButterflAI, paste screenshot (Ctrl+V), or / for actions..."></textarea>
@@ -8446,7 +8597,7 @@
 
     return d;
   }
-  function openDrawer(){ensureHeaderButton();const d=ensureDrawer();state.open=false;bootstrap.attachContextObserver?.();if(typeof window.paperussAutoClosePanels==="function")window.paperussAutoClosePanels("aiDrawer");d.classList.add("open");document.body.classList.add("paperuss-ai-open");renderMessages();updateStatus();requestAnimationFrame(()=>{captureContext({preserveScope:false});d.querySelector("#paperussAiPrompt")?.focus()})}
+  function openDrawer(){ensureHeaderButton();const d=ensureDrawer();state.open=false;bootstrap.attachContextObserver?.();if(typeof window.paperussAutoClosePanels==="function")window.paperussAutoClosePanels("aiDrawer");d.classList.add("open");document.body.classList.add("paperuss-ai-open");renderMessages();updateStatus();requestAnimationFrame(()=>{captureContext({preserveScope:false});wireScrollChevron();measureChevron();d.querySelector("#paperussAiPrompt")?.focus()})}
   function closeDrawer(){
     state.open=false;
     bootstrap.detachContextObserver?.();
@@ -9565,6 +9716,7 @@
       </div>`;
       refreshIcons(el);
     void hydrateCitationCardsInDom(el);
+    try { requestAnimationFrame(() => measureChevron()); } catch(_) {}
       if (typeof stopThinkingAnimation === "function") stopThinkingAnimation();
       return;
     }
@@ -9687,7 +9839,7 @@
     }
   }
   function renderComposer(){const send=document.getElementById("paperussAiSend"),stop=document.getElementById("paperussAiStop"),p=document.getElementById("paperussAiPrompt"),hint=document.getElementById("paperussAiSendHint");if(send){send.disabled=state.busy;send.innerHTML=state.busy?'<i data-lucide="loader-circle" class="ai-spin"></i>':'<i data-lucide="arrow-up"></i>'}if(stop)stop.hidden=!state.busy;if(p){p.disabled=false;p.setAttribute("aria-busy",state.busy?"true":"false")}if(hint)hint.textContent=state.busy?"Thinking… you can type the next prompt":"Enter to send · Shift+Enter for new line";refreshIcons()}
-  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight})}
+  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;chevronState.unread=0;measureChevron();})}
   function providerLabel(){
     const p=state.settings.provider;
     if(p==="gemini"||state.settings.endpoint?.includes("googleapis.com"))return"Google Gemini (2.5 Flash)";
@@ -9945,7 +10097,7 @@
     if (!e.target.closest("#paperussFloatingAiBar, #paperussAiDrawer")) {
       hideFloatingAiBar();
     }
-  });document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="a"&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)){e.preventDefault();toggleDrawer()}else if(e.key==="Escape"&&state.open&&!document.querySelector("#modalRoot .modal-overlay"))closeDrawer()},true);window.openDrawer = openDrawer;
+  });document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="a"&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)){e.preventDefault();toggleDrawer()}else if(e.key==="Escape"&&state.open&&!document.querySelector("#modalRoot .modal-overlay"))closeDrawer()},true);window.openDrawer = openDrawer;window.paperussAiScrollChevron = { wire: wireScrollChevron, measure: measureChevron, scrollBy: scrollStreamBy, collapse: collapseOlderMessages, expand: expandCollapsedMessages, state: chevronState };
   window.closeDrawer = closeDrawer;
   window.toggleDrawer = toggleDrawer;
   window._paperussAI={version:VERSION,scanNoteSchedules:scanNotesForScheduleCandidates,hasScheduleCue,addCalendarEvent:addCalendarEventFromAi,resolveEntry:(ctx)=>window._paperussActions?.resolve?.("butterflai",ctx||window._paperussContext?.get?.()),open:openDrawer,close:closeDrawer,toggle:toggleDrawer,settings:()=>openSettings(),context:()=>captureContext(),run:(prompt,opts={})=>runAction("ask",prompt,opts),action:(id,customPrompt="",opts={})=>runAction(id,customPrompt,opts),get state(){return{open:state.open,busy:state.busy,provider:state.settings.provider,builtin:{...builtinBrowserInfo(),availability:state.builtin.availability,progress:state.builtin.progress},context:clone(state.context),scope:state.scope,contextDirty:state.contextDirty,observerActive:!!contextObserver}}};refreshIcons()}
