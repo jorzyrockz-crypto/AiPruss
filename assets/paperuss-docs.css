@@ -39892,14 +39892,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
   --bf-tint-active: 18%;
   --bf-on-accent: var(--accent-fg, #ffffff);
 }
-[data-theme="dark"],
-[data-theme="midnight"],
-[data-theme="monokai"],
-[data-theme="dracula"],
-[data-theme="rose-pine"],
-[data-theme="catppuccin-mocha"],
-[data-theme="nord"],
-[data-theme="ember"] {
+[data-theme="dark"] {
   --bf-tint-rest: 8%;
   --bf-tint-hover: 16%;
   --bf-tint-active: 24%;
@@ -40274,14 +40267,7 @@ html[data-workspace-canvas-theme="neutral"] .paperuss-ai-starter-chip {
   --bf-primary-bg-hover: color-mix(in srgb, var(--bf-accent) 44%, var(--bf-fg));
   --bf-primary-fg: #ffffff;
 }
-[data-theme="dark"],
-[data-theme="midnight"],
-[data-theme="monokai"],
-[data-theme="dracula"],
-[data-theme="rose-pine"],
-[data-theme="catppuccin-mocha"],
-[data-theme="nord"],
-[data-theme="ember"] {
+[data-theme="dark"] {
   /* On dark surfaces the same mix brightens the accent automatically */
   --bf-primary-bg: color-mix(in srgb, var(--bf-accent) 78%, var(--bf-fg));
   --bf-primary-bg-hover: color-mix(in srgb, var(--bf-accent) 88%, var(--bf-fg));
