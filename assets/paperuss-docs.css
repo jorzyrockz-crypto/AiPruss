@@ -41419,3 +41419,72 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
   #paperussAiDrawer .provider-option{transition:none !important}
   #paperussAiDrawer .model-dot[data-state="busy"]{animation:none}
 }
+/* ==========================================================================
+   v61.4.0 · ONE MASCOT — STATIC MARK UNIFIED
+   The drawer's own character art (the mascot on the ButterflAI drawer hero)
+   is now the single source for every *static* ButterflAI mark: the drawer
+   header chip, the empty-state hero, the image/loading skeletons and the
+   floating AI docks. Previously these drifted — a hand-drawn outline icon in
+   the header, a paperclip-gradient glyph in the hero, and an emoji in the
+   skeletons. The living, animated companion mascot is unchanged.
+   ========================================================================== */
+
+/* Header chip: hold the shared art, don't paint an outline glyph on top of it.
+   The chip keeps its framed look; the artwork supplies the colour. */
+.butterflai-header-avatar .butterflai-avatar-icon,
+.butterflai-header-avatar .butterflai-icon {
+  width: 22px !important;
+  height: 22px !important;
+  display: block !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  stroke: none !important;
+  filter: drop-shadow(0 1px 2px rgba(109, 40, 217, 0.22)) !important;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+.butterflai-header-avatar:hover .butterflai-avatar-icon,
+.butterflai-header-avatar:hover .butterflai-icon {
+  transform: scale(1.08) !important;
+}
+[data-theme="dark"] .butterflai-header-avatar .butterflai-avatar-icon,
+body.dark .butterflai-header-avatar .butterflai-avatar-icon,
+.dark-theme .butterflai-header-avatar .butterflai-avatar-icon {
+  filter: drop-shadow(0 0 6px rgba(167, 139, 250, 0.45)) !important;
+}
+
+/* Empty-state hero already shows the art; keep it at the hero size. */
+.paperuss-ai-empty-mascot svg.butterflai-icon {
+  width: 30px !important;
+  height: 30px !important;
+  stroke: none !important;
+  filter: drop-shadow(0 3px 8px rgba(124, 92, 230, 0.22)) !important;
+}
+
+/* Loading skeletons used to be an emoji, so they only set a font-size. */
+.skeleton-butterfly-icon svg.butterflai-icon {
+  width: 34px !important;
+  height: 34px !important;
+  display: block !important;
+  stroke: none !important;
+}
+
+/* Floating AI docks in the slide/leaves surfaces. */
+.foliage-progress-mascot svg.butterflai-icon,
+.leaves-arch-mascot svg.butterflai-icon {
+  stroke: none !important;
+  display: block !important;
+}
+.foliage-progress-mascot svg.butterflai-icon {
+  width: 34px !important;
+  height: 34px !important;
+  filter: drop-shadow(0 2px 6px rgba(124, 92, 230, 0.3)) !important;
+}
+.leaves-arch-mascot svg.butterflai-icon {
+  width: 22px !important;
+  height: 22px !important;
+}
+/* The green leaves chip would fight the artwork; let the character stand alone. */
+.leaves-arch-mascot {
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 10%, transparent) !important;
+  color: inherit !important;
+}

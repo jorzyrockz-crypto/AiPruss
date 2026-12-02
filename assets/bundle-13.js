@@ -5094,34 +5094,46 @@
     </svg>`;
   }
 
+  // One mascot, one art source. Every *static* ButterflAI mark — drawer header,
+  // empty-state hero, loading skeletons — renders through this function so the
+  // character never drifts between surfaces. The living, expressive companion
+  // (butterflaiLivingSvg) is a separate animated character and stays untouched.
+  //
+  // Gradient ids are referenced by id, so every instance needs its own pair;
+  // sizing alone collided and reused whichever <defs> parsed first.
+  let _bfIconSeq = 0;
+  // Published so sibling bundles render the same character (skeleton states,
+  // floating docks, diagram headers) instead of an emoji stand-in.
+  window.butterflaiMascotSvg = (size=18,className="") => butterflaiIconSvg(size,className);
   function butterflaiIconSvg(size=18,className=""){
-    return`<svg class="butterflai-icon ${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    const uid = "bf" + (++_bfIconSeq);
+    return`<svg class="butterflai-icon ${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" data-butterflai-mascot="static">
       <defs>
-        <linearGradient id="bfGradL_${size}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id="bfGradL_${uid}_${size}" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="#a855f7" />
           <stop offset="50%" stop-color="#ec4899" />
           <stop offset="100%" stop-color="#f97316" />
         </linearGradient>
-        <linearGradient id="bfGradR_${size}" x1="100%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id="bfGradR_${uid}_${size}" x1="100%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#7c5ce6" />
           <stop offset="50%" stop-color="#6366f1" />
           <stop offset="100%" stop-color="#06b6d4" />
         </linearGradient>
-        <linearGradient id="bfBodyGrad_${size}" x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id="bfBodyGrad_${uid}_${size}" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#f8fafc" />
           <stop offset="100%" stop-color="#cbd5e1" />
         </linearGradient>
       </defs>
       <g class="butterflai-wing butterflai-wing-l">
-        <path d="M12 11C10.5 7.2 6.8 3.5 3.6 4.8C1.2 5.8 1.5 9.8 4.2 11.8C6.5 13.5 9.8 13.2 12 13Z" fill="url(#bfGradL_${size})" />
-        <path d="M11.5 13.5C9.5 14.8 5.8 15.8 5.2 18.2C4.6 20.2 7.2 21.5 9.2 19.8C10.8 18.5 11.2 16.2 11.8 14.2Z" fill="url(#bfGradL_${size})" opacity="0.88" />
+        <path d="M12 11C10.5 7.2 6.8 3.5 3.6 4.8C1.2 5.8 1.5 9.8 4.2 11.8C6.5 13.5 9.8 13.2 12 13Z" fill="url(#bfGradL_${uid}_${size})" />
+        <path d="M11.5 13.5C9.5 14.8 5.8 15.8 5.2 18.2C4.6 20.2 7.2 21.5 9.2 19.8C10.8 18.5 11.2 16.2 11.8 14.2Z" fill="url(#bfGradL_${uid}_${size})" opacity="0.88" />
       </g>
       <g class="butterflai-wing butterflai-wing-r">
-        <path d="M12 11C13.5 7.2 17.2 3.5 20.4 4.8C22.8 5.8 22.5 9.8 19.8 11.8C17.5 13.5 14.2 13.2 12 13Z" fill="url(#bfGradR_${size})" />
-        <path d="M12.5 13.5C14.5 14.8 18.2 15.8 18.8 18.2C19.4 20.2 16.8 21.5 14.8 19.8C13.2 18.5 12.8 16.2 12.2 14.2Z" fill="url(#bfGradR_${size})" opacity="0.88" />
+        <path d="M12 11C13.5 7.2 17.2 3.5 20.4 4.8C22.8 5.8 22.5 9.8 19.8 11.8C17.5 13.5 14.2 13.2 12 13Z" fill="url(#bfGradR_${uid}_${size})" />
+        <path d="M12.5 13.5C14.5 14.8 18.2 15.8 18.8 18.2C19.4 20.2 16.8 21.5 14.8 19.8C13.2 18.5 12.8 16.2 12.2 14.2Z" fill="url(#bfGradR_${uid}_${size})" opacity="0.88" />
       </g>
       <path class="butterflai-antenna" d="M11.2 9C10.2 6.5 8.5 5 7.5 5.5M12.8 9C13.8 6.5 15.5 5 16.5 5.5" stroke="#cbd5e1" stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
-      <path class="butterflai-body" d="M12 8C12.6 8 13 8.6 13 9.4L12.7 16.2C12.7 16.7 12.4 17 12 17C11.6 17 11.3 16.7 11.3 16.2L11 9.4C11 8.6 11.4 8 12 8Z" fill="url(#bfBodyGrad_${size})" />
+      <path class="butterflai-body" d="M12 8C12.6 8 13 8.6 13 9.4L12.7 16.2C12.7 16.7 12.4 17 12 17C11.6 17 11.3 16.7 11.3 16.2L11 9.4C11 8.6 11.4 8 12 8Z" fill="url(#bfBodyGrad_${uid}_${size})" />
     </svg>`;
   }
 
@@ -6321,14 +6333,7 @@
     d.innerHTML=`<div class="paperuss-ai-split-resizer" id="paperussAiSplitResizer" role="separator" aria-label="Resize ButterflAI split view" aria-orientation="vertical" aria-controls="paperussAiDrawer" aria-describedby="paperussAiResizeHelp" aria-hidden="true" tabindex="-1"><span class="sr-only" id="paperussAiResizeHelp">Use left and right arrow keys to resize. Home and End set the minimum and maximum width.</span></div>
     <div class="paperuss-ai-head">
       <div class="paperuss-ai-brand">
-        <div class="butterflai-header-avatar">
-          <svg class="butterflai-avatar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 12c-2-3-6-4-8-1s-1 7 4 7c3 0 4-3 4-6z" fill="#8b5cf6" fill-opacity="0.25" stroke="#7c3aed" />
-            <path d="M12 12c2-3 6-4 8-1s1 7-4 7c-3 0-4-3-4-6z" fill="#8b5cf6" fill-opacity="0.25" stroke="#7c3aed" />
-            <line x1="12" y1="7" x2="12" y2="17" stroke="#6d28d9" stroke-width="2.5" />
-            <path d="M10 5l2 2 2-2" stroke="#6d28d9" />
-          </svg>
-        </div>
+        <div class="butterflai-header-avatar">${butterflaiIconSvg(22, "butterflai-avatar-icon")}</div>
         <div class="paperuss-ai-title-wrap">
           <strong>ButterflAI</strong>
           <span class="paperuss-ai-context-badge" id="paperussAiHeaderContext" title="Active context (Click to switch)">
@@ -7193,7 +7198,7 @@
           <div class="skeleton-shimmer-sweep"></div>
           <div class="skeleton-center-content">
             <div class="skeleton-radar-ring"></div>
-            <div class="skeleton-butterfly-icon">🦋</div>
+            <div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>
             <div class="skeleton-prompt-caption">"${esc(displayCaption)}"</div>
             <div class="skeleton-elapsed-timer">0s</div>
           </div>
@@ -8718,7 +8723,7 @@
             <div class="skeleton-shimmer-sweep"></div>
             <div class="skeleton-center-content">
               <div class="skeleton-radar-ring"></div>
-              <div class="skeleton-butterfly-icon">🦋</div>
+              <div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>
               <div class="skeleton-prompt-caption">"Rendering ${chipKey} aspect ratio…"</div>
               <div class="skeleton-elapsed-timer">0s</div>
             </div>
@@ -10046,7 +10051,7 @@
               '<div class="skeleton-shimmer-sweep"></div>' +
               '<div class="skeleton-center-content">' +
                 '<div class="skeleton-radar-ring"></div>' +
-                '<div class="skeleton-butterfly-icon">🦋</div>' +
+                '<div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>' +
                 '<div class="skeleton-prompt-caption">"' + esc(pDesc) + '"</div>' +
                 '<div class="skeleton-elapsed-timer">0s</div>' +
               '</div>' +
