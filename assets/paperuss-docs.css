@@ -39384,6 +39384,1273 @@ html[data-theme="dark"] .page-content-slot ::selection {
   }
 }
 
+/* ==========================================================================
+   PapeRuss v60.2.0 — ButterflAI Composer Auto-Grow (+5 lines) & Typing Comfort
+   ========================================================================== */
+/* Scoped so other textareas (search fields, dialogs) keep native resizing. */
+.paperuss-ai-composer-card > textarea#paperussAiPrompt,
+.paperuss-ai-composer .paperuss-ai-composer-card textarea {
+  transition: height .14s ease, max-height .14s ease;
+  resize: none !important;
+}
+/* Base: exactly one comfortable line. JS grows it to 6 rows (+5 lines) max. */
+.paperuss-ai-composer-card #paperussAiPrompt,
+.paperuss-ai-composer #paperussAiPrompt,
+#paperussAiPrompt {
+  min-height: calc(1.5em + 4px) !important;
+  max-height: calc(6 * 1.5em + 22px) !important;
+  line-height: 1.5 !important;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+#paperussAiPrompt.is-expanded {
+  overflow-y: hidden;
+}
+#paperussAiPrompt.is-maxed {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+/* Ultra-thin, unobtrusive scrollbar once the 6-row ceiling is reached */
+#paperussAiPrompt::-webkit-scrollbar { width: 6px; }
+#paperussAiPrompt::-webkit-scrollbar-track { background: transparent; }
+#paperussAiPrompt::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent, #7c5ce6) 26%, transparent);
+  border-radius: 999px;
+}
+#paperussAiPrompt::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent, #7c5ce6) 46%, transparent);
+}
+/* Composer card should never clip the growing textarea */
+.paperuss-ai-composer-card {
+  overflow: visible !important;
+}
+.paperuss-ai-composer {
+  overflow: visible !important;
+}
+
+/* ==========================================================================
+   PapeRuss v60.2.0 — Grill-Me / Socratic Alignment Card Refinement
+   ========================================================================== */
+.grill-card,
+.socratic-card.grill-card,
+.socratic-card-container.grill-card {
+  position: relative !important;
+  isolation: isolate;
+  overflow: hidden !important;
+  gap: 9px !important;
+  padding: 12px 13px 10px !important;
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, #f59e0b 26%, var(--border, #e2e8f0)) !important;
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, #f59e0b 7%, var(--surface, #ffffff)) 0%,
+      var(--surface, #ffffff) 34%) !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, .04),
+    0 6px 18px -8px rgba(124, 92, 230, .22) !important;
+}
+.grill-card-glow {
+  position: absolute;
+  inset: -40% -30% auto auto;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 158, 11, .16), transparent 68%);
+  pointer-events: none;
+  z-index: -1;
+}
+/* Header ------------------------------------------------------------------ */
+.grill-card .grill-head {
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+.grill-card .grill-title {
+  display: inline-flex !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.grill-flame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1;
+  background: linear-gradient(145deg, rgba(245, 158, 11, .18), rgba(244, 63, 94, .12));
+  border: 1px solid rgba(245, 158, 11, .28);
+}
+.grill-title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.grill-branch {
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--fg, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.grill-topic {
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--fg-muted, #94a3b8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.grill-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+.grill-step-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.grill-step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg-muted, #94a3b8) 30%, transparent);
+  transition: all .18s ease;
+}
+.grill-step-dot.is-done { background: #10b981; }
+.grill-step-dot.is-current {
+  width: 16px;
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+}
+.grill-card .socratic-step-pill {
+  font-size: 10px !important;
+  font-weight: 750 !important;
+  letter-spacing: .02em;
+  color: #b45309 !important;
+  background: rgba(245, 158, 11, .12) !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  font-variant-numeric: tabular-nums;
+}
+/* Context & trade-offs ---------------------------------------------------- */
+.grill-context {
+  border-left: 2.5px solid rgba(245, 158, 11, .55);
+  background: color-mix(in srgb, #f59e0b 6%, transparent);
+  border-radius: 0 8px 8px 0;
+  padding: 7px 9px;
+}
+.grill-context-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: #b45309;
+  margin-bottom: 2px;
+}
+.grill-context-body {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-secondary, #475569);
+  white-space: pre-wrap;
+}
+/* Question ---------------------------------------------------------------- */
+.grill-card .grill-options ~ .grill-question,
+.grill-card .grill-question {
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  line-height: 1.42 !important;
+  letter-spacing: -0.005em;
+  color: var(--fg, #0f172a) !important;
+  margin: 0 !important;
+}
+/* Options ----------------------------------------------------------------- */
+.grill-card .grill-options {
+  gap: 6px !important;
+}
+.grill-card .grill-options .grill-option {
+  position: relative;
+  align-items: flex-start !important;
+  gap: 9px !important;
+  padding: 9px 30px 9px 10px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border, #e2e8f0) !important;
+  background: var(--surface, #ffffff) !important;
+  transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease, background .14s ease !important;
+}
+.grill-card .grill-options .grill-option:hover {
+  transform: translateY(-1px) !important;
+  border-color: color-mix(in srgb, #7c5ce6 38%, var(--border, #e2e8f0)) !important;
+  background: color-mix(in srgb, #7c5ce6 4%, var(--surface, #ffffff)) !important;
+  box-shadow: 0 4px 12px -6px rgba(124, 92, 230, .45) !important;
+}
+.grill-card .grill-options .grill-option.is-recommended {
+  border-color: color-mix(in srgb, #7c5ce6 34%, var(--border, #e2e8f0)) !important;
+  background: color-mix(in srgb, #7c5ce6 5%, var(--surface, #ffffff)) !important;
+}
+.grill-card .grill-options .grill-option.is-focused {
+  outline: 2px solid color-mix(in srgb, #7c5ce6 55%, transparent);
+  outline-offset: 1px;
+}
+.grill-card .grill-options .grill-option.selected,
+.grill-card .grill-options .grill-option[aria-checked="true"] {
+  border-color: #10b981 !important;
+  background: color-mix(in srgb, #10b981 8%, var(--surface, #ffffff)) !important;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, .35) inset !important;
+}
+.grill-card .grill-options .grill-option.is-dimmed {
+  opacity: .48;
+  filter: saturate(.7);
+}
+.grill-card .grill-options .grill-option .tile-badge {
+  width: 21px !important;
+  height: 21px !important;
+  min-width: 21px !important;
+  border-radius: 7px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+}
+.grill-card .grill-options .grill-option .tile-title {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  color: var(--fg, #1e293b) !important;
+}
+.grill-card .grill-options .grill-option .tile-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 8.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: .05em;
+  padding: 1.5px 5px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+  color: #fff !important;
+  white-space: nowrap;
+}
+.grill-card .grill-options .grill-option .tile-desc {
+  font-size: 11px !important;
+  line-height: 1.42 !important;
+  color: var(--fg-secondary, #64748b) !important;
+}
+.grill-impact {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--fg-secondary, #64748b) 88%, #0f172a);
+}
+.grill-impact-label {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #0d9488;
+  background: rgba(13, 148, 136, .1);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.grill-card .grill-options .grill-option .tile-kbd {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--fg-muted, #94a3b8);
+  background: color-mix(in srgb, var(--fg-muted, #94a3b8) 10%, transparent);
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity .14s ease;
+  pointer-events: none;
+}
+.grill-card:hover .tile-kbd,
+.grill-card:focus-within .tile-kbd { opacity: .8; }
+/* Hint row ---------------------------------------------------------------- */
+.grill-hint-row {
+  padding: 0 2px;
+}
+.grill-kbd-hint {
+  font-size: 9.5px;
+  color: var(--fg-muted, #94a3b8);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.grill-kbd-hint kbd {
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fg-muted, #94a3b8) 13%, transparent);
+  color: var(--fg-secondary, #64748b);
+}
+/* Footer ------------------------------------------------------------------ */
+.grill-card .grill-footer {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  padding-top: 8px !important;
+  border-top: 1px dashed color-mix(in srgb, var(--border, #e2e8f0) 92%, transparent) !important;
+}
+.grill-footer-spacer { flex: 1 1 auto; }
+.grill-card .grill-tool {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  padding: 4.5px 9px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border, #e2e8f0) !important;
+  background: var(--surface, #ffffff) !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-size: 10.5px !important;
+  font-weight: 650 !important;
+  transition: all .14s ease !important;
+}
+.grill-card .grill-tool svg,
+.grill-card .grill-tool i {
+  width: 12px;
+  height: 12px;
+}
+.grill-card .grill-tool:hover {
+  background: color-mix(in srgb, #7c5ce6 7%, var(--surface, #ffffff)) !important;
+  border-color: color-mix(in srgb, #7c5ce6 34%, var(--border, #e2e8f0)) !important;
+  color: #6d4cd4 !important;
+  transform: translateY(-1px);
+}
+.grill-card .grill-tool.is-primary {
+  background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px -5px rgba(124, 92, 230, .7) !important;
+}
+.grill-card .grill-tool.is-primary:hover {
+  color: #ffffff !important;
+  filter: brightness(1.06);
+}
+/* Locked / chosen state --------------------------------------------------- */
+.grill-card.socratic-chosen {
+  border-color: color-mix(in srgb, #10b981 40%, var(--border, #e2e8f0)) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 0 0 1px rgba(16, 185, 129, .16) !important;
+}
+.grill-card.socratic-chosen .grill-option:not(.selected) {
+  pointer-events: none;
+}
+.grill-card.socratic-chosen .grill-tool:not(.is-primary) { opacity: .8; }
+.grill-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 750;
+  color: #047857;
+  background: rgba(16, 185, 129, .12);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+.grill-status-pill svg, .grill-status-pill i { width: 10px; height: 10px; }
+.grill-status-pill[hidden] { display: none !important; }
+/* Collapsed accordion summary -------------------------------------------- */
+.grill-card.socratic-collapsed .socratic-collapsed-summary {
+  gap: 8px;
+  padding: 1px 0;
+}
+.grill-card.socratic-collapsed .socratic-summary-branch {
+  font-size: 11px;
+  font-weight: 650;
+}
+.grill-card.socratic-collapsed .socratic-summary-choice {
+  font-size: 10.5px;
+  max-width: 210px;
+}
+.grill-card.socratic-collapsed .socratic-summary-toggle {
+  border-radius: 7px;
+  padding: 3px 5px;
+}
+.grill-card.socratic-collapsed .socratic-summary-toggle:hover {
+  background: rgba(124, 92, 230, .1);
+  color: #6d4cd4;
+}
+/* Dark theme ------------------------------------------------------------- */
+[data-theme="dark"] .grill-card,
+.dark .grill-card,
+[data-theme="midnight"] .grill-card {
+  border-color: rgba(245, 158, 11, .26) !important;
+  background: linear-gradient(180deg, rgba(245, 158, 11, .08), rgba(15, 23, 42, .5)) !important;
+}
+[data-theme="dark"] .grill-branch, .dark .grill-branch { color: #f1f5f9; }
+[data-theme="dark"] .grill-context-body, .dark .grill-context-body { color: #cbd5e1; }
+[data-theme="dark"] .grill-card .grill-question, .dark .grill-card .grill-question { color: #e2e8f0 !important; }
+[data-theme="dark"] .grill-card .grill-options .grill-option {
+  background: rgba(30, 41, 59, .72) !important;
+  border-color: rgba(255, 255, 255, .1) !important;
+}
+[data-theme="dark"] .grill-card .grill-option .tile-title { color: #f1f5f9 !important; }
+[data-theme="dark"] .grill-card .grill-option .tile-desc { color: #94a3b8 !important; }
+[data-theme="dark"] .grill-card .grill-tool {
+  background: rgba(30, 41, 59, .7) !important;
+  border-color: rgba(255, 255, 255, .12) !important;
+  color: #cbd5e1 !important;
+}
+[data-theme="dark"] .grill-card .grill-tool.is-primary {
+  background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+  color: #fff !important;
+}
+/* Tablet / touch ergonomics ---------------------------------------------- */
+@media (pointer: coarse) {
+  .grill-card .grill-option { padding: 11px 30px 11px 11px !important; }
+  .grill-card .grill-tool { min-height: 32px; padding: 6px 11px !important; }
+  .grill-card .tile-kbd { display: none; }
+  .grill-hint-row { display: none; }
+}
+@media (max-width: 520px) {
+  .grill-card { padding: 11px 10px 9px !important; }
+  .grill-title-copy { max-width: 66vw; }
+  .grill-kbd-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grill-card .grill-option,
+  .grill-card .grill-tool { transition: none !important; }
+}
+
+/* ==========================================================================
+   PapeRuss v60.2.0 — Grill-Me starter chip (AI Drawer empty state)
+   ========================================================================== */
+.paperuss-ai-starter-chip[data-starter-prompt^="/grill-me"] {
+  border-color: color-mix(in srgb, #f59e0b 34%, var(--border, #e2e8f0)) !important;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, #f59e0b 9%, var(--surface, #ffffff)),
+    color-mix(in srgb, #7c5ce6 5%, var(--surface, #ffffff))) !important;
+}
+.paperuss-ai-starter-chip[data-starter-prompt^="/grill-me"]:hover {
+  border-color: color-mix(in srgb, #f59e0b 56%, var(--border, #e2e8f0)) !important;
+  box-shadow: 0 4px 14px -6px rgba(245, 158, 11, .55) !important;
+}
+/* PapeRuss v60.2.0 — keep grill tiles compact inside the chat body typography */
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-title,
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-question {
+  font-size: inherit !important;
+}
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-branch { font-size: 12.5px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-title { font-size: 12px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-desc { font-size: 11px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-question { font-size: 13px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-context-body { font-size: 11.5px !important; }
+
+/* ==========================================================================
+   PapeRuss v60.3.0 — DRAWER ACTION SURFACES BOUND TO WORKSPACE THEME
+   --------------------------------------------------------------------------
+   Before this layer the ButterflAI drawer's action surfaces (action chips,
+   command palette, message toolbar, dropdowns, follow-up chips, cards and
+   composer controls) hard-coded lavender (#7c5ce6 / rgba(124,92,230,…)).
+   That fought every workspace theme: Forest Dark, PapeRuss Light, Ember,
+   Nord, Rosé Pine, Dracula, Catppuccin…
+
+   Everything below derives from the *live* theme tokens:
+     --accent / --accent-emphasis / --accent-soft / --accent-ring
+     --surface / --floating-surface / --border / --fg / --fg-secondary
+   and from the global Accent swatch picker (which rewrites --accent).
+   Fallbacks keep the old lavender only if a token is truly undefined.
+   ========================================================================== */
+:root {
+  --bf-accent: var(--accent, #7c5ce6);
+  --bf-accent-emphasis: var(--accent-emphasis, #6d4cd4);
+  --bf-accent-soft: var(--accent-soft, rgba(124, 92, 230, .10));
+  --bf-accent-ring: var(--accent-ring, rgba(124, 92, 230, .32));
+  --bf-surface: var(--floating-surface, var(--surface, #ffffff));
+  --bf-line: var(--floating-border, var(--border, #e2e8f0));
+  --bf-fg: var(--fg, #0f172a);
+  --bf-fg-secondary: var(--fg-secondary, #475569);
+  --bf-fg-muted: var(--fg-muted, #64748b);
+  --bf-hover: var(--hover, rgba(0, 0, 0, .05));
+  --bf-shadow: var(--floating-shadow, 0 12px 36px rgba(15, 23, 42, .16));
+  /* Tint strengths are theme-aware: light themes need less saturation for the
+     same perceived contrast, dark themes need slightly more to stay visible. */
+  --bf-tint-rest: 5%;
+  --bf-tint-hover: 11%;
+  --bf-tint-active: 18%;
+  --bf-on-accent: var(--accent-fg, #ffffff);
+}
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="monokai"],
+[data-theme="dracula"],
+[data-theme="rose-pine"],
+[data-theme="catppuccin-mocha"],
+[data-theme="nord"],
+[data-theme="ember"] {
+  --bf-tint-rest: 8%;
+  --bf-tint-hover: 16%;
+  --bf-tint-active: 24%;
+}
+/* Overlay z-layers should follow the theme, not a fixed white/black pane. */
+.paperuss-ai-drawer {
+  --paperuss-ai-accent: var(--bf-accent);
+  --paperuss-ai-line: var(--bf-line);
+}
+
+/* ── 1. Action chips (data-ai-action / context actions rail) ─────────────── */
+.paperuss-ai-actions {
+  background: transparent !important;
+  border-bottom: 1px solid var(--bf-line) !important;
+}
+.paperuss-ai-actions button {
+  background: var(--bf-surface) !important;
+  border-color: color-mix(in srgb, var(--bf-fg) 14%, transparent) !important;
+  color: var(--bf-fg-secondary) !important;
+}
+.paperuss-ai-actions button i,
+.paperuss-ai-actions button svg {
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-actions button:hover,
+.paperuss-ai-actions button[aria-pressed="true"],
+.paperuss-ai-actions button.active {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 45%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+  box-shadow: 0 2px 8px -3px var(--bf-accent-ring) !important;
+}
+.paperuss-ai-actions button:focus-visible {
+  outline: 2px solid var(--bf-accent-ring) !important;
+  outline-offset: 1px !important;
+}
+
+/* ── 2. Command palette popup (composer "/" menu) ────────────────────────── */
+.paperuss-ai-popup-menu {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  box-shadow: var(--bf-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.paperuss-ai-popup-item {
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-popup-item:hover,
+.paperuss-ai-popup-item.is-active,
+.paperuss-ai-popup-item.selected {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-popup-item .popup-icon {
+  background: color-mix(in srgb, var(--bf-accent) 13%, transparent) !important;
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-popup-item strong {
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-popup-item .popup-desc {
+  color: var(--bf-fg-muted) !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-item strong,
+[data-theme="dark"] .paperuss-ai-popup-item:hover strong,
+[data-theme="dark"] .paperuss-ai-popup-item.selected strong,
+.dark .paperuss-ai-popup-item strong {
+  color: var(--bf-fg) !important;
+}
+/* Popup empties state */
+.paperuss-ai-popup-empty {
+  padding: 10px 12px;
+  font-size: 11px;
+  color: var(--bf-fg-muted);
+  text-align: center;
+}
+
+/* ── 3. Message action toolbar + "More" dropdown ─────────────────────────── */
+.butterflai-action-btn {
+  color: var(--bf-fg-muted) !important;
+}
+.butterflai-action-btn:hover,
+.butterflai-action-btn:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+[data-theme="dark"] .butterflai-action-btn,
+body.dark .butterflai-action-btn {
+  color: var(--bf-fg-muted) !important;
+}
+[data-theme="dark"] .butterflai-action-btn:hover,
+body.dark .butterflai-action-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-active), transparent) !important;
+  color: var(--bf-fg) !important;
+}
+.butterflai-action-dropdown {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  box-shadow: var(--bf-shadow) !important;
+}
+.butterflai-dropdown-item {
+  color: var(--bf-fg-secondary) !important;
+}
+.butterflai-dropdown-item:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  color: var(--bf-fg) !important;
+}
+[data-theme="dark"] .butterflai-action-dropdown,
+body.dark .butterflai-action-dropdown {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+}
+[data-theme="dark"] .butterflai-dropdown-item,
+body.dark .butterflai-dropdown-item {
+  color: var(--bf-fg-secondary) !important;
+}
+
+/* ── 4. Follow-up suggestion pills ───────────────────────────────────────── */
+.paperuss-ai-followup-chip {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg-secondary) !important;
+}
+.paperuss-ai-followup-chip svg,
+.paperuss-ai-followup-chip i {
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-followup-chip:hover,
+.paperuss-ai-followup-chip:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 45%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 5. Starter / empty-state chips ──────────────────────────────────────── */
+.paperuss-ai-starter-chip {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg-secondary) !important;
+}
+.paperuss-ai-starter-chip i,
+.paperuss-ai-starter-chip svg {
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-starter-chip:hover,
+.paperuss-ai-starter-chip:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 42%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-empty button {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 30%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 6. Inline action cards (task/event/citation/abstract/remember…) ─────── */
+.paperuss-ai-action-card-btns button {
+  background: var(--bf-surface) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 32%, var(--bf-line)) !important;
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-action-card-btns button:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: var(--bf-accent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-action-card-btns button.primary,
+.paperuss-ai-apply-row button.primary {
+  background: var(--bf-accent) !important;
+  border-color: var(--bf-accent) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-action-card-btns button.primary:hover,
+.paperuss-ai-apply-row button.primary:hover {
+  background: var(--bf-accent-emphasis) !important;
+  border-color: var(--bf-accent-emphasis) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-action-card {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+}
+
+/* ── 7. Composer controls (Actions pill, send, attach, model pill) ───────── */
+.paperuss-ai-cmd-btn {
+  color: var(--bf-accent-emphasis) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 28%, var(--bf-line)) !important;
+}
+.paperuss-ai-cmd-btn:hover {
+  background: var(--bf-accent) !important;
+  border-color: var(--bf-accent) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-cmd-btn kbd {
+  background: color-mix(in srgb, var(--bf-accent) 16%, transparent) !important;
+  color: inherit !important;
+}
+.paperuss-ai-cmd-btn:hover kbd {
+  background: color-mix(in srgb, var(--bf-on-accent) 26%, transparent) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-attach-btn {
+  border-color: color-mix(in srgb, var(--bf-fg) 14%, transparent) !important;
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-attach-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 45%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-send {
+  background: linear-gradient(135deg, var(--bf-accent), var(--bf-accent-emphasis)) !important;
+  color: var(--bf-on-accent) !important;
+  box-shadow: 0 5px 14px -6px var(--bf-accent-ring) !important;
+}
+.paperuss-ai-send:hover:not(:disabled) {
+  filter: brightness(1.07) saturate(1.04);
+}
+.paperuss-ai-new-chat-btn,
+.paperuss-ai-clear-btn {
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-new-chat-btn:hover,
+.paperuss-ai-clear-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-model-pill {
+  background: color-mix(in srgb, var(--bf-fg) 5%, var(--bf-surface)) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-model-pill:hover {
+  border-color: color-mix(in srgb, var(--bf-accent) 40%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-model-pill .model-dot {
+  background: var(--success, #10b981) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success, #10b981) 18%, transparent) !important;
+}
+
+/* ── 8. Drawer header + top rail ─────────────────────────────────────────── */
+.paperuss-ai-head-btn:hover,
+.paperuss-ai-head-btn:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), transparent), transparent) !important;
+  border-bottom-color: var(--bf-line) !important;
+}
+.paperuss-ai-drawer:before {
+  background: linear-gradient(90deg,
+    var(--bf-accent),
+    color-mix(in srgb, var(--bf-accent) 55%, var(--accent-emphasis, var(--bf-accent-emphasis))),
+    color-mix(in srgb, var(--bf-accent) 70%, var(--attention, #e8792e))) !important;
+}
+.paperuss-ai-context-badge,
+.paperuss-ai-context-chip {
+  border-color: color-mix(in srgb, var(--bf-accent) 26%, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-scope-select {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-mini-btn {
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-mini-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 9. Focus rings: sit on the theme accent, never mock-lavender ────────── */
+#paperussAiDrawer :is(button, [role="button"], a, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--bf-accent-ring) !important;
+  outline-offset: 1px !important;
+}
+
+/* ── 10. Grill cards inherit the theme accent instead of fixed purple ────── */
+.grill-card .grill-options .grill-option.is-focused {
+  outline-color: var(--bf-accent-ring) !important;
+}
+.grill-card .grill-options .grill-option:hover {
+  border-color: color-mix(in srgb, var(--bf-accent) 40%, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  box-shadow: 0 4px 12px -6px var(--bf-accent-ring) !important;
+}
+.grill-card .grill-options .grill-option.is-recommended {
+  border-color: color-mix(in srgb, var(--bf-accent) 34%, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+}
+.grill-card .grill-options .grill-option .tile-rec-badge {
+  background: linear-gradient(135deg, var(--bf-accent), var(--bf-accent-emphasis)) !important;
+  color: var(--bf-on-accent) !important;
+}
+.grill-card .grill-tool:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 36%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.grill-card .grill-tool.is-primary {
+  background: linear-gradient(135deg, var(--bf-accent), var(--bf-accent-emphasis)) !important;
+  color: var(--bf-on-accent) !important;
+  box-shadow: 0 4px 14px -6px var(--bf-accent-ring) !important;
+}
+.grill-card .socratic-summary-choice {
+  background: color-mix(in srgb, var(--bf-accent) 14%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 11. Dark-family overlays: keep tinted surfaces from going milky ─────── */
+[data-theme="dark"] .paperuss-ai-action-card-btns button,
+[data-theme="dark"] .paperuss-ai-followup-chip,
+[data-theme="dark"] .paperuss-ai-starter-chip,
+[data-theme="dark"] .paperuss-ai-popup-item:hover {
+  color: var(--bf-fg-secondary) !important;
+}
+[data-theme="dark"] .paperuss-ai-action-card-btns button.primary,
+[data-theme="dark"] .grill-card .grill-tool.is-primary {
+  color: var(--bf-on-accent) !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-menu,
+[data-theme="dark"] .paperuss-ai-action-card,
+[data-theme="dark"] .butterflai-action-dropdown {
+  background: var(--bf-surface) !important;
+}
+
+/* ── 12. Neutral canvas: honour "Workspace canvas: neutral" mode ─────────── */
+html[data-workspace-canvas-theme="neutral"] .paperuss-ai-actions button,
+html[data-workspace-canvas-theme="neutral"] .paperuss-ai-followup-chip,
+html[data-workspace-canvas-theme="neutral"] .paperuss-ai-starter-chip {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+/* v60.3.0 — active action-chip state (theme accent, aria-synced) */
+.paperuss-ai-actions button.is-active,
+.paperuss-ai-actions button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 48%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bf-accent) 22%, transparent) !important;
+}
+.paperuss-ai-actions button.is-active i,
+.paperuss-ai-actions button.is-active svg {
+  color: var(--bf-accent-emphasis) !important;
+}
+/* Scroll shadows: hint that the action rail scrolls, without a visible bar */
+.paperuss-ai-actions { position: relative; }
+
+/* --------------------------------------------------------------------------
+   v60.3.1 — Contrast-safe ink + primary fills derived from the live theme.
+   Problem: using a raw --accent as icon/text ink fails on light accents
+   (e.g. Nord #88C0D0 on white ≈ 2.0:1) and using --accent-emphasis fails on
+   dark surfaces (dark emphasis on dark surface ≈ 2.5:1).
+   Fix: mix the accent toward the theme foreground, so the result is
+   automatically darker on light themes and lighter on dark themes, and mix
+   primary fills the opposite way so button labels always stay legible.
+   -------------------------------------------------------------------------- */
+:root {
+  /* Text/graphic ink on accent-tinted surfaces: accent pulled toward --fg */
+  --bf-ink: color-mix(in srgb, var(--bf-accent) 52%, var(--bf-fg));
+  --bf-ink-soft: color-mix(in srgb, var(--bf-accent) 38%, var(--bf-fg-secondary));
+  /* Primary fill + label: tint stays saturated but deep enough for white text */
+  --bf-primary-bg: color-mix(in srgb, var(--bf-accent) 58%, var(--bf-fg));
+  --bf-primary-bg-hover: color-mix(in srgb, var(--bf-accent) 44%, var(--bf-fg));
+  --bf-primary-fg: #ffffff;
+}
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="monokai"],
+[data-theme="dracula"],
+[data-theme="rose-pine"],
+[data-theme="catppuccin-mocha"],
+[data-theme="nord"],
+[data-theme="ember"] {
+  /* On dark surfaces the same mix brightens the accent automatically */
+  --bf-primary-bg: color-mix(in srgb, var(--bf-accent) 78%, var(--bf-fg));
+  --bf-primary-bg-hover: color-mix(in srgb, var(--bf-accent) 88%, var(--bf-fg));
+  --bf-primary-fg: color-mix(in srgb, var(--canvas, #0A110D) 88%, #000000);
+}
+/* Icons + labels on tinted chips / palette rows */
+.paperuss-ai-actions button i,
+.paperuss-ai-actions button svg,
+.paperuss-ai-followup-chip svg,
+.paperuss-ai-followup-chip i,
+.paperuss-ai-starter-chip i,
+.paperuss-ai-starter-chip svg,
+.paperuss-ai-popup-item .popup-icon {
+  color: var(--bf-ink) !important;
+}
+.paperuss-ai-actions button.is-active i,
+.paperuss-ai-actions button[aria-pressed="true"] i,
+.paperuss-ai-actions button.is-active svg,
+.paperuss-ai-actions button[aria-pressed="true"] svg {
+  color: var(--bf-ink) !important;
+}
+.paperuss-ai-popup-item strong,
+.paperuss-ai-popup-item:hover strong,
+.paperuss-ai-popup-item.selected strong {
+  color: var(--bf-ink) !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-item strong,
+[data-theme="dark"] .paperuss-ai-popup-item:hover strong,
+[data-theme="dark"] .paperuss-ai-popup-item.selected strong,
+.dark .paperuss-ai-popup-item strong {
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-popup-item .popup-icon {
+  background: color-mix(in srgb, var(--bf-accent) 16%, transparent) !important;
+}
+.paperuss-ai-cmd-btn {
+  color: var(--bf-ink) !important;
+}
+/* Primary fills keep white/dark labels legible on every accent swatch */
+.paperuss-ai-send,
+.paperuss-ai-action-card-btns button.primary,
+.paperuss-ai-apply-row button.primary,
+.grill-card .grill-tool.is-primary {
+  background: var(--bf-primary-bg) !important;
+  color: var(--bf-primary-fg) !important;
+  border-color: var(--bf-primary-bg) !important;
+}
+.paperuss-ai-send:hover:not(:disabled),
+.paperuss-ai-action-card-btns button.primary:hover,
+.paperuss-ai-apply-row button.primary:hover,
+.grill-card .grill-tool.is-primary:hover {
+  background: var(--bf-primary-bg-hover) !important;
+  border-color: var(--bf-primary-bg-hover) !important;
+  color: var(--bf-primary-fg) !important;
+}
+.paperuss-ai-action-card-btns button.primary i,
+.paperuss-ai-action-card-btns button.primary svg,
+.grill-card .grill-tool.is-primary i,
+.grill-card .grill-tool.is-primary svg,
+.paperuss-ai-send i,
+.paperuss-ai-send svg {
+  color: inherit !important;
+}
+.grill-card .grill-options .grill-option .tile-rec-badge {
+  background: var(--bf-primary-bg) !important;
+  color: var(--bf-primary-fg) !important;
+}
+/* v60.3.2 — Menus must occlude content (app floating-surface contract).
+   --floating-surface is slightly translucent, so tint over the OPAQUE --surface. */
+.paperuss-ai-popup-menu,
+.butterflai-action-dropdown {
+  background: color-mix(in srgb, var(--bf-accent) 3%, var(--surface, #ffffff)) !important;
+  background-color: color-mix(in srgb, var(--bf-accent) 3%, var(--surface, #ffffff)) !important;
+  border-color: var(--bf-line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-menu,
+[data-theme="dark"] .butterflai-action-dropdown {
+  background: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #121E17)) !important;
+  background-color: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #121E17)) !important;
+}
+/* ==========================================================================
+   v61.0.0 · BUTTERFLAI COMPOSE SCROLL CHEVRON
+   A small control docked above the composer card. It reveals messages that
+   are clipped out of the visible stream, jumps back to the newest message,
+   and (on hold / shift-click) compacts older turns into a single digest row.
+   Every colour derives from the --bf-* bridge so it tracks the workspace
+   theme instead of carrying its own palette.
+   ========================================================================== */
+.paperuss-ai-composer{position:relative}
+
+.paperuss-ai-scroll-chevron{
+  position:absolute;
+  left:50%;
+  top:0;
+  transform:translate(-50%,calc(-100% - 10px));
+  z-index:6;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-width:44px;
+  height:26px;
+  padding:0 11px;
+  margin:0;
+  border:1px solid var(--bf-line,var(--line,rgba(0,0,0,.12)));
+  border-radius:999px;
+  background:var(--bf-surface,var(--surface,#fff));
+  color:var(--bf-ink-soft,var(--fg-muted,#6b6577));
+  box-shadow:0 2px 8px -2px var(--bf-shadow,rgba(0,0,0,.18));
+  cursor:pointer;
+  font:inherit;
+  line-height:1;
+  -webkit-tap-highlight-color:transparent;
+  transition:opacity .18s ease,transform .18s ease,background .15s ease,
+             border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+.paperuss-ai-scroll-chevron svg,
+.paperuss-ai-scroll-chevron i{
+  width:14px;
+  height:14px;
+  stroke-width:2.4;
+  color:currentColor;
+  transition:transform .2s ease;
+}
+/* Idle (nothing clipped, nothing collapsed): the control stays out of the way */
+.paperuss-ai-scroll-chevron[aria-hidden="true"]{
+  opacity:0;
+  pointer-events:none;
+  transform:translate(-50%,calc(-100% - 2px)) scale(.9);
+}
+.paperuss-ai-scroll-chevron:not([aria-hidden="true"]):hover{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.04)));
+  border-color:var(--bf-accent-ring,var(--line,rgba(0,0,0,.12)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  box-shadow:0 4px 14px -4px var(--bf-shadow,rgba(0,0,0,.24));
+}
+.paperuss-ai-scroll-chevron:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:2px;
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.paperuss-ai-scroll-chevron:active{transform:translate(-50%,calc(-100% - 10px)) scale(.96)}
+
+/* Down = more content below; the glyph gets a soft nudge to say "keep going" */
+.paperuss-ai-scroll-chevron.is-down:not([aria-hidden="true"]) svg,
+.paperuss-ai-scroll-chevron.is-down:not([aria-hidden="true"]) i{
+  animation:bf-chevron-nudge 2.4s ease-in-out infinite;
+  color:var(--bf-accent,var(--accent,#7c5ce6));
+}
+.paperuss-ai-scroll-chevron.is-up svg,
+.paperuss-ai-scroll-chevron.is-up i{color:var(--bf-ink-soft,var(--fg-muted,#6b6577))}
+
+/* Unread pill: messages landed while the reader was scrolled away */
+.paperuss-ai-scroll-chevron.has-unread{
+  border-color:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 58%,var(--bf-line,var(--line,#e3e0ec)));
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.paperuss-ai-scroll-chevron.is-collapsed{
+  background:var(--bf-primary-bg,var(--bf-accent,var(--accent,#7c5ce6)));
+  color:var(--bf-primary-fg,#fff);
+  border-color:transparent;
+}
+.paperuss-ai-scroll-chevron.is-collapsed svg,
+.paperuss-ai-scroll-chevron.is-collapsed i{color:var(--bf-primary-fg,#fff)}
+.paperuss-ai-scroll-chevron.is-collapsed .bf-chevron-badge{
+  background:var(--bf-primary-fg,#fff);
+  color:var(--bf-primary-bg,var(--bf-accent,var(--accent,#7c5ce6)));
+  box-shadow:none;
+}
+
+/* Count pill: tinted instead of solid accent so the numerals stay legible
+   even on pale accents (amber/blueprint/catppuccin) in the light theme. */
+.bf-chevron-badge{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:16px;
+  height:16px;
+  padding:0 4px;
+  border-radius:999px;
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 42%,transparent);
+  font-size:10px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:0;
+  line-height:1;
+}
+.bf-chevron-badge[hidden]{display:none}
+
+/* Digest row that stands in for collapsed earlier turns */
+.bf-collapsed-digest{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  width:100%;
+  margin:4px 0 10px;
+  padding:7px 12px;
+  border:1px dashed color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 34%,var(--bf-line,var(--line,#e3e0ec)));
+  border-radius:10px;
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  font:inherit;
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background .15s ease,color .15s ease,border-color .15s ease;
+}
+.bf-collapsed-digest svg,
+.bf-collapsed-digest i{width:14px;height:14px;stroke-width:2.2;color:currentColor}
+.bf-collapsed-digest:hover{
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-hover,11%),var(--bf-surface,var(--surface,#fff)));
+  border-color:var(--bf-accent-ring,var(--bf-line,var(--line,#e3e0ec)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.bf-collapsed-digest:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:2px;
+}
+.bf-msg-collapsed{display:none !important}
+
+@keyframes bf-chevron-nudge{
+  0%,100%{transform:translateY(0)}
+  45%{transform:translateY(2px)}
+}
+
+@media (max-height:560px){
+  .paperuss-ai-scroll-chevron{height:24px}
+}
+@media (prefers-reduced-motion:reduce){
+  .paperuss-ai-scroll-chevron,
+  .paperuss-ai-scroll-chevron svg,
+  .paperuss-ai-scroll-chevron i,
+  .bf-collapsed-digest,
+  .bf-msg-collapsed{transition:none !important;animation:none !important}
+}
+
+/* ==========================================================================
+   v61.1.0 · DAILY BRIEFING RESPONSE SURFACE
+   Typographic hierarchy for the decision-first briefing inside the chat.
+   Scoped to the briefing response only, themed from --bf-* tokens, and it
+   never changes block layout — table, checklist and card rendering are all
+   left to the existing markdown engine.
+   ========================================================================== */
+.paperuss-ai-msg-body .bf-brief{margin:0}
+.paperuss-ai-msg-body .bf-brief > p:first-child{
+  font-size:14px;
+  letter-spacing:-.01em;
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.paperuss-ai-msg-body .bf-brief > p:first-child strong{
+  font-weight:750;
+  letter-spacing:-.015em;
+}
+/* The orientation line reads as a calm status bar, not a quote */
+.paperuss-ai-msg-body .bf-brief blockquote.paperuss-ai-quote{
+  margin:8px 0 14px;
+  padding:9px 12px;
+  border-left:3px solid var(--bf-accent,var(--accent,#7c5ce6));
+  border-radius:0 9px 9px 0;
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  font-size:12.5px;
+  line-height:1.5;
+}
+/* Section headers get a rule that keeps the scan rhythm tight */
+.paperuss-ai-msg-body .bf-brief h4{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin:16px 0 7px;
+  padding:0 0 5px;
+  border-bottom:1px solid var(--bf-line,var(--line,rgba(0,0,0,.1)));
+  font-size:11px;
+  font-weight:750;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+  color:var(--bf-ink-soft,var(--fg-muted,#6b6577));
+}
+/* Timetable: compact, tabular, no horizontal scroll inside the drawer */
+.paperuss-ai-msg-body .bf-brief table{
+  width:100%;
+  margin:0 0 12px;
+  border-collapse:collapse;
+  font-size:12px;
+}
+.paperuss-ai-msg-body .bf-brief table th{
+  padding:5px 8px;
+  border-bottom:1px solid var(--bf-line,var(--line,rgba(0,0,0,.12)));
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+  text-align:left;
+  color:var(--bf-ink-soft,var(--fg-muted,#6b6577));
+}
+.paperuss-ai-msg-body .bf-brief table td{
+  padding:6px 8px;
+  border-bottom:1px solid color-mix(in srgb,var(--bf-line,var(--line,rgba(0,0,0,.1))) 55%,transparent);
+  vertical-align:top;
+  line-height:1.4;
+}
+.paperuss-ai-msg-body .bf-brief table td:first-child{
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  font-weight:650;
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+.paperuss-ai-msg-body .bf-brief table tr:last-child td{border-bottom:0}
+/* Ranked priorities: a numbered rail instead of plain text numbers */
+.paperuss-ai-msg-body .bf-brief ol{
+  margin:0 0 12px;
+  padding-left:0;
+  list-style:none;
+  counter-reset:bf-pri;
+}
+.paperuss-ai-msg-body .bf-brief ol > li{
+  position:relative;
+  counter-increment:bf-pri;
+  margin:0 0 6px;
+  padding:7px 10px 7px 34px;
+  border:1px solid var(--bf-line,var(--line,rgba(0,0,0,.1)));
+  border-radius:9px;
+  background:var(--bf-surface,var(--surface,#fff));
+  font-size:12.5px;
+  line-height:1.45;
+}
+.paperuss-ai-msg-body .bf-brief ol > li::before{
+  content:counter(bf-pri);
+  position:absolute;
+  left:8px;
+  top:7px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:18px;
+  height:18px;
+  border-radius:6px;
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) var(--bf-tint-hover,11%),var(--bf-surface,var(--surface,#fff)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+  font-size:10px;
+  font-weight:800;
+  line-height:1;
+}
+/* The last line is a prompt, so make it look tappable-calm, not shouty */
+.paperuss-ai-msg-body .bf-brief > p:last-of-type{
+  margin-top:10px;
+  font-size:12.5px;
+  color:var(--bf-ink-soft,var(--fg-muted,#6b6577));
+  font-style:italic;
+}
+
+@media (prefers-reduced-motion:no-preference){
+  .paperuss-ai-msg-body .bf-brief ol > li{transition:border-color .15s ease}
+  .paperuss-ai-msg-body .bf-brief ol > li:hover{
+    border-color:color-mix(in srgb,var(--bf-accent,var(--accent,#7c5ce6)) 34%,var(--bf-line,var(--line,rgba(0,0,0,.1))));
+  }
+}
+@media (max-width:420px){
+  .paperuss-ai-msg-body .bf-brief table{font-size:11.5px}
+  .paperuss-ai-msg-body .bf-brief table th,
+  .paperuss-ai-msg-body .bf-brief table td{padding:5px 6px}
+}
+
 
 /* ButterflAI conversation action bar: visible tooltips and usable menus. */
 body.paperuss-ai-open #paperussTooltip {

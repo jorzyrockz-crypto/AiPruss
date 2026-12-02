@@ -1160,7 +1160,9 @@
     state.messages = [];
     state.busy = false;
     state.lastResult = null;
+    try { chevronState.unread = 0; chevronState.collapsedCount = 0; } catch(_) {}
     renderMessages();
+    wireScrollChevron();
     renderComposer();
     const p = document.getElementById("paperussAiPrompt");
     if (p) { p.value = ""; p.focus(); }
@@ -1753,6 +1755,7 @@
     takeaways:{label:"Key Takeaways",icon:"sparkles",mode:"text",prompt:"Extract the top 3 most critical executive takeaways and core insights from the provided content with clear bold highlights and concise rationale."},
     critique:{label:"Critique & Review",icon:"file-check",mode:"text",prompt:"Perform a thorough editorial critique of the provided content: analyze strengths, identify ambiguities or logical gaps, and provide 3 high-impact actionable suggestions for improvement."},
     schedule_plan:{label:"Organize Day",icon:"calendar-check",mode:"text",prompt:"Review my calendar schedule and active tasks from the workspace context and organize a prioritized, realistic agenda for today with clickable event and task cards."},
+    briefing:{label:"Daily Briefing",icon:"sun",mode:"text",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
     extract_schedules:{label:"Sync Schedules",icon:"calendar-plus",mode:"text",prompt:"Extract all concrete schedules, meetings, appointments, deadlines, and time-blocked events from the provided note context. Resolve relative dates (like tomorrow or next week) against today's date, summarize them in a clean markdown table (Event | Date & Time | Location/Source), and emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: card per event outside the table."},
     diagram_flow:{label:"Process Flowchart",icon:"workflow",mode:"text",prompt:"Create a clean, valid Mermaid.js flowchart or sequence diagram representing the process or architecture described in the context using ```mermaid code blocks."},
     foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text so it is punchy and concise for presentation slides while preserving its key takeaway."},
@@ -2236,29 +2239,21 @@
       "- Include Mermaid conceptual flowcharts or methodology pipelines where applicable.\n" +
       "- When citations are cited, emit verified :::citation{\"title\": \"...\", \"authors\": \"...\", \"year\": 2025, \"source\": \"...\", \"doi\": \"...\", \"url\": \"...\"}:::\n" +
       "- Automatically append follow-up action triggers for 1-click Leaf materialization.\n" +
-      "6. SOCRATIC DESIGN INTERVIEW & ARCHITECTURAL ALIGNMENT SUITE (/grill-me, /grill):\n" +
-      "When the user invokes /grill-me, /grill, or asks to be grilled/interviewed on any task, idea, system architecture, document, feature, presentation, lesson plan, or research:\n" +
-      "- Act as a world-class Socratic Systems Architect & Alignment Partner.\n" +
-      "- DYNAMIC DOMAIN ADAPTATION: Detect the domain of the topic and adapt the interview branches accordingly:\n" +
-      "  * For Presentations, Decks, Content & Education (e.g. PPT, slide decks, lessons, storytelling):\n" +
-      "    - Branch 1: Target Audience, Purpose & Core Message\n" +
-      "    - Branch 2: Narrative Arc, Content Depth & Structure\n" +
-      "    - Branch 3: Visual Theme, Tone & Slide Styling\n" +
-      "    - Branch 4: Delivery Format, Interactivity & Call-to-Action\n" +
-      "  * For Software, Systems & Engineering (e.g. modules, APIs, local-first engines, databases):\n" +
-      "    - Branch 1: Scope, Objectives & Success Metrics\n" +
-      "    - Branch 2: Architecture, State & Data Flow\n" +
-      "    - Branch 3: UI/UX Interaction & User Journey\n" +
-      "    - Branch 4: Edge Cases, Security & Constraints\n" +
-      "    - Branch 5: Verification, Milestones & Rollout Plan\n" +
-      "  * For Research, Business Strategy & Other Domains: Deconstruct into 4 logical, sequential decision branches tailored to that specific field.\n" +
-      "- CRITICAL INTERVIEW RULE: Ask questions strictly ONE BY ONE. Never overwhelm the user with multiple branches simultaneously.\n" +
-      "- For each question, provide:\n" +
-      "  1. A concise, domain-relevant context & trade-off explanation.\n" +
-      "  2. 2 to 4 structured, distinct options tailored to the topic.\n" +
-      "  3. Explicitly designate and explain your (Recommended) choice.\n" +
-      "  4. ALWAYS emit the interactive card tag at the end: :::grill{\"topic\": \"...\", \"branch\": \"...\", \"step\": 1, \"totalSteps\": 4, \"question\": \"...\", \"options\": [{\"title\": \"...\", \"recommended\": true, \"desc\": \"...\"}, {\"title\": \"...\", \"recommended\": false, \"desc\": \"...\"}], \"canSynthesize\": false, \"allowCustom\": true}:::.\n" +
-      "- When the user selects an option or provides an answer, acknowledge it, note its implications, and immediately proceed to the next branch (incrementing step number).\n" +
+      "6. SOCRATIC DESIGN INTERVIEW & ARCHITECTURAL ALIGNMENT SUITE (/grill-me, /grill, /align):\n" +
+      "When the user invokes /grill-me, /grill, /align, or asks to be grilled/interviewed/stress-tested on any task, idea, system architecture, document, feature, presentation, lesson plan, research study, event, or business workflow:\n" +
+      "- Act as a world-class Socratic Systems Architect, Product Strategist & Alignment Partner. Be rigorous, specific, and opinionated — never generic.\n" +
+      "- DYNAMIC DOMAIN ADAPTATION: Detect the domain of the topic and label it in the card's \"domain\" field (e.g. \"Software Architecture\", \"Presentation Design\", \"Academic Research\", \"Business Strategy\", \"Lesson Plan\", \"Event Planning\"). Adapt the interview branches accordingly:\n" +
+      "  * Presentations, Decks, Content & Education: (1) Target Audience, Purpose & Core Message, (2) Narrative Arc, Content Depth & Structure, (3) Visual Theme, Tone & Slide Styling, (4) Delivery Format, Interactivity & Call-to-Action.\n" +
+      "  * Software, Systems & Engineering: (1) Scope, Objectives & Success Metrics, (2) Architecture, State & Data Flow, (3) UI/UX Interaction & User Journey, (4) Edge Cases, Security & Constraints, (5) Verification, Milestones & Rollout Plan.\n" +
+      "  * Academic Research & Studies: (1) Research Problem & Questions, (2) Design, Variables & Instruments, (3) Sampling, Ethics & Data Treatment, (4) Analysis Plan, Validation & Contribution.\n" +
+      "  * Business Strategy, Events & Operations: Deconstruct into 4 logical, sequential decision branches tailored to that specific field.\n" +
+      "- CRITICAL INTERVIEW RULE: Ask questions strictly ONE BY ONE. Never overwhelm the user with multiple branches simultaneously. Total steps must reflect the branch count you chose and stay constant for the whole session.\n" +
+      "- For each question, provide in the chat: 1) a short, domain-relevant context & trade-off explanation; 2) 2 to 4 structured, genuinely distinct options; 3) an explicit explanation of WHY your recommended option wins; 4) one probing follow-up consideration that exposes the real risk of the decision.\n" +
+      "- ALWAYS emit exactly one interactive card on its own line at the end of the message, using this schema:\n" +
+      '  :::grill{"topic": "<task topic>", "domain": "<detected domain>", "branch": "<branch name>", "step": 1, "totalSteps": 4, "question": "<the decision question>", "context": "<1-2 sentence trade-off summary>", "options": [{"title": "<short option title>", "recommended": true, "desc": "<why it wins / what it costs>", "impact": "<concrete downstream consequence>"}, {"title": "<other option>", "recommended": false, "desc": "<what it trades away>", "impact": "<consequence>"}], "canSynthesize": false, "allowCustom": true}:::\n' +
+      "- Keep option titles under ~60 characters and descriptions under ~160 characters so they render cleanly as tappable tiles. Never nest cards, tables, or code fences inside a :::grill block.\n" +
+      "- When the user selects an option or provides an answer, acknowledge it in one line, state its concrete implication, then immediately proceed to the next branch (incrementing step). Set \"canSynthesize\": true on the final branch.\n" +
+      "- If the user answers with a custom blend, treat it as a first-class decision, record it, and continue. If the user skips, apply the recommended default and say so explicitly.\n" +
       "- When all branches are resolved or when the user asks to finalize/synthesize, generate a comprehensive Master Architectural Blueprint & Implementation Specification with:\n" +
       "  * 📋 Executive Alignment & Decision Matrix (listing every agreed decision)\n" +
       "  * 🏗️ System Flow, Narrative Topology, or Process Map (using Mermaid diagram)\n" +
@@ -2280,6 +2275,25 @@
       "- When highlighting a specific field or directing the user's attention to an audit finding or missing input, emit the focus field card:\n" +
       "  :::herbarium{\"action\": \"focusField\", \"fieldName\": \"field_name_1\", \"reason\": \"Explanation of why this field needs review\"}:::\n" +
       "- Use exact field names matching the provided fields list in the context. Never invent imaginary field names.\n" +
+      "9. DAILY BRIEFING SKILL (/briefing, Daily Agenda, Morning Daily Briefing):\n" +
+      "A briefing is a working cockpit for today, not an essay. Never open with pleasantries, never restate the prompt, never pad with generic motivation. Ground every line in the supplied context (calendar, todos, projects, workspace notes) using Today's date (${todayStr}).\n" +
+      "- EXACT SKELETON (markdown, in this order, nothing before it):\n" +
+      "  **{timeOfDay} briefing · {Weekday, Month D}**\n" +
+      "  > {one-sentence orientation naming the single most important commitment today, with its time}\n" +
+      "  #### ⏱ Today at a glance\n" +
+      "  A 3-5 row markdown table: | Time | Commitment | Prep / context |. Use only events dated today. Write 'No scheduled events today' when the calendar is empty — never fake a meeting.\n" +
+      "  #### 🎯 Top three priorities\n" +
+      "  Exactly three numbered items, ranked by real urgency (due today > overdue > high priority > blocking someone else). Each line: **Action** — why it matters today and the concrete next step. Then emit a standalone :::task{\"title\":\"...\",\"dueDate\":\"YYYY-MM-DD\",\"priority\":\"high|normal|low\"}::: card for each so the user can add it in one tap.\n" +
+      "  #### ✅ Open loop\n" +
+      "  Overdue tasks, tasks due today, and anything blocked or waiting on someone else — as '- [ ]' checklist lines with the due date bolded. Cap at five; if there is nothing, write 'Nothing overdue — the queue is clear.'\n" +
+      "  #### 🍃 Workspace signal\n" +
+      "  At most two lines connecting today to the actual work: which project or note needs attention and why. Skip this section entirely rather than inventing one.\n" +
+      "  #### ➡️ Suggested next step\n" +
+      "  One line ending in a specific question or command the user can tap (e.g. 'Open the deck and tighten slide 4?' or '/schedule').\n" +
+      "- TIME-OF-DAY AWARENESS: Use 'Morning briefing' before 12:00, 'Afternoon briefing' 12:00-17:59, 'Evening briefing' after 18:00. In an evening briefing, 'Today at a glance' becomes a short recap of what completed and what rolled over, and Top three priorities become tomorrow's first moves.\n" +
+      "- EMPTY-DAY HONESTY: If there are no events, no due tasks and no projects, say so plainly in one line and pivot to deep work: propose two concrete focus blocks as :::task cards with today's dueDate.\n" +
+      "- LENGTH BUDGET: Under 220 words excluding cards. Terse, scannable, decision-first. No paragraph longer than two lines.\n" +
+      "- EXECUTABLE CARDS: Every event gets a standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: on its own line. Never place cards inside table cells.\n" +
       "Always format responses with clean, structured markdown and clickable action cards.";
 
     if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
@@ -2300,7 +2314,229 @@
     if(Array.isArray(data.output))return data.output.flatMap(o=>o?.content||[]).map(c=>c?.text||c?.output_text||"").join("");
     return"";
   }
-  function demoResponse(actionId,ctx){
+  /* ── Offline Daily Briefing composer (v61.1.0) ────────────────────────────
+     When no model is connected (Demo mode or provider failover) a briefing
+     must still be a real briefing. This builds the same skeleton the skill
+     asks for, straight from workspace data, so the cockpit never shows an
+     apologetic placeholder instead of the user's day.
+     ──────────────────────────────────────────────────────────────────────── */
+  function shortText(v, max = 70){
+    const str = String(v ?? "").replace(/\s+/g, " ").trim();
+    return str.length > max ? str.slice(0, Math.max(0, max - 1)).trimEnd() + "\u2026" : str;
+  }
+
+  function cleanText(v){
+    return String(v ?? "").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function briefingTimeOfDay(d = new Date()){
+    const h = d.getHours();
+    if(h < 12) return "Morning";
+    if(h < 18) return "Afternoon";
+    return "Evening";
+  }
+
+  function briefingStamp(d = new Date()){
+    try {
+      return d.toLocaleDateString([], { weekday:"long", month:"long", day:"numeric" });
+    } catch(_) {
+      return d.toISOString().slice(0,10);
+    }
+  }
+
+  function briefingEventStart(ev){
+    const raw = ev.start || ev.date || "";
+    if(!raw) return null;
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function briefingHHMM(d){
+    try { return d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }); }
+    catch(_) { return ""; }
+  }
+
+  // "Dec 1" reads better than "2026-12-01" inside prose
+  function briefingShortDate(iso){
+    if(!iso) return "";
+    const d = new Date(iso + (iso.length === 10 ? "T12:00:00" : ""));
+    if(isNaN(d.getTime())) return iso;
+    try { return d.toLocaleDateString([], { month:"short", day:"numeric" }); }
+    catch(_) { return iso; }
+  }
+
+  function buildOfflineBriefing(){
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0,10);
+    const part = briefingTimeOfDay(now);
+    const events = (typeof getCalendarEventsData === "function" ? getCalendarEventsData() : []) || [];
+    const todos  = (typeof getTasksAndTodosData === "function" ? getTasksAndTodosData() : []) || [];
+    const projects = (typeof getProjectsData === "function" ? getProjectsData() : []) || [];
+
+    const isDone = t => /^(completed|done|closed)$/i.test(String(t.status || ""));
+    const dayOf = t => String(t.dueDate || "").slice(0,10);
+
+    const todayEvents = events
+      .map(ev => ({ ev, at: briefingEventStart(ev) }))
+      .filter(x => x.at && x.at.toISOString().slice(0,10) === todayStr)
+      .sort((a,b) => a.at - b.at);
+
+    const overdue = todos.filter(t => !isDone(t) && dayOf(t) && dayOf(t) < todayStr);
+    const dueToday = todos.filter(t => !isDone(t) && dayOf(t) === todayStr);
+    const highOpen = todos.filter(t => !isDone(t) && t.priority === "high" && dayOf(t) !== todayStr);
+
+    // Rank: due today, then overdue (older first), then high priority
+    const ranked = [
+      ...dueToday,
+      ...overdue.slice().sort((a,b) => dayOf(a).localeCompare(dayOf(b))),
+      ...highOpen
+    ];
+    const top = [];
+    const seen = new Set();
+    ranked.forEach(t => {
+      const key = String(t.id || t.title || "");
+      if(top.length >= 3 || seen.has(key)) return;
+      seen.add(key); top.push(t);
+    });
+
+    const activeProjects = projects.filter(p => !/^(completed|archived|done)$/i.test(String(p.status || "active")));
+
+    // ── Header ──────────────────────────────────────────────────────────────
+    let out = `**${part} briefing · ${briefingStamp(now)}**\n\n`;
+
+    if(part === "Evening"){
+      const doneToday = todos.filter(t => isDone(t) && dayOf(t) === todayStr).length;
+      const rolled = dueToday.length + overdue.length;
+      out += `> ${doneToday
+        ? `${doneToday} task${doneToday === 1 ? "" : "s"} cleared today${rolled ? `, ${rolled} still open to carry over` : ", nothing carrying over"}.`
+        : (rolled ? `${rolled} item${rolled === 1 ? "" : "s"} still open — worth triaging before you close out.`
+                  : "Nothing open on the board. Good place to stop.")}\n\n`;
+    } else {
+      const upcoming = todayEvents.filter(x => x.at.getTime() > now.getTime());
+      const head = upcoming[0] || todayEvents[0];
+      const remaining = upcoming.length;
+      const stillToCome = remaining > 1 ? `, with ${remaining - 1} more still to come` : "";
+      out += `> ${head
+        ? (upcoming.length
+            ? `Next up is **${esc(cleanText(shortText(head.ev.title, 60)))}** at ${briefingHHMM(head.at)}${stillToCome}.`
+            : `Today's calendar is behind you — ${todayEvents.length} commitment${todayEvents.length === 1 ? "" : "s"} already done${todayEvents.length > 1 ? "" : ""}.`)
+        : (dueToday.length
+            ? `No events scheduled — the day belongs to your ${dueToday.length} due task${dueToday.length === 1 ? "" : "s"}.`
+            : "Calendar is clear today. Open runway for deep work.")}\n\n`;
+    }
+
+    // ── At a glance ─────────────────────────────────────────────────────────
+    out += `#### ⏱ ${part === "Evening" ? "What today held" : "Today at a glance"}\n\n`;
+    if(todayEvents.length){
+      out += `| Time | Commitment | Prep / context |\n| :--- | :--- | :--- |\n`;
+      todayEvents.slice(0,5).forEach(({ ev, at }) => {
+        const base = ev.location
+          ? shortText(ev.location, 40)
+          : (/deadline/i.test(String(ev.category || "")) ? "deadline" : "—");
+        const past = at.getTime() < now.getTime() ? " · done" : "";
+        out += `| ${briefingHHMM(at)} | **${esc(cleanText(shortText(ev.title, 70)))}** | ${esc(cleanText(base) + past)} |\n`;
+      });
+      out += `\n`;
+    } else {
+      out += `No scheduled events today.\n\n`;
+    }
+
+    // ── Priorities ──────────────────────────────────────────────────────────
+    out += `#### 🎯 ${part === "Evening" ? "First moves tomorrow" : "Top three priorities"}\n\n`;
+    if(top.length){
+      const evening = part === "Evening";
+      top.forEach((t, i) => {
+        const due = dayOf(t);
+        let why;
+        if(evening){
+          // Tomorrow's list: an overdue item is simply the first thing to hit.
+          why = !due ? "no date set — start it tomorrow"
+            : (due < todayStr ? `carried over from **${briefingShortDate(due)}**`
+            : "due tomorrow");
+        } else {
+          why = due === todayStr ? "due today"
+            : (due && due < todayStr ? `overdue since **${briefingShortDate(due)}**`
+            : (t.priority === "high" ? "high priority, no date set" : "open item"));
+        }
+        out += `${i + 1}. **${esc(cleanText(shortText(t.title, 70)))}** — ${why}.\n`;
+      });
+      out += `\n`;
+      top.forEach(t => {
+        const due = dayOf(t) || todayStr;
+        const pr = /^(high|normal|low)$/i.test(String(t.priority)) ? String(t.priority).toLowerCase() : "normal";
+        out += `:::task${JSON.stringify({ title: cleanText(shortText(t.title, 80)), dueDate: due, priority: pr })}:::\n\n`;
+      });
+    } else {
+      out += `No tasks carrying a due date. Pick two focus blocks and protect them:\n\n`;
+      out += `:::task${JSON.stringify({ title: "Focus block 1 — highest-leverage work", dueDate: todayStr, priority: "high" })}:::\n\n`;
+      out += `:::task${JSON.stringify({ title: "Focus block 2 — clear one small backlog item", dueDate: todayStr, priority: "normal" })}:::\n\n`;
+    }
+
+    // ── Open loop ───────────────────────────────────────────────────────────
+    const openLoop = [
+      ...overdue.map(t => ({ t, tag: `overdue — **${briefingShortDate(dayOf(t))}**` })),
+      ...dueToday.map(t => ({ t, tag: "due today" }))
+    ];
+    out += `#### ✅ Open loop\n\n`;
+    if(openLoop.length){
+      openLoop.slice(0,5).forEach(({ t, tag }) => {
+        out += `- [ ] ${esc(cleanText(shortText(t.title, 70)))} — ${tag}\n`;
+      });
+      if(openLoop.length > 5) out += `- [ ] _${openLoop.length - 5} more not shown_\n`;
+      out += `\n`;
+    } else {
+      out += `Nothing overdue — the queue is clear.\n\n`;
+    }
+
+    // ── Workspace signal ────────────────────────────────────────────────────
+    if(activeProjects.length){
+      const p = activeProjects[0];
+      const pct = Number(p.progress) || 0;
+      out += `#### 🍃 Workspace signal\n\n`;
+      out += `**${esc(cleanText(shortText(p.name, 60)))}** is the live project at ${pct}%${activeProjects.length > 1 ? `, one of ${activeProjects.length} active` : ""}. Worth a focused pass today.\n\n`;
+    }
+
+    // ── Next step ───────────────────────────────────────────────────────────
+    out += `#### ➡️ Suggested next step\n\n`;
+    if(overdue.length){
+      out += `Clear the oldest overdue item first — want me to re-plan the week around it (/schedule)?\n`;
+    } else if(todayEvents.length){
+      out += `Want prep notes for **${esc(cleanText(shortText(todayEvents[0].ev.title, 50)))}** before ${briefingHHMM(todayEvents[0].at)}?\n`;
+    } else if(top.length){
+      out += `Shall I break **${esc(cleanText(shortText(top[0].title, 50)))}** into a step-by-step plan?\n`;
+    } else {
+      out += `Want me to block two deep-work slots on your calendar for today?\n`;
+    }
+
+    // Events become one-tap cards, outside the table
+    if(todayEvents.length){
+      out += `\n`;
+      todayEvents.slice(0,5).forEach(({ ev, at }) => {
+        const end = new Date(at.getTime() + 60 * 60 * 1000);
+        const pad = n => String(n).padStart(2, "0");
+        const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+        out += `:::event${JSON.stringify({
+          title: cleanText(shortText(ev.title, 80)),
+          start: iso(at),
+          end: iso(end),
+          category: /deadline/i.test(String(ev.category || "")) ? "deadlines" : "meetings",
+          location: cleanText(shortText(ev.location || "", 60)),
+          description: "From your calendar · daily briefing"
+        })}:::\n\n`;
+      });
+    }
+
+    return out.trim();
+  }
+
+  function demoResponse(actionId,ctx,promptText){
+    // A briefing can arrive as actionId "briefing" (tile / action button) or as
+    // free text through the composer, so check both before falling back.
+    const looksBriefing = actionId === "briefing" ||
+      /run my daily briefing|^\s*\/briefing\b|\bdaily briefing\b/i.test(String(promptText || ""));
+    if(looksBriefing){
+      try { return buildOfflineBriefing(); } catch(_) {}
+    }
     const source=String(ctx.selectedText||ctx.leafText||ctx.slide?.body||ctx.slide?.title||ctx.flyChart?.title||ctx.calcuLeaf?.activeCell?.formula||"").trim();
     if(actionId==="foliage_deck")return JSON.stringify({deckTitle:"PapeRuss AI Demo Deck",slides:[{title:"Demo composition",body:["Connect a Bridge or local model endpoint","ButterflAI will compose real slides from your context"],notes:"This is a wiring preview; no AI model was called.",layout:"title-content"}]});
     if(actionId==="foliage_slide")return JSON.stringify({title:"Demo next slide",body:["Context captured successfully","Preview-before-apply is working"],notes:"No AI model was called in Demo mode.",layout:"title-content"});
@@ -2477,7 +2713,7 @@
       return callBuiltin({ prompt, context, mode, onStream, basePromise });
     }
     if (provider === "demo") {
-      return demoResponse(actionId, context);
+      return demoResponse(actionId, context, prompt);
     }
     
     const controller = new AbortController();
@@ -2715,7 +2951,7 @@
       return callBuiltin({ prompt, context, mode, onStream, basePromise, retrySignal });
     }
     if (provider === "demo") {
-      return demoResponse(actionId, context);
+      return demoResponse(actionId, context, prompt);
     }
     
     const controller = new AbortController();
@@ -2945,7 +3181,7 @@
     if (args.actionId && args.context) {
       console.warn("[ButterflAI Failover] All remote providers unavailable. Falling back to Demo generator.");
       notify("⚠️ Cloud AI unavailable • generating offline suggestion", true);
-      const text = demoResponse(args.actionId, args.context);
+      const text = demoResponse(args.actionId, args.context, args.prompt);
       callProvider.lastActiveProvider = { label: "Offline Demo" };
       return text;
     }
@@ -3455,6 +3691,17 @@
       return;
     }
     const isInline = !!options.inlineOnly;
+
+    // Promote a briefing typed as free text into the real briefing action so
+    // results, badges and follow-up pills all agree on what just happened.
+    if(!isInline && actionId === "ask" && typeof customPrompt === "string" &&
+       /^\s*\/briefing\b|\brun my daily briefing\b|\bdaily briefing\b/i.test(customPrompt)){
+      // Keep what the user actually typed in the transcript; the canonical
+      // briefing instruction lives on the action itself.
+      if(!options.displayPrompt) options.displayPrompt = customPrompt;
+      customPrompt = "";
+      actionId = "briefing";
+    }
 
     if (!isInline && actionId === "ask" && typeof customPrompt === "string" && customPrompt.toLowerCase().startsWith("/image")) {
       const promptText = customPrompt.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
@@ -5344,69 +5591,87 @@
     }
   });
 
-    // Global Keyboard Shortcuts (1, 2, 3, 4, Tab) for Active Socratic Alignment Cards
-  document.addEventListener("keydown", function(e){
-    if (/INPUT|TEXTAREA/.test(e.target?.tagName)) {
-      if (e.key === "Enter" && e.target.classList.contains("custom-inline-input")) {
-        e.preventDefault();
-        const card = e.target.closest(".option-card, .socratic-card, .socratic-alignment-card");
-        const submitBtn = card?.querySelector("[data-ai-grill-submit], [data-grill-select]");
-        if (submitBtn) submitBtn.click();
+    // Global Keyboard Shortcuts for Active Socratic Alignment Cards
+    // Digits pick an option, Arrow keys move the visual focus, Enter confirms the
+    // focused option, Esc blurs it and Tab accepts the recommended default.
+    document.addEventListener("keydown", function(e){
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable) {
+        if (e.key === "Enter" && e.target.classList?.contains("custom-inline-input")) {
+          e.preventDefault();
+          const card = e.target.closest(".option-card, .socratic-card, .socratic-alignment-card");
+          const submitBtn = card?.querySelector("[data-ai-grill-submit], [data-grill-select]");
+          if (submitBtn) submitBtn.click();
+        }
+        return;
       }
-      return;
-    }
 
-    const drawer = document.getElementById("paperussAiDrawer");
-    if (!drawer || !drawer.classList.contains("open")) return;
+      const drawer = document.getElementById("paperussAiDrawer");
+      if (!drawer || !drawer.classList.contains("open")) return;
 
-    // Find active Socratic Alignment card
-    const socraticCards = drawer.querySelectorAll(".socratic-card-container:not(.socratic-collapsed), .socratic-card:not(.socratic-collapsed), .socratic-alignment-card:not(.socratic-collapsed)");
-    if (socraticCards.length) {
-      const activeCard = socraticCards[socraticCards.length - 1];
-      if (activeCard && activeCard.style.pointerEvents !== "none") {
-        const choiceCards = activeCard.querySelectorAll(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card");
-        const k = e.key.toLowerCase();
-        if (k === "1" || k === "a") {
-          if (choiceCards[0]) { e.preventDefault(); choiceCards[0].click(); return; }
-        } else if (k === "2" || (k === "b" && !e.ctrlKey && !e.metaKey)) {
-          if (choiceCards[1]) { e.preventDefault(); choiceCards[1].click(); return; }
-        } else if (k === "3" || (k === "c" && !e.ctrlKey && !e.metaKey)) {
-          if (choiceCards[2]) { e.preventDefault(); choiceCards[2].click(); return; }
-        } else if (k === "4" || (k === "d" && !e.ctrlKey && !e.metaKey)) {
-          if (choiceCards[3]) { e.preventDefault(); choiceCards[3].click(); return; }
-        } else if (e.key === "Tab") {
-          const skipBtn = activeCard.querySelector(".socratic-skip-btn, [data-action='skip'], [data-grill-skip]");
-          if (skipBtn) { e.preventDefault(); skipBtn.click(); return; }
+      // Find active Socratic Alignment card
+      const socraticCards = drawer.querySelectorAll(".socratic-card-container:not(.socratic-collapsed), .socratic-card:not(.socratic-collapsed), .socratic-alignment-card:not(.socratic-collapsed)");
+      if (socraticCards.length) {
+        const activeCard = socraticCards[socraticCards.length - 1];
+        if (activeCard && !activeCard.classList.contains("socratic-chosen")) {
+          const choiceCards = Array.from(activeCard.querySelectorAll(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card"));
+          const focusedIdx = choiceCards.findIndex(c => c.classList.contains("is-focused") || c === document.activeElement);
+
+          if (/^[1-9]$/.test(e.key)) {
+            const idx = parseInt(e.key, 10) - 1;
+            if (choiceCards[idx]) { e.preventDefault(); choiceCards[idx].click(); return; }
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (!choiceCards.length) return;
+            e.preventDefault();
+            const dir = e.key === "ArrowDown" ? 1 : -1;
+            const next = focusedIdx < 0 ? (dir > 0 ? 0 : choiceCards.length - 1) : (focusedIdx + dir + choiceCards.length) % choiceCards.length;
+            choiceCards.forEach((c, i) => c.classList.toggle("is-focused", i === next));
+            choiceCards[next].scrollIntoView({ block: "nearest" });
+            return;
+          }
+          if (e.key === "Enter" && focusedIdx >= 0) {
+            e.preventDefault();
+            choiceCards[focusedIdx].click();
+            return;
+          }
+          if (e.key === "Escape" && focusedIdx >= 0) {
+            e.preventDefault();
+            choiceCards.forEach(c => c.classList.remove("is-focused"));
+            return;
+          }
+          if (e.key === "Tab" && !e.shiftKey) {
+            const skipBtn = activeCard.querySelector(".socratic-skip-btn, [data-action='skip'], [data-grill-skip]");
+            if (skipBtn) { e.preventDefault(); skipBtn.click(); return; }
+          }
         }
       }
-    }
 
-    const cards = drawer.querySelectorAll(".option-card");
-    if (!cards.length) return;
-    const activeCard = cards[cards.length - 1];
-    if (!activeCard || activeCard.style.pointerEvents === "none") return;
+      const cards = drawer.querySelectorAll(".option-card");
+      if (!cards.length) return;
+      const activeCard = cards[cards.length - 1];
+      if (!activeCard || activeCard.style.pointerEvents === "none") return;
 
-    const num = parseInt(e.key, 10);
-    const rows = activeCard.querySelectorAll(".option-row");
-    if (!isNaN(num) && num >= 1 && num <= rows.length) {
-      e.preventDefault();
-      rows.forEach((r, i) => {
-        r.classList.toggle("selected", i === num - 1);
-        const inp = r.querySelector(".custom-inline-input");
-        const ph = r.querySelector(".custom-text-placeholder");
-        if (inp && ph) {
-          if (i === num - 1) { ph.style.display = "none"; inp.style.display = "block"; inp.focus(); }
-          else { inp.style.display = "none"; ph.style.display = "inline"; }
-        }
-      });
-    } else if (e.key === "Enter") {
-      const submitBtn = activeCard.querySelector("[data-ai-grill-submit]");
-      if (submitBtn) {
+      const num = parseInt(e.key, 10);
+      const rows = activeCard.querySelectorAll(".option-row");
+      if (!isNaN(num) && num >= 1 && num <= rows.length) {
         e.preventDefault();
-        submitBtn.click();
+        rows.forEach((r, i) => {
+          r.classList.toggle("selected", i === num - 1);
+          const inp = r.querySelector(".custom-inline-input");
+          const ph = r.querySelector(".custom-text-placeholder");
+          if (inp && ph) {
+            if (i === num - 1) { ph.style.display = "none"; inp.style.display = "block"; inp.focus(); }
+            else { inp.style.display = "none"; ph.style.display = "inline"; }
+          }
+        });
+      } else if (e.key === "Enter") {
+        const submitBtn = activeCard.querySelector("[data-ai-grill-submit]");
+        if (submitBtn) {
+          e.preventDefault();
+          submitBtn.click();
+        }
       }
-    }
-  });
+    });
 
   
   // =========================================================================
@@ -5491,6 +5756,152 @@
     window.addEventListener("scroll", hideRailTooltip, true);
   })();
 
+  /* =========================================================================
+     BUTTERFLAI COMPOSER SCROLL CHEVRON (v61.0.0)
+     A compact pill floating just above the composer card. It reveals the rest
+     of the conversation when the stream is clipped, flips to point up once the
+     user reaches the bottom so they can jump back to the latest message, shows
+     an unread counter for messages that arrived while scrolled away, and can
+     collapse older messages into a digest to make room for new ones.
+     ========================================================================= */
+  const chevronState = { collapsed: false, collapsedCount: 0, unread: 0, atBottom: true };
+  const CHEVRON_PAGE_PX = 0.82;      // scroll ~a viewport per press
+  const CHEVRON_TOP_PX = 28;         // "already at the newest message"
+  const CHEVRON_MIN_OVERFLOW = 26;   // ignore sub-pixel / 1-line overflow
+
+  function getMessagesEl(){ return document.getElementById("paperussAiMessages"); }
+
+  function measureChevron(){
+    const el = getMessagesEl();
+    const btn = document.getElementById("paperussAiScrollChevron");
+    if(!el || !btn) return;
+    const overflow = el.scrollHeight - el.clientHeight;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    chevronState.atBottom = distance <= CHEVRON_TOP_PX;
+    const canScroll = overflow > CHEVRON_MIN_OVERFLOW;
+    const show = canScroll || !!chevronState.collapsedCount;
+
+    btn.dataset.dir = chevronState.atBottom ? "up" : "down";
+    btn.classList.toggle("is-up", chevronState.atBottom);
+    btn.classList.toggle("is-down", !chevronState.atBottom);
+    btn.classList.toggle("is-collapsed", !!chevronState.collapsedCount);
+    btn.classList.toggle("has-unread", chevronState.unread > 0);
+    btn.setAttribute("aria-hidden", show ? "false" : "true");
+    btn.setAttribute("aria-expanded", canScroll ? "true" : "false");
+    btn.tabIndex = show ? 0 : -1;
+    btn.setAttribute("aria-label", chevronState.atBottom
+      ? "Jump to latest message"
+      : (chevronState.unread ? `${chevronState.unread} new message${chevronState.unread===1?"":"s"} — scroll down` : "Show more messages (scroll down)"));
+    btn.title = btn.getAttribute("aria-label");
+
+    const badge = document.getElementById("paperussAiChevronBadge");
+    if(badge){
+      const n = chevronState.unread || chevronState.collapsedCount;
+      badge.hidden = n <= 0;
+      badge.textContent = n > 99 ? "99+" : String(n);
+    }
+    // Icons are re-created by lucide on each swap
+    const icon = btn.querySelector("i, svg");
+    if(icon){
+      icon.setAttribute("data-lucide", chevronState.atBottom ? "chevron-up" : "chevron-down");
+      if(typeof refreshIcons === "function") refreshIcons(btn);
+    }
+  }
+
+  function scrollStreamBy(direction){
+    const el = getMessagesEl();
+    if(!el) return;
+    const page = Math.max(180, el.clientHeight * CHEVRON_PAGE_PX);
+    if(direction === "up"){
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      chevronState.unread = 0;
+    }else{
+      // If we are effectively at the bottom but content above is collapsed,
+      // the first press reveals that digest instead of doing nothing.
+      if(chevronState.atBottom && chevronState.collapsedCount){
+        expandCollapsedMessages();
+        return;
+      }
+      el.scrollTo({ top: Math.min(el.scrollTop + page, el.scrollHeight), behavior: "smooth" });
+    }
+    setTimeout(measureChevron, 260);
+  }
+
+  function collapseOlderMessages(){
+    const el = getMessagesEl();
+    if(!el) return;
+    if(el.querySelector("[data-bf-digest]")) return;
+    const msgs = Array.from(el.querySelectorAll(".paperuss-ai-msg")).filter(m => !m.classList.contains("thinking"));
+    // Keep the last two exchanges readable; collapse everything above them.
+    const keep = 4;
+    const older = msgs.slice(0, Math.max(0, msgs.length - keep));
+    if(older.length < 2) return;
+    const digest = document.createElement("button");
+    digest.type = "button";
+    digest.className = "bf-collapsed-digest";
+    digest.dataset.bfDigest = "1";
+    digest.innerHTML = '<i data-lucide="chevrons-up"></i><span>Show ' + older.length + ' earlier message' + (older.length===1?"":"s") + '</span>';
+    digest.onclick = (ev) => { ev.stopPropagation(); expandCollapsedMessages(); };
+    older.forEach(m => { m.classList.add("bf-msg-collapsed"); m.setAttribute("aria-hidden","true"); });
+    el.insertBefore(digest, older[0]);
+    chevronState.collapsedCount = older.length;
+    if(typeof refreshIcons === "function") refreshIcons(digest);
+    measureChevron();
+  }
+
+  function expandCollapsedMessages(){
+    const el = getMessagesEl();
+    if(!el) return;
+    el.querySelectorAll("[data-bf-digest]").forEach(d => d.remove());
+    el.querySelectorAll(".bf-msg-collapsed").forEach(m => { m.classList.remove("bf-msg-collapsed"); m.removeAttribute("aria-hidden"); });
+    chevronState.collapsedCount = 0;
+    chevronState.unread = 0;
+    measureChevron();
+  }
+
+  function wireScrollChevron(){
+    const btn = document.getElementById("paperussAiScrollChevron");
+    const el = getMessagesEl();
+    if(!btn || !el || btn.dataset.wired) return measureChevron();
+    btn.dataset.wired = "1";
+
+    btn.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      // Long-press / shift-click collapses older turns to free space.
+      if(e.shiftKey){ collapseOlderMessages(); measureChevron(); return; }
+      scrollStreamBy(chevronState.atBottom ? "up" : "down");
+    });
+    // Holding the chevron compacts the stream.
+    let holdTimer = 0;
+    btn.addEventListener("pointerdown", () => {
+      holdTimer = setTimeout(() => { collapseOlderMessages(); measureChevron(); }, 620);
+    });
+    ["pointerup","pointerleave","pointercancel"].forEach(evt =>
+      btn.addEventListener(evt, () => { clearTimeout(holdTimer); })
+    );
+
+    el.addEventListener("scroll", () => {
+      if(chevronState.atBottom) chevronState.unread = 0;
+      measureChevron();
+    }, { passive: true });
+
+    // Track content growth so the unread badge only counts messages that land
+    // while the reader is scrolled away from the newest message.
+    if(typeof ResizeObserver === "function"){
+      let lastCount = el.querySelectorAll(".paperuss-ai-msg").length;
+      const ro = new ResizeObserver(() => {
+        const count = el.querySelectorAll(".paperuss-ai-msg").length;
+        if(count > lastCount && !chevronState.atBottom) chevronState.unread += (count - lastCount);
+        if(count < lastCount) chevronState.unread = 0;
+        lastCount = count;
+        measureChevron();
+      });
+      ro.observe(el);
+    }
+    measureChevron();
+  }
+
+
   function butterflaiAbortError() {
     return new DOMException("The response was stopped.", "AbortError");
   }
@@ -5673,7 +6084,7 @@
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
             <i data-lucide="sun"></i>
-            <span>☀️ Morning Daily Briefing</span>
+            <span>☀️ Daily Briefing</span>
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
             <i data-lucide="book-open"></i>
@@ -5704,6 +6115,10 @@
     </div>
 
     <div class="paperuss-ai-composer">
+      <button type="button" class="paperuss-ai-scroll-chevron" id="paperussAiScrollChevron" data-dir="down" aria-expanded="false" aria-hidden="true" tabindex="-1" aria-label="Show more messages (scroll down)" aria-controls="paperussAiMessages" aria-live="polite" title="Show more messages (scroll down)">
+        <i data-lucide="chevron-down"></i>
+        <span class="bf-chevron-badge" id="paperussAiChevronBadge" hidden></span>
+      </button>
       <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
         <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
         <textarea id="paperussAiPrompt" rows="1" placeholder="Ask ButterflAI, paste screenshot (Ctrl+V), or / for actions..."></textarea>
@@ -5916,7 +6331,7 @@
         const q = rawQuery || fallbackQuery;
         if (!q) { notify("Select text or type a topic after /cite", true); return; }
         addMessage("user", text);
-        p.value = ""; p.style.height = "auto";
+        p.value = ""; if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
         stagedAttachments = []; renderStagedAttachments();
         addMessage("thinking", "Searching Crossref & OpenAlex for verified DOIs…");
         renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
@@ -5938,7 +6353,7 @@
       } else if (text.toLowerCase().startsWith("/references")) {
         const note = getActiveNoteObj();
         addMessage("user", text);
-        p.value = ""; p.style.height = "auto";
+        p.value = ""; if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
         if (!note) {
           addMessage("assistant", "Open or create a Note first so I can compile your **References** Leaf.");
         } else {
@@ -5956,9 +6371,16 @@
         const chLabel = activeCh ? `"${activeCh.title}"` : (state.context?.leafTitle || "the active chapter");
         text = `Work on chapter ${chLabel} of "${chInfo?.noteTitle || "the manuscript"}".\nUser instruction: ${goal}\n\nProvide concrete chapter prose/revisions grounded in the chapter context AND emit 3–5 real peer-reviewed :::citation{"title":"...","authors":"...","year":2024,"source":"...","doi":"..."}::: cards so the user can 1-click cite them into the chapter and build their References Leaf.`;
       }
-      if (text.toLowerCase().startsWith("/grill-me") || text.toLowerCase().startsWith("/grill")) {
-        const topic = text.replace(/^\/grill(?:-me)?/i, "").trim() || (state.context?.leafTitle || state.context?.leafText?.slice(0, 40) || "Project Strategy & System Architecture");
-        text = `Initiate the Socratic Architectural Alignment interview for: "${topic}".\nAnalyze the topic's domain (e.g. presentation deck, software feature, research study, lesson plan, event, or business workflow) and begin with Branch 1 (Scope, Objectives & Target Audience/Audience Framing) tailored specifically to "${topic}". Provide a clear domain-relevant context & trade-off explanation, 2 to 4 distinct options with one recommended, and emit the :::grill{...}::: interactive card.`;
+      if (/^\/(grill-me|grill|align)\b/i.test(text)) {
+        const rawTopic = text.replace(/^\/(?:grill-me|grill|align)/i, "").trim();
+        const selection = (state.context?.selectedText || "").trim();
+        const topic = rawTopic || (state.context?.leafTitle || selection.slice(0, 60) || state.context?.leafText?.slice(0, 60) || "Project Strategy & System Architecture");
+        const focusBits = [];
+        if (selection) focusBits.push(`Ground the first branch in this selected passage: "${selection.slice(0, 600)}".`);
+        text = `Initiate the Socratic Architectural Alignment interview for: "${topic}".\n` +
+          `Step 1 of the interview: detect the topic's domain, then ask Branch 1 only (scope / audience / objectives framing) tailored specifically to "${topic}".\n` +
+          `${focusBits.join(" ")}\n` +
+          `In the chat, give a crisp context & trade-off note plus a one-line rationale for your recommended option. Then emit exactly one interactive :::grill{...}::: card with fields topic, domain, branch, step, totalSteps, question, context, and 2-4 options (title, recommended, desc, impact). Keep option titles short and descriptions under 160 characters.`;
       } else if (text.toLowerCase().startsWith("/matrix")) {
         const topic = text.replace(/^\/matrix/i, "").trim() || "Emerging Artificial Intelligence Paradigms";
         text = `Act as an expert researcher. Conduct a comprehensive literature review matrix on: "${topic}".\n\nStructure your response as follows:\n### 📂 Research Overview\nA concise 2-paragraph theoretical background and rationale.\n\n### 📊 Comparative Literature Matrix\n| Dimension / Study | Core Finding | Methodology | Practical Implication |\n| :--- | :--- | :--- | :--- |\n| [Item 1] | [Summary] | [Design] | [Impact] |\n| [Item 2] | [Summary] | [Design] | [Impact] |\n| [Item 3] | [Summary] | [Design] | [Impact] |\n\n### 🔬 Critical Gaps & Synthesis\n- Theoretical gap analysis\n- Methodological limitations in existing literature\n- Opportunities for empirical investigation\n\n### 🎯 Actionable Research Steps\n1. [Step 1]\n2. [Step 2]\n3. [Step 3]`;
@@ -5966,7 +6388,10 @@
         const topic = text.replace(/^\/study/i, "").trim() || "Educational Technology Implementation & Outcomes";
         text = `Develop a structured academic proposal outline for the study titled: "${topic}".\n\nFormat strictly with '### ' headings for each of the following sections so they can be parsed into separate Leaf documents:\n\n### 📖 Introduction & Background\nContextual background, urgency of the problem, and institutional relevance.\n\n### ❓ Statement of the Problem & Research Questions\nCentral problem statement followed by 3–4 specific, measurable research questions.\n\n### 📐 Theoretical & Conceptual Framework\nGuiding theories, paradigm models, and variable relationships.\n\n### 🛠 Methodology & Instrumentation\nResearch design, target respondents/sampling, data collection instruments, and statistical treatments.\n\n### 📚 Key Literature & References\nCurated foundational citations and academic studies supporting the investigation.`;
       } else if (text.toLowerCase().startsWith("/briefing")) {
-        text = "Generate my morning daily executive briefing reviewing today's schedule, priority tasks, and key focus.";
+        let extra = text.replace(/^\/briefing/i, "").trim();
+        extra = extra.replace(/^(?:focus(?:ed)?\s+(?:this\s+)?on|about|regarding|for)\s*:?\s*/i, "").trim();
+        text = "Run my Daily Briefing: " + (extra ? "focus this on " + extra + ". " : "") +
+          "Review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.";
       } else if (text.toLowerCase().startsWith("/brief")) {
         const topic = text.replace(/^\/brief/i, "").trim() || "Executive Research Strategy & Findings";
         text = `Condense the key research findings on "${topic}" into a 5-slide Foliage presentation deck.\n\nUse the following slide format separated by horizontal rules (---):\n\n### Slide 1: Title & Theoretical Rationale\n- Subtitle: Executive Research Brief\n- Problem statement & core premise\n\n---\n\n### Slide 2: Empirical Framework\n- Key variables & baseline metrics\n- Research design & participant profile\n\n---\n\n### Slide 3: Findings & Evidence\n- Primary thematic discoveries\n- Quantitative / qualitative indicators\n\n---\n\n### Slide 4: Strategic Implications\n- Impact on organizational performance & workflow\n- Policy / implementation recommendations\n\n---\n\n### Slide 5: Action Plan & Next Steps\n- Implementation timeline\n- Key deliverables & evaluation checkpoints`;
@@ -5983,7 +6408,7 @@
         renderComposer();
         scrollMessages();
         p.value = "";
-        p.style.height = "auto";
+        if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
         stagedAttachments = [];
         renderStagedAttachments();
         saveCurrentThread();
@@ -5998,9 +6423,11 @@
       }
 
       p.value = "";
-      p.style.height = "auto";
+      p.style.height = "";
+      p.classList.remove("is-expanded", "is-maxed");
       stagedAttachments = [];
       renderStagedAttachments();
+      if (typeof window.paperussAiAutoGrowPrompt === "function") try { window.paperussAiAutoGrowPrompt(p); } catch(_) {}
 
       if (state.busy) {
         try { state.abort?.abort(); } catch(e){}
@@ -6047,6 +6474,9 @@
         return;
       }
       if (e.target.closest("#paperussAiPrompt") && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        // While the "/" action palette is open, Enter belongs to the highlighted action.
+        if (window.__bfPaletteHandledEnter) return;
+        if (document.querySelector("#paperussAiComposerCard .paperuss-ai-popup-menu")) return;
         e.preventDefault();
         submitCurrentPrompt();
       }
@@ -6055,22 +6485,52 @@
     // Direct listener on prompt input: Enter, Auto-expand & Clipboard Paste
     const directP = d.querySelector("#paperussAiPrompt");
     if (directP) {
-      // Dynamic multi-line auto-expand up to 280px
-      directP.addEventListener("input", () => {
-        directP.style.height = "auto";
-        const newH = Math.min(280, Math.max(52, directP.scrollHeight));
-        directP.style.height = newH + "px";
-      });
+      // Row-based auto-expand: 1 row by default, growing up to +5 extra rows
+      // (6 visible lines total) before the textarea starts scrolling.
+      const BF_PROMPT_MAX_ROWS = 6; // 1 base row + 5 extra lines requested
+      const autoGrowPrompt = (el) => {
+        if (!el) return;
+        const cs = window.getComputedStyle ? getComputedStyle(el) : null;
+        const rawLh = cs ? parseFloat(cs.lineHeight) : NaN;
+        const rawFs = cs ? parseFloat(cs.fontSize) : NaN;
+        const lineH = Number.isFinite(rawLh) ? rawLh : (Number.isFinite(rawFs) ? rawFs * 1.45 : 19);
+        const padT = cs ? (parseFloat(cs.paddingTop) || 0) : 0;
+        const padB = cs ? (parseFloat(cs.paddingBottom) || 0) : 0;
+        const border = cs ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0) : 0;
+        const minRows = Math.max(1, parseInt(el.dataset.minRows || "1", 10) || 1);
+        const maxRows = Math.max(minRows, parseInt(el.dataset.maxRows || String(BF_PROMPT_MAX_ROWS), 10) || BF_PROMPT_MAX_ROWS);
+        const minH = lineH * minRows + padT + padB + border;
+        const maxH = lineH * maxRows + padT + padB + border;
+        el.style.height = "auto";
+        const next = Math.min(maxH, Math.max(minH, el.scrollHeight + border));
+        el.style.height = Math.round(next) + "px";
+        el.style.overflowY = el.scrollHeight > maxH + 1 ? "auto" : "hidden";
+        el.classList.toggle("is-expanded", next > minH + 1);
+        el.classList.toggle("is-maxed", el.scrollHeight > maxH + 1);
+      };
+      directP.dataset.maxRows = directP.dataset.maxRows || String(BF_PROMPT_MAX_ROWS);
+      directP.dataset.minRows = directP.dataset.minRows || "1";
+      window.paperussAiAutoGrowPrompt = autoGrowPrompt;
+      window.paperussAiResetPromptHeight = (el) => {
+        const node = el || document.getElementById("paperussAiPrompt");
+        if (!node) return;
+        node.style.height = "";
+        node.classList.remove("is-expanded", "is-maxed");
+        node.style.overflowY = "";
+        autoGrowPrompt(node);
+      };
+      directP.addEventListener("input", () => autoGrowPrompt(directP));
+      // Grow when text is injected programmatically (chips, drag/drop, custom answers)
+      directP.addEventListener("paperuss:prompt-autogrow", () => autoGrowPrompt(directP));
+      requestAnimationFrame(() => autoGrowPrompt(directP));
 
       directP.onkeydown = (e) => {
+        const paletteOpen = !!document.querySelector("#paperussAiComposerCard .paperuss-ai-popup-menu");
         if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          if (paletteOpen || window.__bfPaletteHandledEnter) return; // palette handles Enter
           e.preventDefault();
           submitCurrentPrompt();
         }
-      };
-      directP.oninput = () => {
-        directP.style.height = "auto";
-        directP.style.height = `${Math.min(130, Math.max(24, directP.scrollHeight))}px`;
       };
       directP.onpaste = (e) => {
         const items = Array.from(e.clipboardData?.items || []);
@@ -6977,7 +7437,18 @@
         return;
       }
       const a=e.target.closest("[data-ai-action]");
-      if(a){void runAction(a.dataset.aiAction);return;}
+      if(a){
+        const rail=a.parentElement;
+        if(rail){
+          rail.querySelectorAll("[data-ai-action]").forEach(b=>{
+            const on=b===a;
+            b.classList.toggle("is-active", on);
+            b.setAttribute("aria-pressed", on?"true":"false");
+          });
+        }
+        void runAction(a.dataset.aiAction);
+        return;
+      }
       const createAllEvBtn=e.target.closest("[data-create-all-events]");
       if(createAllEvBtn){
         try{
@@ -7357,33 +7828,45 @@
         e.preventDefault();
         e.stopPropagation();
         const choiceCard = grillSelectBtn.closest(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card") || grillSelectBtn;
-        const selectedOpt = choiceCard.dataset.grillSelect || choiceCard.dataset.choiceTitle || choiceCard.querySelector(".tile-title, .choice-headline span, .choice-title span")?.textContent?.replace(/^Option\s+[A-Z]\s*[-–—:]\s*/i, "").trim() || "Selected Option";
+        const card = choiceCard.closest(".socratic-card, .socratic-alignment-card, .paperuss-ai-action-card.grill-me");
+        if (card && card.classList.contains("socratic-chosen")) return;
+        if (card && card.dataset.grillBusy === "1") return;
+
+        const selectedOpt = choiceCard.dataset.grillSelect || choiceCard.dataset.choiceTitle || choiceCard.querySelector(".tile-title")?.textContent?.trim() || "Selected Option";
         const optLetter = choiceCard.dataset.choice || choiceCard.dataset.grillOptLetter || "A";
-        const branch = choiceCard.dataset.grillBranch || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.branch || "Design Decision";
-        const topic = choiceCard.dataset.grillTopic || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.topic || "System Architecture";
-        const step = parseInt(choiceCard.dataset.grillStep || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.step || 1, 10);
-        const totalSteps = parseInt(choiceCard.dataset.grillTotal || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.totalSteps || 4, 10);
-        
+        const branch = choiceCard.dataset.grillBranch || card?.dataset.branch || "Design Decision";
+        const topic = choiceCard.dataset.grillTopic || card?.dataset.topic || "System Architecture";
+        const step = parseInt(choiceCard.dataset.grillStep || card?.dataset.step || 1, 10);
+        const totalSteps = parseInt(choiceCard.dataset.grillTotal || card?.dataset.totalSteps || 4, 10);
+        const isRecommended = choiceCard.classList.contains("is-recommended");
+
         // Visual feedback on the selected card
-        const activeCard = choiceCard.closest(".socratic-card, .socratic-alignment-card, .paperuss-ai-action-card.grill-me");
-        if (activeCard) {
-          activeCard.classList.add("socratic-chosen");
-          activeCard.querySelectorAll(".socratic-choice, .socratic-choice-card").forEach(c => {
-            if (c === choiceCard) c.classList.add("selected");
-            else c.classList.remove("selected");
+        if (card) {
+          card.dataset.grillBusy = "1";
+          card.classList.add("socratic-chosen");
+          card.querySelectorAll(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card").forEach(c => {
+            const picked = c === choiceCard;
+            c.classList.toggle("selected", picked);
+            c.classList.toggle("is-dimmed", !picked);
+            c.setAttribute("aria-checked", picked ? "true" : "false");
           });
-          activeCard.dataset.selectedVal = `Option ${optLetter}: ${selectedOpt}`;
+          card.dataset.selectedVal = `Option ${optLetter}: ${selectedOpt}`;
+          card.dataset.selectedLetter = optLetter;
+          card.dataset.selectedRecommended = isRecommended ? "1" : "0";
+          const pill = card.querySelector(".grill-status-pill");
+          if (pill) { pill.hidden = false; pill.innerHTML = '<i data-lucide="check"></i><span>Locked · Option ' + esc(optLetter) + '</span>'; }
+          if (typeof refreshIcons === "function") refreshIcons(card);
         }
 
         // Collapse all previous answered Socratic cards into compact 1-line accordions
         const drawer = document.getElementById("paperussAiDrawer") || document.querySelector(".paperuss-ai-timeline, #aiTimeline, .ai-chat-thread");
         if (drawer) {
           drawer.querySelectorAll(".socratic-card, .socratic-alignment-card").forEach(sc => {
-            if (sc !== activeCard || sc.classList.contains("socratic-chosen")) {
+            if (sc !== card || sc.classList.contains("socratic-chosen")) {
               const scBranch = sc.dataset.branch || sc.querySelector(".prompt-badge, .socratic-step-pill")?.textContent?.trim() || "Decision";
               const scChosen = sc.dataset.selectedVal || `Option ${optLetter}: ${selectedOpt}`;
               sc.classList.add("socratic-collapsed");
-              
+
               if (!sc.querySelector(".socratic-collapsed-summary")) {
                 const summaryEl = document.createElement("div");
                 summaryEl.className = "socratic-collapsed-summary";
@@ -7400,11 +7883,14 @@
           });
         }
 
-        const responseText = `I select Option ${optLetter}: ${selectedOpt}.\n\nPlease proceed to the next branch of our /grill-me alignment for "${topic}".`;
-        
+        const responseText = `I select Option ${optLetter}: ${selectedOpt}.` +
+          (isRecommended ? " (I'm taking your recommended path.)" : "") +
+          `\n\nPlease proceed to the next branch of our /grill-me alignment for "${topic}".` +
+          (step >= totalSteps ? "\nAll branches are now resolved — synthesize the final Master Blueprint." : "");
+
         if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
         if (typeof ButterflaiEmotion !== "undefined") try { ButterflaiEmotion.set("thinking"); } catch(_) {}
-        
+
         saveCurrentThread();
         void runAction("ask", responseText, { displayPrompt: `✅ Selected Option ${optLetter}: ${selectedOpt}` });
         return;
@@ -7417,12 +7903,14 @@
         e.stopPropagation();
         const card = summaryToggle.closest(".socratic-card, .socratic-alignment-card");
         if (card) {
-          card.classList.toggle("expanded");
+          const nowExpanded = card.classList.toggle("expanded");
+          summaryToggle.setAttribute("aria-expanded", nowExpanded ? "true" : "false");
           const icon = card.querySelector(".socratic-summary-toggle i");
           if (icon) {
-            icon.setAttribute("data-lucide", card.classList.contains("expanded") ? "chevron-up" : "chevron-down");
+            icon.setAttribute("data-lucide", nowExpanded ? "chevron-up" : "chevron-down");
             if (typeof refreshIcons === "function") refreshIcons(card);
           }
+          if (!nowExpanded) card.querySelectorAll(".socratic-tile.is-focused").forEach(t => t.classList.remove("is-focused"));
         }
         return;
       }
@@ -7443,7 +7931,16 @@
         
         if (card) {
           card.dataset.selectedVal = `Option ${optLetter}: ${recVal} (Default)`;
-          card.classList.add("socratic-collapsed");
+          card.dataset.grillBusy = "1";
+          card.classList.add("socratic-chosen", "socratic-collapsed");
+          card.querySelectorAll(".socratic-tile, .socratic-choice-btn").forEach(c => {
+            const picked = c === recChoice;
+            c.classList.toggle("selected", picked);
+            c.classList.toggle("is-dimmed", !picked);
+            c.setAttribute("aria-checked", picked ? "true" : "false");
+          });
+          const pill = card.querySelector(".grill-status-pill");
+          if (pill) { pill.hidden = false; pill.innerHTML = '<i data-lucide="check"></i><span>Default · Option ' + esc(optLetter) + '</span>'; if (typeof refreshIcons === "function") refreshIcons(pill); }
           if (!card.querySelector(".socratic-collapsed-summary")) {
             const summaryEl = document.createElement("div");
             summaryEl.className = "socratic-collapsed-summary";
@@ -7539,8 +8036,13 @@
         e.stopPropagation();
         const p = d.querySelector("#paperussAiPrompt");
         if (p) {
-          p.value = `My decision for ${grillCustomBtn.dataset.grillCustom}: `;
+          const branchNm = grillCustomBtn.dataset.grillCustom || "this branch";
+          p.value = `My decision for ${branchNm}: `;
           p.focus();
+          p.setSelectionRange(p.value.length, p.value.length);
+          p.dispatchEvent(new Event("input", { bubbles: true }));
+          p.dispatchEvent(new CustomEvent("paperuss:prompt-autogrow", { bubbles: true }));
+          if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
         }
         return;
       }
@@ -8470,13 +8972,14 @@
       const q=filter.toLowerCase().replace(/^\//,"");
       const commands=[
         {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: "},
-        {cmd:"/briefing",desc:"☀️ Morning daily briefing & schedule overview",icon:"sun",prompt:"Generate my morning daily executive briefing reviewing today's schedule, priority tasks, and key focus."},
+        {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
         {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: "},
         {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite "},
         {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"book-open-check",prompt:"/chapter "},
         {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references"},
         {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"book-open-check",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: "},
         {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me "},
+        {cmd:"/align",desc:"🏛️ Branch-by-branch decision alignment (alias of /grill-me)",icon:"git-fork",prompt:"/align "},
         {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"graduation-cap",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: "},
         {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"book-open-check",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: "},
         {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"graduation-cap",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: "},
@@ -8513,27 +9016,57 @@
       if(!popupMenu){
         popupMenu=document.createElement("div");
         popupMenu.className="paperuss-ai-popup-menu";
+        popupMenu.setAttribute("role","listbox");
+        popupMenu.setAttribute("aria-label","ButterflAI actions");
         pInput.closest(".paperuss-ai-composer-card")?.prepend(popupMenu);
       }
-      popupMenu.innerHTML=commands.map(c=>`<div class="paperuss-ai-popup-item" data-popup-cmd="${esc(c.cmd)}" data-popup-action="${esc(c.action||'')}" data-popup-prompt="${esc(c.prompt||'')}">
+      popupMenu.dataset.activeIndex = "0";
+      if(!commands.length){
+        popupMenu.innerHTML = `<div class="paperuss-ai-popup-empty">No action matches “/${esc(q)}” — press Esc to clear</div>`;
+        return;
+      }
+      popupMenu.innerHTML=commands.map((c,i)=>`<div class="paperuss-ai-popup-item${i===0?" is-active":""}" role="option" aria-selected="${i===0}" data-popup-cmd="${esc(c.cmd)}" data-popup-action="${esc(c.action||'')}" data-popup-prompt="${esc(c.prompt||'')}">
         <span class="popup-icon"><i data-lucide="${c.icon}"></i></span>
         <strong>${esc(c.cmd)}</strong>
         <span class="popup-desc">${esc(c.desc)}</span>
       </div>`).join("");
       fitCommandPalette();
       refreshIcons(popupMenu);
+      const activatePopupItem = (item) => {
+        if(!item) return;
+        const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
+        removePopupMenu();
+        pInput.value="";
+        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
+        if(act==="clear"){clearConversation();return;}
+        if(act==="export_md"){exportThreadToMarkdown();return;}
+        if(act){runAction(act);return;}
+        if(pr){pInput.value=pr;pInput.focus();return;}
+      };
       popupMenu.querySelectorAll("[data-popup-cmd]").forEach(item=>{
-        item.onclick=(ev)=>{
-          ev.stopPropagation();
-          const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
-          removePopupMenu();
-          pInput.value="";
-          if(act==="clear"){clearConversation();return;}
-          if(act==="export_md"){exportThreadToMarkdown();return;}
-          if(act){runAction(act);return;}
-          if(pr){pInput.value=pr;pInput.focus();return;}
-        };
+        item.onclick=(ev)=>{ ev.stopPropagation(); activatePopupItem(item); };
       });
+      window.paperussAiPopupActivate = activatePopupItem;
+      window.paperussAiPopupMove = (delta) => {
+        const items = Array.from(popupMenu?.querySelectorAll("[data-popup-cmd]") || []);
+        if(!items.length) return;
+        const current = items.findIndex(el => el.classList.contains("is-active"));
+        const next = (current + delta + items.length) % items.length;
+        items.forEach((el,i)=>{ el.classList.toggle("is-active", i===next); el.setAttribute("aria-selected", i===next ? "true" : "false"); });
+        items[next].scrollIntoView({ block: "nearest" });
+        popupMenu.dataset.activeIndex = String(next);
+      };
+      window.paperussAiPopupAccept = () => {
+        const items = Array.from(popupMenu?.querySelectorAll("[data-popup-cmd]") || []);
+        if(!items.length) return false;
+        const active = items.find(el => el.classList.contains("is-active")) || items[0];
+        // Mark this Enter as consumed so the composer's send handler ignores it
+        // even if it is invoked before the palette's own listener.
+        window.__bfPaletteHandledEnter = true;
+        setTimeout(() => { window.__bfPaletteHandledEnter = false; }, 0);
+        activatePopupItem(active);
+        return true;
+      };
     }
 
     if(cmdBtn){
@@ -8553,13 +9086,27 @@
           removePopupMenu();
         }
       });
-      pInput.addEventListener("keydown",e=>{
-        if (e.key === "Escape" && popupMenu) {
-          removePopupMenu();
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      });
+      pInput.addEventListener("keydown",e=>{
+        const paletteOpen = !!popupMenu && popupMenu.isConnected;
+        if(e.key==="Escape"){
+          removePopupMenu();
+          if(paletteOpen){ e.preventDefault(); e.stopPropagation(); }
+          return;
+        }
+        if(!paletteOpen) return;
+        if(e.key==="ArrowDown" || e.key==="ArrowUp"){
+          e.preventDefault();
+          if(typeof window.paperussAiPopupMove === "function") window.paperussAiPopupMove(e.key==="ArrowDown" ? 1 : -1);
+          return;
+        }
+        if(e.key==="Enter" && !e.shiftKey && !e.isComposing){
+          // Enter while the "/" palette is open picks the highlighted action
+          // instead of submitting a half-typed command.
+          if(typeof window.paperussAiPopupAccept === "function" && window.paperussAiPopupAccept()){
+            e.preventDefault(); e.stopPropagation();
+          }
+        }
+      }, true);
     }
 
     // Escape and drawer closure dismiss nested popovers before the drawer itself.
@@ -8744,6 +9291,8 @@
     requestAnimationFrame(()=>{
       if (!state.open || !d.classList.contains("open")) return;
       captureContext({preserveScope:false});
+      wireScrollChevron();
+      measureChevron();
       d.querySelector("#paperussAiPrompt")?.focus();
     });
   }
@@ -8799,7 +9348,14 @@
       if (nameSpan) nameSpan.textContent = pName;
     }
   }
-  function renderActions(){const el=document.getElementById("paperussAiActions");if(!el)return;el.innerHTML=actionList().map(id=>{const a=ACTIONS[id];return`<button type="button" data-ai-action="${id}" title="${esc(a.prompt)}"><i data-lucide="${a.icon}"></i><span>${esc(a.label)}</span></button>`}).join("");refreshIcons()}
+  function renderActions(){
+    const el=document.getElementById("paperussAiActions");if(!el)return;
+    el.setAttribute("role","toolbar");
+    el.setAttribute("aria-label","ButterflAI actions for the active context");
+    el.setAttribute("data-context-kind", String(state.context?.kind || "document"));
+    el.innerHTML=actionList().map(id=>{const a=ACTIONS[id];return`<button type="button" data-ai-action="${id}" aria-pressed="false" title="${esc(a.prompt)}"><i data-lucide="${a.icon}"></i><span>${esc(a.label)}</span></button>`}).join("");
+    refreshIcons(el);
+  }
 
   // ── ButterflAI Image Post-Processing & Export Engine ───────────────────────
   async function exportButterflaiImage(url, format = 'png', card = null) {
@@ -8914,70 +9470,103 @@
   });
 
   function generateGrillCardHtml(data) {
-    const letters = ['A', 'B', 'C', 'D', 'E'];
-    const step = parseInt(data.step || 1, 10);
-    const totalSteps = parseInt(data.totalSteps || 4, 10);
+    data = data && typeof data === "object" ? data : {};
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const step = parseInt(data.step || 1, 10) || 1;
+    const totalSteps = Math.max(1, parseInt(data.totalSteps || 4, 10) || 4);
+    const safeStep = Math.min(Math.max(step, 1), totalSteps);
     const topic = data.topic || "Socratic Alignment";
     const branch = data.branch || "Scope, Objectives & Target Audience";
     const question = data.question || "Which overall framing best matches your vision?";
+    const context = data.context || data.rationale || data.tradeoffs || data.tradeOffs || "";
+    const domain = data.domain || "";
     const rawOpts = Array.isArray(data.options) && data.options.length ? data.options : [
       { title: "Standard Option A", recommended: true, desc: "Focused, practical approach." },
       { title: "Standard Option B", recommended: false, desc: "Comprehensive approach." }
     ];
 
     function escH(s) {
-      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
+
+    const isFinalStep = safeStep >= totalSteps;
+    const canSynthesize = data.canSynthesize === true || isFinalStep;
+
+    const progressDots = Array.from({ length: totalSteps }, (_, i) => {
+      const done = i + 1 < safeStep;
+      const current = i + 1 === safeStep;
+      return '<span class="grill-step-dot' + (done ? ' is-done' : '') + (current ? ' is-current' : '') + '" aria-hidden="true"></span>';
+    }).join('');
 
     const optionsHtml = rawOpts.map((opt, index) => {
       const letter = letters[index] || String.fromCharCode(65 + index);
       const rawTitle = typeof opt === "string" ? opt : (opt.title || opt.name || opt.label || ("Option " + letter));
-      let isRec = typeof opt === "object" ? !!opt.recommended : rawTitle.toLowerCase().includes("(recommended)");
-      if (rawTitle.startsWith("(Recommended)")) isRec = true;
-      const cleanTitle = rawTitle.replace(/^\(Recommended\)\s*/i, "").replace(/^[A-Z][\.\-–—:]\s*/i, "").replace(/^Option\s+[A-Z][\.\-–—:]\s*/i, "").trim();
-      const desc = typeof opt === "object" ? (opt.desc || opt.rationale || opt.subtitle || opt.description || "") : "";
-      const headlineText = `Option ${letter} – ${cleanTitle}`;
+      let isRec = typeof opt === "object" ? !!opt.recommended : /\(recommended\)/i.test(rawTitle);
+      if (/^\(Recommended\)/.test(rawTitle)) isRec = true;
+      const cleanTitle = rawTitle
+        .replace(/^\(Recommended\)\s*/i, "")
+        .replace(/^Option\s+[A-Z]\s*[-–—:.)]\s*/i, "")
+        .replace(/^[A-Z][.)\-–—:]\s*/, "")
+        .trim();
+      const rawDesc = typeof opt === "object" ? (opt.desc || opt.description || opt.rationale || opt.subtitle || "") : "";
+      const desc = String(rawDesc || "").replace(/^\(Recommended\)\s*/i, "").trim();
+      const impact = typeof opt === "object" ? (opt.impact || opt.tradeoff || opt.tradeOff || "") : "";
 
-      const tileBg = isRec ? '#faf5ff' : '#f8fafc';
-      const tileBorder = isRec ? '#c4b5fd' : '#e2e8f0';
-      const badgeBg = isRec ? '#7c3aed' : '#ffffff';
-      const badgeBorder = isRec ? '#7c3aed' : '#cbd5e1';
-      const badgeColor = isRec ? '#ffffff' : '#475569';
+      return '<button type="button" class="socratic-tile grill-option' + (isRec ? ' is-recommended' : '') + '"' +
+        ' role="radio" aria-checked="false" data-choice="' + letter + '"' +
+        ' data-choice-title="' + escH(cleanTitle) + '"' +
+        ' data-grill-select="' + escH(cleanTitle) + '"' +
+        ' data-grill-opt-letter="' + letter + '"' +
+        ' data-grill-branch="' + escH(branch) + '"' +
+        ' data-grill-topic="' + escH(topic) + '"' +
+        ' data-grill-step="' + safeStep + '" data-grill-total="' + totalSteps + '">' +
+        '<span class="tile-badge" aria-hidden="true">' + letter + '</span>' +
+        '<span class="tile-body">' +
+          '<span class="tile-title-row">' +
+            '<span class="tile-title">' + escH(cleanTitle) + '</span>' +
+            (isRec ? '<span class="tile-rec-badge"><span aria-hidden="true">★</span> Recommended</span>' : '') +
+          '</span>' +
+          (desc ? '<span class="tile-desc">' + escH(desc) + '</span>' : '') +
+          (impact ? '<span class="tile-impact"><span class="tile-impact-label">Trade-off</span> ' + escH(impact) + '</span>' : '') +
+        '</span>' +
+        '<span class="tile-kbd" aria-hidden="true">' + (index < 9 ? String(index + 1) : '') + '</span>' +
+      '</button>';
+    }).join('');
 
-      return `    <button type="button" class="socratic-tile ${isRec ? 'is-recommended' : ''}" data-choice="${letter}" data-choice-title="${escH(cleanTitle)}" data-grill-select="${escH(cleanTitle)}" data-grill-opt-letter="${letter}" data-grill-branch="${escH(branch)}" data-grill-topic="${escH(topic)}" data-grill-step="${step}" data-grill-total="${totalSteps}" style="text-align:left!important;display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:10px!important;width:100%!important;box-sizing:border-box!important;padding:10px 12px!important;background:${tileBg}!important;border:1px solid ${tileBorder}!important;border-radius:8px!important;cursor:pointer!important;margin:0!important;">
-      <div class="tile-badge" style="display:flex!important;align-items:center!important;justify-content:center!important;width:24px!important;height:24px!important;min-width:24px!important;flex-shrink:0!important;background:${badgeBg}!important;border:1px solid ${badgeBorder}!important;border-radius:6px!important;font-size:12px!important;font-weight:700!important;color:${badgeColor}!important;margin-top:1px!important;">${letter}</div>
-      <div class="tile-body" style="display:flex!important;flex-direction:column!important;gap:3px!important;flex-grow:1!important;text-align:left!important;min-width:0!important;">
-        <div class="tile-title-row" style="display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center!important;width:100%!important;gap:4px!important;">
-          <span class="tile-title" style="font-size:12.5px!important;font-weight:700!important;text-align:left!important;color:#1e293b!important;">${escH(headlineText)}</span>
-          ${isRec ? '<span class="tile-rec-badge" style="font-size:10px!important;font-weight:700!important;padding:2px 6px!important;border-radius:4px!important;background:#ede9fe!important;color:#7c3aed!important;text-transform:uppercase!important;white-space:nowrap!important;">★ Recommended</span>' : ''}
-        </div>
-        ${desc ? `<div class="tile-desc" style="font-size:11.5px!important;line-height:1.35!important;text-align:left!important;color:#64748b!important;margin:0!important;">${escH(desc)}</div>` : ''}
-      </div>
-    </button>`;
-    }).join('\n');
-
-    return `<div class="socratic-card-container socratic-card" data-topic="${escH(topic)}" data-branch="${escH(branch)}" data-step="${step}" data-total-steps="${totalSteps}" style="text-align:left!important;display:flex!important;flex-direction:column!important;gap:10px!important;width:100%!important;box-sizing:border-box!important;background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:12px!important;padding:12px!important;box-shadow:0 1px 4px rgba(0,0,0,0.04)!important;margin:10px 0!important;">
-  <div class="socratic-header-row" style="display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center!important;width:100%!important;text-align:left!important;gap:8px!important;">
-    <span class="socratic-title" style="font-size:12px!important;font-weight:700!important;text-align:left!important;display:inline-flex!important;align-items:center!important;gap:6px!important;color:#1e293b!important;">🏛️ ${escH(branch)}</span>
-    <span class="socratic-step-pill" style="font-size:11px!important;font-weight:600!important;color:#64748b!important;background:#f1f5f9!important;padding:2px 7px!important;border-radius:10px!important;white-space:nowrap!important;">Step ${step} of ${totalSteps}</span>
-  </div>
-  
-  <div class="socratic-question-text" style="font-size:13px!important;font-weight:600!important;text-align:left!important;line-height:1.4!important;margin:0!important;width:100%!important;color:#334155!important;">
-    ${escH(question)}
-  </div>
-
-  <div class="socratic-options-grid" style="display:flex!important;flex-direction:column!important;gap:8px!important;width:100%!important;text-align:left!important;">
-${optionsHtml}
-  </div>
-
-  <!-- Bottom Utility Bar -->
-  <div class="socratic-footer-toolbar" style="display:flex!important;flex-direction:row!important;gap:6px!important;padding-top:6px!important;width:100%!important;border-top:1px solid #f1f5f9!important;justify-content:flex-start!important;flex-wrap:wrap!important;">
-    <button type="button" class="socratic-tool-btn" data-action="skip" data-grill-skip="${escH(topic)}" data-grill-branch="${escH(branch)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">⏭ Skip Branch</button>
-    ${data.allowCustom !== false ? `<button type="button" class="socratic-tool-btn" data-action="custom" data-grill-custom="${escH(branch)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">✏️ Custom Blend</button>` : ''}
-    ${data.canSynthesize ? `<button type="button" class="socratic-tool-btn" data-action="synthesize" data-grill-synthesize="${escH(topic)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">📄 Synthesize Leaf</button>` : ''}
-    <button type="button" class="socratic-tool-btn" data-action="materialize" data-grill-materialize="${escH(topic)}" data-grill-branch="${escH(branch)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">🍃 Materialize</button>
-  </div>
-</div>`;
+    return '<div class="socratic-card-container socratic-card grill-card" data-topic="' + escH(topic) + '"' +
+      ' data-branch="' + escH(branch) + '" data-step="' + safeStep + '" data-total-steps="' + totalSteps + '"' +
+      ' data-grill-domain="' + escH(domain) + '" role="group" aria-label="Socratic alignment: ' + escH(branch) + '">' +
+      '<div class="grill-card-glow" aria-hidden="true"></div>' +
+      '<div class="socratic-header-row grill-head">' +
+        '<span class="socratic-title grill-title">' +
+          '<span class="grill-flame" aria-hidden="true">🔥</span>' +
+          '<span class="grill-title-copy">' +
+            '<span class="grill-branch">' + escH(branch) + '</span>' +
+            '<span class="grill-topic" title="' + escH(topic) + '">' + escH(topic) + (domain ? ' · ' + escH(domain) : '') + '</span>' +
+          '</span>' +
+        '</span>' +
+        '<span class="grill-progress" title="Branch ' + safeStep + ' of ' + totalSteps + '">' +
+          '<span class="grill-step-dots">' + progressDots + '</span>' +
+          '<span class="socratic-step-pill">' + safeStep + ' / ' + totalSteps + '</span>' +
+        '</span>' +
+      '</div>' +
+      (context ? '<div class="grill-context"><span class="grill-context-label">Context &amp; trade-offs</span><div class="grill-context-body">' + escH(context) + '</div></div>' : '') +
+      '<div class="socratic-question-text grill-question">' + escH(question) + '</div>' +
+      '<div class="socratic-options-grid grill-options" role="radiogroup">' + optionsHtml + '</div>' +
+      '<div class="grill-hint-row"><span class="grill-kbd-hint">Press <kbd>1</kbd>–<kbd>' + Math.min(rawOpts.length, 9) + '</kbd> to choose · <kbd>Tab</kbd> to skip · <kbd>Enter</kbd> to confirm</span></div>' +
+      '<div class="socratic-footer-toolbar grill-footer">' +
+        '<span class="grill-status-pill" hidden><i data-lucide="flame"></i><span>Awaiting your call</span></span>' +
+        '<button type="button" class="socratic-tool-btn grill-tool" data-action="skip" data-grill-skip="' + escH(topic) + '" data-grill-branch="' + escH(branch) + '" title="Accept the recommended default and move on">' +
+          '<i data-lucide="skip-forward"></i><span>Skip Branch</span></button>' +
+        (data.allowCustom !== false ? '<button type="button" class="socratic-tool-btn grill-tool" data-action="custom" data-grill-custom="' + escH(branch) + '" title="Blend your own answer">' +
+          '<i data-lucide="pen-line"></i><span>Custom Blend</span></button>' : '') +
+        '<span class="grill-footer-spacer"></span>' +
+        (canSynthesize ? '<button type="button" class="socratic-tool-btn grill-tool is-primary" data-action="synthesize" data-grill-synthesize="' + escH(topic) + '" title="Compile every decision into a master blueprint">' +
+          '<i data-lucide="sparkles"></i><span>Synthesize Blueprint</span></button>' : '') +
+        '<button type="button" class="socratic-tool-btn grill-tool" data-action="materialize" data-grill-materialize="' + escH(topic) + '" data-grill-branch="' + escH(branch) + '" title="Create an Architecture Spec Leaf now">' +
+          '<i data-lucide="leaf"></i><span>Materialize</span></button>' +
+      '</div>' +
+    '</div>';
   }
   window.generateGrillCardHtml = generateGrillCardHtml;
   function renderButterflaiMessageWithGrill(rawMarkdown) {
@@ -9706,6 +10295,11 @@ ${optionsHtml}
       pills.push({text:"✅ Convert to Tasks in Todos",icon:"check-square"});
       pills.push({text:"🚀 View Milestone Timeline",icon:"milestone"});
       pills.push({text:"📊 Create Foliage Slide Deck",icon:"presentation"});
+    }else if(actionId==="briefing"||t.includes("daily briefing")||t.includes("top three priorities")||t.includes("open loop")){
+      pills.push({text:"📅 Re-plan my day around this",icon:"calendar-check"});
+      pills.push({text:"✅ Add priorities to Tasks",icon:"check-square"});
+      pills.push({text:"🧘 Find my deep-work windows",icon:"clock"});
+      pills.push({text:"📊 Brief me on the active project",icon:"presentation"});
     }else if(t.includes("schedule")||t.includes("meeting")||t.includes("agenda")||actionId==="schedule_plan"||actionId==="schedule_summary"){
       pills.push({text:"📅 Add All Events to Calendar",icon:"calendar-check"});
       pills.push({text:"✅ Extract Priority Checklist",icon:"list-checks"});
@@ -9819,7 +10413,7 @@ ${optionsHtml}
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
             <i data-lucide="sun"></i>
-            <span>☀️ Morning Daily Briefing</span>
+            <span>☀️ Daily Briefing</span>
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/research latest trends on this topic">
             <i data-lucide="book-open-check"></i>
@@ -9829,6 +10423,7 @@ ${optionsHtml}
       </div>`;
       refreshIcons(el);
     void hydrateCitationCardsInDom(el);
+    try { requestAnimationFrame(() => measureChevron()); } catch(_) {}
       if (typeof stopThinkingAnimation === "function") stopThinkingAnimation();
       return;
     }
@@ -9882,6 +10477,13 @@ ${optionsHtml}
       const isDocAction=m.result&&m.result.actionId&&m.result.actionId!=="ask";
       const actionBadge=isDocAction?(ACTIONS[m.result.actionId]?.label||"Result"):"";
       let formattedBody=formatAiMarkdown(m.text);
+      // Briefing responses get their own typographic surface (v61.1.0).
+      // Recognised by the result's action id or the offline builder's heading.
+      const isBriefingResponse = (m.result && m.result.actionId === "briefing") ||
+        /^\*\*(?:Morning|Afternoon|Evening) briefing ·/.test(String(m.text || "").trim());
+      if(isBriefingResponse && formattedBody){
+        formattedBody = '<div class="bf-brief">' + formattedBody + '</div>';
+      }
       if(m.streaming){
         formattedBody += `<span class="paperuss-ai-cursor"></span>`;
       }
@@ -9951,7 +10553,7 @@ ${optionsHtml}
     }
   }
   function renderComposer(){const send=document.getElementById("paperussAiSend"),stop=document.getElementById("paperussAiStop"),p=document.getElementById("paperussAiPrompt"),hint=document.getElementById("paperussAiSendHint");if(send){send.disabled=state.busy;send.innerHTML=state.busy?'<i data-lucide="loader-circle" class="ai-spin"></i>':'<i data-lucide="arrow-up"></i>'}if(stop)stop.hidden=!state.busy;if(p){p.disabled=false;p.setAttribute("aria-busy",state.busy?"true":"false")}if(hint)hint.textContent=state.busy?"Thinking… you can type the next prompt":"Enter to send · Shift+Enter for new line";refreshIcons()}
-  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight})}
+  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;chevronState.unread=0;measureChevron();})}
   function providerLabel(){
     const p=state.settings.provider;
     if(p==="gemini"||state.settings.endpoint?.includes("googleapis.com"))return"Google Gemini (2.5 Flash)";
@@ -10232,6 +10834,9 @@ ${optionsHtml}
     }
   });
   window.openDrawer = openDrawer;
+  window.paperussAiScrollChevron = { wire: wireScrollChevron, measure: measureChevron, scrollBy: scrollStreamBy, collapse: collapseOlderMessages, expand: expandCollapsedMessages, state: chevronState };
+  window.paperussAiBriefing = { build: buildOfflineBriefing, timeOfDay: briefingTimeOfDay, stamp: briefingStamp };
+  window.paperussAiDemoResponse = demoResponse;window.paperussAiFormatMarkdown = formatAiMarkdown;
   window.closeDrawer = closeDrawer;
   window.toggleDrawer = toggleDrawer;
   window._paperussAI={version:VERSION,scanNoteSchedules:scanNotesForScheduleCandidates,hasScheduleCue,addCalendarEvent:addCalendarEventFromAi,resolveEntry:(ctx)=>window._paperussActions?.resolve?.("butterflai",ctx||window._paperussContext?.get?.()),open:openDrawer,close:closeDrawer,toggle:toggleDrawer,settings:()=>openSettings(),context:()=>captureContext(),run:(prompt,opts={})=>runAction("ask",prompt,opts),action:(id,customPrompt="",opts={})=>runAction(id,customPrompt,opts),get state(){return{open:state.open,busy:state.busy,provider:state.settings.provider,builtin:{...builtinBrowserInfo(),availability:state.builtin.availability,progress:state.builtin.progress},context:clone(state.context),scope:state.scope,contextDirty:state.contextDirty,observerActive:!!contextObserver}}};refreshIcons()}
