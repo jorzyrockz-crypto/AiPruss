@@ -1147,7 +1147,14 @@
     } catch(e) {}
   }
 
-  function createNewChatThread() {
+  function butterflaiRetryInProgress() {
+    if (!state._butterflaiRetryPending) return false;
+    notify("Wait for the response to finish or stop it first.", true);
+    return true;
+  }
+
+  function createNewChatThread() {
+    if (butterflaiRetryInProgress()) return;
     saveCurrentThread();
     currentThreadId = "thread_" + Date.now().toString(36);
     state.messages = [];
@@ -1160,7 +1167,8 @@
     notify("✓ Started fresh conversation");
   }
 
-  function loadChatThread(threadId) {
+  function loadChatThread(threadId) {
+    if (butterflaiRetryInProgress()) return;
     saveCurrentThread();
     const threads = getSavedThreads();
     const found = threads.find(t => t.id === threadId);
@@ -1174,7 +1182,8 @@
     }
   }
 
-  function deleteChatThread(threadId) {
+  function deleteChatThread(threadId) {
+    if (threadId === currentThreadId && butterflaiRetryInProgress()) return;
     let threads = getSavedThreads();
     threads = threads.filter(t => t.id !== threadId);
     localStorage.setItem("paperuss_ai_threads", JSON.stringify(threads));
@@ -2439,12 +2448,16 @@
       throw new Error(err?.message||`${info.browser} could not prepare its on-device Gemini Nano model.`);
     }
   }
-  async function callBuiltin({prompt,context,mode,onStream,basePromise}){
-    const base=await(basePromise||ensureBuiltinBase(mode));
-    let session=null;
-    const api=getBrowserPromptApi();
-    try{
-      session=typeof base.clone==="function"?await base.clone():await api.create({initialPrompts:[{role:"system",content:actionSystem(mode)}],systemPrompt:actionSystem(mode)});
+  async function callBuiltin({prompt,context,mode,onStream,basePromise,retrySignal}){
+    const base=await(basePromise||ensureBuiltinBase(mode));
+    if (retrySignal?.aborted) throw butterflaiAbortError();
+    let session=null;
+    const api=getBrowserPromptApi();
+    const destroySession=()=>{try{session?.destroy?.()}catch{}};
+    try{
+      session=typeof base.clone==="function"?await base.clone():await api.create({initialPrompts:[{role:"system",content:actionSystem(mode)}],systemPrompt:actionSystem(mode)});
+      if (retrySignal?.aborted) throw butterflaiAbortError();
+      retrySignal?.addEventListener("abort", destroySession, { once: true });
       const input=`PapeRuss context (JSON):\n${JSON.stringify(context,null,2)}\n\nUser request:\n${prompt}`;
       if(typeof session.promptStreaming==="function"){
         const stream=session.promptStreaming(input);let out="";
@@ -2452,9 +2465,12 @@
         if(String(out).trim())return String(out).trim();
       }
       const text=await session.prompt(input);if(!String(text||"").trim())throw new Error("Browser Built-in AI returned no text.");return String(text).trim();
-    }finally{try{session?.destroy?.()}catch{}}
-  }
-
+    }finally{
+      retrySignal?.removeEventListener("abort", destroySession);
+      destroySession();
+    }
+  }
+
         async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, onStream, basePromise, inlineOnly}){
     const { provider, endpoint, model, token } = providerCfg;
     if (provider === "builtin") {
@@ -2692,10 +2708,11 @@
     return sources;
   }
 
-  async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, image, attachments, onStream, basePromise, inlineOnly}){
-    const { provider, endpoint, model, token } = providerCfg;
-    if (provider === "builtin") {
-      return callBuiltin({ prompt, context, mode, onStream, basePromise });
+  async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, image, attachments, onStream, basePromise, inlineOnly, historyMessages, retrySignal}){
+    if (retrySignal?.aborted) throw butterflaiAbortError();
+    const { provider, endpoint, model, token } = providerCfg;
+    if (provider === "builtin") {
+      return callBuiltin({ prompt, context, mode, onStream, basePromise, retrySignal });
     }
     if (provider === "demo") {
       return demoResponse(actionId, context);
@@ -2705,7 +2722,7 @@
     state.abort = controller;
 
     // Filter prior messages strictly to "user" and "assistant" roles
-    const prior = state.messages.slice(0, -2);
+    const prior = Array.isArray(historyMessages) ? historyMessages : state.messages.slice(0, -2);
     const contextBlock = JSON.stringify(context, null, 2);
     const butterflaiSystemPrompt = `${actionSystem(mode, context)}\n\nPapeRuss context (JSON):\n${contextBlock}`;
 
@@ -2895,13 +2912,15 @@
     let lastError = null;
     let failoverOccurred = false;
 
-    for (let i = 0; i < chain.length; i++) {
-      const prov = chain[i];
+    for (let i = 0; i < chain.length; i++) {
+      if (args.retrySignal?.aborted) throw butterflaiAbortError();
+      const prov = chain[i];
       try {
         if (prov.provider === "demo" && chain.length > 1 && !lastError) {
           continue; // Don't use demo unless all real providers failed
         }
-        const resObj = await callSingleProvider(prov, args);
+        const resObj = await callSingleProvider(prov, args);
+        if (args.retrySignal?.aborted) throw butterflaiAbortError();
         const text = typeof resObj === "object" && resObj !== null ? resObj.text : String(resObj || "");
         const sources = typeof resObj === "object" && resObj !== null && Array.isArray(resObj.sources) ? resObj.sources : [];
         if (text && String(text).trim()) {
@@ -2912,16 +2931,18 @@
           callProvider.lastActiveProvider = prov;
           return { text: String(text).trim(), sources };
         }
-      } catch (err) {
-        if (err?.name === "AbortError") throw err;
-        failoverOccurred = true;
+      } catch (err) {
+        if (args.retrySignal?.aborted) throw butterflaiAbortError();
+        if (err?.name === "AbortError") throw err;
+        failoverOccurred = true;
         lastError = err;
         console.warn(`[ButterflAI Failover] Provider '${prov.label}' failed: ${err.message}. Trying next provider in cycle...`);
       }
     }
 
-    // Emergency graceful demo response if all failed
-    if (args.actionId && args.context) {
+    // Emergency graceful demo response if all failed
+    if (args.retrySignal?.aborted) throw butterflaiAbortError();
+    if (args.actionId && args.context) {
       console.warn("[ButterflAI Failover] All remote providers unavailable. Falling back to Demo generator.");
       notify("⚠️ Cloud AI unavailable • generating offline suggestion", true);
       const text = demoResponse(args.actionId, args.context);
@@ -3428,6 +3449,11 @@
   }
 
   async function runAction(actionId="ask", customPrompt="", options={}){
+    const retrySignal = options._butterflaiRetrySignal;
+    if (state._butterflaiRetryPending && retrySignal !== state._butterflaiRetryPending.signal) {
+      butterflaiRetryInProgress();
+      return;
+    }
     const isInline = !!options.inlineOnly;
 
     if (!isInline && actionId === "ask" && typeof customPrompt === "string" && customPrompt.toLowerCase().startsWith("/image")) {
@@ -3700,6 +3726,7 @@
     }
 
     const onStream = (partial) => {
+      if (retrySignal?.aborted) return;
       if (isInline) {
         if (!canStreamInlineInNote || inlineCancelled) return;
         if (inlineLoadingPill && !inlineLoadingPill.dataset.writingShown && String(partial || "").trim()) {
@@ -3744,7 +3771,7 @@
         renderComposer();
         scrollMessages();
       }
-      await nextPaint();
+      await butterflaiWaitForRetry(nextPaint(), retrySignal);
 
       if (!isInline) {
         const stale = !state.context || state.contextDirty || (performance.now() - state.lastContextAt > 2500);
@@ -3761,7 +3788,8 @@
       }
       const ctx = scopedContext();
 
-      const rawRes = await callProvider({ actionId, prompt, context: ctx, mode, image: options.image || null, attachments: options.attachments || [], onStream, basePromise: builtinPrep, inlineOnly: isInline });
+      const providerRequest = callProvider({ actionId, prompt, context: ctx, mode, image: options.image || null, attachments: options.attachments || [], onStream, basePromise: builtinPrep, inlineOnly: isInline, historyMessages: options.historyMessages, retrySignal });
+      const rawRes = await butterflaiWaitForRetry(providerRequest, retrySignal);
       if (inlineCancelled) {
         cancelAndRestoreInlineStream();
         return;
@@ -3800,6 +3828,7 @@
       const result = {
         id: `air_${Date.now().toString(36)}`,
         actionId,
+        request: { customPrompt: String(customPrompt || "") },
         mode,
         text,
         structured,
@@ -3832,8 +3861,8 @@
         return; // Exit cleanly — DO NOT append inline edits into #paperussAiMessages!
       }
 
-      if (!isInline && state.scope === "selection" && activeRange && !["slide_json", "deck_json", "chart_json"].includes(mode) && state.open) {
-        // Drawer-triggered selection action: still auto-apply in place AND keep result in drawer
+      if (!isInline && options.applyToSelection === true && !options.skipAutoApply && state.scope === "selection" && activeRange && !["slide_json", "deck_json", "chart_json"].includes(mode) && state.open) {
+        // Drawer responses remain a preview unless in-place application was explicitly requested.
         try {
           overwriteSelectionInNote({
             range: activeRange,
@@ -3899,7 +3928,8 @@
     scrollMessages();
   }
 
-  function clearConversation() {
+  function clearConversation() {
+    if (butterflaiRetryInProgress()) return;
     state.messages = [];
     state.lastResult = null;
     renderMessages();
@@ -4426,10 +4456,25 @@
       'AI content now bypasses normalizeRichPaste + sanitizeForStorage.');
   })();
 
-  function applyInsert(result) {
-    if (!result) return { ok: false, message: "No content to insert" };
-    const rawContent = (result.html || result.text || "");
-    return insertAIContentToDocument(rawContent);
+  function butterflaiResponseHtml(rawContent) {
+    const text = String(rawContent || "");
+    const isHtml = /^\s*<(?:p|div|h[1-6]|table|ul|ol|blockquote|section|article|figure)\b/i.test(text);
+    return isHtml ? text : aiMarkdownToEditorHtml(text);
+  }
+
+  function applyInsert(result) {
+    if (!result) return { ok: false, message: "No content to insert" };
+    const html = butterflaiResponseHtml(result.html || result.text || "");
+    if (appContext()?.representation === "Foliage") {
+      // Slides store plain text rather than document HTML.
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      doc.querySelectorAll("script,style,template").forEach(el => el.remove());
+      doc.querySelectorAll("br").forEach(el => el.replaceWith("\n"));
+      doc.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote").forEach(el => el.append("\n"));
+      const text = (doc.body?.textContent || "").trim();
+      return window._paperussFoliageAI?.insertText?.(text) || { ok: false, message: "The slide editor is unavailable." };
+    }
+    return window._paperussAiApp?.insertResponseHtml?.(html) || { ok: false, message: "The document editor is unavailable." };
   }
 
   function applyChartType(result){
@@ -4442,34 +4487,32 @@
     if (!root) return;
     root.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: inputType || "insertText" }));
   }
-  async function copyText(text){
-    const str = String(text || "");
-    if (!str) return false;
-    if (typeof copyTextSmart === "function") {
-      try { const ok = await copyTextSmart(str); if (ok) return true; } catch(_) {}
-    }
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try { await navigator.clipboard.writeText(str); return true; } catch(_) {}
-    }
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = str;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.top = "-9999px";
-      ta.style.left = "-9999px";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      ta.setSelectionRange(0, 999999);
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return Boolean(ok);
-    } catch(_) {
-      return false;
-    }
-  }
+  async function copyText(text){
+    const str = String(text || "");
+    if (!str) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try { await navigator.clipboard.writeText(str); return true; } catch (_) {}
+    }
+    let ta = null;
+    try {
+      ta = document.createElement("textarea");
+      ta.value = str;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, 999999);
+      return Boolean(document.execCommand("copy"));
+    } catch (_) {
+      return false;
+    } finally {
+      ta?.remove();
+    }
+  }
 
   
   
@@ -4965,10 +5008,6 @@
       if (hasMoved) return;
       if (e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, button, a")) return;
       toggleDrawer();
-    });comp.addEventListener("click", e => {
-      if (hasMoved) return;
-      if (e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, button, a")) return;
-      toggleDrawer();
     });
 
     // Fully-Wired Chameleon Quick Actions
@@ -5452,14 +5491,150 @@
     window.addEventListener("scroll", hideRailTooltip, true);
   })();
 
+  function butterflaiAbortError() {
+    return new DOMException("The response was stopped.", "AbortError");
+  }
+
+  // Some providers cannot abort their underlying work. Detach their result as
+  // soon as Stop is pressed, and ignore any late stream chunks from that retry.
+  function butterflaiWaitForRetry(promise, signal) {
+    if (!signal) return promise;
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(butterflaiAbortError());
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+      Promise.resolve(promise).then(value => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      }, err => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      });
+    });
+  }
+
+  // Re-run the prompt associated with the selected response without altering
+  // earlier turns or including later conversation in the retry's history.
+  function butterflaiRetryRequest(messages, messageId) {
+    if (!Array.isArray(messages) || !messageId) return null;
+    const responseIndex = messages.findIndex(m => m?.role === "assistant" && m.id === messageId);
+    if (responseIndex < 0) return null;
+    let userIndex = responseIndex - 1;
+    while (userIndex >= 0 && messages[userIndex]?.role !== "user") userIndex--;
+    if (userIndex < 0) return null;
+    const userMessage = messages[userIndex];
+    const result = messages[responseIndex].result || {};
+    const requestedAction = result.actionId;
+    const actionId = requestedAction === "ask" || Object.prototype.hasOwnProperty.call(ACTIONS, requestedAction)
+      ? requestedAction : "ask";
+    const savedPrompt = result.request?.customPrompt;
+    const prompt = typeof savedPrompt === "string" ? savedPrompt
+      : actionId === "ask" ? String(userMessage.text || "") : "";
+    if (actionId === "ask" && !prompt.trim()) return null;
+    // These legacy commands bypass the AI provider and cannot be replayed here.
+    if (!result.request && actionId === "ask" && /^\/(?:cite|references|image)(?:\s|$)/i.test(prompt)) return null;
+    return {
+      actionId,
+      prompt,
+      options: {
+        displayPrompt: String(userMessage.text || prompt),
+        image: userMessage.image || null,
+        attachments: Array.isArray(userMessage.attachments) ? userMessage.attachments : [],
+        historyMessages: messages.slice(0, userIndex),
+        skipAutoApply: true
+      }
+    };
+  }
+
+  function butterflaiResponseTitle(rawText) {
+    const text = String(rawText || "").trim();
+    const heading = text.match(/^#{1,6}\s+(.+)$/m)?.[1]
+      || text.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1];
+    const firstLine = text.split(/\r?\n/).find(line => line.trim()) || "";
+    const title = String(heading || firstLine).replace(/<[^>]*>/g, "")
+      .replace(/^[#*\-_\s]+|[#*_\s]+$/g, "").replace(/\s+/g, " ").trim();
+    return title.slice(0, 80) || "ButterflAI Response";
+  }
+
+  function butterflaiResponseFilename(rawText) {
+    const stem = butterflaiResponseTitle(rawText).replace(/[<>:"/\\|?*\x00-\x1f]/g, "").trim()
+      .replace(/\s+/g, "_").replace(/^\.+|\.+$/g, "").slice(0, 80);
+    return `${stem || "ButterflAI_Response"}.md`;
+  }
+
+  function closeButterflaiMessageMenus(drawer, restoreFocus = false) {
+    drawer.querySelectorAll(".butterflai-action-more-wrap.open").forEach(wrap => {
+      const trigger = wrap.querySelector(".butterflai-more-trigger");
+      const menu = wrap.querySelector(".butterflai-action-dropdown");
+      wrap.classList.remove("open", "opens-up", "align-right");
+      wrap.closest(".butterflai-action-bar")?.classList.remove("butterflai-menu-open");
+      wrap.closest(".paperuss-ai-msg")?.classList.remove("butterflai-menu-open");
+      menu?.style.removeProperty("max-height");
+      delete wrap._butterflaiMenuScrollTop;
+      delete wrap._butterflaiMenuScrollLeft;
+      trigger?.setAttribute("aria-expanded", "false");
+      if (restoreFocus && trigger?.isConnected) {
+        try { trigger.focus({ preventScroll: true }); } catch (_) { trigger.focus(); }
+      }
+    });
+  }
+
+  function butterflaiVisibleMenuItems(menu) {
+    return Array.from(menu.querySelectorAll(".butterflai-dropdown-item:not(:disabled)"))
+      .filter(item => item.getClientRects().length && getComputedStyle(item).visibility !== "hidden");
+  }
+
+  function focusButterflaiMenuItem(menu, item) {
+    if (!item) return;
+    item.focus({ preventScroll: true });
+    const bounds = menu.getBoundingClientRect();
+    const rect = item.getBoundingClientRect();
+    if (rect.top < bounds.top) menu.scrollTop -= bounds.top - rect.top;
+    else if (rect.bottom > bounds.bottom) menu.scrollTop += rect.bottom - bounds.bottom;
+  }
+
+  function toggleButterflaiMessageMenu(drawer, trigger, focusFirst = false) {
+    const wrap = trigger.closest(".butterflai-action-more-wrap");
+    const menu = wrap?.querySelector(".butterflai-action-dropdown");
+    if (!wrap || !menu || !drawer.contains(wrap)) return;
+    const wasOpen = wrap.classList.contains("open");
+    closeButterflaiMessageMenus(drawer);
+    if (wasOpen) return;
+    wrap.classList.add("open");
+    wrap.closest(".butterflai-action-bar")?.classList.add("butterflai-menu-open");
+    wrap.closest(".paperuss-ai-msg")?.classList.add("butterflai-menu-open");
+    trigger.setAttribute("aria-expanded", "true");
+
+    // Keep the menu inside the scrollable conversation, including the last
+    // message near the composer and narrow or short tablet screens.
+    const scroller = drawer.querySelector("#paperussAiMessages");
+    if (scroller) {
+      const bounds = scroller.getBoundingClientRect();
+      const anchor = trigger.getBoundingClientRect();
+      const naturalHeight = menu.getBoundingClientRect().height;
+      const above = Math.max(0, anchor.top - bounds.top - 4);
+      const below = Math.max(0, bounds.bottom - anchor.bottom - 4);
+      const opensUp = below < naturalHeight && above > below;
+      wrap.classList.toggle("opens-up", opensUp);
+      const available = opensUp ? above : below;
+      if (available < naturalHeight) menu.style.maxHeight = `${Math.floor(available)}px`;
+      if (menu.getBoundingClientRect().right > bounds.right - 4) wrap.classList.add("align-right");
+      wrap._butterflaiMenuScrollTop = scroller.scrollTop;
+      wrap._butterflaiMenuScrollLeft = scroller.scrollLeft;
+    }
+    if (focusFirst) focusButterflaiMenuItem(menu, butterflaiVisibleMenuItems(menu)[0]);
+  }
+
   function ensureDrawer(){
     let d=document.getElementById("paperussAiDrawer");if(d)return d;
     d=document.createElement("aside");
     d.id="paperussAiDrawer";
     d.className="paperuss-ai-drawer";
     d.setAttribute("aria-label","ButterflAI Assistant");
+    d.setAttribute("aria-hidden", "true");
+    d.setAttribute("inert", "");
     
-    d.innerHTML=`<div class="paperuss-ai-split-resizer" id="paperussAiSplitResizer"></div>
+    d.innerHTML=`<div class="paperuss-ai-split-resizer" id="paperussAiSplitResizer" role="separator" aria-label="Resize ButterflAI split view" aria-orientation="vertical" aria-controls="paperussAiDrawer" aria-describedby="paperussAiResizeHelp" aria-hidden="true" tabindex="-1"><span class="sr-only" id="paperussAiResizeHelp">Use left and right arrow keys to resize. Home and End set the minimum and maximum width.</span></div>
     <div class="paperuss-ai-head">
       <div class="paperuss-ai-brand">
         <div class="butterflai-header-avatar">
@@ -5480,7 +5655,7 @@
       <div class="paperuss-ai-head-actions">
         <button type="button" class="paperuss-ai-head-btn" data-ai-history title="Chat History & Saved Sessions"><i data-lucide="history"></i></button>
         <button type="button" class="paperuss-ai-head-btn" data-ai-open-memory title="Open System Memory & Skill Bank"><i data-lucide="brain"></i></button>
-        <button type="button" class="paperuss-ai-head-btn" data-ai-expand title="Expand / Split view"><i data-lucide="maximize-2"></i></button>
+        <button type="button" class="paperuss-ai-head-btn" data-ai-expand aria-controls="paperussAiDrawer" aria-pressed="false" aria-label="Expand assistant" data-tooltip="Expand assistant"><i data-lucide="maximize-2"></i></button>
         <button type="button" class="paperuss-ai-head-btn" data-ai-settings title="AI Settings & Models"><i data-lucide="settings-2"></i></button>
         <button type="button" class="paperuss-ai-head-btn" data-ai-close title="Close Assistant"><i data-lucide="x"></i></button>
       </div>
@@ -5556,6 +5731,54 @@
       </div>
     </div>`;
     document.body.appendChild(d);
+
+    // Conversation menus are click/touch/keyboard controlled, not hover-only.
+    document.addEventListener("pointerdown", e => {
+      const open = d.querySelector(".butterflai-action-more-wrap.open");
+      if (open && !open.contains(e.target)) closeButterflaiMessageMenus(d);
+    });
+    const messageScroller = d.querySelector("#paperussAiMessages");
+    messageScroller?.addEventListener("scroll", () => {
+      const open = d.querySelector(".butterflai-action-more-wrap.open");
+      if (open && (open._butterflaiMenuScrollTop !== messageScroller.scrollTop ||
+                   open._butterflaiMenuScrollLeft !== messageScroller.scrollLeft)) closeButterflaiMessageMenus(d);
+    });
+    window.addEventListener("resize", () => closeButterflaiMessageMenus(d));
+    d.addEventListener("focusout", e => {
+      const wrap = e.target.closest?.(".butterflai-action-more-wrap.open");
+      if (wrap && !wrap.contains(e.relatedTarget)) closeButterflaiMessageMenus(d);
+    });
+    d.addEventListener("keydown", e => {
+      const trigger = e.target.closest?.(".butterflai-more-trigger");
+      let wrap = e.target.closest?.(".butterflai-action-more-wrap");
+      if (trigger && wrap && !wrap.classList.contains("open") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        toggleButterflaiMessageMenu(d, trigger, true);
+        if (e.key === "ArrowUp") {
+          const menu = wrap.querySelector(".butterflai-action-dropdown");
+          const items = butterflaiVisibleMenuItems(menu);
+          focusButterflaiMenuItem(menu, items[items.length - 1]);
+        }
+        return;
+      }
+      if (!wrap?.classList.contains("open")) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeButterflaiMessageMenus(d, true);
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      const menu = wrap.querySelector(".butterflai-action-dropdown");
+      const items = butterflaiVisibleMenuItems(menu);
+      if (!items.length) return;
+      e.preventDefault();
+      const index = items.indexOf(document.activeElement);
+      const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+        : e.key === "ArrowDown" ? (index + 1) % items.length
+        : (index <= 0 ? items.length - 1 : index - 1);
+      focusButterflaiMenuItem(menu, items[next]);
+    });
 
     d.querySelector("[data-ai-close]").onclick=()=>closeDrawer();
     d.querySelector("[data-ai-settings]").onclick=openSettings;
@@ -5679,20 +5902,11 @@
       };
     }
 
-    // Expand / Split View Toggle
-    const expandBtn = d.querySelector("[data-ai-expand]");
-    if (expandBtn) {
-      expandBtn.onclick = () => {
-        const expanded = d.classList.toggle("expanded");
-        document.body.classList.toggle("paperuss-ai-split-view", expanded);
-        expandBtn.title = expanded ? "Collapse to floating mode" : "Expand to split view";
-        expandBtn.innerHTML = expanded ? '<i data-lucide="minimize-2"></i>' : '<i data-lucide="maximize-2"></i>';
-        refreshIcons(d);
-        window.dispatchEvent(new Event("resize"));
-      };
-    }
+    // One controller owns the expanded state, split width, and responsive fallback.
+    d._butterflaiSplitLayout = initButterflaiSplitControls(d);
 
-    function submitCurrentPrompt(){
+    function submitCurrentPrompt(){
+      if (butterflaiRetryInProgress()) return;
       const p = document.getElementById("paperussAiPrompt") || d.querySelector("#paperussAiPrompt");
       if (!p) return;
       let text = p.value.trim();
@@ -5884,14 +6098,42 @@
       };
     }
 
-    d.querySelector("#paperussAiStop").onclick=()=>{
-      if(state.abort){state.abort.abort();state.abort=null}
+    d.querySelector("#paperussAiStop").onclick=()=>{
+      state._butterflaiRetryPending?.abort();
+      if(state.abort){state.abort.abort();state.abort=null}
       state.busy=false;
       removeThinking();
       renderComposer();
     };
 
     d.addEventListener("click",e=>{
+      const messageMoreBtn = e.target.closest(".butterflai-more-trigger");
+      if (messageMoreBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleButterflaiMessageMenu(d, messageMoreBtn, e.detail === 0);
+        return;
+      }
+      if (e.target.closest(".butterflai-action-dropdown .butterflai-dropdown-item")) {
+        closeButterflaiMessageMenus(d, true);
+      }
+      const regenerateBtn = e.target.closest("[data-ai-regenerate]");
+      if (regenerateBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.busy || state._butterflaiRetryPending) { notify("Wait for the current response to finish before regenerating.", true); return; }
+        const messageId = regenerateBtn.closest(".paperuss-ai-msg.assistant")?.dataset.msgId;
+        const request = butterflaiRetryRequest(state.messages, messageId);
+        if (!request) { notify("Cannot regenerate this response. Resend the original request instead.", true); return; }
+        const threadId = currentThreadId;
+        const retryController = new AbortController();
+        state._butterflaiRetryPending = retryController;
+        void runAction(request.actionId, request.prompt, { ...request.options, _butterflaiRetrySignal: retryController.signal }).then(() => {
+          if (currentThreadId === threadId) saveCurrentThread();
+        }).catch(err => notify(err?.message || "Could not regenerate the response.", true))
+          .finally(() => { if (state._butterflaiRetryPending === retryController) state._butterflaiRetryPending = null; });
+        return;
+      }
       const starterCard = e.target.closest(".paperuss-ai-starter-card, .paperuss-ai-starter-chip");
       if(starterCard){
         const prompt = starterCard.dataset.starterPrompt;
@@ -8042,7 +8284,7 @@
         }
         const res = applyInsert({ text: rawText });
         if (res?.ok) {
-          notify("✨ Inserted clean formatted content into leaf!");
+          notify(res.message || "✨ Inserted response!");
           if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
         } else {
           notify(res?.message || "Could not insert into leaf", true);
@@ -8052,80 +8294,90 @@
 
             // 2. 🌿 100% DIRECT LEAF CREATE LEAVES ACTION (INTERACTIVE ARCHITECT MODAL)
       const createLeavesBtn = e.target.closest("[data-msg-action='create-leaves'], [data-create-leaves]");
-      if (createLeavesBtn) {
-        e.preventDefault();
-        e.stopPropagation();
+      if (createLeavesBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window._paperussAiApp?.isWorkspaceLoading?.()) {
+          notify("The workspace is still loading. Please try again when the Note opens.", true);
+          return;
+        }
         const rawText = getMsgTextFromEv(createLeavesBtn);
         if (!rawText) {
           notify("No content found to create Leaves", true);
           return;
         }
-        const activeNote = (typeof state2 !== "undefined" && typeof getNote === "function") ? getNote(state2.currentId) : null;
-        if (typeof openCreateLeavesModal === "function") {
-          openCreateLeavesModal(rawText, activeNote, notify);
-        } else if (typeof splitContentIntoLeavesAndApply === "function") {
-          splitContentIntoLeavesAndApply(rawText, activeNote, notify);
-        }
+        const activeNote = getActiveNoteObj();
+        const openArchitect = window.openCreateLeavesModal || window.splitContentIntoLeavesAndApply;
+        if (typeof openArchitect === "function") openArchitect(rawText, activeNote, notify);
+        else notify("The Leaves architect is unavailable.", true);
         return;
       }
 
-      // 3. 🎨 CONVERT TO FOLIAGE
-      const foliageBtn = e.target.closest("[data-msg-action='convert-to-foliage'], [data-convert-to-foliage], [data-ai-apply='deck']");
-      if (foliageBtn) {
-        e.stopPropagation();
-        const rawText = getMsgTextFromEv(foliageBtn);
-        if (!rawText) {
-          notify("No content found to convert to Foliage", true);
-          return;
-        }
-        convertContentToFoliageDeck(rawText, null, notify);
-        return;
-      }
+      // 3. Convert the selected response using the native Foliage planner.
+      const foliageBtn = e.target.closest("[data-msg-action='convert-to-foliage'], [data-convert-to-foliage], [data-ai-apply='deck']");
+      if (foliageBtn) {
+        e.stopPropagation();
+        const rawText = getMsgTextFromEv(foliageBtn);
+        if (!rawText.trim()) { notify("No content found to convert to Foliage", true); return; }
+        try {
+          const convert = window._paperussAiApp?.createFoliageFromResponse;
+          if (typeof convert !== "function") { notify("The Foliage converter is unavailable.", true); return; }
+          const result = convert(butterflaiResponseTitle(rawText), butterflaiResponseHtml(rawText));
+          if (!result?.ok) { notify(result?.message || "Could not convert to Foliage.", true); return; }
+          const skipped = result.skipped ? " Some media or unsupported content could not be included." : "";
+          notify(`🎨 Converted to ${result.count} Foliage slide${result.count === 1 ? "" : "s"}.${skipped}`);
+        } catch (err) {
+          notify("Could not convert to Foliage: " + err.message, true);
+        }
+        return;
+      }
 
-      // 4. 📥 DOWNLOAD
-      const dlBtn = e.target.closest("[data-msg-action='download'], [data-download-msg]");
-      if (dlBtn) {
-        try {
-          const rawText = getMsgTextFromEv(dlBtn);
-          const content = sanitizeLeafHtmlContent(rawText);
-          const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = (extractCleanNoteTitle(rawText, "PapeRuss_Document").replace(/\s+/g, '_')) + ".md";
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-          notify("💾 Document downloaded successfully!");
-        } catch(err) {
-          notify("Download error: " + err.message);
-        }
-        return;
-      }
-
-      // 5. 📄 SAVE NEW NOTE IN CANOPY
-      const saveMsgLeafBtn = e.target.closest("[data-msg-action='save-leaf'], [data-save-msg-as-leaf]");
-      if (saveMsgLeafBtn) {
-        try {
-          const rawText = getMsgTextFromEv(saveMsgLeafBtn);
-          if (typeof createNote === "function") {
-            const title = extractCleanNoteTitle(rawText, "Strategic Document");
-            const cleanHtml = sanitizeLeafHtmlContent(rawText);
-            const newN = createNote({
-              title: title,
-              content: cleanHtml,
-              tags: ["butterflai-response"]
-            });
-            if (typeof saveNote === "function" && newN) saveNote(newN);
-            if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
-            if (typeof renderAll === "function") renderAll();
-            notify("📄 Created new Note in Canopy!");
-          }
-        } catch(err){ console.warn("Save note error:", err); }
-        return;
-      }
-
+      // 4. Download the original response as Markdown.
+      const dlBtn = e.target.closest("[data-msg-action='download'], [data-download-msg]");
+      if (dlBtn) {
+        const rawText = getMsgTextFromEv(dlBtn);
+        if (!rawText.trim()) { notify("No content found to download", true); return; }
+        try {
+          const blob = new Blob([rawText], { type: "text/markdown;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          try {
+            a.href = url;
+            a.download = butterflaiResponseFilename(rawText);
+            document.body.appendChild(a);
+            a.click();
+          } finally {
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
+          notify("💾 Document downloaded successfully!");
+        } catch (err) {
+          notify("Download error: " + err.message, true);
+        }
+        return;
+      }
+
+      // 5. Save the response as a sanitized, formatted new Note.
+      const saveMsgLeafBtn = e.target.closest("[data-msg-action='save-leaf'], [data-save-msg-as-leaf]");
+      if (saveMsgLeafBtn) {
+        const rawText = getMsgTextFromEv(saveMsgLeafBtn);
+        if (!rawText.trim()) { notify("No content found to save", true); return; }
+        try {
+          const createResponseNote = window._paperussAiApp?.createResponseNote;
+          if (typeof createResponseNote !== "function") {
+            notify("Could not create a new Note", true);
+            return;
+          }
+          const html = butterflaiResponseHtml(rawText);
+          const newNote = createResponseNote(butterflaiResponseTitle(rawText), html);
+          if (!newNote) { notify("Could not create a new Note", true); return; }
+          notify("📄 Created new Note in Canopy!");
+        } catch (err) {
+          notify("Could not create a new Note: " + err.message, true);
+        }
+        return;
+      }
+
             // 6. 📋 COPY ACTION (Bulletproof clipboard + fallback)
       const copyBtn = e.target.closest("[data-msg-action='copy'], [data-copy-msg], [data-copy-text], .paperuss-ai-copy-btn, .paperuss-ai-copy-code");
       if (copyBtn) {
@@ -8138,15 +8390,42 @@
         }
         copyText(rawText).then(ok => {
           if (ok) {
-            const origHtml = copyBtn.innerHTML;
-            copyBtn.innerHTML = '<i data-lucide="check"></i><span>Copied!</span>';
-            copyBtn.classList.add("copied");
-            if (typeof refreshIcons === "function") refreshIcons(copyBtn);
-            setTimeout(() => {
-              copyBtn.innerHTML = origHtml;
-              copyBtn.classList.remove("copied");
-              if (typeof refreshIcons === "function") refreshIcons(copyBtn);
-            }, 2000);
+            if (!copyBtn._butterflaiCopyOriginal) {
+              copyBtn._butterflaiCopyOriginal = {
+                html: copyBtn.innerHTML,
+                label: copyBtn.getAttribute("aria-label"),
+                tooltip: copyBtn.dataset.tooltip
+              };
+            }
+            clearTimeout(copyBtn._butterflaiCopyTimer);
+            const compact = copyBtn.classList.contains("butterflai-action-btn");
+            const copiedLabel = compact ? "Copied response" : "Copied";
+            copyBtn.innerHTML = compact ? '<i data-lucide="check"></i>' : '<i data-lucide="check"></i><span>Copied!</span>';
+            copyBtn.classList.add("copied");
+            copyBtn.setAttribute("aria-label", copiedLabel);
+            copyBtn.dataset.tooltip = copiedLabel;
+            if (copyBtn.getAttribute("aria-describedby") === "paperussTooltip") {
+              const tip = document.getElementById("paperussTooltip");
+              if (tip) tip.textContent = copiedLabel;
+            }
+            if (typeof refreshIcons === "function") refreshIcons(copyBtn);
+            copyBtn._butterflaiCopyTimer = setTimeout(() => {
+              const original = copyBtn._butterflaiCopyOriginal;
+              if (!original) return;
+              copyBtn.innerHTML = original.html;
+              copyBtn.classList.remove("copied");
+              if (original.label) copyBtn.setAttribute("aria-label", original.label);
+              else copyBtn.removeAttribute("aria-label");
+              if (original.tooltip) copyBtn.dataset.tooltip = original.tooltip;
+              else delete copyBtn.dataset.tooltip;
+              if (copyBtn.getAttribute("aria-describedby") === "paperussTooltip") {
+                const tip = document.getElementById("paperussTooltip");
+                if (tip) tip.textContent = original.tooltip || original.label || (compact ? "Copy response" : "Copy");
+              }
+              delete copyBtn._butterflaiCopyOriginal;
+              delete copyBtn._butterflaiCopyTimer;
+              if (typeof refreshIcons === "function") refreshIcons(copyBtn);
+            }, 2000);
             notify("📋 Message copied to clipboard!");
             if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
           } else {
@@ -8168,9 +8447,25 @@
 
     const pInput=d.querySelector("#paperussAiPrompt");
     const cmdBtn=d.querySelector("#paperussAiCmdBtn");
-    let popupMenu=null;
-    function removePopupMenu(){if(popupMenu){popupMenu.remove();popupMenu=null;}}
-    
+    let popupMenu=null;
+    function removePopupMenu(){if(popupMenu){popupMenu.remove();popupMenu=null;}}
+    function fitCommandPalette() {
+      if (!popupMenu) return;
+      const head = d.querySelector(".paperuss-ai-head")?.getBoundingClientRect();
+      const card = pInput?.closest(".paperuss-ai-composer-card")?.getBoundingClientRect();
+      if (!head || !card) return;
+      // The menu opens above the composer, not above the drawer's header.
+      const available = Math.max(0, Math.floor(card.top - head.bottom - 12));
+      popupMenu.style.setProperty("max-height", `${Math.min(250, available)}px`, "important");
+    }
+    window.addEventListener("resize", fitCommandPalette);
+    if (window.ResizeObserver) {
+      const observer = new window.ResizeObserver(fitCommandPalette);
+      observer.observe(d);
+      const card = pInput?.closest(".paperuss-ai-composer-card");
+      if (card) observer.observe(card);
+    }
+
     function showCommandPalette(filter=""){
       const q=filter.toLowerCase().replace(/^\//,"");
       const commands=[
@@ -8225,6 +8520,7 @@
         <strong>${esc(c.cmd)}</strong>
         <span class="popup-desc">${esc(c.desc)}</span>
       </div>`).join("");
+      fitCommandPalette();
       refreshIcons(popupMenu);
       popupMenu.querySelectorAll("[data-popup-cmd]").forEach(item=>{
         item.onclick=(ev)=>{
@@ -8257,11 +8553,26 @@
           removePopupMenu();
         }
       });
-      pInput.addEventListener("keydown",e=>{
-        if(e.key==="Escape") removePopupMenu();
+      pInput.addEventListener("keydown",e=>{
+        if (e.key === "Escape" && popupMenu) {
+          removePopupMenu();
+          e.preventDefault();
+          e.stopPropagation();
+        }
       });
     }
 
+    // Escape and drawer closure dismiss nested popovers before the drawer itself.
+    d._butterflaiDismissTransient = (restoreFocus = true) => {
+      if (popupMenu) { removePopupMenu(); return true; }
+      if (historyPopover) {
+        removeHistoryPopover();
+        if (restoreFocus) histBtn?.focus({preventScroll:true});
+        return true;
+      }
+      return false;
+    };
+
     document.addEventListener("click", e => {
       if(!e.target.closest(".paperuss-ai-popup-menu, #paperussAiCmdBtn")) {
         removePopupMenu();
@@ -8271,60 +8582,192 @@
       }
     });
 
-    const resizer = d.querySelector("#paperussAiSplitResizer");
-    if(resizer){
-      let isResizing = false;
-      let startX = 0;
-      let startWidth = 420;
-
-      resizer.addEventListener("mousedown", e => {
-        isResizing = true;
-        startX = e.clientX;
-        const rect = d.getBoundingClientRect();
-        startWidth = rect.width;
-        resizer.classList.add("active");
-        document.body.style.cursor = "ew-resize";
-        document.body.style.userSelect = "none";
-      });
-
-      window.addEventListener("mousemove", e => {
-        if(!isResizing) return;
-        const dx = startX - e.clientX;
-        const newWidth = Math.max(320, Math.min(850, startWidth + dx));
-        document.body.style.setProperty("--paperuss-ai-split-width", `${newWidth}px`);
-        d.style.width = `${newWidth}px`;
+    return d;
+  }
+  // Keep enough room for the workspace instead of allowing the drawer to eat it.
+  // Expanded drawers become an overlay below the split breakpoint.
+  const BUTTERFLAI_SPLIT_BREAKPOINT = 960;
+  const BUTTERFLAI_SPLIT_MIN = 320;
+  const BUTTERFLAI_SPLIT_MAX = 850;
+  const BUTTERFLAI_WORKSPACE_MIN = 520;
+  const BUTTERFLAI_SPLIT_DEFAULT = 420;
+  const BUTTERFLAI_SPLIT_STORAGE = "paperuss.ai.splitWidth.v1";
+
+  function butterflaiSplitBounds(viewportWidth) {
+    const width = Number.isFinite(viewportWidth) ? viewportWidth : 0;
+    return { min: BUTTERFLAI_SPLIT_MIN, max: Math.max(BUTTERFLAI_SPLIT_MIN, Math.min(BUTTERFLAI_SPLIT_MAX, width - BUTTERFLAI_WORKSPACE_MIN)) };
+  }
+  function butterflaiClampSplitWidth(width, viewportWidth) {
+    const bounds = butterflaiSplitBounds(viewportWidth);
+    const requested = Number.isFinite(width) ? width : BUTTERFLAI_SPLIT_DEFAULT;
+    return Math.round(Math.max(bounds.min, Math.min(bounds.max, requested)));
+  }
+  function initButterflaiSplitControls(drawer) {
+    const button = drawer.querySelector("[data-ai-expand]");
+    const resizer = drawer.querySelector("#paperussAiSplitResizer");
+    let preferredWidth = BUTTERFLAI_SPLIT_DEFAULT;
+    try {
+      const stored = window.localStorage.getItem(BUTTERFLAI_SPLIT_STORAGE);
+      const parsed = stored === null ? NaN : Number(stored);
+      if (Number.isFinite(parsed) && parsed >= BUTTERFLAI_SPLIT_MIN && parsed <= BUTTERFLAI_SPLIT_MAX) preferredWidth = parsed;
+    } catch (_) {}
+    let drag = null, resizeFrame = 0, lastLayout = "";
+    const canSplit = () => window.innerWidth > BUTTERFLAI_SPLIT_BREAKPOINT;
+    const queueWorkspaceResize = () => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = 0;
         window.dispatchEvent(new Event("resize"));
       });
+    };
+    const saveWidth = () => {
+      try { window.localStorage.setItem(BUTTERFLAI_SPLIT_STORAGE, String(preferredWidth)); } catch (_) {}
+    };
+    const stopResize = () => {
+      if (!drag) return;
+      const previous = drag;
+      drag = null;
+      resizer.classList.remove("active");
+      document.body.style.cursor = previous.cursor;
+      document.body.style.userSelect = previous.userSelect;
+      try { if (resizer.hasPointerCapture(previous.pointerId)) resizer.releasePointerCapture(previous.pointerId); } catch (_) {}
+      if (previous.changed) saveWidth();
+    };
+    const sync = () => {
+      const open = drawer.classList.contains("open");
+      const expanded = drawer.classList.contains("expanded");
+      const split = open && expanded && canSplit();
+      const width = butterflaiClampSplitWidth(preferredWidth, window.innerWidth);
+      const bounds = butterflaiSplitBounds(window.innerWidth);
+      if (!split) {
+        stopResize();
+        if (open && document.activeElement === resizer) button.focus({preventScroll:true});
+      }
+      document.body.classList.toggle("paperuss-ai-split-view", split);
+      if (split) document.body.style.setProperty("--paperuss-ai-split-width", `${width}px`);
+      else document.body.style.removeProperty("--paperuss-ai-split-width");
+      resizer.tabIndex = split ? 0 : -1;
+      resizer.setAttribute("aria-hidden", String(!split));
+      resizer.setAttribute("aria-valuemin", String(bounds.min));
+      resizer.setAttribute("aria-valuemax", String(bounds.max));
+      resizer.setAttribute("aria-valuenow", String(width));
+      resizer.setAttribute("aria-valuetext", `${width} pixels wide`);
+      const label = expanded ? (canSplit() ? "Exit split view" : "Restore floating view") : (canSplit() ? "Expand to split view" : "Expand assistant");
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-pressed", String(expanded));
+      button.dataset.tooltip = label;
+      const tooltip = document.getElementById("paperussTooltip");
+      if (button.getAttribute("aria-describedby") === "paperussTooltip" && tooltip?.classList.contains("show")) tooltip.textContent = label;
+      const icon = expanded ? "minimize-2" : "maximize-2";
+      if (button.dataset.aiViewIcon !== icon) {
+        button.dataset.aiViewIcon = icon;
+        button.innerHTML = `<i data-lucide="${icon}"></i>`;
+        refreshIcons(button);
+      }
+      const key = `${open}:${expanded}:${split}:${split ? width : 0}:${canSplit()}`;
+      const changed = key !== lastLayout;
+      lastLayout = key;
+      return changed;
+    };
+    const setWidth = (width, persist = false) => {
+      preferredWidth = butterflaiClampSplitWidth(width, window.innerWidth);
+      sync();
+      if (persist) saveWidth();
+      queueWorkspaceResize();
+    };
+    button.addEventListener("click", () => {
+      drawer.classList.toggle("expanded");
+      sync();
+      queueWorkspaceResize();
+    });
+    resizer.addEventListener("pointerdown", event => {
+      if (!document.body.classList.contains("paperuss-ai-split-view") || event.button !== 0 || event.isPrimary === false || drag) return;
+      event.preventDefault();
+      drag = { pointerId: event.pointerId, startX: event.clientX, startWidth: drawer.getBoundingClientRect().width,
+        cursor: document.body.style.cursor, userSelect: document.body.style.userSelect, changed: false };
+      resizer.classList.add("active");
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+      try { resizer.setPointerCapture(event.pointerId); } catch (_) {}
+    });
+    window.addEventListener("pointermove", event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      event.preventDefault();
+      const next = butterflaiClampSplitWidth(drag.startWidth + drag.startX - event.clientX, window.innerWidth);
+      if (next !== butterflaiClampSplitWidth(preferredWidth, window.innerWidth)) {
+        drag.changed = true;
+        setWidth(next);
+      }
+    }, {passive:false});
+    window.addEventListener("pointerup", event => { if (drag && event.pointerId === drag.pointerId) stopResize(); });
+    window.addEventListener("pointercancel", event => { if (drag && event.pointerId === drag.pointerId) stopResize(); });
+    resizer.addEventListener("lostpointercapture", event => { if (drag && event.pointerId === drag.pointerId) stopResize(); });
+    window.addEventListener("blur", stopResize);
+    resizer.addEventListener("keydown", event => {
+      if (!document.body.classList.contains("paperuss-ai-split-view")) return;
+      const current = butterflaiClampSplitWidth(preferredWidth, window.innerWidth);
+      const bounds = butterflaiSplitBounds(window.innerWidth);
+      const step = event.shiftKey ? 40 : 10;
+      let next;
+      if (event.key === "ArrowLeft") next = current + step;
+      else if (event.key === "ArrowRight") next = current - step;
+      else if (event.key === "Home") next = bounds.min;
+      else if (event.key === "End") next = bounds.max;
+      else return;
+      event.preventDefault();
+      setWidth(next, true);
+    });
+    resizer.addEventListener("dblclick", () => {
+      if (document.body.classList.contains("paperuss-ai-split-view")) setWidth(BUTTERFLAI_SPLIT_DEFAULT, true);
+    });
+    window.addEventListener("resize", () => { if (sync() && drawer.classList.contains("open")) queueWorkspaceResize(); });
+    sync();
+    return { sync, stopResize, queueWorkspaceResize };
+  }
 
-      window.addEventListener("mouseup", () => {
-        if(!isResizing) return;
-        isResizing = false;
-        resizer.classList.remove("active");
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-      });
+  let butterflaiDrawerReturnFocus = null;
+  function openDrawer(){
+    ensureHeaderButton();
+    const d=ensureDrawer();
+    if (!state.open && document.activeElement && document.activeElement !== document.body && !d.contains(document.activeElement)) {
+      butterflaiDrawerReturnFocus = document.activeElement;
     }
-
-    return d;
+    state.open=true;
+    bootstrap.attachContextObserver?.();
+    if(typeof window.paperussAutoClosePanels==="function")window.paperussAutoClosePanels("aiDrawer");
+    d.removeAttribute("inert");
+    d.setAttribute("aria-hidden", "false");
+    d.classList.add("open");
+    document.body.classList.add("paperuss-ai-open");
+    d._butterflaiSplitLayout?.sync();
+    renderMessages();updateStatus();
+    requestAnimationFrame(()=>{
+      if (!state.open || !d.classList.contains("open")) return;
+      captureContext({preserveScope:false});
+      d.querySelector("#paperussAiPrompt")?.focus();
+    });
   }
-  function openDrawer(){ensureHeaderButton();const d=ensureDrawer();state.open=false;bootstrap.attachContextObserver?.();if(typeof window.paperussAutoClosePanels==="function")window.paperussAutoClosePanels("aiDrawer");d.classList.add("open");document.body.classList.add("paperuss-ai-open");renderMessages();updateStatus();requestAnimationFrame(()=>{captureContext({preserveScope:false});d.querySelector("#paperussAiPrompt")?.focus()})}
   function closeDrawer(){
     state.open=false;
     bootstrap.detachContextObserver?.();
     const d=document.getElementById("paperussAiDrawer");
+    const restoreFocus = d?.contains(document.activeElement);
     if(d){
-      d.classList.remove("open");
-      d.classList.remove("expanded");
-      const b=d.querySelector("[data-ai-expand]");
-      if(b){
-        b.title="Expand to split view";
-        b.innerHTML='<i data-lucide="maximize-2"></i>';
-      }
-      refreshIcons(d);
+      d._butterflaiSplitLayout?.stopResize();
+      while (d._butterflaiDismissTransient?.(false)) {}
+      closeButterflaiMessageMenus(d);
+      d.classList.remove("open", "expanded");
+      d.setAttribute("aria-hidden", "true");
+      d.setAttribute("inert", "");
+      d._butterflaiSplitLayout?.sync();
+      d._butterflaiSplitLayout?.queueWorkspaceResize();
+    }
+    document.body.classList.remove("paperuss-ai-open", "paperuss-ai-split-view");
+    document.body.style.removeProperty("--paperuss-ai-split-width");
+    if (restoreFocus && butterflaiDrawerReturnFocus?.isConnected) {
+      try { butterflaiDrawerReturnFocus.focus({preventScroll:true}); } catch (_) {}
     }
-    document.body.classList.remove("paperuss-ai-open");
-    document.body.classList.remove("paperuss-ai-split-view");
-    window.dispatchEvent(new Event("resize"));
+    butterflaiDrawerReturnFocus = null;
   }
   function toggleDrawer(){state.open?closeDrawer():openDrawer()}
 
@@ -9302,18 +9745,18 @@ ${optionsHtml}
 
     function escT(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
-    const actionBar = `<div class="butterflai-action-bar">
-      <button type="button" class="butterflai-action-btn paperuss-ai-copy-btn" data-msg-action="copy" data-msg-id="${m.id}" title="Copy response"><i data-lucide="copy"></i></button>
-      <button type="button" class="butterflai-action-btn paperuss-ai-insert-btn" data-msg-action="insert" data-msg-id="${m.id}" title="Insert into Slide / Doc"><i data-lucide="between-horizontal-start"></i></button>
-      <button type="button" class="butterflai-action-btn" data-ai-regenerate title="Regenerate response"><i data-lucide="refresh-cw"></i></button>
+    const actionBar = `<div class="butterflai-action-bar" role="group" aria-label="Response actions">
+      <button type="button" class="butterflai-action-btn paperuss-ai-copy-btn" data-msg-action="copy" data-msg-id="${m.id}" title="Copy response" aria-label="Copy response"><i data-lucide="copy"></i></button>
+      <button type="button" class="butterflai-action-btn paperuss-ai-insert-btn" data-msg-action="insert" data-msg-id="${m.id}" title="Insert into Slide / Doc" aria-label="Insert into Slide or Doc"><i data-lucide="between-horizontal-start"></i></button>
+      <button type="button" class="butterflai-action-btn" data-ai-regenerate title="Regenerate response" aria-label="Regenerate response"><i data-lucide="refresh-cw"></i></button>
       ${structuredPrimary}
       <div class="butterflai-action-more-wrap">
-        <button type="button" class="butterflai-action-btn butterflai-more-trigger" title="More actions"><i data-lucide="more-horizontal"></i></button>
-        <div class="butterflai-action-dropdown">
-          <button type="button" class="butterflai-dropdown-item paperuss-ai-create-leaves-btn" data-msg-action="create-leaves" data-msg-id="${m.id}"><i data-lucide="split"></i><span>Create Leaves</span></button>
-          <button type="button" class="butterflai-dropdown-item paperuss-ai-foliage-btn" data-msg-action="convert-to-foliage" data-msg-id="${m.id}"><i data-lucide="panels-top-left"></i><span>Convert to Foliage</span></button>
-          <button type="button" class="butterflai-dropdown-item paperuss-ai-download-btn" data-msg-action="download" data-msg-id="${m.id}"><i data-lucide="download"></i><span>Download File</span></button>
-          <button type="button" class="butterflai-dropdown-item" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button>
+        <button type="button" class="butterflai-action-btn butterflai-more-trigger" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><i data-lucide="more-horizontal"></i></button>
+        <div class="butterflai-action-dropdown" role="menu" aria-label="More response actions">
+          <button type="button" class="butterflai-dropdown-item paperuss-ai-create-leaves-btn" role="menuitem" data-msg-action="create-leaves" data-msg-id="${m.id}"><i data-lucide="split"></i><span>Create Leaves</span></button>
+          <button type="button" class="butterflai-dropdown-item paperuss-ai-foliage-btn" role="menuitem" data-msg-action="convert-to-foliage" data-msg-id="${m.id}"><i data-lucide="panels-top-left"></i><span>Convert to Foliage</span></button>
+          <button type="button" class="butterflai-dropdown-item paperuss-ai-download-btn" role="menuitem" data-msg-action="download" data-msg-id="${m.id}"><i data-lucide="download"></i><span>Download File</span></button>
+          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button>
         </div>
       </div>
     </div>`;
@@ -9766,7 +10209,29 @@ ${optionsHtml}
     if (!e.target.closest("#paperussFloatingAiBar, #paperussAiDrawer")) {
       hideFloatingAiBar();
     }
-  });document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="a"&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)){e.preventDefault();toggleDrawer()}else if(e.key==="Escape"&&state.open&&!document.querySelector("#modalRoot .modal-overlay"))closeDrawer()},true);window.openDrawer = openDrawer;
+  });
+  document.addEventListener("keydown", e => {
+    // Let dialogs, workspace popovers, and drawer menus consume Escape first.
+    if (e.defaultPrevented) return;
+    if (e.key === "Escape") {
+      if (document.querySelector("#paperussFullscreenModalRoot .modal, #modalRoot .modal-overlay")) return;
+      const d = document.getElementById("paperussAiDrawer");
+      if (d?.querySelector(".butterflai-action-more-wrap.open")) {
+        closeButterflaiMessageMenus(d, true);
+        e.preventDefault();
+        return;
+      }
+      if (state.open && d?._butterflaiDismissTransient?.()) {
+        e.preventDefault();
+        return;
+      }
+      if (state.open) closeDrawer();
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "a" && !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)) {
+      e.preventDefault();
+      toggleDrawer();
+    }
+  });
+  window.openDrawer = openDrawer;
   window.closeDrawer = closeDrawer;
   window.toggleDrawer = toggleDrawer;
   window._paperussAI={version:VERSION,scanNoteSchedules:scanNotesForScheduleCandidates,hasScheduleCue,addCalendarEvent:addCalendarEventFromAi,resolveEntry:(ctx)=>window._paperussActions?.resolve?.("butterflai",ctx||window._paperussContext?.get?.()),open:openDrawer,close:closeDrawer,toggle:toggleDrawer,settings:()=>openSettings(),context:()=>captureContext(),run:(prompt,opts={})=>runAction("ask",prompt,opts),action:(id,customPrompt="",opts={})=>runAction(id,customPrompt,opts),get state(){return{open:state.open,busy:state.busy,provider:state.settings.provider,builtin:{...builtinBrowserInfo(),availability:state.builtin.availability,progress:state.builtin.progress},context:clone(state.context),scope:state.scope,contextDirty:state.contextDirty,observerActive:!!contextObserver}}};refreshIcons()}
