@@ -39408,3 +39408,477 @@ html[data-theme="dark"] .page-content-slot ::selection {
     flex-wrap: wrap !important;
   }
 }
+
+/* ==========================================================================
+   PapeRuss v60.2.0 — ButterflAI Composer Auto-Grow (+5 lines) & Typing Comfort
+   ========================================================================== */
+/* Scoped so other textareas (search fields, dialogs) keep native resizing. */
+.paperuss-ai-composer-card > textarea#paperussAiPrompt,
+.paperuss-ai-composer .paperuss-ai-composer-card textarea {
+  transition: height .14s ease, max-height .14s ease;
+  resize: none !important;
+}
+/* Base: exactly one comfortable line. JS grows it to 6 rows (+5 lines) max. */
+.paperuss-ai-composer-card #paperussAiPrompt,
+.paperuss-ai-composer #paperussAiPrompt,
+#paperussAiPrompt {
+  min-height: calc(1.5em + 4px) !important;
+  max-height: calc(6 * 1.5em + 22px) !important;
+  line-height: 1.5 !important;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+#paperussAiPrompt.is-expanded {
+  overflow-y: hidden;
+}
+#paperussAiPrompt.is-maxed {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+/* Ultra-thin, unobtrusive scrollbar once the 6-row ceiling is reached */
+#paperussAiPrompt::-webkit-scrollbar { width: 6px; }
+#paperussAiPrompt::-webkit-scrollbar-track { background: transparent; }
+#paperussAiPrompt::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent, #7c5ce6) 26%, transparent);
+  border-radius: 999px;
+}
+#paperussAiPrompt::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent, #7c5ce6) 46%, transparent);
+}
+/* Composer card should never clip the growing textarea */
+.paperuss-ai-composer-card {
+  overflow: visible !important;
+}
+.paperuss-ai-composer {
+  overflow: visible !important;
+}
+
+/* ==========================================================================
+   PapeRuss v60.2.0 — Grill-Me / Socratic Alignment Card Refinement
+   ========================================================================== */
+.grill-card,
+.socratic-card.grill-card,
+.socratic-card-container.grill-card {
+  position: relative !important;
+  isolation: isolate;
+  overflow: hidden !important;
+  gap: 9px !important;
+  padding: 12px 13px 10px !important;
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, #f59e0b 26%, var(--border, #e2e8f0)) !important;
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, #f59e0b 7%, var(--surface, #ffffff)) 0%,
+      var(--surface, #ffffff) 34%) !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, .04),
+    0 6px 18px -8px rgba(124, 92, 230, .22) !important;
+}
+.grill-card-glow {
+  position: absolute;
+  inset: -40% -30% auto auto;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 158, 11, .16), transparent 68%);
+  pointer-events: none;
+  z-index: -1;
+}
+/* Header ------------------------------------------------------------------ */
+.grill-card .grill-head {
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+.grill-card .grill-title {
+  display: inline-flex !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.grill-flame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1;
+  background: linear-gradient(145deg, rgba(245, 158, 11, .18), rgba(244, 63, 94, .12));
+  border: 1px solid rgba(245, 158, 11, .28);
+}
+.grill-title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.grill-branch {
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--fg, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.grill-topic {
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--fg-muted, #94a3b8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.grill-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+.grill-step-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.grill-step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg-muted, #94a3b8) 30%, transparent);
+  transition: all .18s ease;
+}
+.grill-step-dot.is-done { background: #10b981; }
+.grill-step-dot.is-current {
+  width: 16px;
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+}
+.grill-card .socratic-step-pill {
+  font-size: 10px !important;
+  font-weight: 750 !important;
+  letter-spacing: .02em;
+  color: #b45309 !important;
+  background: rgba(245, 158, 11, .12) !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  font-variant-numeric: tabular-nums;
+}
+/* Context & trade-offs ---------------------------------------------------- */
+.grill-context {
+  border-left: 2.5px solid rgba(245, 158, 11, .55);
+  background: color-mix(in srgb, #f59e0b 6%, transparent);
+  border-radius: 0 8px 8px 0;
+  padding: 7px 9px;
+}
+.grill-context-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: #b45309;
+  margin-bottom: 2px;
+}
+.grill-context-body {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-secondary, #475569);
+  white-space: pre-wrap;
+}
+/* Question ---------------------------------------------------------------- */
+.grill-card .grill-options ~ .grill-question,
+.grill-card .grill-question {
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  line-height: 1.42 !important;
+  letter-spacing: -0.005em;
+  color: var(--fg, #0f172a) !important;
+  margin: 0 !important;
+}
+/* Options ----------------------------------------------------------------- */
+.grill-card .grill-options {
+  gap: 6px !important;
+}
+.grill-card .grill-options .grill-option {
+  position: relative;
+  align-items: flex-start !important;
+  gap: 9px !important;
+  padding: 9px 30px 9px 10px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border, #e2e8f0) !important;
+  background: var(--surface, #ffffff) !important;
+  transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease, background .14s ease !important;
+}
+.grill-card .grill-options .grill-option:hover {
+  transform: translateY(-1px) !important;
+  border-color: color-mix(in srgb, #7c5ce6 38%, var(--border, #e2e8f0)) !important;
+  background: color-mix(in srgb, #7c5ce6 4%, var(--surface, #ffffff)) !important;
+  box-shadow: 0 4px 12px -6px rgba(124, 92, 230, .45) !important;
+}
+.grill-card .grill-options .grill-option.is-recommended {
+  border-color: color-mix(in srgb, #7c5ce6 34%, var(--border, #e2e8f0)) !important;
+  background: color-mix(in srgb, #7c5ce6 5%, var(--surface, #ffffff)) !important;
+}
+.grill-card .grill-options .grill-option.is-focused {
+  outline: 2px solid color-mix(in srgb, #7c5ce6 55%, transparent);
+  outline-offset: 1px;
+}
+.grill-card .grill-options .grill-option.selected,
+.grill-card .grill-options .grill-option[aria-checked="true"] {
+  border-color: #10b981 !important;
+  background: color-mix(in srgb, #10b981 8%, var(--surface, #ffffff)) !important;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, .35) inset !important;
+}
+.grill-card .grill-options .grill-option.is-dimmed {
+  opacity: .48;
+  filter: saturate(.7);
+}
+.grill-card .grill-options .grill-option .tile-badge {
+  width: 21px !important;
+  height: 21px !important;
+  min-width: 21px !important;
+  border-radius: 7px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+}
+.grill-card .grill-options .grill-option .tile-title {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  color: var(--fg, #1e293b) !important;
+}
+.grill-card .grill-options .grill-option .tile-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 8.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: .05em;
+  padding: 1.5px 5px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+  color: #fff !important;
+  white-space: nowrap;
+}
+.grill-card .grill-options .grill-option .tile-desc {
+  font-size: 11px !important;
+  line-height: 1.42 !important;
+  color: var(--fg-secondary, #64748b) !important;
+}
+.grill-impact {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--fg-secondary, #64748b) 88%, #0f172a);
+}
+.grill-impact-label {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #0d9488;
+  background: rgba(13, 148, 136, .1);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.grill-card .grill-options .grill-option .tile-kbd {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--fg-muted, #94a3b8);
+  background: color-mix(in srgb, var(--fg-muted, #94a3b8) 10%, transparent);
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity .14s ease;
+  pointer-events: none;
+}
+.grill-card:hover .tile-kbd,
+.grill-card:focus-within .tile-kbd { opacity: .8; }
+/* Hint row ---------------------------------------------------------------- */
+.grill-hint-row {
+  padding: 0 2px;
+}
+.grill-kbd-hint {
+  font-size: 9.5px;
+  color: var(--fg-muted, #94a3b8);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.grill-kbd-hint kbd {
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fg-muted, #94a3b8) 13%, transparent);
+  color: var(--fg-secondary, #64748b);
+}
+/* Footer ------------------------------------------------------------------ */
+.grill-card .grill-footer {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  padding-top: 8px !important;
+  border-top: 1px dashed color-mix(in srgb, var(--border, #e2e8f0) 92%, transparent) !important;
+}
+.grill-footer-spacer { flex: 1 1 auto; }
+.grill-card .grill-tool {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  padding: 4.5px 9px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border, #e2e8f0) !important;
+  background: var(--surface, #ffffff) !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-size: 10.5px !important;
+  font-weight: 650 !important;
+  transition: all .14s ease !important;
+}
+.grill-card .grill-tool svg,
+.grill-card .grill-tool i {
+  width: 12px;
+  height: 12px;
+}
+.grill-card .grill-tool:hover {
+  background: color-mix(in srgb, #7c5ce6 7%, var(--surface, #ffffff)) !important;
+  border-color: color-mix(in srgb, #7c5ce6 34%, var(--border, #e2e8f0)) !important;
+  color: #6d4cd4 !important;
+  transform: translateY(-1px);
+}
+.grill-card .grill-tool.is-primary {
+  background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px -5px rgba(124, 92, 230, .7) !important;
+}
+.grill-card .grill-tool.is-primary:hover {
+  color: #ffffff !important;
+  filter: brightness(1.06);
+}
+/* Locked / chosen state --------------------------------------------------- */
+.grill-card.socratic-chosen {
+  border-color: color-mix(in srgb, #10b981 40%, var(--border, #e2e8f0)) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 0 0 1px rgba(16, 185, 129, .16) !important;
+}
+.grill-card.socratic-chosen .grill-option:not(.selected) {
+  pointer-events: none;
+}
+.grill-card.socratic-chosen .grill-tool:not(.is-primary) { opacity: .8; }
+.grill-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 750;
+  color: #047857;
+  background: rgba(16, 185, 129, .12);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+.grill-status-pill svg, .grill-status-pill i { width: 10px; height: 10px; }
+.grill-status-pill[hidden] { display: none !important; }
+/* Collapsed accordion summary -------------------------------------------- */
+.grill-card.socratic-collapsed .socratic-collapsed-summary {
+  gap: 8px;
+  padding: 1px 0;
+}
+.grill-card.socratic-collapsed .socratic-summary-branch {
+  font-size: 11px;
+  font-weight: 650;
+}
+.grill-card.socratic-collapsed .socratic-summary-choice {
+  font-size: 10.5px;
+  max-width: 210px;
+}
+.grill-card.socratic-collapsed .socratic-summary-toggle {
+  border-radius: 7px;
+  padding: 3px 5px;
+}
+.grill-card.socratic-collapsed .socratic-summary-toggle:hover {
+  background: rgba(124, 92, 230, .1);
+  color: #6d4cd4;
+}
+/* Dark theme ------------------------------------------------------------- */
+[data-theme="dark"] .grill-card,
+.dark .grill-card,
+[data-theme="midnight"] .grill-card {
+  border-color: rgba(245, 158, 11, .26) !important;
+  background: linear-gradient(180deg, rgba(245, 158, 11, .08), rgba(15, 23, 42, .5)) !important;
+}
+[data-theme="dark"] .grill-branch, .dark .grill-branch { color: #f1f5f9; }
+[data-theme="dark"] .grill-context-body, .dark .grill-context-body { color: #cbd5e1; }
+[data-theme="dark"] .grill-card .grill-question, .dark .grill-card .grill-question { color: #e2e8f0 !important; }
+[data-theme="dark"] .grill-card .grill-options .grill-option {
+  background: rgba(30, 41, 59, .72) !important;
+  border-color: rgba(255, 255, 255, .1) !important;
+}
+[data-theme="dark"] .grill-card .grill-option .tile-title { color: #f1f5f9 !important; }
+[data-theme="dark"] .grill-card .grill-option .tile-desc { color: #94a3b8 !important; }
+[data-theme="dark"] .grill-card .grill-tool {
+  background: rgba(30, 41, 59, .7) !important;
+  border-color: rgba(255, 255, 255, .12) !important;
+  color: #cbd5e1 !important;
+}
+[data-theme="dark"] .grill-card .grill-tool.is-primary {
+  background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+  color: #fff !important;
+}
+/* Tablet / touch ergonomics ---------------------------------------------- */
+@media (pointer: coarse) {
+  .grill-card .grill-option { padding: 11px 30px 11px 11px !important; }
+  .grill-card .grill-tool { min-height: 32px; padding: 6px 11px !important; }
+  .grill-card .tile-kbd { display: none; }
+  .grill-hint-row { display: none; }
+}
+@media (max-width: 520px) {
+  .grill-card { padding: 11px 10px 9px !important; }
+  .grill-title-copy { max-width: 66vw; }
+  .grill-kbd-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grill-card .grill-option,
+  .grill-card .grill-tool { transition: none !important; }
+}
+
+/* ==========================================================================
+   PapeRuss v60.2.0 — Grill-Me starter chip (AI Drawer empty state)
+   ========================================================================== */
+.paperuss-ai-starter-chip[data-starter-prompt^="/grill-me"] {
+  border-color: color-mix(in srgb, #f59e0b 34%, var(--border, #e2e8f0)) !important;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, #f59e0b 9%, var(--surface, #ffffff)),
+    color-mix(in srgb, #7c5ce6 5%, var(--surface, #ffffff))) !important;
+}
+.paperuss-ai-starter-chip[data-starter-prompt^="/grill-me"]:hover {
+  border-color: color-mix(in srgb, #f59e0b 56%, var(--border, #e2e8f0)) !important;
+  box-shadow: 0 4px 14px -6px rgba(245, 158, 11, .55) !important;
+}
+/* PapeRuss v60.2.0 — keep grill tiles compact inside the chat body typography */
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-title,
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-question {
+  font-size: inherit !important;
+}
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-branch { font-size: 12.5px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-title { font-size: 12px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-desc { font-size: 11px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-question { font-size: 13px !important; }
+.paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-context-body { font-size: 11.5px !important; }
