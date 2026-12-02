@@ -38,7 +38,7 @@ function storage(initial = {}) {
 function harness({ saved, session, fetch: handleFetch } = {}) {
   const localStorage = storage(saved === undefined ? {} : { [STORE]: typeof saved === "string" ? saved : JSON.stringify(saved) });
   const sessionStorage = storage(session === undefined ? {} : { [SESSION]: JSON.stringify(session) });
-  const calls = [], notifications = [];
+  const calls = [], notifications = [], demoCalls = [];
   const context = {
     STORE, localStorage, sessionStorage, URL, TextDecoder, AbortController, DOMException,
     console: { warn() {}, log() {}, error() {} },
@@ -49,14 +49,17 @@ function harness({ saved, session, fetch: handleFetch } = {}) {
     },
     actionSystem: () => "Test system instructions",
     callBuiltin: async () => "On device",
-    demoResponse: () => "Demo mode — no AI model was called.",
+    demoResponse: (...args) => {
+      demoCalls.push(args);
+      return "Demo mode — no AI model was called.";
+    },
     butterflaiAbortError: () => new DOMException("Stopped", "AbortError"),
     notify: message => notifications.push(message),
     updateStatus() {}, ensureSettingsSection() {},
   };
   vm.createContext(context);
   vm.runInContext(providerCode, context);
-  return { ...context.providerTest, calls, notifications, localStorage, sessionStorage };
+  return { ...context.providerTest, calls, notifications, demoCalls, localStorage, sessionStorage };
 }
 
 function jsonResponse(text, init = {}) {
@@ -91,6 +94,19 @@ function request(h, provider, token = "", extras = {}) {
     requestToken: token,
   });
 }
+
+test("Demo forwards the briefing prompt and context without calling a provider", async () => {
+  const h = harness();
+  const context = { leafText: "today's plan" };
+  const answer = await h.callProvider({
+    actionId: "ask", prompt: "/briefing", context, mode: "text",
+    requestSettings: { ...h.state.settings, ...h.presets.demo, provider: "demo", allowFreeFallback: true },
+  });
+  assert.equal(answer.activeProvider.provider, "demo");
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.demoCalls.length, 1);
+  assert.deepEqual(h.demoCalls[0], ["ask", context, "/briefing"]);
+});
 
 test("new providers use their documented endpoints, models and scoped keys", async () => {
   for (const id of ["ovhcloud", "requesty", "cohere", "groq", "openrouter"]) {

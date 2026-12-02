@@ -306,6 +306,40 @@ async function main() {
     assert.equal(calls.at(-1).headers.authorization, "Bearer ambiguous-example-key");
     await cancel();
 
+    // The upstream offline briefing and scroll chevron must keep working with
+    // the new provider routing, without sending a request to any endpoint.
+    await openSettings();
+    await choose("demo");
+    await save();
+    await page.evaluate(() => window._paperussAI.open());
+    const beforeDemo = calls.length;
+    for (const prompt of ["/briefing", "Run my daily briefing"]) {
+      await page.evaluate(text => window._paperussAI.run(text), prompt);
+      const answer = await page.locator(".paperuss-ai-msg.assistant").last().textContent();
+      assert.match(answer, /open loop/i);
+      assert.match(answer, /suggested next step/i);
+      assert.match(answer, /via Offline Demo/i);
+    }
+    await page.evaluate(() => { window.paperussAiScrollChevron.state.unread = 5; });
+    await page.evaluate(() => window._paperussAI.action("briefing"));
+    assert.match(await page.locator(".paperuss-ai-msg.assistant").last().textContent(), /suggested next step/i);
+    await page.waitForFunction(() => window.paperussAiScrollChevron.state.unread === 0);
+    await page.waitForTimeout(250); // Wait for the rendered briefing to acquire its full scroll height.
+    const chevron = await page.evaluate(() => {
+      const messages = document.getElementById("paperussAiMessages");
+      messages.scrollTop = messages.scrollHeight;
+      window.paperussAiScrollChevron.measure();
+      const button = document.getElementById("paperussAiScrollChevron");
+      return { direction: button.dataset.dir, hidden: button.getAttribute("aria-hidden") };
+    });
+    assert.deepEqual(chevron, { direction: "up", hidden: "false" });
+    await page.evaluate(() => window.paperussAiScrollChevron.collapse());
+    assert.equal(await page.locator("[data-bf-digest]").count(), 1);
+    assert.ok(await page.locator(".bf-msg-collapsed").count() >= 2);
+    await page.evaluate(() => window.paperussAiScrollChevron.expand());
+    assert.equal(await page.locator("[data-bf-digest], .bf-msg-collapsed").count(), 0);
+    assert.equal(calls.length, beforeDemo);
+
     assert.deepEqual(errors, []);
     console.log(`ButterflAI provider UI: passed (${calls.length} mocked POSTs, desktop and phone)`);
   } finally {
