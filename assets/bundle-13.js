@@ -2866,6 +2866,334 @@
     else try{await reader.cancel()}catch{}
   }
 
+        async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, onStream, basePromise, inlineOnly}){
+
+    const { provider, endpoint, model, token } = providerCfg;
+
+    if (provider === "builtin") {
+
+      return callBuiltin({ prompt, context, mode, onStream, basePromise });
+
+    }
+
+    if (provider === "demo") {
+
+      return demoResponse(actionId, context, prompt);
+
+    }
+
+    
+
+    const controller = new AbortController();
+
+    state.abort = controller;
+
+    const history = (state.settings.conversation && !inlineOnly)
+
+      ? state.messages.slice(-6).filter(m => m.role !== "thinking").map(m => ({ role: m.role, content: m.text }))
+
+      : [];
+
+    
+
+    const headers = { "Content-Type": "application/json" };
+
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    if (endpoint.includes("openrouter.ai")) {
+
+      headers["HTTP-Referer"] = "https://paperuss.app";
+
+      headers["X-Title"] = "PapeRuss AI";
+
+    }
+
+    
+
+    const contextBlock = JSON.stringify(context, null, 2);
+
+    const body = {
+
+      model,
+
+      messages: [
+
+        { role: "system", content: `${actionSystem(mode)}\n\nPapeRuss context (JSON):\n${contextBlock}` },
+
+        ...history,
+
+        { role: "user", content: prompt }
+
+      ],
+
+      stream: typeof onStream === "function"
+
+    };
+
+
+
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+
+    if (!res.ok) {
+
+      const t = await res.text().catch(() => "");
+
+      throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
+
+    }
+
+
+
+    const contentType = res.headers.get("content-type") || "";
+
+    
+
+    // If it's an SSE stream
+
+    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
+
+      const reader = res.body.getReader();
+
+      const decoder = new TextDecoder("utf-8");
+
+      let buffer = "";
+
+      let fullText = "";
+
+      while (true) {
+
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+
+          const trimmed = line.trim();
+
+          if (!trimmed || !trimmed.startsWith("data:")) continue;
+
+          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") break;
+
+          try {
+
+            const json = JSON.parse(trimmed.slice(5).trim());
+
+            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
+
+            if (chunk) {
+
+              fullText += chunk;
+
+              onStream(fullText);
+
+            }
+
+          } catch (e) {}
+
+        }
+
+      }
+
+      if (fullText.trim()) return fullText.trim();
+
+    }
+
+
+
+    // Non-stream or regular JSON response
+
+    const rawData = contentType.includes("json") ? await res.json() : await res.text();
+
+    const text = extractProviderText(rawData);
+
+    if (!String(text).trim()) throw new Error("Empty response from AI provider.");
+
+    return String(text).trim();
+
+  }
+
+
+
+  /* ── ButterflAI Smart Multi-Provider Auto-Switch & Failover Engine (v58.173.0) ── */
+
+  /* ── Provider catalogue + drawer dropdown (v61.3.0) ───────────────────────
+     One place that decides how each provider is named in the drawer and what
+     state its indicator dot shows. Names stay short so the composer row never
+     grows; the full detail lives in Settings.
+     ──────────────────────────────────────────────────────────────────────── */
+  // Display layer for the provider catalogue. Real names, models and key
+  // requirements come from PROVIDER_PRESETS; this only decides what the drawer
+  // calls them and how compact the label has to be.
+  const PROVIDER_UI = {
+    groq:       { short: "Groq",       kind: "cloud",   icon: "zap" },
+    gemini:     { short: "Gemini",     kind: "cloud",   icon: "sparkles" },
+    openrouter: { short: "Router",     kind: "cloud",   icon: "globe" },
+    ovhcloud:   { short: "OVHcloud",   kind: "cloud",   icon: "server" },
+    requesty:   { short: "Requesty",   kind: "cloud",   icon: "route" },
+    cohere:     { short: "Cohere",     kind: "cloud",   icon: "message-circle" },
+    bridge:     { short: "Bridge",     kind: "local",   icon: "plug" },
+    compatible: { short: "Local",      kind: "local",   icon: "laptop" },
+    builtin:    { short: "On-device",  kind: "local",   icon: "cpu" },
+    demo:       { short: "Demo",       kind: "offline", icon: "flask-conical" },
+    none:       { short: "Off",        kind: "off",     icon: "power" }
+  };
+  // Grid order in Settings; the dropdown follows the same order so the two
+  // surfaces never disagree about what exists.
+  const PROVIDER_ORDER = ["groq","gemini","openrouter","ovhcloud","requesty","cohere","compatible","bridge","builtin","demo","none"];
+
+
+  function providerUi(key){
+    const ui = PROVIDER_UI[key] || { short: String(key || "AI"), kind: "cloud", icon: "sparkles" };
+    const preset = (typeof PROVIDER_PRESETS !== "undefined" && PROVIDER_PRESETS[key]) || null;
+    // Show the model when it is meaningful, otherwise explain the mode.
+    let detail = "";
+    if (key === "none") detail = "AI disabled";
+    else if (key === "demo") detail = "Offline generator";
+    else if (key === "builtin") detail = "Browser model";
+    else if (key === "compatible") detail = "Ollama / endpoint";
+    else if (key === "bridge") detail = "Local bridge";
+    else detail = preset?.model ? String(preset.model) : "";
+    return { short: ui.short, detail, kind: ui.kind, icon: ui.icon };
+  }
+
+  // How healthy is this provider right now? Drives both the trigger dot and
+  // the dot beside each row, so the two can never disagree.
+  function providerStatus(key){
+    if(!key || key === "none") return { state:"off", label:"AI off" };
+    const preset = (typeof PROVIDER_PRESETS !== "undefined" && PROVIDER_PRESETS[key]) || null;
+    if(key === "demo") return { state:"offline", label:"Offline demo mode" };
+    if(key === "builtin"){
+      const v = state.builtin?.availability || "unknown";
+      if(v === "available") return { state:"ready", label:"Ready on-device" };
+      if(v === "downloading") return { state:"busy", label:`Downloading ${Math.round((state.builtin?.progress||0)*100)}%` };
+      if(v === "downloadable") return { state:"partial", label:"Model download needed" };
+      if(v === "unavailable") return { state:"error", label:"Not available in this browser" };
+      return { state:"unknown", label:"Checking availability" };
+    }
+    if(key === "compatible" || key === "bridge"){
+      const endpoint = String((key === "bridge" ? (state.settings?.bridgeUrl || state.settings?.endpoint) : state.settings?.endpoint) || "");
+      if(!endpoint) return { state:"error", label:key === "bridge" ? "No bridge address set" : "No endpoint set" };
+      if(/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(endpoint)) return { state:"partial", label:"Local endpoint — needs Ollama running" };
+      return { state:"ready", label:"Custom endpoint configured" };
+    }
+    // Per-provider tokens live in state.sessionTokens; the bundled public key is
+    // the fallback the request layer itself uses, so health must read it too.
+    let hasKey = false;
+    try {
+      const own = String(state.sessionTokens?.[key] || "").trim();
+      const bundled = typeof bundledProviderKey === "function"
+        ? bundledProviderKey({ ...state.settings, provider:key })
+        : "";
+      hasKey = !!(own || bundled);
+    } catch(_) { hasKey = true; }
+    if(preset && preset.key === "required" && !hasKey) return { state:"error", label:"API key missing" };
+    if(preset && preset.key === "none") return { state:"ready", label:"No key needed" };
+    const lastActive = typeof callProvider === "function" ? callProvider.lastActiveProvider?.provider : null;
+    if(lastActive === key) return { state:"ready", label:"Active — responded recently" };
+    return { state:"ready", label:"Ready" };
+  }
+
+  function providerMenuMarkup(){
+    return PROVIDER_ORDER.map(key => {
+      const ui = providerUi(key);
+      const status = providerStatus(key);
+      const active = (state.settings?.provider || "groq") === key;
+      return `<button type="button" role="option" class="provider-option${active ? " is-active" : ""}"` +
+        ` data-provider-option="${key}" aria-selected="${active ? "true" : "false"}">` +
+        `<i data-lucide="${ui.icon}"></i>` +
+        `<span class="provider-option-copy">` +
+          `<strong>${esc(ui.short)}</strong>` +
+          `<small>${esc(ui.detail)}</small>` +
+        `</span>` +
+        `<span class="provider-status-dot" data-state="${status.state}" title="${esc(status.label)}" aria-label="${esc(status.label)}"></span>` +
+        `<i data-lucide="check" class="provider-option-check"></i>` +
+      `</button>`;
+    }).join("");
+  }
+
+  function closeProviderMenu(){
+    const menu = document.getElementById("paperussAiProviderMenu");
+    const trigger = document.getElementById("paperussAiModelPill");
+    if(menu){ menu.hidden = true; }
+    trigger?.setAttribute("aria-expanded", "false");
+  }
+
+  function refreshProviderSelect(){
+    const trigger = document.getElementById("paperussAiModelPill");
+    if(!trigger) return;
+    const key = state.settings?.provider || "groq";
+    const ui = providerUi(key);
+    const status = providerStatus(key);
+    const nameEl = trigger.querySelector(".model-name");
+    const dotEl = trigger.querySelector(".model-dot");
+    if(nameEl) nameEl.textContent = ui.short;
+    if(dotEl) dotEl.setAttribute("data-state", status.state);
+    trigger.setAttribute("title", `${ui.short}${ui.detail ? " · " + ui.detail : ""} — ${status.label}. Click to switch provider.`);
+    trigger.setAttribute("aria-label", `AI provider: ${ui.short}. ${status.label}. Switch provider`);
+    const menu = document.getElementById("paperussAiProviderMenu");
+    if(menu && !menu.hidden){ menu.innerHTML = providerMenuMarkup(); if(typeof refreshIcons === "function") refreshIcons(menu); }
+  }
+
+  function toggleProviderMenu(force){
+    const menu = document.getElementById("paperussAiProviderMenu");
+    const trigger = document.getElementById("paperussAiModelPill");
+    if(!menu || !trigger) return;
+    const open = typeof force === "boolean" ? force : menu.hidden;
+    if(!open){ closeProviderMenu(); return; }
+    menu.innerHTML = providerMenuMarkup();
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    if(typeof refreshIcons === "function") refreshIcons(menu);
+    const active = menu.querySelector(".provider-option.is-active") || menu.querySelector(".provider-option");
+    active?.focus?.();
+  }
+
+  // Change provider without opening Settings. Mirrors what the settings dialog
+  // does: pick up that provider's own saved config (or the preset), and give it
+  // its own token slot — never another provider's credentials.
+  function chooseProvider(key){
+    if(!key || !PROVIDER_PRESETS[key]) return;
+    const prev = state.settings.provider;
+    const preset = PROVIDER_PRESETS[key];
+    const saved = state.settings.providerConfigs?.[key] || null;
+    const endpoint = saved?.endpoint || preset.endpoint || "";
+    const model = saved?.model || preset.model || "";
+    state.settings = {
+      ...state.settings,
+      provider: key,
+      endpoint,
+      model,
+    };
+    // Remember this provider's endpoint/model so switching back is lossless.
+    if(preset.endpoint || key === "compatible" || key === "bridge"){
+      state.settings.providerConfigs = {
+        ...(state.settings.providerConfigs || {}),
+        [key]: { endpoint, model }
+      };
+    }
+    try { saveSettings(state.settings); } catch(_) {}
+    closeProviderMenu();
+    refreshProviderSelect();
+    try { updateStatus?.(); } catch(_) {}
+    if(key === BUILTIN_PROVIDER && typeof refreshBuiltinAvailability === "function"){
+      try { void refreshBuiltinAvailability(); } catch(_) {}
+    }
+    if(prev !== key){
+      const ui = providerUi(key);
+      const status = providerStatus(key);
+      try { notify(`${ui.short} · ${status.label}`); } catch(_) {}
+    }
+  }
+
+
+
+
   function extractGroundingSources(candidate) {
     const metadata = candidate?.groundingMetadata;
     if (!metadata || !metadata.groundingChunks) return [];
@@ -6070,11 +6398,14 @@
         <input type="file" id="paperussAiFileInput" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple style="display:none;" />
         <div class="paperuss-ai-compose-meta">
           <div class="paperuss-ai-compose-tools">
-            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document" aria-label="Attach image or document"><i data-lucide="paperclip"></i></button>
-            <button type="button" class="paperuss-ai-cmd-btn" id="paperussAiCmdBtn" title="Actions and commands (/)" aria-label="Open actions and commands"><i data-lucide="sparkles"></i></button>
-            <div class="paperuss-ai-model-pill" id="paperussAiModelPill" role="button" tabindex="0" title="Active AI provider — click to configure">
-              <span class="model-dot"></span>
-              <span class="model-name">Groq (120B)</span>
+            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document" aria-label="Attach image or document"><i data-lucide="circle-plus"></i></button>
+            <div class="paperuss-ai-provider-select" id="paperussAiProviderSelect">
+              <button type="button" class="paperuss-ai-model-pill" id="paperussAiModelPill" aria-haspopup="listbox" aria-expanded="false" title="Switch AI provider">
+                <span class="model-dot" data-state="ready"></span>
+                <span class="model-name">Groq</span>
+                <i data-lucide="chevron-down" class="provider-caret"></i>
+              </button>
+              <div class="paperuss-ai-provider-menu" id="paperussAiProviderMenu" role="listbox" aria-label="AI provider" hidden></div>
             </div>
           </div>
           <div class="paperuss-ai-compose-btns">
@@ -6138,7 +6469,46 @@
 
     d.querySelector("[data-ai-close]").onclick=()=>closeDrawer();
     d.querySelector("[data-ai-settings]").onclick=openSettings;
-    d.querySelector("#paperussAiModelPill")?.addEventListener("click", openSettings);
+    // Provider dropdown: switch brains from the composer without a detour
+    // through Settings. The chevron inside Settings still opens the full panel.
+    (function bindProviderSelect(){
+      const trigger = d.querySelector("#paperussAiModelPill");
+      const menu = d.querySelector("#paperussAiProviderMenu");
+      if(!trigger || !menu) return;
+      trigger.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); toggleProviderMenu(); });
+      trigger.addEventListener("keydown", (e) => {
+        if(e.key === "Enter" || e.key === " " || e.key === "ArrowDown"){
+          e.preventDefault(); e.stopPropagation(); toggleProviderMenu(true);
+          refreshProviderSelect();
+        }
+      });
+      menu.addEventListener("click", (e) => {
+        const opt = e.target.closest("[data-provider-option]");
+        if(opt){ e.preventDefault(); chooseProvider(opt.dataset.providerOption); }
+      });
+      menu.addEventListener("keydown", (e) => {
+        const opts = [...menu.querySelectorAll(".provider-option")];
+        const idx = opts.indexOf(document.activeElement);
+        if(e.key === "ArrowDown" || e.key === "ArrowUp"){
+          e.preventDefault(); e.stopPropagation();
+          const dir = e.key === "ArrowDown" ? 1 : -1;
+          const next = idx < 0 ? 0 : (idx + dir + opts.length) % opts.length;
+          opts[next]?.focus();
+        } else if(e.key === "Enter" || e.key === " "){
+          const opt = document.activeElement?.closest?.("[data-provider-option]");
+          if(opt){ e.preventDefault(); e.stopPropagation(); chooseProvider(opt.dataset.providerOption); }
+        } else if(e.key === "Escape"){
+          e.preventDefault(); e.stopPropagation(); closeProviderMenu(); trigger.focus();
+        } else if(e.key === "Tab"){
+          closeProviderMenu();
+        }
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if(!menu.hidden && !e.target.closest("#paperussAiProviderSelect")) closeProviderMenu();
+      }, true);
+      d.addEventListener("scroll", () => { if(!menu.hidden) closeProviderMenu(); }, true);
+      refreshProviderSelect();
+    })();
     d.querySelector("[data-ai-open-memory]")?.addEventListener("click", openMemoryLeaf);
     d.querySelector("[data-ai-clear]").onclick=clearConversation;
     d.querySelector("#paperussAiNewChat").onclick=createNewChatThread;
@@ -9010,6 +9380,8 @@
       };
     }
 
+    // The Actions button was removed: "/" in the composer is the universal
+    // trigger. Kept null-guarded so a cached older drawer still works.
     if(cmdBtn){
       cmdBtn.onclick = (e) => {
         e.stopPropagation();
@@ -9062,7 +9434,7 @@
     };
 
     document.addEventListener("click", e => {
-      if(!e.target.closest(".paperuss-ai-popup-menu, #paperussAiCmdBtn")) {
+      if(!e.target.closest(".paperuss-ai-popup-menu")) {
         removePopupMenu();
       }
       if(!e.target.closest(".paperuss-ai-history-popover, [data-ai-history]")) {
@@ -9277,13 +9649,9 @@
       }
     }
 
-    // Update Model Pill in Composer
-    const modelPill = document.getElementById("paperussAiModelPill");
-    if (modelPill) {
-      const pName = PROVIDER_PRESETS[state.settings.provider]?.label || "Not connected";
-      const nameSpan = modelPill.querySelector(".model-name");
-      if (nameSpan) nameSpan.textContent = pName;
-    }
+    // Provider label is owned by the drawer dropdown (refreshProviderSelect),
+    // which also carries the health dot for the active provider.
+    try { if(typeof refreshProviderSelect === "function") refreshProviderSelect(); } catch(_) {}
   }
   function renderActions(){
     const el=document.getElementById("paperussAiActions");if(!el)return;

@@ -1,4 +1,4 @@
-<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8">
+<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8"><title>ButterflAI composer — before / after</title>
 <style>
 :root{--surface:#FFFFFF;--fg:#0F172A;--fg-muted:#64748b;--line:;--accent:#2D6A4F;--border:#E2E8F0;--canvas:#F8FAFC; --bf-accent:#2D6A4F; --bf-surface:#FFFFFF; --bf-fg:#0F172A;
  --bf-fg-muted:#64748b; --bf-line:#E2E8F0;
@@ -42,6 +42,25 @@ button{font:inherit;cursor:pointer}
   color:var(--bf-primary-fg);display:grid;place-items:center;box-shadow:0 2px 8px -2px rgba(0,0,0,.25)}
 svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .meta-foot{margin-top:8px;font-size:11px;color:#6b7280}
+.meta-foot code{font-size:10px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:4px;padding:0 3px}
+.card.after{position:relative}
+.after .pill .caret{width:11px;height:11px;stroke-width:2.4;transform:rotate(180deg);opacity:.75}
+/* status dots = availability */
+.dot{width:6px;height:6px;border-radius:50%;flex:none}
+.dot.ready{background:var(--bf-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--bf-accent) 16%,transparent)}
+.dot.partial{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.16)}
+.dot.err{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.14)}
+/* dropdown, opens upward from the trigger */
+.menu{position:absolute;left:34px;bottom:34px;width:236px;z-index:5;
+  background:var(--bf-surface);border:1px solid var(--bf-line);border-radius:12px;padding:5px;
+  box-shadow:0 12px 30px -10px rgba(15,23,42,.28),0 2px 6px rgba(15,23,42,.06)}
+.opt{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:default}
+.opt:hover{background:var(--bf-hover)}
+.opt .txt{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.opt b{font-size:11.5px;font-weight:650;color:var(--bf-fg);line-height:1.25}
+.opt i{font-size:9.5px;font-style:normal;color:var(--bf-fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt.sel{background:color-mix(in srgb,var(--bf-accent) 6%,var(--bf-surface))}
+.opt .chk{width:12px;height:12px;stroke-width:2.6;color:var(--bf-ink);flex:none}
 </style></head><body>
 <div class="wrap">
  <div class="col"><h2>Before — 2 rows of chrome</h2>
@@ -62,14 +81,13 @@ svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
    <div class="meta-foot">meta row ≈ 42px tall · tool row ≈ 160px wide</div>
   </div>
  </div>
- <div class="col"><h2>After — one tool row, one send</h2>
+ <div class="col"><h2>After — pick a provider right here</h2>
   <div class="card after">
    <textarea placeholder="Ask anything, or type / for actions"></textarea>
    <div class="meta">
      <div class="tools">
-       <button class="tool"><svg><path d="M21.4 11.05 12.25 20.2a6 6 0 0 1-8.49-8.49l8.57-8.57a4 4 0 1 1 5.66 5.66l-8.58 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-       <button class="tool"><svg><path d="m12 3 1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/></svg></button>
-       <div class="pill"><span class="dot"></span><span class="name">Groq (120B)</span></div>
+       <button class="tool" title="Attach"><svg><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+       <button class="pill" aria-haspopup="listbox" aria-expanded="true"><span class="dot ready"></span><span class="name">Groq</span><svg class="caret"><path d="m6 9 6 6 6-6"/></svg></button>
      </div>
      <div class="btns">
        <button class="icon"><svg><path d="M12 5v14M5 12h14"/></svg></button>
@@ -77,7 +95,14 @@ svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-l
        <button class="send"><svg><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
      </div>
    </div>
-   <div class="meta-foot">meta row ≈ 38px tall · tool row ≈ 84px wide · Send is the only fill</div>
+   <div class="menu" role="listbox" aria-label="AI provider">
+     <div class="opt" role="option" aria-selected="false"><span class="dot ready"></span><span class="txt"><b>Gemini</b><i>2.5 Flash</i></span></div>
+     <div class="opt sel" role="option" aria-selected="true"><span class="dot ready"></span><span class="txt"><b>Groq</b><i>GPT-OSS 120B</i></span><svg class="chk"><path d="M20 6 9 17l-5-5"/></svg></div>
+     <div class="opt" role="option"><span class="dot partial"></span><span class="txt"><b>Router</b><i>Free tier</i></span></div>
+     <div class="opt" role="option"><span class="dot ready"></span><span class="txt"><b>On-device</b><i>Browser model</i></span></div>
+     <div class="opt" role="option"><span class="dot err"></span><span class="txt"><b>Local</b><i>Ollama / endpoint</i></span></div>
+   </div>
+   <div class="meta-foot">meta row ≈ 38px tall · provider switches in place · Send is the only fill · Actions button gone — <code>/</code> summons it</div>
   </div>
  </div>
 </div>

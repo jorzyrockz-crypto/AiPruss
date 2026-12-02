@@ -41169,3 +41169,253 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
 @media (prefers-reduced-motion:reduce){
   #paperussAiDrawer .paperuss-ai-compose-meta *{transition:none !important}
 }
+
+/* ==========================================================================
+   v61.3.0 · AI PROVIDER DROPDOWN
+   The provider used to be a static chip that jumped to Settings, with a name
+   long enough to push the composer row around ("Groq (120B)", "Local (Llama)").
+   It is now a dropdown: short names, a health dot per provider, and switching
+   happens in place. The Actions button is gone — "/" in the composer is the
+   universal summon — and Attach lost its chip chrome for a flatter icon.
+   ========================================================================== */
+#paperussAiDrawer .paperuss-ai-provider-select{
+  position:relative;
+  display:inline-flex;
+  min-width:0;
+}
+
+/* Trigger: dot + short name + caret, no box */
+#paperussAiDrawer .paperuss-ai-provider-select .paperuss-ai-model-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-width:0;
+  max-width:132px;
+  padding:4px 5px 4px 7px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:transparent;
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+  font-size:10.5px;
+  font-weight:600;
+  line-height:1;
+  cursor:pointer;
+  user-select:none;
+  transition:background .14s ease,color .14s ease;
+}
+#paperussAiDrawer .paperuss-ai-provider-select .paperuss-ai-model-pill:hover,
+#paperussAiDrawer .paperuss-ai-provider-select .paperuss-ai-model-pill[aria-expanded="true"]{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.05)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+#paperussAiDrawer .paperuss-ai-provider-select .paperuss-ai-model-pill:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:1px;
+}
+#paperussAiDrawer .paperuss-ai-provider-select .model-name{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  min-width:0;
+}
+#paperussAiDrawer .paperuss-ai-provider-select .provider-caret{
+  flex:none;
+  width:11px;
+  height:11px;
+  stroke-width:2.5;
+  opacity:.7;
+  transition:transform .16s ease;
+}
+#paperussAiDrawer .paperuss-ai-provider-select .paperuss-ai-model-pill[aria-expanded="true"] .provider-caret{
+  transform:rotate(180deg);
+}
+
+/* Health dot: one shape, one size, colour carries the state */
+#paperussAiDrawer .model-dot{
+  flex:none;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--bf-ink,var(--accent,#517153));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--bf-accent,var(--accent,#517153)) 16%,transparent);
+}
+#paperussAiDrawer .model-dot[data-state="ready"]{
+  background:var(--bf-ink,var(--accent,#517153));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--bf-accent,var(--accent,#517153)) 16%,transparent);
+}
+#paperussAiDrawer .model-dot[data-state="partial"]{
+  background:#d97706;
+  box-shadow:0 0 0 3px rgba(217,119,6,.16);
+}
+#paperussAiDrawer .model-dot[data-state="busy"]{
+  background:#2563eb;
+  box-shadow:0 0 0 3px rgba(37,99,235,.16);
+  animation:bf-provider-pulse 1.4s ease-in-out infinite;
+}
+#paperussAiDrawer .model-dot[data-state="error"]{
+  background:#dc2626;
+  box-shadow:0 0 0 3px rgba(220,38,38,.16);
+}
+#paperussAiDrawer .model-dot[data-state="offline"],
+#paperussAiDrawer .model-dot[data-state="off"]{
+  background:transparent;
+  box-shadow:inset 0 0 0 1.5px var(--bf-fg-muted,var(--fg-muted,#94a3b8));
+}
+#paperussAiDrawer .model-dot[data-state="unknown"]{
+  background:transparent;
+  box-shadow:inset 0 0 0 1.5px var(--bf-fg-muted,var(--fg-muted,#94a3b8));
+  opacity:.6;
+}
+@keyframes bf-provider-pulse{
+  0%,100%{opacity:1}
+  50%{opacity:.45}
+}
+
+/* ── Menu ──────────────────────────────────────────────────────────────── */
+#paperussAiDrawer .paperuss-ai-provider-menu{
+  position:absolute;
+  left:0;
+  bottom:calc(100% + 8px);
+  z-index:12;
+  width:236px;
+  max-height:min(320px,60vh);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:5px;
+  border:1px solid var(--bf-line,var(--line,rgba(0,0,0,.1)));
+  border-radius:12px;
+  background:var(--bf-surface,var(--surface,#fff));
+  box-shadow:0 18px 40px -16px var(--bf-shadow,rgba(20,18,28,.35)),0 2px 8px -4px rgba(0,0,0,.12);
+  animation:bf-provider-menu-in .14s ease-out;
+}
+#paperussAiDrawer .paperuss-ai-provider-menu[hidden]{display:none}
+@keyframes bf-provider-menu-in{
+  from{opacity:0;transform:translateY(4px)}
+  to{opacity:1;transform:translateY(0)}
+}
+#paperussAiDrawer .provider-option{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  width:100%;
+  padding:7px 8px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--bf-fg,var(--fg,#221b2e));
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+  transition:background .12s ease;
+}
+#paperussAiDrawer .provider-option:hover,
+#paperussAiDrawer .provider-option:focus-visible{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.05)));
+  outline:none;
+}
+#paperussAiDrawer .provider-option.is-active{
+  background:color-mix(in srgb,var(--bf-accent,var(--accent,#517153)) var(--bf-tint-rest,5%),var(--bf-surface,var(--surface,#fff)));
+}
+#paperussAiDrawer .provider-option > i:first-child{
+  flex:none;
+  width:14px;
+  height:14px;
+  stroke-width:2;
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+}
+#paperussAiDrawer .provider-option.is-active > i:first-child{color:var(--bf-ink,var(--accent,#517153))}
+#paperussAiDrawer .provider-option-copy{
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+  min-width:0;
+  flex:1 1 auto;
+}
+#paperussAiDrawer .provider-option-copy strong{
+  font-size:12px;
+  font-weight:650;
+  letter-spacing:-.005em;
+  line-height:1.25;
+  color:inherit;
+}
+#paperussAiDrawer .provider-option-copy small{
+  font-size:10.5px;
+  font-weight:500;
+  line-height:1.25;
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#paperussAiDrawer .provider-status-dot{
+  flex:none;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--bf-ink,var(--accent,#517153));
+}
+#paperussAiDrawer .provider-status-dot[data-state="partial"]{background:#d97706}
+#paperussAiDrawer .provider-status-dot[data-state="busy"]{background:#2563eb}
+#paperussAiDrawer .provider-status-dot[data-state="error"]{background:#dc2626}
+#paperussAiDrawer .provider-status-dot[data-state="offline"],
+#paperussAiDrawer .provider-status-dot[data-state="off"],
+#paperussAiDrawer .provider-status-dot[data-state="unknown"]{
+  background:transparent;
+  box-shadow:inset 0 0 0 1.5px var(--bf-fg-muted,var(--fg-muted,#94a3b8));
+}
+#paperussAiDrawer .provider-option-check{
+  flex:none;
+  width:13px;
+  height:13px;
+  stroke-width:2.5;
+  color:var(--bf-ink,var(--accent,#517153));
+  opacity:0;
+}
+#paperussAiDrawer .provider-option.is-active .provider-option-check{opacity:1}
+
+/* ── Attach: flat, no chip background, larger glyph ────────────────────── */
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn{
+  width:28px;
+  height:28px;
+  min-width:28px;
+  padding:0;
+  border:1px solid transparent;
+  border-radius:9px;
+  background:transparent;
+  box-shadow:none;
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn svg,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn i{
+  width:17px;
+  height:17px;
+  stroke-width:1.9;
+  color:currentColor;
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:hover{
+  background:transparent;
+  border-color:transparent;
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:hover svg{
+  stroke-width:2.2;
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:1px;
+}
+
+/* Narrow drawer: shorten names, then drop the caret rather than wrap */
+@media (max-width:400px){
+  #paperussAiDrawer .paperuss-ai-provider-select .paperuss-ai-model-pill{max-width:96px}
+  #paperussAiDrawer .paperuss-ai-provider-menu{width:216px}
+}
+@media (max-width:340px){
+  #paperussAiDrawer .paperuss-ai-provider-select .provider-caret{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  #paperussAiDrawer .paperuss-ai-provider-menu{animation:none}
+  #paperussAiDrawer .provider-caret,
+  #paperussAiDrawer .provider-option{transition:none !important}
+  #paperussAiDrawer .model-dot[data-state="busy"]{animation:none}
+}
