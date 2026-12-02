@@ -2866,6 +2866,337 @@
     else try{await reader.cancel()}catch{}
   }
 
+        async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, onStream, basePromise, inlineOnly}){
+
+    const { provider, endpoint, model, token } = providerCfg;
+
+    if (provider === "builtin") {
+
+      return callBuiltin({ prompt, context, mode, onStream, basePromise });
+
+    }
+
+    if (provider === "demo") {
+
+      return demoResponse(actionId, context, prompt);
+
+    }
+
+    
+
+    const controller = new AbortController();
+
+    state.abort = controller;
+
+    const history = (state.settings.conversation && !inlineOnly)
+
+      ? state.messages.slice(-6).filter(m => m.role !== "thinking").map(m => ({ role: m.role, content: m.text }))
+
+      : [];
+
+    
+
+    const headers = { "Content-Type": "application/json" };
+
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    if (endpoint.includes("openrouter.ai")) {
+
+      headers["HTTP-Referer"] = "https://paperuss.app";
+
+      headers["X-Title"] = "PapeRuss AI";
+
+    }
+
+    
+
+    const contextBlock = JSON.stringify(context, null, 2);
+
+    const body = {
+
+      model,
+
+      messages: [
+
+        { role: "system", content: `${actionSystem(mode)}\n\nPapeRuss context (JSON):\n${contextBlock}` },
+
+        ...history,
+
+        { role: "user", content: prompt }
+
+      ],
+
+      stream: typeof onStream === "function"
+
+    };
+
+
+
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+
+    if (!res.ok) {
+
+      const t = await res.text().catch(() => "");
+
+      throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
+
+    }
+
+
+
+    const contentType = res.headers.get("content-type") || "";
+
+    
+
+    // If it's an SSE stream
+
+    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
+
+      const reader = res.body.getReader();
+
+      const decoder = new TextDecoder("utf-8");
+
+      let buffer = "";
+
+      let fullText = "";
+
+      while (true) {
+
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+
+          const trimmed = line.trim();
+
+          if (!trimmed || !trimmed.startsWith("data:")) continue;
+
+          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") break;
+
+          try {
+
+            const json = JSON.parse(trimmed.slice(5).trim());
+
+            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
+
+            if (chunk) {
+
+              fullText += chunk;
+
+              onStream(fullText);
+
+            }
+
+          } catch (e) {}
+
+        }
+
+      }
+
+      if (fullText.trim()) return fullText.trim();
+
+    }
+
+
+
+    // Non-stream or regular JSON response
+
+    const rawData = contentType.includes("json") ? await res.json() : await res.text();
+
+    const text = extractProviderText(rawData);
+
+    if (!String(text).trim()) throw new Error("Empty response from AI provider.");
+
+    return String(text).trim();
+
+  }
+
+
+
+  /* ── ButterflAI Smart Multi-Provider Auto-Switch & Failover Engine (v58.173.0) ── */
+
+  /* ── Provider catalogue + drawer dropdown (v61.3.0) ───────────────────────
+     One place that decides how each provider is named in the drawer and what
+     state its indicator dot shows. Names stay short so the composer row never
+     grows; the full detail lives in Settings.
+     ──────────────────────────────────────────────────────────────────────── */
+  // Display layer for the provider catalogue. Real names, models and key
+  // requirements come from PROVIDER_PRESETS; this only decides what the drawer
+  // calls them and how compact the label has to be.
+  const PROVIDER_UI = {
+    groq:       { short: "Groq",       kind: "cloud",   icon: "zap" },
+    gemini:     { short: "Gemini",     kind: "cloud",   icon: "sparkles" },
+    openrouter: { short: "Router",     kind: "cloud",   icon: "globe" },
+    ovhcloud:   { short: "OVHcloud",   kind: "cloud",   icon: "server" },
+    requesty:   { short: "Requesty",   kind: "cloud",   icon: "route" },
+    cohere:     { short: "Cohere",     kind: "cloud",   icon: "message-circle" },
+    bridge:     { short: "Bridge",     kind: "local",   icon: "plug" },
+    compatible: { short: "Local",      kind: "local",   icon: "laptop" },
+    builtin:    { short: "On-device",  kind: "local",   icon: "cpu" },
+    demo:       { short: "Demo",       kind: "offline", icon: "flask-conical" },
+    none:       { short: "Off",        kind: "off",     icon: "power" }
+  };
+  // Grid order in Settings; the dropdown follows the same order so the two
+  // surfaces never disagree about what exists.
+  const PROVIDER_ORDER = ["groq","gemini","openrouter","ovhcloud","requesty","cohere","compatible","bridge","builtin","demo","none"];
+
+
+  function providerUi(key){
+    const ui = PROVIDER_UI[key] || { short: String(key || "AI"), kind: "cloud", icon: "sparkles" };
+    const preset = (typeof PROVIDER_PRESETS !== "undefined" && PROVIDER_PRESETS[key]) || null;
+    // Show the model when it is meaningful, otherwise explain the mode.
+    let detail = "";
+    if (key === "none") detail = "AI disabled";
+    else if (key === "demo") detail = "Offline generator";
+    else if (key === "builtin") detail = "Browser model";
+    else if (key === "compatible") detail = "Ollama / endpoint";
+    else if (key === "bridge") detail = "Local bridge";
+    else detail = preset?.model ? String(preset.model) : "";
+    return { short: ui.short, detail, kind: ui.kind, icon: ui.icon };
+  }
+
+  // How healthy is this provider right now? Drives both the trigger dot and
+  // the dot beside each row, so the two can never disagree.
+  function providerStatus(key){
+    if(!key || key === "none") return { state:"off", label:"AI off" };
+    const preset = (typeof PROVIDER_PRESETS !== "undefined" && PROVIDER_PRESETS[key]) || null;
+    if(key === "demo") return { state:"offline", label:"Offline demo mode" };
+    if(key === "builtin"){
+      const v = state.builtin?.availability || "unknown";
+      if(v === "available") return { state:"ready", label:"Ready on-device" };
+      if(v === "downloading") return { state:"busy", label:`Downloading ${Math.round((state.builtin?.progress||0)*100)}%` };
+      if(v === "downloadable") return { state:"partial", label:"Model download needed" };
+      if(v === "unavailable") return { state:"error", label:"Not available in this browser" };
+      return { state:"unknown", label:"Checking availability" };
+    }
+    if(key === "compatible" || key === "bridge"){
+      const endpoint = String((key === "bridge" ? (state.settings?.bridgeUrl || state.settings?.endpoint) : state.settings?.endpoint) || "");
+      if(!endpoint) return { state:"error", label:key === "bridge" ? "No bridge address set" : "No endpoint set" };
+      if(/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(endpoint)) return { state:"partial", label:"Local endpoint — needs Ollama running" };
+      return { state:"ready", label:"Custom endpoint configured" };
+    }
+    // Per-provider tokens live in state.sessionTokens; the bundled public key is
+    // the fallback the request layer itself uses, so health must read it too.
+    let hasKey = false;
+    try {
+      const own = String(state.sessionTokens?.[key] || "").trim();
+      // Probe the bundled key against THIS provider's own endpoint. Passing the
+      // currently selected endpoint made every provider look keyless whenever
+      // another one was active — openrouter always read "missing".
+      const bundled = typeof bundledProviderKey === "function"
+        ? bundledProviderKey({ ...state.settings, provider:key, endpoint:preset?.endpoint || "" })
+        : "";
+      hasKey = !!(own || bundled);
+    } catch(_) { hasKey = true; }
+    if(preset && preset.key === "required" && !hasKey) return { state:"error", label:"API key missing" };
+    if(preset && preset.key === "none") return { state:"ready", label:"No key needed" };
+    const lastActive = typeof callProvider === "function" ? callProvider.lastActiveProvider?.provider : null;
+    if(lastActive === key) return { state:"ready", label:"Active — responded recently" };
+    return { state:"ready", label:"Ready" };
+  }
+
+  function providerMenuMarkup(){
+    return PROVIDER_ORDER.map(key => {
+      const ui = providerUi(key);
+      const status = providerStatus(key);
+      const active = (state.settings?.provider || "groq") === key;
+      return `<button type="button" role="option" class="provider-option${active ? " is-active" : ""}"` +
+        ` data-provider-option="${key}" aria-selected="${active ? "true" : "false"}">` +
+        `<i data-lucide="${ui.icon}"></i>` +
+        `<span class="provider-option-copy">` +
+          `<strong>${esc(ui.short)}</strong>` +
+          `<small>${esc(ui.detail)}</small>` +
+        `</span>` +
+        `<span class="provider-status-dot" data-state="${status.state}" title="${esc(status.label)}" aria-label="${esc(status.label)}"></span>` +
+        `<i data-lucide="check" class="provider-option-check"></i>` +
+      `</button>`;
+    }).join("");
+  }
+
+  function closeProviderMenu(){
+    const menu = document.getElementById("paperussAiProviderMenu");
+    const trigger = document.getElementById("paperussAiModelPill");
+    if(menu){ menu.hidden = true; }
+    trigger?.setAttribute("aria-expanded", "false");
+  }
+
+  function refreshProviderSelect(){
+    const trigger = document.getElementById("paperussAiModelPill");
+    if(!trigger) return;
+    const key = state.settings?.provider || "groq";
+    const ui = providerUi(key);
+    const status = providerStatus(key);
+    const nameEl = trigger.querySelector(".model-name");
+    const dotEl = trigger.querySelector(".model-dot");
+    if(nameEl) nameEl.textContent = ui.short;
+    if(dotEl) dotEl.setAttribute("data-state", status.state);
+    trigger.setAttribute("title", `${ui.short}${ui.detail ? " · " + ui.detail : ""} — ${status.label}. Click to switch provider.`);
+    trigger.setAttribute("aria-label", `AI provider: ${ui.short}. ${status.label}. Switch provider`);
+    const menu = document.getElementById("paperussAiProviderMenu");
+    if(menu && !menu.hidden){ menu.innerHTML = providerMenuMarkup(); if(typeof refreshIcons === "function") refreshIcons(menu); }
+  }
+
+  function toggleProviderMenu(force){
+    const menu = document.getElementById("paperussAiProviderMenu");
+    const trigger = document.getElementById("paperussAiModelPill");
+    if(!menu || !trigger) return;
+    const open = typeof force === "boolean" ? force : menu.hidden;
+    if(!open){ closeProviderMenu(); return; }
+    menu.innerHTML = providerMenuMarkup();
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    if(typeof refreshIcons === "function") refreshIcons(menu);
+    const active = menu.querySelector(".provider-option.is-active") || menu.querySelector(".provider-option");
+    active?.focus?.();
+  }
+
+  // Change provider without opening Settings. Mirrors what the settings dialog
+  // does: pick up that provider's own saved config (or the preset), and give it
+  // its own token slot — never another provider's credentials.
+  function chooseProvider(key){
+    if(!key || !PROVIDER_PRESETS[key]) return;
+    const prev = state.settings.provider;
+    const preset = PROVIDER_PRESETS[key];
+    const saved = state.settings.providerConfigs?.[key] || null;
+    const endpoint = saved?.endpoint || preset.endpoint || "";
+    const model = saved?.model || preset.model || "";
+    state.settings = {
+      ...state.settings,
+      provider: key,
+      endpoint,
+      model,
+    };
+    // Remember this provider's endpoint/model so switching back is lossless.
+    if(preset.endpoint || key === "compatible" || key === "bridge"){
+      state.settings.providerConfigs = {
+        ...(state.settings.providerConfigs || {}),
+        [key]: { endpoint, model }
+      };
+    }
+    try { saveSettings(state.settings); } catch(_) {}
+    closeProviderMenu();
+    refreshProviderSelect();
+    try { updateStatus?.(); } catch(_) {}
+    if(key === BUILTIN_PROVIDER && typeof refreshBuiltinAvailability === "function"){
+      try { void refreshBuiltinAvailability(); } catch(_) {}
+    }
+    if(prev !== key){
+      const ui = providerUi(key);
+      const status = providerStatus(key);
+      try { notify(`${ui.short} · ${status.label}`); } catch(_) {}
+    }
+  }
+
+
+
+
   function extractGroundingSources(candidate) {
     const metadata = candidate?.groundingMetadata;
     if (!metadata || !metadata.groundingChunks) return [];
@@ -4766,34 +5097,46 @@
     </svg>`;
   }
 
+  // One mascot, one art source. Every *static* ButterflAI mark — drawer header,
+  // empty-state hero, loading skeletons — renders through this function so the
+  // character never drifts between surfaces. The living, expressive companion
+  // (butterflaiLivingSvg) is a separate animated character and stays untouched.
+  //
+  // Gradient ids are referenced by id, so every instance needs its own pair;
+  // sizing alone collided and reused whichever <defs> parsed first.
+  let _bfIconSeq = 0;
+  // Published so sibling bundles render the same character (skeleton states,
+  // floating docks, diagram headers) instead of an emoji stand-in.
+  window.butterflaiMascotSvg = (size=18,className="") => butterflaiIconSvg(size,className);
   function butterflaiIconSvg(size=18,className=""){
-    return`<svg class="butterflai-icon ${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    const uid = "bf" + (++_bfIconSeq);
+    return`<svg class="butterflai-icon ${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" data-butterflai-mascot="static">
       <defs>
-        <linearGradient id="bfGradL_${size}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id="bfGradL_${uid}_${size}" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="#a855f7" />
           <stop offset="50%" stop-color="#ec4899" />
           <stop offset="100%" stop-color="#f97316" />
         </linearGradient>
-        <linearGradient id="bfGradR_${size}" x1="100%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id="bfGradR_${uid}_${size}" x1="100%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#7c5ce6" />
           <stop offset="50%" stop-color="#6366f1" />
           <stop offset="100%" stop-color="#06b6d4" />
         </linearGradient>
-        <linearGradient id="bfBodyGrad_${size}" x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id="bfBodyGrad_${uid}_${size}" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#f8fafc" />
           <stop offset="100%" stop-color="#cbd5e1" />
         </linearGradient>
       </defs>
       <g class="butterflai-wing butterflai-wing-l">
-        <path d="M12 11C10.5 7.2 6.8 3.5 3.6 4.8C1.2 5.8 1.5 9.8 4.2 11.8C6.5 13.5 9.8 13.2 12 13Z" fill="url(#bfGradL_${size})" />
-        <path d="M11.5 13.5C9.5 14.8 5.8 15.8 5.2 18.2C4.6 20.2 7.2 21.5 9.2 19.8C10.8 18.5 11.2 16.2 11.8 14.2Z" fill="url(#bfGradL_${size})" opacity="0.88" />
+        <path d="M12 11C10.5 7.2 6.8 3.5 3.6 4.8C1.2 5.8 1.5 9.8 4.2 11.8C6.5 13.5 9.8 13.2 12 13Z" fill="url(#bfGradL_${uid}_${size})" />
+        <path d="M11.5 13.5C9.5 14.8 5.8 15.8 5.2 18.2C4.6 20.2 7.2 21.5 9.2 19.8C10.8 18.5 11.2 16.2 11.8 14.2Z" fill="url(#bfGradL_${uid}_${size})" opacity="0.88" />
       </g>
       <g class="butterflai-wing butterflai-wing-r">
-        <path d="M12 11C13.5 7.2 17.2 3.5 20.4 4.8C22.8 5.8 22.5 9.8 19.8 11.8C17.5 13.5 14.2 13.2 12 13Z" fill="url(#bfGradR_${size})" />
-        <path d="M12.5 13.5C14.5 14.8 18.2 15.8 18.8 18.2C19.4 20.2 16.8 21.5 14.8 19.8C13.2 18.5 12.8 16.2 12.2 14.2Z" fill="url(#bfGradR_${size})" opacity="0.88" />
+        <path d="M12 11C13.5 7.2 17.2 3.5 20.4 4.8C22.8 5.8 22.5 9.8 19.8 11.8C17.5 13.5 14.2 13.2 12 13Z" fill="url(#bfGradR_${uid}_${size})" />
+        <path d="M12.5 13.5C14.5 14.8 18.2 15.8 18.8 18.2C19.4 20.2 16.8 21.5 14.8 19.8C13.2 18.5 12.8 16.2 12.2 14.2Z" fill="url(#bfGradR_${uid}_${size})" opacity="0.88" />
       </g>
       <path class="butterflai-antenna" d="M11.2 9C10.2 6.5 8.5 5 7.5 5.5M12.8 9C13.8 6.5 15.5 5 16.5 5.5" stroke="#cbd5e1" stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
-      <path class="butterflai-body" d="M12 8C12.6 8 13 8.6 13 9.4L12.7 16.2C12.7 16.7 12.4 17 12 17C11.6 17 11.3 16.7 11.3 16.2L11 9.4C11 8.6 11.4 8 12 8Z" fill="url(#bfBodyGrad_${size})" />
+      <path class="butterflai-body" d="M12 8C12.6 8 13 8.6 13 9.4L12.7 16.2C12.7 16.7 12.4 17 12 17C11.6 17 11.3 16.7 11.3 16.2L11 9.4C11 8.6 11.4 8 12 8Z" fill="url(#bfBodyGrad_${uid}_${size})" />
     </svg>`;
   }
 
@@ -5071,6 +5414,404 @@
     }
   }
 
+  // ========================================================================
+  // BUTTERFLAI COMPANION FLIGHT (v61.5.0)
+  // While you type, the living companion flies from its parked corner to the
+  // ButterflAI butterfly nearest your attention, hovers there while you keep
+  // typing, then glides home once you pause.
+  //
+  // Non-destructive by design: flight is a class + transform on the existing
+  // companion node, never a re-parent or re-create, so dragging, the radial
+  // wheel, the notification hub and drag-to-canvas all keep working. Any user
+  // interaction cancels the flight immediately.
+  // ========================================================================
+  const ButterflaiFlight = (() => {
+    const FLIGHT_CLASS = "is-flying";
+    const CRAFT_ID = "paperussButterflaiFlight";
+    const DEFAULTS = {
+      typingIdleMs: 350,   // treat a pause this long as "typed something"
+      stayMs: 2000,        // hover this long after the last keystroke, then go home
+      travelMs: 560,       // must match --bf-flight-travel-ms in CSS
+      sayCooldownMs: 9000, // don't natter on every single pause
+    };
+    let settings = { ...DEFAULTS };
+    let parked = null;        // { left, top } the companion should return to
+    let target = null;        // element we are currently hovering by
+    let phase = "idle";       // idle | outbound | hovering | returning
+    let typeTimer = null;
+    let stayTimer = null;
+    let rafId = null;
+    let lastSay = 0;
+    let reduced = false;
+
+    const comp = () => document.getElementById("paperussButterflaiCompanion");
+    const now = () => (window.performance?.now?.() ?? Date.now());
+
+    function prefersReduced() {
+      try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+      catch (_) { return false; }
+    }
+
+    function companionParked() {
+      const el = comp();
+      if (!el) return false;
+      return !el.classList.contains("dragging") && !el.classList.contains(FLIGHT_CLASS);
+    }
+
+    // Remember the corner without touching inline styles: measure on the way out.
+    // Capture where the companion belongs when it is not flying: its rect, plus
+    // the exact inline styling it rests with. Without the latter a return would
+    // leave it pinned wherever arrival put it — the corner offsets were gone.
+    function park() {
+      const el = comp();
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      parked = {
+        left: r.left,
+        top: r.top,
+        style: {
+          left: el.style.left,
+          top: el.style.top,
+          right: el.style.right,
+          bottom: el.style.bottom,
+          transform: el.style.transform,
+        },
+      };
+    }
+
+    // Put the inline styling back exactly as it was before the flight.
+    function restoreParkedStyle(el, parkedStyle) {
+      if (!el || !parkedStyle) return;
+      el.style.left = parkedStyle.left;
+      el.style.top = parkedStyle.top;
+      el.style.right = parkedStyle.right;
+      el.style.bottom = parkedStyle.bottom;
+      el.style.transform = parkedStyle.transform;
+    }
+
+    // The mascot art is decorative, so the <svg> itself carries aria-hidden.
+    // Only *ancestors* can tell us the surface is closed, hence parentElement.
+    function hiddenByAncestor(el) {
+      let n = el?.parentElement;
+      while (n && n !== document.documentElement) {
+        if (n.getAttribute?.("aria-hidden") === "true") return true;
+        if (n.hasAttribute?.("inert")) return true;
+        n = n.parentElement;
+      }
+      return false;
+    }
+
+    function visible(el) {
+      if (!el || !el.isConnected) return false;
+      if (hiddenByAncestor(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+
+    // The butterfly the user is most plausibly attending to right now.
+    function resolveTarget() {
+      const drawer = document.getElementById("paperussAiDrawer");
+      const drawerOpen = !!drawer && drawer.classList.contains("open") &&
+        drawer.getAttribute("aria-hidden") !== "true" && !drawer.hasAttribute("inert");
+
+      // 1. The inline edit bar's own mascot, when editing text in place.
+      const bar = document.getElementById("paperussFloatingAiBar");
+      if (visible(bar)) {
+        const mark = bar.querySelector(".floating-ai-composer-mode .butterflai-icon, .butterflai-icon");
+        if (visible(mark)) return mark;
+      }
+
+      if (!drawerOpen) return null;
+
+      // 2. The drawer hero, but only while the empty state is actually showing.
+      const hero = drawer.querySelector(".paperuss-ai-empty-mascot svg.butterflai-icon");
+      if (visible(hero)) return hero;
+
+      // 3. Otherwise the header chip — always on screen while the drawer is open.
+      const head = drawer.querySelector(".butterflai-header-avatar svg.butterflai-icon");
+      if (visible(head)) return head;
+      return null;
+    }
+
+    // Where the companion should sit relative to the target: above and beside,
+    // clamped to the viewport so it never flies off a tablet edge.
+    function slotFor(el) {
+      const r = el.getBoundingClientRect();
+      const size = comp()?.getBoundingClientRect().width || 58;
+      const pad = 10;
+      const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 768;
+      let left = r.right - size * 0.34;
+      let top = r.top - size * 0.82;
+      if (left + size > vw - pad) left = r.left - size * 0.72;
+      left = Math.max(pad, Math.min(vw - size - pad, left));
+      top = Math.max(pad, Math.min(vh - size - pad, top));
+      return { left, top };
+    }
+
+    function sprite() {
+      const el = document.createElement("div");
+      el.id = CRAFT_ID;
+      el.setAttribute("aria-hidden", "true");
+      el.innerHTML = (typeof window.butterflaiMascotSvg === "function")
+        ? window.butterflaiMascotSvg(28)
+        : "";
+      document.body.appendChild(el);
+      return el;
+    }
+
+    // Bezier-ish arc: control point lifted above the midpoint so it banks in.
+    function bezier(from, to, t) {
+      const lift = Math.min(140, Math.max(40, Math.abs(to.left - from.left) * 0.28));
+      const cx = (from.left + to.left) / 2;
+      const cy = Math.min(from.top, to.top) - lift;
+      const u = 1 - t;
+      return {
+        left: u * u * from.left + 2 * u * t * cx + t * t * to.left,
+        top: u * u * from.top + 2 * u * t * cy + t * t * to.top,
+      };
+    }
+
+    function clearTimers() {
+      if (typeTimer) { clearTimeout(typeTimer); typeTimer = null; }
+      if (stayTimer) { clearTimeout(stayTimer); stayTimer = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      document.getElementById(CRAFT_ID)?.remove();
+    }
+
+    // Flight hides the real node and lets the sprite carry the silhouette, so
+    // every exit path has to put it back.
+    function reveal(el) {
+      if (!el) return;
+      el.style.opacity = "";
+      el.style.pointerEvents = "";
+    }
+
+    function goHome() {
+      const el = comp();
+      clearTimers();
+      if (!el) { phase = "idle"; target = null; return; }
+
+      const home = parked;
+      // Never actually left: nothing to fly back to.
+      if (!home) { phase = "idle"; target = null; return; }
+
+      phase = "returning";
+      el.classList.remove(FLIGHT_CLASS, "is-hovering");
+      el.classList.add("is-returning");
+      reveal(el);
+      target = null;
+      if (typeof ButterflaiEmotion !== "undefined" && ButterflaiEmotion.current === "inspired") {
+        ButterflaiEmotion.set("peaceful", 600);
+      }
+
+      const settle = () => {
+        el.classList.remove("is-returning");
+        restoreParkedStyle(el, home.style);
+        el.style.transition = "";
+        el.style.transform = "";
+        reveal(el);   // the sprite carried the silhouette home; hand it back
+        phase = "idle";
+        parked = null;
+      };
+
+      // Reduced motion: snap straight back, no arc.
+      if (prefersReduced()) { settle(); return; }
+
+      // Fly back along the same arc, then hand the styling back untouched.
+      const from = { left: parseFloat(el.style.left) || home.left, top: parseFloat(el.style.top) || home.top };
+      const to = { left: home.left, top: home.top };
+      const t0 = now();
+      const dur = Math.max(220, settings.travelMs);
+      const craft = sprite();
+      if (craft) {
+        el.style.opacity = "0";
+        el.style.pointerEvents = "none";
+        craft.style.transform = `translate3d(${from.left}px, ${from.top}px, 0)`;
+      } else {
+        // No sprite: the real node must stay visible while it slides back.
+        el.style.left = Math.round(to.left) + "px";
+        el.style.top = Math.round(to.top) + "px";
+      }
+      const step = () => {
+        const t = Math.min(1, (now() - t0) / dur);
+        const e = 1 - Math.pow(1 - t, 3);
+        const p = bezier(from, to, e);
+        if (craft) craft.style.transform = `translate3d(${p.left}px, ${p.top}px, 0)`;
+        if (t < 1) { rafId = requestAnimationFrame(step); }
+        else {
+          craft?.remove();
+          rafId = null;
+          settle();
+        }
+      };
+      rafId = requestAnimationFrame(step);
+    }
+
+    function cancel() {
+      clearTimers();
+      const el = comp();
+      if (el) {
+        el.classList.remove(FLIGHT_CLASS, "is-hovering", "is-returning");
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.left = "";
+        el.style.top = "";
+        reveal(el);
+      }
+      phase = "idle";
+      target = null;
+      parked = null;
+    }
+
+    // Fly to the current target. Returns true if a flight started.
+    function dispatch(el) {
+      if (!el) return false;
+      if (phase === "outbound" || phase === "hovering") {
+        // Already visiting: just extend the stay and keep following the target
+        // if the hero gave way to the header chip.
+        if (target !== el && phase === "hovering") { return start(el); }
+        return true;
+      }
+      return start(el);
+    }
+
+    function start(el) {
+      const c = comp();
+      if (!c || !visible(el)) return false;
+      if (prefersReduced()) {
+        // No travel: acknowledge with mood only.
+        phase = "hovering";
+        target = el;
+        if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion.set("inspired", 2600);
+        scheduleHome();
+        return true;
+      }
+      park();
+      const from = parked;
+      const to = slotFor(el);
+      clearTimers();
+      const craft = sprite();
+      phase = "outbound";
+      target = el;
+      c.style.transition = "none";
+      c.style.opacity = "0";     // the sprite carries the silhouette in transit
+      c.style.pointerEvents = "none";
+
+      const finish = () => {
+        if (phase !== "outbound") return;
+        // Land the real companion exactly where the sprite ended.
+        c.style.transition = "none";
+        c.style.left = Math.round(to.left) + "px";
+        c.style.top = Math.round(to.top) + "px";
+        c.style.right = "auto";
+        c.style.bottom = "auto";
+        c.style.transform = "";
+        c.style.opacity = "";
+        c.style.pointerEvents = "";
+        c.classList.add(FLIGHT_CLASS, "is-hovering");
+        void c.offsetWidth;         // commit before re-enabling transitions
+        c.style.transition = "";
+        phase = "hovering";
+        spawnCompanionSparkles(to.left + 20, to.top + 20);
+        if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion.set("inspired", settings.stayMs + 400);
+        maybeSay();
+        scheduleHome();
+      };
+
+      // Sprite flies the arc; the real node is revealed on arrival.
+      if (craft) {
+        const startAt = { left: from.left, top: from.top };
+        craft.style.transform = `translate3d(${startAt.left}px, ${startAt.top}px, 0)`;
+        const t0 = now();
+        const dur = Math.max(220, settings.travelMs);
+        const step = () => {
+          const t = Math.min(1, (now() - t0) / dur);
+          const e = 1 - Math.pow(1 - t, 3);
+          const p = bezier(startAt, to, e);
+          craft.style.transform = `translate3d(${p.left}px, ${p.top}px, 0)`;
+          if (t < 1) { rafId = requestAnimationFrame(step); }
+          else { craft.remove(); rafId = null; finish(); }
+        };
+        // The real node must stay hidden until the sprite lands.
+        rafId = requestAnimationFrame(step);
+      } else {
+        finish();
+      }
+      return true;
+    }
+
+    function maybeSay() {
+      if (typeof ButterflaiEmotion === "undefined" || typeof ButterflaiEmotion.say !== "function") return;
+      if (now() - lastSay < settings.sayCooldownMs) return;
+      lastSay = now();
+      ButterflaiEmotion.say("Right here with you ✍️", 1800);
+    }
+
+    function scheduleHome() {
+      if (stayTimer) clearTimeout(stayTimer);
+      stayTimer = setTimeout(() => { stayTimer = null; goHome(); }, settings.stayMs);
+    }
+
+    // Called on every keystroke in a ButterflAI typing surface.
+    function noteTyping() {
+      if (phase === "outbound" || phase === "returning") return;
+      const el = resolveTarget();
+      if (!el) { if (phase === "hovering") goHome(); return; }
+      dispatch(el);
+      // While hovering, each keystroke pushes the departure back.
+      if (phase === "hovering") scheduleHome();
+    }
+
+    function onInput(e) {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const isDrawerPrompt = !!t.closest("#paperussAiPrompt");
+      const isInlineInput = !!t.closest("#paperussFloatingAiInput, #paperussFloatingAiBar input, #paperussFloatingAiBar textarea");
+      if (!isDrawerPrompt && !isInlineInput) return;
+      if (prefersReduced()) return;
+      if (typeTimer) clearTimeout(typeTimer);
+      typeTimer = setTimeout(() => { typeTimer = null; noteTyping(); }, settings.typingIdleMs);
+    }
+
+    // Any deliberate interaction wins outright.
+    function onInteract(e) {
+      const c = comp();
+      if (!c) return;
+      if (e.target === c || c.contains(e.target)) cancel();
+    }
+
+    function attach() {
+      if (attach.done) return;
+      attach.done = true;
+      document.addEventListener("input", onInput, true);
+      document.addEventListener("pointerdown", onInteract, true);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && phase !== "idle") cancel();
+      }, true);
+    }
+
+    return {
+      attach,
+      noteTyping,
+      cancel,
+      goHome,
+      // exposed for tests + settings
+      get phase() { return phase; },
+      get target() { return target; },
+      get parked() { return parked ? { ...parked } : null; },
+      resolveTarget,
+      slotFor,
+      configure(opts = {}) {
+        if (typeof opts.stayMs === "number") settings.stayMs = opts.stayMs;
+        if (typeof opts.travelMs === "number") settings.travelMs = opts.travelMs;
+        if (typeof opts.typingIdleMs === "number") settings.typingIdleMs = opts.typingIdleMs;
+      },
+      get settings() { return { ...settings }; },
+    };
+  })();
+  window.butterflaiFlight = ButterflaiFlight;
+
   function ensureCompanion(){
     let comp=document.getElementById("paperussButterflaiCompanion");
     if(comp)return comp;
@@ -5116,6 +5857,8 @@
     document.body.appendChild(comp);
     refreshIcons(comp);
 
+    try { ButterflaiFlight.attach(); } catch(_) {}
+
     // Micro-Petting & Playful Flutter on Hover
     const flightBody = comp.querySelector(".butterflai-flight-body");
     if (flightBody) {
@@ -5128,6 +5871,7 @@
     let isDragging=false,startX=0,startY=0,initialLeft=0,initialTop=0,hasMoved=false;
     comp.addEventListener("pointerdown",e=>{
       if(e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, .butterflai-radial-wheel, button, a")) return;
+      try { ButterflaiFlight.cancel(); } catch(_) {}
       isDragging=true;hasMoved=false;
       startX=e.clientX;startY=e.clientY;
       const rect=comp.getBoundingClientRect();
@@ -5993,14 +6737,7 @@
     d.innerHTML=`<div class="paperuss-ai-split-resizer" id="paperussAiSplitResizer" role="separator" aria-label="Resize ButterflAI split view" aria-orientation="vertical" aria-controls="paperussAiDrawer" aria-describedby="paperussAiResizeHelp" aria-hidden="true" tabindex="-1"><span class="sr-only" id="paperussAiResizeHelp">Use left and right arrow keys to resize. Home and End set the minimum and maximum width.</span></div>
     <div class="paperuss-ai-head">
       <div class="paperuss-ai-brand">
-        <div class="butterflai-header-avatar">
-          <svg class="butterflai-avatar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 12c-2-3-6-4-8-1s-1 7 4 7c3 0 4-3 4-6z" fill="#8b5cf6" fill-opacity="0.25" stroke="#7c3aed" />
-            <path d="M12 12c2-3 6-4 8-1s1 7-4 7c-3 0-4-3-4-6z" fill="#8b5cf6" fill-opacity="0.25" stroke="#7c3aed" />
-            <line x1="12" y1="7" x2="12" y2="17" stroke="#6d28d9" stroke-width="2.5" />
-            <path d="M10 5l2 2 2-2" stroke="#6d28d9" />
-          </svg>
-        </div>
+        <div class="butterflai-header-avatar">${butterflaiIconSvg(22, "butterflai-avatar-icon")}</div>
         <div class="paperuss-ai-title-wrap">
           <strong>ButterflAI</strong>
           <span class="paperuss-ai-context-badge" id="paperussAiHeaderContext" title="Active context (Click to switch)">
@@ -6066,26 +6803,25 @@
       </button>
       <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
         <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
-        <textarea id="paperussAiPrompt" rows="1" placeholder="Ask ButterflAI, paste screenshot (Ctrl+V), or / for actions..."></textarea>
+        <textarea id="paperussAiPrompt" rows="1" aria-label="Message ButterflAI" placeholder="Ask anything, or type / for actions"></textarea>
         <input type="file" id="paperussAiFileInput" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple style="display:none;" />
         <div class="paperuss-ai-compose-meta">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <div class="paperuss-ai-model-pill" id="paperussAiModelPill" title="Active AI Provider (Click to configure)" style="cursor:pointer;">
-              <span class="model-dot"></span>
-              <span class="model-name">Groq (120B)</span>
+          <div class="paperuss-ai-compose-tools">
+            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document" aria-label="Attach image or document"><i data-lucide="circle-plus"></i></button>
+            <div class="paperuss-ai-provider-select" id="paperussAiProviderSelect">
+              <button type="button" class="paperuss-ai-model-pill" id="paperussAiModelPill" aria-haspopup="listbox" aria-expanded="false" title="Switch AI provider">
+                <span class="model-dot" data-state="ready"></span>
+                <span class="model-name">Groq</span>
+                <i data-lucide="chevron-down" class="provider-caret"></i>
+              </button>
+              <div class="paperuss-ai-provider-menu" id="paperussAiProviderMenu" role="listbox" aria-label="AI provider" hidden></div>
             </div>
-            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document (PDF, TXT, CSV, Images)"><i data-lucide="paperclip"></i></button>
-            <button type="button" class="paperuss-ai-cmd-btn" id="paperussAiCmdBtn" title="Open Command Palette & Actions (/)">
-              <i data-lucide="sparkles"></i>
-              <span>Actions</span>
-              <kbd>/</kbd>
-            </button>
           </div>
           <div class="paperuss-ai-compose-btns">
-            <button type="button" class="paperuss-ai-new-chat-btn" id="paperussAiNewChat" title="Start New Chat (Ctrl+N / Cmd+N)"><i data-lucide="plus"></i></button>
-            <button type="button" class="paperuss-ai-clear-btn" data-ai-clear title="Clear conversation"><i data-lucide="eraser"></i></button>
-            <button type="button" class="paperuss-ai-stop" id="paperussAiStop" hidden title="Stop generating"><i data-lucide="square"></i></button>
-            <button type="button" class="paperuss-ai-send" id="paperussAiSend" title="Send message (Enter)"><i data-lucide="arrow-up"></i></button>
+            <button type="button" class="paperuss-ai-new-chat-btn" id="paperussAiNewChat" title="New chat (Ctrl+N)" aria-label="Start a new chat"><i data-lucide="plus"></i></button>
+            <button type="button" class="paperuss-ai-clear-btn" data-ai-clear title="Clear conversation" aria-label="Clear conversation"><i data-lucide="eraser"></i></button>
+            <button type="button" class="paperuss-ai-stop" id="paperussAiStop" hidden title="Stop generating" aria-label="Stop generating"><i data-lucide="square"></i></button>
+            <button type="button" class="paperuss-ai-send" id="paperussAiSend" title="Send (Enter)" aria-label="Send message"><i data-lucide="arrow-up"></i></button>
           </div>
         </div>
       </div>
@@ -6142,7 +6878,46 @@
 
     d.querySelector("[data-ai-close]").onclick=()=>closeDrawer();
     d.querySelector("[data-ai-settings]").onclick=openSettings;
-    d.querySelector("#paperussAiModelPill")?.addEventListener("click", openSettings);
+    // Provider dropdown: switch brains from the composer without a detour
+    // through Settings. The chevron inside Settings still opens the full panel.
+    (function bindProviderSelect(){
+      const trigger = d.querySelector("#paperussAiModelPill");
+      const menu = d.querySelector("#paperussAiProviderMenu");
+      if(!trigger || !menu) return;
+      trigger.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); toggleProviderMenu(); });
+      trigger.addEventListener("keydown", (e) => {
+        if(e.key === "Enter" || e.key === " " || e.key === "ArrowDown"){
+          e.preventDefault(); e.stopPropagation(); toggleProviderMenu(true);
+          refreshProviderSelect();
+        }
+      });
+      menu.addEventListener("click", (e) => {
+        const opt = e.target.closest("[data-provider-option]");
+        if(opt){ e.preventDefault(); chooseProvider(opt.dataset.providerOption); }
+      });
+      menu.addEventListener("keydown", (e) => {
+        const opts = [...menu.querySelectorAll(".provider-option")];
+        const idx = opts.indexOf(document.activeElement);
+        if(e.key === "ArrowDown" || e.key === "ArrowUp"){
+          e.preventDefault(); e.stopPropagation();
+          const dir = e.key === "ArrowDown" ? 1 : -1;
+          const next = idx < 0 ? 0 : (idx + dir + opts.length) % opts.length;
+          opts[next]?.focus();
+        } else if(e.key === "Enter" || e.key === " "){
+          const opt = document.activeElement?.closest?.("[data-provider-option]");
+          if(opt){ e.preventDefault(); e.stopPropagation(); chooseProvider(opt.dataset.providerOption); }
+        } else if(e.key === "Escape"){
+          e.preventDefault(); e.stopPropagation(); closeProviderMenu(); trigger.focus();
+        } else if(e.key === "Tab"){
+          closeProviderMenu();
+        }
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if(!menu.hidden && !e.target.closest("#paperussAiProviderSelect")) closeProviderMenu();
+      }, true);
+      d.addEventListener("scroll", () => { if(!menu.hidden) closeProviderMenu(); }, true);
+      refreshProviderSelect();
+    })();
     d.querySelector("[data-ai-open-memory]")?.addEventListener("click", openMemoryLeaf);
     d.querySelector("[data-ai-clear]").onclick=clearConversation;
     d.querySelector("#paperussAiNewChat").onclick=createNewChatThread;
@@ -6827,7 +7602,7 @@
           <div class="skeleton-shimmer-sweep"></div>
           <div class="skeleton-center-content">
             <div class="skeleton-radar-ring"></div>
-            <div class="skeleton-butterfly-icon">🦋</div>
+            <div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>
             <div class="skeleton-prompt-caption">"${esc(displayCaption)}"</div>
             <div class="skeleton-elapsed-timer">0s</div>
           </div>
@@ -8352,7 +9127,7 @@
             <div class="skeleton-shimmer-sweep"></div>
             <div class="skeleton-center-content">
               <div class="skeleton-radar-ring"></div>
-              <div class="skeleton-butterfly-icon">🦋</div>
+              <div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>
               <div class="skeleton-prompt-caption">"Rendering ${chipKey} aspect ratio…"</div>
               <div class="skeleton-elapsed-timer">0s</div>
             </div>
@@ -9014,6 +9789,8 @@
       };
     }
 
+    // The Actions button was removed: "/" in the composer is the universal
+    // trigger. Kept null-guarded so a cached older drawer still works.
     if(cmdBtn){
       cmdBtn.onclick = (e) => {
         e.stopPropagation();
@@ -9066,7 +9843,7 @@
     };
 
     document.addEventListener("click", e => {
-      if(!e.target.closest(".paperuss-ai-popup-menu, #paperussAiCmdBtn")) {
+      if(!e.target.closest(".paperuss-ai-popup-menu")) {
         removePopupMenu();
       }
       if(!e.target.closest(".paperuss-ai-history-popover, [data-ai-history]")) {
@@ -9250,6 +10027,7 @@
       d._butterflaiSplitLayout?.stopResize();
       while (d._butterflaiDismissTransient?.(false)) {}
       closeButterflaiMessageMenus(d);
+      try { window.butterflaiFlight?.goHome?.(); } catch(_) {}
       d.classList.remove("open", "expanded");
       d.setAttribute("aria-hidden", "true");
       d.setAttribute("inert", "");
@@ -9281,13 +10059,9 @@
       }
     }
 
-    // Update Model Pill in Composer
-    const modelPill = document.getElementById("paperussAiModelPill");
-    if (modelPill) {
-      const pName = PROVIDER_PRESETS[state.settings.provider]?.label || "Not connected";
-      const nameSpan = modelPill.querySelector(".model-name");
-      if (nameSpan) nameSpan.textContent = pName;
-    }
+    // Provider label is owned by the drawer dropdown (refreshProviderSelect),
+    // which also carries the health dot for the active provider.
+    try { if(typeof refreshProviderSelect === "function") refreshProviderSelect(); } catch(_) {}
   }
   function renderActions(){
     const el=document.getElementById("paperussAiActions");if(!el)return;
@@ -9682,7 +10456,7 @@
               '<div class="skeleton-shimmer-sweep"></div>' +
               '<div class="skeleton-center-content">' +
                 '<div class="skeleton-radar-ring"></div>' +
-                '<div class="skeleton-butterfly-icon">🦋</div>' +
+                '<div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>' +
                 '<div class="skeleton-prompt-caption">"' + esc(pDesc) + '"</div>' +
                 '<div class="skeleton-elapsed-timer">0s</div>' +
               '</div>' +
@@ -10514,156 +11288,206 @@
     const b=document.getElementById("paperussAiBtn");if(b)b.classList.toggle("connected",on);
   }
 
+  // Compact provider catalogue for the settings dialog: one tap target per
+  // provider carrying the same availability dot the drawer dropdown shows, so
+  // both surfaces report the same state.
+  function providerTile(key, active){
+    const ui = providerUi(key);
+    const status = providerStatus(key);
+    return `<button type="button" data-provider="${key}" aria-pressed="${active ? "true" : "false"}" title="${esc(status.label)}">`
+      + `<span class="pai-tile-top"><i data-lucide="${ui.icon}"></i><strong>${esc(ui.short)}</strong>`
+      + `<span class="provider-status-dot" data-state="${status.state}" aria-label="${esc(status.label)}"></span></span>`
+      + `<small>${esc(ui.detail || "")}</small>`
+      + `</button>`;
+  }
+
   function settingsMarkup(s=state.settings,sessionToken=state.sessionTokens[s.provider]||""){
-    const builtin=s.provider===BUILTIN_PROVIDER,endpoint=!!PROVIDER_PRESETS[s.provider]?.endpoint||["bridge","compatible"].includes(s.provider);
+    const builtin=s.provider===BUILTIN_PROVIDER;
+    const preset=PROVIDER_PRESETS[s.provider]||null;
+    const endpoint=!!preset?.endpoint||["bridge","compatible"].includes(s.provider);
     const bundled=!!BUNDLED_PROVIDER_KEYS[s.provider];
+    const needsKey=preset&&preset.key!=="none"&&endpoint;
+    const info=builtinBrowserInfo();
+    const notes={
+      ovhcloud:"Anonymous and key-free: about 2 requests per minute per IP. Availability may change.",
+      requesty:"A key is required. Free models are rate-limited; paid models may bill.",
+      cohere:"Free evaluation keys are capped monthly and not for production.",
+      openrouter:"Use openrouter/free or a currently free model. Others may bill.",
+      groq:"A key is required. Free-plan limits vary; paid accounts may be billed.",
+      gemini:"A Google AI Studio key is required. Free limits vary; billed accounts may be charged.",
+      compatible:"The endpoint is called from your browser. Local servers such as Ollama need CORS enabled.",
+      bridge:"Runs through a local bridge you host.",
+      builtin:"Runs on-device when the browser supports it.",
+      demo:"Offline preview only; no model is called.",
+      none:"AI is off."
+    }[s.provider] || "";
     return`<div class="modal-overlay"><form class="modal paperuss-ai-settings-dialog">
+
       <div class="paperuss-dialog-header">
+
         <span class="paperuss-dialog-icon ai">${butterflaiIconSvg(22)}</span>
+
         <div class="paperuss-dialog-heading">
+
           <h3>PapeRuss AI</h3>
-          <p>Choose a brain for ButterflAI. PapeRuss stays fully usable without one.</p>
+
+          <p>Pick a provider. PapeRuss works without one.</p>
+
         </div>
+
         <span class="cap-section-badge">Optional</span>
-        <button type="button" class="icon-btn" data-close><i data-lucide="x"></i></button>
+
+        <button type="button" class="icon-btn" data-close aria-label="Close settings" title="Close"><i data-lucide="x"></i></button>
+
       </div>
+
       <div class="paperuss-ai-settings-body">
+
         <section>
-          <div class="cap-section-heading">
-            <div><strong>Provider</strong><span>Only the selected provider shows its connection controls.</span></div>
+
+          <div class="paperuss-ai-provider-grid" role="group" aria-label="AI provider">
+
+            ${PROVIDER_ORDER.map(k=>providerTile(k,k===s.provider)).join("")}
+
           </div>
-          <div class="paperuss-ai-provider-grid">
-            <button type="button" data-provider="gemini" aria-pressed="${s.provider==='gemini'}">
-              <i data-lucide="sparkles" style="color:#2563eb;"></i>
-              <strong>Google Gemini</strong>
-              <small>Gemini 2.5 Flash &bull; Google AI Studio</small>
-            </button>
-            <button type="button" data-provider="groq" aria-pressed="${s.provider==='groq'}">
-              <i data-lucide="zap"></i>
-              <strong>Groq Cloud AI (120B)</strong>
-              <small>https://api.groq.com &bull; Ultra-fast ~500 t/s.</small>
-            </button>
-            <button type="button" data-provider="openrouter" aria-pressed="${s.provider==='openrouter'}">
-              <i data-lucide="globe"></i>
-              <strong>OpenRouter (Free Tier)</strong>
-              <small>https://openrouter.ai &bull; Multi-model free tier.</small>
-            </button>
-            <button type="button" data-provider="ovhcloud" aria-pressed="${s.provider==='ovhcloud'}">
-              <i data-lucide="cloud"></i>
-              <strong>OVHcloud</strong>
-              <small>Free anonymous text &bull; no key needed</small>
-            </button>
-            <button type="button" data-provider="requesty" aria-pressed="${s.provider==='requesty'}">
-              <i data-lucide="route"></i>
-              <strong>Requesty</strong>
-              <small>Free models &bull; key required</small>
-            </button>
-            <button type="button" data-provider="cohere" aria-pressed="${s.provider==='cohere'}">
-              <i data-lucide="message-circle"></i>
-              <strong>Cohere</strong>
-              <small>Free evaluation key &bull; limited trial</small>
-            </button>
-            <button type="button" data-provider="builtin" aria-pressed="${builtin}">
-              <i data-lucide="cpu"></i>
-              <strong>Browser Built-in</strong>
-              <small>${esc(builtinBrowserInfo().short)} &bull; ${esc(builtinBrowserInfo().model)} &bull; on-device.</small>
-            </button>
-            <button type="button" data-provider="compatible" aria-pressed="${s.provider==='compatible'}">
-              <i data-lucide="laptop"></i>
-              <strong>Local / Ollama</strong>
-              <small>Ollama, LM Studio, or local endpoint.</small>
-            </button>
-            <button type="button" data-provider="demo" aria-pressed="${s.provider==='demo'}">
-              <i data-lucide="flask-conical"></i>
-              <strong>Demo</strong>
-              <small>Test UI offline without AI.</small>
-            </button>
-            <button type="button" data-provider="none" aria-pressed="${s.provider==='none'}">
-              <i data-lucide="power"></i>
-              <strong>Off</strong>
-              <small>Keep PapeRuss AI-free.</small>
-            </button>
-          </div>
+
         </section>
-        <section data-builtin-section ${builtin?"":"hidden"}>
+
+        ${builtin?`<section data-builtin-section>
+
           <div class="paperuss-ai-builtin-card">
+
             <div class="paperuss-ai-builtin-top">
+
               <span><i data-lucide="cpu"></i></span>
+
               <span class="paperuss-ai-builtin-copy">
-                <strong>Browser Built-in AI (Gemini Nano / Phi-4)</strong>
-                <small>${esc(builtinBrowserInfo().browser)} &bull; ${esc(builtinBrowserInfo().model)}. Download size: ~1.5 GB.</small>
+
+                <strong>${esc(info.browser)} • ${esc(info.model)}</strong>
+
+                <small>On-device • ~1.5 GB download</small>
+
               </span>
+
               <span class="paperuss-ai-builtin-status ${state.builtin.availability}" data-builtin-status>${esc(builtinStatusText())}</span>
+
             </div>
+
             <div class="paperuss-ai-builtin-progress-track ${state.builtin.availability==='available'?'hidden':''}" data-builtin-progress-track>
+
               <div class="paperuss-ai-builtin-progress-bar-wrap">
+
                 <div class="paperuss-ai-builtin-progress-bar" style="width: ${state.builtin.availability==='available'?100:Math.max(6, Math.round((state.builtin.progress||0.25)*100))}%;"></div>
+
               </div>
+
               <div class="paperuss-ai-builtin-progress-info">
-                <span><strong data-builtin-percent>${state.builtin.availability==='available'?'Ready':(state.builtin.progress?Math.round(state.builtin.progress*100)+'%':'Downloading...')}</strong> &bull; Local On-Device Model</span>
-                <small>Est. ~1.5 GB &bull; 1&ndash;4 min depending on speed</small>
+
+                <span><strong data-builtin-percent>${state.builtin.availability==='available'?'Ready':(state.builtin.progress?Math.round(state.builtin.progress*100)+'%':'Preparing')}</strong></span>
+
+                <small>~1.5 GB • 1–4 min</small>
+
               </div>
+
             </div>
+
           </div>
-        </section>
+
+        </section>`:""}
+
         <section data-endpoint-section ${endpoint?"":"hidden"}>
+
           <div class="paperuss-ai-settings-grid">
-            <label><span>Endpoint URL</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="https://api.groq.com/openai/v1/chat/completions"></label>
-            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="Model name"></label>
+
+            <label><span>Endpoint</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="${esc(preset?.endpoint||"https://host/v1/chat/completions")}"></label>
+
+            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="${esc(preset?.model||"model name")}"></label>
+
           </div>
-          <label class="paperuss-ai-token-row" data-token-row ${endpoint&&PROVIDER_PRESETS[s.provider]?.key!=="none"?"":"hidden"}>
-            <span>${bundled?"Included key on official endpoint; your own key is optional":PROVIDER_PRESETS[s.provider]?.key==="required"?"API key required":"API key (optional)"} &bull; personal keys stay in this browser tab</span>
-            <input name="token" type="password" value="${esc(sessionToken||"")}" autocomplete="off" placeholder="${bundled?'Leave blank to use the included key on the official endpoint':'Enter your own API key'}">
+
+          <label class="paperuss-ai-token-row" data-token-row ${needsKey?"":"hidden"}>
+
+            <span>${bundled?"API key — optional; the included key covers the official endpoint":preset?.key==="required"?"API key — required":"API key — optional"}</span>
+
+            <input name="token" type="password" value="${esc(sessionToken||"")}" autocomplete="off" placeholder="${bundled?'Included key in use':'Paste your key'}">
+
           </label>
+
         </section>
-        <div class="paperuss-ai-provider-note" data-provider-note>
-          ${s.provider==='ovhcloud'?'Anonymous, no key: about 2 requests/minute per IP and model. Service availability may change.':
-            s.provider==='requesty'?'A key is required. New organizations currently get 200 free-model requests/day and 20/minute shared across free models. Other models can be paid; pricing may change.':
-            s.provider==='cohere'?'Free Cohere evaluation keys are limited to 1,000 calls/month and are not for production. Production keys are paid.':
-            s.provider==='openrouter'?'Use openrouter/free or a currently free model. Other models may be paid.':
-            s.provider==='groq'?'A Groq key is required. Free-plan model limits vary; paid accounts may be billed.':
-            s.provider==='gemini'?'A Google AI Studio key is required. Native endpoints use Search grounding; other endpoints use compatible chat. Free limits vary and billed accounts may be charged.':
-            s.provider==='compatible'?'Enter an endpoint reachable from your browser. It receives your key and context; local servers such as Ollama need CORS enabled.':
-            s.provider==='builtin'?'Runs on-device when the browser supports it.':s.provider==='demo'?'Offline preview only; no AI model is called.':s.provider==='none'?'AI is off.':'Your prompts and document context go to the selected endpoint.'}
-          ${s.provider==='ovhcloud'?'<a href="https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/olala-v1-0-mini-7a1b/" target="_blank" rel="noopener noreferrer">OVHcloud terms and model</a>':
-            s.provider==='requesty'?'<a href="https://app.requesty.ai/api-keys" target="_blank" rel="noopener noreferrer">Get a key</a><a href="https://docs.requesty.ai/features/free-models" target="_blank" rel="noopener noreferrer">Free models</a>':
-            s.provider==='cohere'?'<a href="https://dashboard.cohere.com/api-keys" target="_blank" rel="noopener noreferrer">Get a key</a><a href="https://docs.cohere.com/docs/rate-limits" target="_blank" rel="noopener noreferrer">Key limits</a>':''}
-          ${bundled?'The included key is used only with this provider’s official HTTPS endpoint; a personal key overrides it.':''}
-        </div>
-        <div class="paperuss-ai-provider-note">Personal keys entered here are stored in this tab's session storage. Included keys are public in the app code. Scripts on this page can access keys, and edited endpoints or models may have different terms or costs. ${s.apiKey?(s.legacyApiKeyProvider?`An older saved key is retained for ${esc(PROVIDER_PRESETS[s.legacyApiKeyProvider]?.label||s.legacyApiKeyProvider)}.`:'An older saved key is retained but has not been assigned to a provider.'):''} ${legacyAiEndpointReset?'A mismatched legacy endpoint was reset to the selected provider default; please review it.':''}
-          ${s.apiKey&&!s.legacyApiKeyProvider&&endpoint&&PROVIDER_PRESETS[s.provider]?.key!=="none"?'<button type="button" class="btn" data-assign-legacy-key>Use the saved key for this provider</button>':''}
-        </div>
-        <details class="paperuss-ai-privacy" open>
-          <summary><span>🧠 Custom Instructions & Persona</span><small>Tone &bull; preferred style &bull; role rules</small></summary>
-          <div style="padding:10px 12px;display:grid;gap:6px;background:var(--surface,#fff);">
-            <label style="font-size:11px;font-weight:600;color:var(--fg,#1e293b);">What should ButterflAI remember about you & how should it respond?</label>
-            <textarea name="customInstructions" rows="3" style="width:100%;border:1.5px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;font-size:11.5px;font-family:inherit;box-sizing:border-box;resize:vertical;" placeholder="e.g. Speak concise and direct. Always format output in structured markdown tables. My role is Lead Product Designer.">${esc(s.customInstructions||"")}</textarea>
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
-              <small style="font-size:9.5px;color:var(--fg-muted,#64748b);">🔒 Persistent System Memory Leaf auto-syncs with ButterflAI</small>
-              <button type="button" class="btn" data-settings-open-memory style="height:26px;font-size:10.5px;padding:0 8px;gap:4px;"><i data-lucide="book-open"></i> Open Memory Leaf</button>
-            </div>
+
+        <div class="paperuss-ai-note-card" data-provider-note>
+
+          <i data-lucide="shield-check"></i>
+
+          <div>
+
+            <span>${esc(notes)}</span>
+
+            <small>Keys you paste stay in this tab’s session storage; included keys are public in the app source.${s.apiKey&&!s.legacyApiKeyProvider&&needsKey?` <button type="button" class="pai-inline-btn" data-assign-legacy-key>Use saved key</button>`:""}</small>
+
           </div>
-        </details>
+
+        </div>
+
         <details class="paperuss-ai-privacy">
-          <summary><span>Advanced & Privacy</span><small>Notes &bull; masking &bull; conversation &bull; context size</small></summary>
-          <div class="paperuss-ai-setting-list">
-            <label><span><strong>Include speaker notes</strong><small>When the current Foliage slide/deck is sent.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
-            <label><span><strong>Mask common emails & phone numbers</strong><small>Simple client-side redaction before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
-            <label><span><strong>Conversation context</strong><small>Use the last few ButterflAI turns with the next request.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
-            <label><span><strong>Allow anonymous OVHcloud fallback</strong><small>If the selected provider fails, send the prompt, context and conversation history to OVHcloud's anonymous text model. No fallback if the request or included history has an image, or for connection tests.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
-            <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent from a Leaf or selection.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="32000" ${s.contextLimit==32000?"selected":""}>32k</option><option value="50000" ${s.contextLimit==50000?"selected":""}>50k</option></select></label>
+
+          <summary><span>Persona &amp; Instructions</span><small>How ButterflAI writes for you</small></summary>
+
+          <div class="pai-details-body">
+
+            <textarea name="customInstructions" rows="3" placeholder="Tone, preferred style, role rules…">${esc(s.customInstructions||"")}</textarea>
+
+            <div class="pai-details-foot">
+
+              <small>Synced with the Memory Leaf</small>
+
+              <button type="button" class="btn pai-mini-btn" data-settings-open-memory><i data-lucide="book-open"></i> Memory Leaf</button>
+
+            </div>
+
           </div>
+
         </details>
+
+        <details class="paperuss-ai-privacy">
+
+          <summary><span>Advanced &amp; Privacy</span><small>Context, masking, fallback</small></summary>
+
+          <div class="paperuss-ai-setting-list">
+
+            <label><span><strong>Include speaker notes</strong><small>Send the current slide’s notes.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
+
+            <label><span><strong>Mask emails &amp; phones</strong><small>Redact before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
+
+            <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
+
+            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
+
+            <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
+
+          </div>
+
+        </details>
+
         <div class="paperuss-ai-test-status" data-test-status></div>
+
       </div>
+
       <div class="modal-actions cap-polished-actions">
+
         <button type="button" class="btn" data-test><i data-lucide="${builtin?'download':'plug-zap'}"></i>${builtin?'Prepare / Test':'Test'}</button>
+
         <span style="flex:1"></span>
+
         <button type="button" class="btn" data-close>Cancel</button>
+
         <button type="submit" class="btn btn-primary"><i data-lucide="check"></i>Save</button>
+
       </div>
+
     </form></div>`;
-  }
+
+  }
   function readFormSettings(form,base=state.settings){
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
       endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
@@ -10679,6 +11503,10 @@
     const close=()=>{root.innerHTML=""};
     function render(scrollTop=0){
       root.innerHTML=settingsMarkup(draft,draftTokens[draft.provider]||"");
+      // Icons are <i data-lucide> placeholders until they are swapped for SVG.
+      // Nothing converted them here, so every icon in this dialog rendered
+      // blank — including the header close button.
+      try { refreshIcons(root); } catch(_) {}
       const form=root.querySelector(".paperuss-ai-settings-dialog");
       const body=root.querySelector(".paperuss-ai-settings-body");
       if(body)body.scrollTop=scrollTop;

@@ -51859,7 +51859,7 @@ window._paperussFoliage={...(window._paperussFoliage||{}),version:FOLIAGE_MODEL_
     dock = document.createElement("div");
     dock.className = "foliage-ai-floating-dock";
     dock.innerHTML = `
-      <span style="display:flex;align-items:center;color:#c4b5fd;margin-right:2px;">${butterflaiIconSvg(13)}</span>
+      <span style="display:flex;align-items:center;margin-right:2px;">${typeof window.butterflaiMascotSvg==="function"?window.butterflaiMascotSvg(15):'🦋'}</span>
       <button type="button" data-foliage-ai-condense title="Condense slide text into tight bullet points"><i data-lucide="sparkles"></i><span>Condense Bullets</span></button>
       <button type="button" data-foliage-ai-executive title="Polish tone to executive C-suite level"><i data-lucide="briefcase"></i><span>Make Executive</span></button>
       <button type="button" data-foliage-ai-rehearse title="Listen to AI read speaker notes aloud for presentation rehearsal"><i data-lucide="mic"></i><span>Rehearse Notes</span></button>
@@ -69505,7 +69505,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
             <div class="leaves-arch-header">
               <div class="leaves-arch-title-wrap">
                 <div class="leaves-arch-mascot">
-                  ${typeof butterflaiIconSvg === "function" ? butterflaiIconSvg(20) : '🌿'}
+                  ${typeof window.butterflaiMascotSvg === "function" ? window.butterflaiMascotSvg(22) : '🦋'}
                 </div>
                 <div>
                   <div class="leaves-arch-title" id="leavesArchTitle">Universal Leaves Architect</div>
@@ -69827,7 +69827,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
       overlay.id = "paperussFoliageProgressOverlay";
       overlay.className = "paperuss-foliage-progress-overlay";
       overlay.innerHTML = '<div class="paperuss-foliage-progress-card">'
-        +'<div class="foliage-progress-mascot">' + (typeof butterflaiIconSvg === "function" ? butterflaiIconSvg(28) : '🎨') + '</div>'
+        +'<div class="foliage-progress-mascot">' + (typeof window.butterflaiMascotSvg === "function" ? window.butterflaiMascotSvg(32) : '🦋') + '</div>'
         +'<div class="foliage-progress-title">🎨 Universal Foliage Converter</div>'
         +'<div class="foliage-progress-status" id="foliageProgressStatus">Analyzing content &amp; classifying semantic slide layouts...</div>'
         +'<div class="foliage-progress-bar-wrap">'
