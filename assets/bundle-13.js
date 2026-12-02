@@ -3087,8 +3087,11 @@
     let hasKey = false;
     try {
       const own = String(state.sessionTokens?.[key] || "").trim();
+      // Probe the bundled key against THIS provider's own endpoint. Passing the
+      // currently selected endpoint made every provider look keyless whenever
+      // another one was active — openrouter always read "missing".
       const bundled = typeof bundledProviderKey === "function"
-        ? bundledProviderKey({ ...state.settings, provider:key })
+        ? bundledProviderKey({ ...state.settings, provider:key, endpoint:preset?.endpoint || "" })
         : "";
       hasKey = !!(own || bundled);
     } catch(_) { hasKey = true; }
