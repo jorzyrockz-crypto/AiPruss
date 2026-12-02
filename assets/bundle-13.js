@@ -5852,6 +5852,9 @@
         return;
       }
       if (e.target.closest("#paperussAiPrompt") && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        // While the "/" action palette is open, Enter belongs to the highlighted action.
+        if (window.__bfPaletteHandledEnter) return;
+        if (document.querySelector("#paperussAiComposerCard .paperuss-ai-popup-menu")) return;
         e.preventDefault();
         submitCurrentPrompt();
       }
@@ -5900,7 +5903,9 @@
       requestAnimationFrame(() => autoGrowPrompt(directP));
 
       directP.onkeydown = (e) => {
+        const paletteOpen = !!document.querySelector("#paperussAiComposerCard .paperuss-ai-popup-menu");
         if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          if (paletteOpen || window.__bfPaletteHandledEnter) return; // palette handles Enter
           e.preventDefault();
           submitCurrentPrompt();
         }
@@ -6782,7 +6787,18 @@
         return;
       }
       const a=e.target.closest("[data-ai-action]");
-      if(a){void runAction(a.dataset.aiAction);return;}
+      if(a){
+        const rail=a.parentElement;
+        if(rail){
+          rail.querySelectorAll("[data-ai-action]").forEach(b=>{
+            const on=b===a;
+            b.classList.toggle("is-active", on);
+            b.setAttribute("aria-pressed", on?"true":"false");
+          });
+        }
+        void runAction(a.dataset.aiAction);
+        return;
+      }
       const createAllEvBtn=e.target.closest("[data-create-all-events]");
       if(createAllEvBtn){
         try{
@@ -8297,26 +8313,56 @@
       if(!popupMenu){
         popupMenu=document.createElement("div");
         popupMenu.className="paperuss-ai-popup-menu";
+        popupMenu.setAttribute("role","listbox");
+        popupMenu.setAttribute("aria-label","ButterflAI actions");
         pInput.closest(".paperuss-ai-composer-card")?.prepend(popupMenu);
       }
-      popupMenu.innerHTML=commands.map(c=>`<div class="paperuss-ai-popup-item" data-popup-cmd="${esc(c.cmd)}" data-popup-action="${esc(c.action||'')}" data-popup-prompt="${esc(c.prompt||'')}">
+      popupMenu.dataset.activeIndex = "0";
+      if(!commands.length){
+        popupMenu.innerHTML = `<div class="paperuss-ai-popup-empty">No action matches “/${esc(q)}” — press Esc to clear</div>`;
+        return;
+      }
+      popupMenu.innerHTML=commands.map((c,i)=>`<div class="paperuss-ai-popup-item${i===0?" is-active":""}" role="option" aria-selected="${i===0}" data-popup-cmd="${esc(c.cmd)}" data-popup-action="${esc(c.action||'')}" data-popup-prompt="${esc(c.prompt||'')}">
         <span class="popup-icon"><i data-lucide="${c.icon}"></i></span>
         <strong>${esc(c.cmd)}</strong>
         <span class="popup-desc">${esc(c.desc)}</span>
       </div>`).join("");
       refreshIcons(popupMenu);
+      const activatePopupItem = (item) => {
+        if(!item) return;
+        const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
+        removePopupMenu();
+        pInput.value="";
+        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
+        if(act==="clear"){clearConversation();return;}
+        if(act==="export_md"){exportThreadToMarkdown();return;}
+        if(act){runAction(act);return;}
+        if(pr){pInput.value=pr;pInput.focus();return;}
+      };
       popupMenu.querySelectorAll("[data-popup-cmd]").forEach(item=>{
-        item.onclick=(ev)=>{
-          ev.stopPropagation();
-          const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
-          removePopupMenu();
-          pInput.value="";
-          if(act==="clear"){clearConversation();return;}
-          if(act==="export_md"){exportThreadToMarkdown();return;}
-          if(act){runAction(act);return;}
-          if(pr){pInput.value=pr;pInput.focus();return;}
-        };
+        item.onclick=(ev)=>{ ev.stopPropagation(); activatePopupItem(item); };
       });
+      window.paperussAiPopupActivate = activatePopupItem;
+      window.paperussAiPopupMove = (delta) => {
+        const items = Array.from(popupMenu?.querySelectorAll("[data-popup-cmd]") || []);
+        if(!items.length) return;
+        const current = items.findIndex(el => el.classList.contains("is-active"));
+        const next = (current + delta + items.length) % items.length;
+        items.forEach((el,i)=>{ el.classList.toggle("is-active", i===next); el.setAttribute("aria-selected", i===next ? "true" : "false"); });
+        items[next].scrollIntoView({ block: "nearest" });
+        popupMenu.dataset.activeIndex = String(next);
+      };
+      window.paperussAiPopupAccept = () => {
+        const items = Array.from(popupMenu?.querySelectorAll("[data-popup-cmd]") || []);
+        if(!items.length) return false;
+        const active = items.find(el => el.classList.contains("is-active")) || items[0];
+        // Mark this Enter as consumed so the composer's send handler ignores it
+        // even if it is invoked before the palette's own listener.
+        window.__bfPaletteHandledEnter = true;
+        setTimeout(() => { window.__bfPaletteHandledEnter = false; }, 0);
+        activatePopupItem(active);
+        return true;
+      };
     }
 
     if(cmdBtn){
@@ -8337,8 +8383,22 @@
         }
       });
       pInput.addEventListener("keydown",e=>{
-        if(e.key==="Escape") removePopupMenu();
-      });
+        const paletteOpen = !!popupMenu && popupMenu.isConnected;
+        if(e.key==="Escape"){ removePopupMenu(); return; }
+        if(!paletteOpen) return;
+        if(e.key==="ArrowDown" || e.key==="ArrowUp"){
+          e.preventDefault();
+          if(typeof window.paperussAiPopupMove === "function") window.paperussAiPopupMove(e.key==="ArrowDown" ? 1 : -1);
+          return;
+        }
+        if(e.key==="Enter" && !e.shiftKey && !e.isComposing){
+          // Enter while the "/" palette is open picks the highlighted action
+          // instead of submitting a half-typed command.
+          if(typeof window.paperussAiPopupAccept === "function" && window.paperussAiPopupAccept()){
+            e.preventDefault(); e.stopPropagation();
+          }
+        }
+      }, true);
     }
 
     document.addEventListener("click", e => {
@@ -8435,7 +8495,14 @@
       if (nameSpan) nameSpan.textContent = pName;
     }
   }
-  function renderActions(){const el=document.getElementById("paperussAiActions");if(!el)return;el.innerHTML=actionList().map(id=>{const a=ACTIONS[id];return`<button type="button" data-ai-action="${id}" title="${esc(a.prompt)}"><i data-lucide="${a.icon}"></i><span>${esc(a.label)}</span></button>`}).join("");refreshIcons()}
+  function renderActions(){
+    const el=document.getElementById("paperussAiActions");if(!el)return;
+    el.setAttribute("role","toolbar");
+    el.setAttribute("aria-label","ButterflAI actions for the active context");
+    el.setAttribute("data-context-kind", String(state.context?.kind || "document"));
+    el.innerHTML=actionList().map(id=>{const a=ACTIONS[id];return`<button type="button" data-ai-action="${id}" aria-pressed="false" title="${esc(a.prompt)}"><i data-lucide="${a.icon}"></i><span>${esc(a.label)}</span></button>`}).join("");
+    refreshIcons(el);
+  }
 
   // ── ButterflAI Image Post-Processing & Export Engine ───────────────────────
   async function exportButterflaiImage(url, format = 'png', card = null) {

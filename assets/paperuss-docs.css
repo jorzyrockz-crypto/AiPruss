@@ -39882,3 +39882,510 @@ html[data-theme="dark"] .page-content-slot ::selection {
 .paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .tile-desc { font-size: 11px !important; }
 .paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-question { font-size: 13px !important; }
 .paperuss-ai-msg.assistant .paperuss-ai-msg-body .grill-card .grill-context-body { font-size: 11.5px !important; }
+
+/* ==========================================================================
+   PapeRuss v60.3.0 — DRAWER ACTION SURFACES BOUND TO WORKSPACE THEME
+   --------------------------------------------------------------------------
+   Before this layer the ButterflAI drawer's action surfaces (action chips,
+   command palette, message toolbar, dropdowns, follow-up chips, cards and
+   composer controls) hard-coded lavender (#7c5ce6 / rgba(124,92,230,…)).
+   That fought every workspace theme: Forest Dark, PapeRuss Light, Ember,
+   Nord, Rosé Pine, Dracula, Catppuccin…
+
+   Everything below derives from the *live* theme tokens:
+     --accent / --accent-emphasis / --accent-soft / --accent-ring
+     --surface / --floating-surface / --border / --fg / --fg-secondary
+   and from the global Accent swatch picker (which rewrites --accent).
+   Fallbacks keep the old lavender only if a token is truly undefined.
+   ========================================================================== */
+:root {
+  --bf-accent: var(--accent, #7c5ce6);
+  --bf-accent-emphasis: var(--accent-emphasis, #6d4cd4);
+  --bf-accent-soft: var(--accent-soft, rgba(124, 92, 230, .10));
+  --bf-accent-ring: var(--accent-ring, rgba(124, 92, 230, .32));
+  --bf-surface: var(--floating-surface, var(--surface, #ffffff));
+  --bf-line: var(--floating-border, var(--border, #e2e8f0));
+  --bf-fg: var(--fg, #0f172a);
+  --bf-fg-secondary: var(--fg-secondary, #475569);
+  --bf-fg-muted: var(--fg-muted, #64748b);
+  --bf-hover: var(--hover, rgba(0, 0, 0, .05));
+  --bf-shadow: var(--floating-shadow, 0 12px 36px rgba(15, 23, 42, .16));
+  /* Tint strengths are theme-aware: light themes need less saturation for the
+     same perceived contrast, dark themes need slightly more to stay visible. */
+  --bf-tint-rest: 5%;
+  --bf-tint-hover: 11%;
+  --bf-tint-active: 18%;
+  --bf-on-accent: var(--accent-fg, #ffffff);
+}
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="monokai"],
+[data-theme="dracula"],
+[data-theme="rose-pine"],
+[data-theme="catppuccin-mocha"],
+[data-theme="nord"],
+[data-theme="ember"] {
+  --bf-tint-rest: 8%;
+  --bf-tint-hover: 16%;
+  --bf-tint-active: 24%;
+}
+/* Overlay z-layers should follow the theme, not a fixed white/black pane. */
+.paperuss-ai-drawer {
+  --paperuss-ai-accent: var(--bf-accent);
+  --paperuss-ai-line: var(--bf-line);
+}
+
+/* ── 1. Action chips (data-ai-action / context actions rail) ─────────────── */
+.paperuss-ai-actions {
+  background: transparent !important;
+  border-bottom: 1px solid var(--bf-line) !important;
+}
+.paperuss-ai-actions button {
+  background: var(--bf-surface) !important;
+  border-color: color-mix(in srgb, var(--bf-fg) 14%, transparent) !important;
+  color: var(--bf-fg-secondary) !important;
+}
+.paperuss-ai-actions button i,
+.paperuss-ai-actions button svg {
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-actions button:hover,
+.paperuss-ai-actions button[aria-pressed="true"],
+.paperuss-ai-actions button.active {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 45%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+  box-shadow: 0 2px 8px -3px var(--bf-accent-ring) !important;
+}
+.paperuss-ai-actions button:focus-visible {
+  outline: 2px solid var(--bf-accent-ring) !important;
+  outline-offset: 1px !important;
+}
+
+/* ── 2. Command palette popup (composer "/" menu) ────────────────────────── */
+.paperuss-ai-popup-menu {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  box-shadow: var(--bf-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.paperuss-ai-popup-item {
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-popup-item:hover,
+.paperuss-ai-popup-item.is-active,
+.paperuss-ai-popup-item.selected {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-popup-item .popup-icon {
+  background: color-mix(in srgb, var(--bf-accent) 13%, transparent) !important;
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-popup-item strong {
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-popup-item .popup-desc {
+  color: var(--bf-fg-muted) !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-item strong,
+[data-theme="dark"] .paperuss-ai-popup-item:hover strong,
+[data-theme="dark"] .paperuss-ai-popup-item.selected strong,
+.dark .paperuss-ai-popup-item strong {
+  color: var(--bf-fg) !important;
+}
+/* Popup empties state */
+.paperuss-ai-popup-empty {
+  padding: 10px 12px;
+  font-size: 11px;
+  color: var(--bf-fg-muted);
+  text-align: center;
+}
+
+/* ── 3. Message action toolbar + "More" dropdown ─────────────────────────── */
+.butterflai-action-btn {
+  color: var(--bf-fg-muted) !important;
+}
+.butterflai-action-btn:hover,
+.butterflai-action-btn:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+[data-theme="dark"] .butterflai-action-btn,
+body.dark .butterflai-action-btn {
+  color: var(--bf-fg-muted) !important;
+}
+[data-theme="dark"] .butterflai-action-btn:hover,
+body.dark .butterflai-action-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-active), transparent) !important;
+  color: var(--bf-fg) !important;
+}
+.butterflai-action-dropdown {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  box-shadow: var(--bf-shadow) !important;
+}
+.butterflai-dropdown-item {
+  color: var(--bf-fg-secondary) !important;
+}
+.butterflai-dropdown-item:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  color: var(--bf-fg) !important;
+}
+[data-theme="dark"] .butterflai-action-dropdown,
+body.dark .butterflai-action-dropdown {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+}
+[data-theme="dark"] .butterflai-dropdown-item,
+body.dark .butterflai-dropdown-item {
+  color: var(--bf-fg-secondary) !important;
+}
+
+/* ── 4. Follow-up suggestion pills ───────────────────────────────────────── */
+.paperuss-ai-followup-chip {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg-secondary) !important;
+}
+.paperuss-ai-followup-chip svg,
+.paperuss-ai-followup-chip i {
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-followup-chip:hover,
+.paperuss-ai-followup-chip:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 45%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 5. Starter / empty-state chips ──────────────────────────────────────── */
+.paperuss-ai-starter-chip {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg-secondary) !important;
+}
+.paperuss-ai-starter-chip i,
+.paperuss-ai-starter-chip svg {
+  color: var(--bf-accent) !important;
+}
+.paperuss-ai-starter-chip:hover,
+.paperuss-ai-starter-chip:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 42%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-empty button {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 30%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 6. Inline action cards (task/event/citation/abstract/remember…) ─────── */
+.paperuss-ai-action-card-btns button {
+  background: var(--bf-surface) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 32%, var(--bf-line)) !important;
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-action-card-btns button:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: var(--bf-accent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-action-card-btns button.primary,
+.paperuss-ai-apply-row button.primary {
+  background: var(--bf-accent) !important;
+  border-color: var(--bf-accent) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-action-card-btns button.primary:hover,
+.paperuss-ai-apply-row button.primary:hover {
+  background: var(--bf-accent-emphasis) !important;
+  border-color: var(--bf-accent-emphasis) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-action-card {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+}
+
+/* ── 7. Composer controls (Actions pill, send, attach, model pill) ───────── */
+.paperuss-ai-cmd-btn {
+  color: var(--bf-accent-emphasis) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 28%, var(--bf-line)) !important;
+}
+.paperuss-ai-cmd-btn:hover {
+  background: var(--bf-accent) !important;
+  border-color: var(--bf-accent) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-cmd-btn kbd {
+  background: color-mix(in srgb, var(--bf-accent) 16%, transparent) !important;
+  color: inherit !important;
+}
+.paperuss-ai-cmd-btn:hover kbd {
+  background: color-mix(in srgb, var(--bf-on-accent) 26%, transparent) !important;
+  color: var(--bf-on-accent) !important;
+}
+.paperuss-ai-attach-btn {
+  border-color: color-mix(in srgb, var(--bf-fg) 14%, transparent) !important;
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-attach-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 45%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-send {
+  background: linear-gradient(135deg, var(--bf-accent), var(--bf-accent-emphasis)) !important;
+  color: var(--bf-on-accent) !important;
+  box-shadow: 0 5px 14px -6px var(--bf-accent-ring) !important;
+}
+.paperuss-ai-send:hover:not(:disabled) {
+  filter: brightness(1.07) saturate(1.04);
+}
+.paperuss-ai-new-chat-btn,
+.paperuss-ai-clear-btn {
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-new-chat-btn:hover,
+.paperuss-ai-clear-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-model-pill {
+  background: color-mix(in srgb, var(--bf-fg) 5%, var(--bf-surface)) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-model-pill:hover {
+  border-color: color-mix(in srgb, var(--bf-accent) 40%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-model-pill .model-dot {
+  background: var(--success, #10b981) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success, #10b981) 18%, transparent) !important;
+}
+
+/* ── 8. Drawer header + top rail ─────────────────────────────────────────── */
+.paperuss-ai-head-btn:hover,
+.paperuss-ai-head-btn:focus-visible {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), transparent), transparent) !important;
+  border-bottom-color: var(--bf-line) !important;
+}
+.paperuss-ai-drawer:before {
+  background: linear-gradient(90deg,
+    var(--bf-accent),
+    color-mix(in srgb, var(--bf-accent) 55%, var(--accent-emphasis, var(--bf-accent-emphasis))),
+    color-mix(in srgb, var(--bf-accent) 70%, var(--attention, #e8792e))) !important;
+}
+.paperuss-ai-context-badge,
+.paperuss-ai-context-chip {
+  border-color: color-mix(in srgb, var(--bf-accent) 26%, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.paperuss-ai-scope-select {
+  background: var(--bf-surface) !important;
+  border-color: var(--bf-line) !important;
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-mini-btn {
+  color: var(--bf-fg-muted) !important;
+}
+.paperuss-ai-mini-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 9. Focus rings: sit on the theme accent, never mock-lavender ────────── */
+#paperussAiDrawer :is(button, [role="button"], a, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--bf-accent-ring) !important;
+  outline-offset: 1px !important;
+}
+
+/* ── 10. Grill cards inherit the theme accent instead of fixed purple ────── */
+.grill-card .grill-options .grill-option.is-focused {
+  outline-color: var(--bf-accent-ring) !important;
+}
+.grill-card .grill-options .grill-option:hover {
+  border-color: color-mix(in srgb, var(--bf-accent) 40%, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+  box-shadow: 0 4px 12px -6px var(--bf-accent-ring) !important;
+}
+.grill-card .grill-options .grill-option.is-recommended {
+  border-color: color-mix(in srgb, var(--bf-accent) 34%, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-rest), var(--bf-surface)) !important;
+}
+.grill-card .grill-options .grill-option .tile-rec-badge {
+  background: linear-gradient(135deg, var(--bf-accent), var(--bf-accent-emphasis)) !important;
+  color: var(--bf-on-accent) !important;
+}
+.grill-card .grill-tool:hover {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 36%, var(--bf-line)) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+.grill-card .grill-tool.is-primary {
+  background: linear-gradient(135deg, var(--bf-accent), var(--bf-accent-emphasis)) !important;
+  color: var(--bf-on-accent) !important;
+  box-shadow: 0 4px 14px -6px var(--bf-accent-ring) !important;
+}
+.grill-card .socratic-summary-choice {
+  background: color-mix(in srgb, var(--bf-accent) 14%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+}
+
+/* ── 11. Dark-family overlays: keep tinted surfaces from going milky ─────── */
+[data-theme="dark"] .paperuss-ai-action-card-btns button,
+[data-theme="dark"] .paperuss-ai-followup-chip,
+[data-theme="dark"] .paperuss-ai-starter-chip,
+[data-theme="dark"] .paperuss-ai-popup-item:hover {
+  color: var(--bf-fg-secondary) !important;
+}
+[data-theme="dark"] .paperuss-ai-action-card-btns button.primary,
+[data-theme="dark"] .grill-card .grill-tool.is-primary {
+  color: var(--bf-on-accent) !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-menu,
+[data-theme="dark"] .paperuss-ai-action-card,
+[data-theme="dark"] .butterflai-action-dropdown {
+  background: var(--bf-surface) !important;
+}
+
+/* ── 12. Neutral canvas: honour "Workspace canvas: neutral" mode ─────────── */
+html[data-workspace-canvas-theme="neutral"] .paperuss-ai-actions button,
+html[data-workspace-canvas-theme="neutral"] .paperuss-ai-followup-chip,
+html[data-workspace-canvas-theme="neutral"] .paperuss-ai-starter-chip {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+/* v60.3.0 — active action-chip state (theme accent, aria-synced) */
+.paperuss-ai-actions button.is-active,
+.paperuss-ai-actions button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--bf-accent) var(--bf-tint-hover), var(--bf-surface)) !important;
+  border-color: color-mix(in srgb, var(--bf-accent) 48%, transparent) !important;
+  color: var(--bf-accent-emphasis) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bf-accent) 22%, transparent) !important;
+}
+.paperuss-ai-actions button.is-active i,
+.paperuss-ai-actions button.is-active svg {
+  color: var(--bf-accent-emphasis) !important;
+}
+/* Scroll shadows: hint that the action rail scrolls, without a visible bar */
+.paperuss-ai-actions { position: relative; }
+
+/* --------------------------------------------------------------------------
+   v60.3.1 — Contrast-safe ink + primary fills derived from the live theme.
+   Problem: using a raw --accent as icon/text ink fails on light accents
+   (e.g. Nord #88C0D0 on white ≈ 2.0:1) and using --accent-emphasis fails on
+   dark surfaces (dark emphasis on dark surface ≈ 2.5:1).
+   Fix: mix the accent toward the theme foreground, so the result is
+   automatically darker on light themes and lighter on dark themes, and mix
+   primary fills the opposite way so button labels always stay legible.
+   -------------------------------------------------------------------------- */
+:root {
+  /* Text/graphic ink on accent-tinted surfaces: accent pulled toward --fg */
+  --bf-ink: color-mix(in srgb, var(--bf-accent) 52%, var(--bf-fg));
+  --bf-ink-soft: color-mix(in srgb, var(--bf-accent) 38%, var(--bf-fg-secondary));
+  /* Primary fill + label: tint stays saturated but deep enough for white text */
+  --bf-primary-bg: color-mix(in srgb, var(--bf-accent) 58%, var(--bf-fg));
+  --bf-primary-bg-hover: color-mix(in srgb, var(--bf-accent) 44%, var(--bf-fg));
+  --bf-primary-fg: #ffffff;
+}
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="monokai"],
+[data-theme="dracula"],
+[data-theme="rose-pine"],
+[data-theme="catppuccin-mocha"],
+[data-theme="nord"],
+[data-theme="ember"] {
+  /* On dark surfaces the same mix brightens the accent automatically */
+  --bf-primary-bg: color-mix(in srgb, var(--bf-accent) 78%, var(--bf-fg));
+  --bf-primary-bg-hover: color-mix(in srgb, var(--bf-accent) 88%, var(--bf-fg));
+  --bf-primary-fg: color-mix(in srgb, var(--canvas, #0A110D) 88%, #000000);
+}
+/* Icons + labels on tinted chips / palette rows */
+.paperuss-ai-actions button i,
+.paperuss-ai-actions button svg,
+.paperuss-ai-followup-chip svg,
+.paperuss-ai-followup-chip i,
+.paperuss-ai-starter-chip i,
+.paperuss-ai-starter-chip svg,
+.paperuss-ai-popup-item .popup-icon {
+  color: var(--bf-ink) !important;
+}
+.paperuss-ai-actions button.is-active i,
+.paperuss-ai-actions button[aria-pressed="true"] i,
+.paperuss-ai-actions button.is-active svg,
+.paperuss-ai-actions button[aria-pressed="true"] svg {
+  color: var(--bf-ink) !important;
+}
+.paperuss-ai-popup-item strong,
+.paperuss-ai-popup-item:hover strong,
+.paperuss-ai-popup-item.selected strong {
+  color: var(--bf-ink) !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-item strong,
+[data-theme="dark"] .paperuss-ai-popup-item:hover strong,
+[data-theme="dark"] .paperuss-ai-popup-item.selected strong,
+.dark .paperuss-ai-popup-item strong {
+  color: var(--bf-fg) !important;
+}
+.paperuss-ai-popup-item .popup-icon {
+  background: color-mix(in srgb, var(--bf-accent) 16%, transparent) !important;
+}
+.paperuss-ai-cmd-btn {
+  color: var(--bf-ink) !important;
+}
+/* Primary fills keep white/dark labels legible on every accent swatch */
+.paperuss-ai-send,
+.paperuss-ai-action-card-btns button.primary,
+.paperuss-ai-apply-row button.primary,
+.grill-card .grill-tool.is-primary {
+  background: var(--bf-primary-bg) !important;
+  color: var(--bf-primary-fg) !important;
+  border-color: var(--bf-primary-bg) !important;
+}
+.paperuss-ai-send:hover:not(:disabled),
+.paperuss-ai-action-card-btns button.primary:hover,
+.paperuss-ai-apply-row button.primary:hover,
+.grill-card .grill-tool.is-primary:hover {
+  background: var(--bf-primary-bg-hover) !important;
+  border-color: var(--bf-primary-bg-hover) !important;
+  color: var(--bf-primary-fg) !important;
+}
+.paperuss-ai-action-card-btns button.primary i,
+.paperuss-ai-action-card-btns button.primary svg,
+.grill-card .grill-tool.is-primary i,
+.grill-card .grill-tool.is-primary svg,
+.paperuss-ai-send i,
+.paperuss-ai-send svg {
+  color: inherit !important;
+}
+.grill-card .grill-options .grill-option .tile-rec-badge {
+  background: var(--bf-primary-bg) !important;
+  color: var(--bf-primary-fg) !important;
+}
+/* v60.3.2 — Menus must occlude content (app floating-surface contract).
+   --floating-surface is slightly translucent, so tint over the OPAQUE --surface. */
+.paperuss-ai-popup-menu,
+.butterflai-action-dropdown {
+  background: color-mix(in srgb, var(--bf-accent) 3%, var(--surface, #ffffff)) !important;
+  background-color: color-mix(in srgb, var(--bf-accent) 3%, var(--surface, #ffffff)) !important;
+  border-color: var(--bf-line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-theme="dark"] .paperuss-ai-popup-menu,
+[data-theme="dark"] .butterflai-action-dropdown {
+  background: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #121E17)) !important;
+  background-color: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #121E17)) !important;
+}
