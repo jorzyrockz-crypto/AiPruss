@@ -1,0 +1,10095 @@
+/* ============================================================
+   PapeRuss AI / ButterflAI r1
+   Shared intelligence shell for Canopy, Leaf, Foliage, CalcuLeaf
+   and FlyCharts. AI proposes; the user explicitly applies.
+   ============================================================ */
+(()=>{
+  "use strict";
+  const VERSION="butterflai-r1.3-browser-builtin";
+  const STORE="paperuss.ai.settings.v1";
+  const MAX_HISTORY=18;
+  const esc=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const clone=v=>JSON.parse(JSON.stringify(v??null));
+  const clamp=(n,a,b)=>Math.max(a,Math.min(b,Number(n)||0));
+  
+  /* ── ButterflAI Locked System Memory Leaf & Skill Bank (v58.188.0) ── */
+  const MEMORY_LEAF_TITLE = "🧠 ButterflAI System Memory & Skill Bank";
+  const MEMORY_LEAF_TAG = "ai-memory";
+
+  function findMemoryLeaf() {
+    try {
+      const allNotes = typeof getNotes === "function" ? getNotes() : (Array.isArray(window.notes) ? window.notes : []);
+      return allNotes.find(n => {
+        const title = (n.title || "").trim();
+        const tags = Array.isArray(n.tags) ? n.tags : [];
+        return title === MEMORY_LEAF_TITLE || title.includes("ButterflAI System Memory") || tags.includes(MEMORY_LEAF_TAG);
+      }) || null;
+    } catch(e) {
+      return null;
+    }
+  }
+
+  function ensureMemoryLeaf() {
+    let note = findMemoryLeaf();
+    if (note) return note;
+
+    const templateContent = '<h1>🧠 ButterflAI System Memory & Skill Bank</h1>' +
+      '<p><em>🔒 System Protected AI Memory Note. Everything you write or edit in this note is automatically synchronized and remembered by ButterflAI across all conversations and tools.</em></p>' +
+      '<hr>' +
+      '<h2>👤 User Persona & Preferences</h2>' +
+      '<ul>' +
+      '  <li><strong>Role & Goals:</strong> Product Lead & Builder</li>' +
+      '  <li><strong>Communication Tone:</strong> Clear, concise, structured, direct</li>' +
+      '  <li><strong>Preferred Formatting:</strong> Markdown tables, checklists, bold highlights</li>' +
+      '</ul>' +
+      '<h2>🛠️ Reusable Skills & Output Templates</h2>' +
+      '<h3>1. Daily Standup Skill</h3>' +
+      '<ul>' +
+      '  <li>🚀 <strong>Yesterday:</strong> Key completed items</li>' +
+      '  <li>🎯 <strong>Today:</strong> Primary priorities</li>' +
+      '  <li>🛑 <strong>Blockers:</strong> Any obstacles or risks</li>' +
+      '</ul>' +
+      '<h3>2. Decision Matrix Skill</h3>' +
+      '<p>When evaluating alternatives, always render a structured markdown table with columns: Option | Pros | Cons | Recommendation.</p>' +
+      '<h3>3. Note-to-Calendar Schedule Extraction Skill (/sync-calendar)</h3>' +
+      '<ul>' +
+      '  <li>Only scan notes when prompted (active note by default, or all workspace notes when asked for "all notes" / "/sync-calendar all").</li>' +
+      '  <li>Resolve relative dates (e.g. tomorrow, next Monday) against today\'s date and emit standalone <code>:::event{...}:::</code> cards.</li>' +
+      '</ul>' +
+      '<h2>📌 Persistent Workspace Rules</h2>' +
+      '<ul>' +
+      '  <li>Always specify language identifiers on code fences (e.g. ```typescript, ```html, ```css).</li>' +
+      '  <li>Provide 3 key actionable takeaways at the top of long summaries.</li>' +
+      '</ul>';
+
+    try {
+      if (typeof createNote === "function") {
+        note = createNote({
+          title: MEMORY_LEAF_TITLE,
+          content: templateContent,
+          tags: [MEMORY_LEAF_TAG, "system-memory"],
+          pinned: true,
+          isSystemLocked: true
+        });
+        if (typeof saveNote === "function" && note) saveNote(note);
+        if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+      }
+    } catch(err) {
+      console.warn("ensureMemoryLeaf error:", err);
+    }
+    return note;
+  }
+
+  function openMemoryLeaf() {
+    const note = ensureMemoryLeaf();
+    if (!note || !note.id) {
+      notify("Could not create or locate Memory Leaf", true);
+      return;
+    }
+    try {
+      if (typeof window.selectNote === "function") {
+        window.selectNote(note.id);
+      } else if (typeof selectNote === "function") {
+        selectNote(note.id);
+      } else {
+        const card = document.querySelector(`[data-note-id="${note.id}"]`);
+        if (card) card.click();
+      }
+      notify("🧠 Opened ButterflAI System Memory & Skill Bank");
+    } catch(err) {
+      console.warn("openMemoryLeaf error:", err);
+    }
+  }
+
+  function appendPreferenceToMemoryLeaf(text) {
+    if (!text || !text.trim()) return false;
+    const note = ensureMemoryLeaf();
+    if (!note) return false;
+    try {
+      const addition = `<li><strong>${new Date().toLocaleDateString()}:</strong> ${esc(text.trim())}</li>`;
+      if (note.content && note.content.includes("<h2>📌 Persistent Workspace Rules</h2>")) {
+        note.content = note.content.replace("<h2>📌 Persistent Workspace Rules</h2>", `<h2>📌 Persistent Workspace Rules</h2>\n<ul>\n  ${addition}\n</ul>`);
+      } else {
+        note.content = (note.content || "") + `\n\n<h3>Added Preference</h3><ul>${addition}</ul>`;
+      }
+      if (typeof saveNote === "function") saveNote(note);
+      if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+      return true;
+    } catch(err) {
+      console.warn("appendPreferenceToMemoryLeaf error:", err);
+      return false;
+    }
+  }
+
+  function appendSkillToMemoryLeaf(title, content) {
+    if (!content || !content.trim()) return false;
+    const note = ensureMemoryLeaf();
+    if (!note) return false;
+    try {
+      const cleanTitle = String(title || 'New Skill').trim();
+      const cleanContent = String(content || '').trim();
+      
+      // Ensure leaves array exists on note
+      if (!Array.isArray(note.leaves)) note.leaves = [];
+
+      // Check if a leaf for this skill already exists
+      const leafTitle = "Skill: " + cleanTitle;
+      let existingLeaf = note.leaves.find(l => {
+        const t = (l.title || "").toLowerCase().trim();
+        return t === leafTitle.toLowerCase() || t === cleanTitle.toLowerCase();
+      });
+
+      const leafHtml = "<h1>🛠️ " + esc(leafTitle) + "</h1>" +
+        "<p><em>🔒 ButterflAI System Skill Leaf &bull; Active in Workspace</em></p>" +
+        "<hr>" +
+        "<h3>📜 Skill Rules & Instructions</h3>" +
+        "<div class=\"skill-rule-body\">" + esc(cleanContent).replace(/\n/g, "<br>") + "</div>" +
+        "<hr>" +
+        "<p><small>Last updated on " + new Date().toLocaleDateString() + " at " + new Date().toLocaleTimeString() + "</small></p>";
+
+      if (existingLeaf) {
+        // Targeted in-place update: Only edits this specific Leaf!
+        existingLeaf.content = leafHtml;
+        existingLeaf.updatedAt = Date.now();
+        note.updatedAt = Date.now();
+        if (typeof saveNote === "function") saveNote(note);
+        if (typeof save === "function") save();
+        if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+        notify("✨ Updated existing skill Leaf: " + cleanTitle);
+        return true;
+      }
+
+      // Create new Leaf under the Skills Note
+      if (typeof createLeaf === "function") {
+        try {
+          const newL = createLeaf(note.id, leafTitle);
+          if (newL) {
+            newL.content = leafHtml;
+            newL.updatedAt = Date.now();
+            if (typeof saveNote === "function") saveNote(note);
+            if (typeof save === "function") save();
+            if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+            notify("🧠 Created new skill Leaf: " + cleanTitle);
+            return true;
+          }
+        } catch(e) {}
+      }
+
+      // Fallback: Push normalized leaf directly
+      const newLeafObj = {
+        id: "leaf_skill_" + Date.now(),
+        title: leafTitle,
+        content: leafHtml,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      note.leaves.push(newLeafObj);
+      note.updatedAt = Date.now();
+      if (typeof saveNote === "function") saveNote(note);
+      if (typeof save === "function") save();
+      if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+      notify("🧠 Created new skill Leaf: " + cleanTitle);
+      return true;
+    } catch(err) {
+      console.warn("appendSkillToMemoryLeaf error:", err);
+      return false;
+    }
+  }
+
+  function getWorkspaceMemoryBank() {
+    try {
+      const memoryNote = findMemoryLeaf();
+      if (!memoryNote) return "";
+      
+      // Read root note content
+      let text = (memoryNote.content || memoryNote.body || "").replace(/<[^>]+>/g, " ").trim();
+      
+      // Read all specialized skill leaves under this note
+      if (Array.isArray(memoryNote.leaves)) {
+        const skillLeaves = memoryNote.leaves.map(l => {
+          const lTitle = l.title || "Skill";
+          const lBody = (l.content || l.body || "").replace(/<[^>]+>/g, " ").trim();
+          return "[" + lTitle + "]\n" + lBody;
+        }).join("\n\n");
+        if (skillLeaves) text += "\n\n" + skillLeaves;
+      }
+
+      return text ? ("--- ButterflAI System Memory & Skills Bank ---\n" + text.slice(0, 5000)) : "";
+    } catch(e) {
+      return "";
+    }
+  }function getWorkspaceMemoryBank() {
+    try {
+      const memoryNote = findMemoryLeaf();
+      if (!memoryNote) return "";
+      const text = (memoryNote.content || memoryNote.body || "").replace(/<[^>]+>/g, " ").trim();
+      return text ? `--- ButterflAI System Memory & Skill Bank ---\n${text.slice(0, 4000)}` : "";
+    } catch(e) {
+      return "";
+    }
+  }
+
+  
+  /* ── Floating In-Editor AI Quick Bar (v60.4.0 True Inline Overwrite Engine) ── */
+  let lastCapturedFloatingRange = null;
+  let lastCapturedFloatingText = "";
+  let lastCapturedFloatingHtml = "";
+  let lastCapturedFloatingRoot = null;
+
+  function serializeRangeHtml(range) {
+    try {
+      if (!range) return "";
+      const frag = range.cloneContents();
+      const tmp = document.createElement("div");
+      tmp.appendChild(frag);
+      return tmp.innerHTML;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function getActiveEditableRoot(hintNode = null) {
+    if (hintNode) {
+      const el = hintNode.nodeType === 1 ? hintNode : hintNode.parentElement;
+      const folBox = el?.closest?.("#foliageCanvas .foliage-text-content");
+      if (folBox) return folBox;
+    }
+    if (window._paperussSurface?.getActiveRoot) {
+      const surfaceRoot = window._paperussSurface.getActiveRoot(hintNode);
+      if (surfaceRoot && surfaceRoot.isConnected) return surfaceRoot;
+    }
+    if (hintNode) {
+      const el = hintNode.nodeType === 1 ? hintNode : hintNode.parentElement;
+      const slot = el?.closest?.(".page-content-slot");
+      if (slot?.closest?.("#pagesContainer")) return slot;
+      const noteBody = el?.closest?.("#noteBody");
+      if (noteBody) return noteBody;
+    }
+    if (typeof window.activeFormattingRoot === "function") {
+      try {
+        const r = window.activeFormattingRoot();
+        if (r && r.isConnected && !r.closest?.("#paperussAiDrawer, #modalRoot")) return r;
+      } catch (_) {}
+    }
+    const sel = window.getSelection?.();
+    if (sel?.anchorNode) {
+      const anchorEl = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+      const slot = anchorEl?.closest?.(".page-content-slot");
+      if (slot?.closest?.("#pagesContainer")) return slot;
+      const noteBody = anchorEl?.closest?.("#noteBody");
+      if (noteBody) return noteBody;
+    }
+    if (document.querySelector(".editor.layout-print") || document.body.classList.contains("layout-print")) {
+      const slot = document.querySelector("#pagesContainer .page-content-slot");
+      if (slot) return slot;
+    }
+    return document.getElementById("noteBody") || document.querySelector(".page-content-slot") || document.querySelector(".note-editor");
+  }
+
+  function getActiveDocumentSelection() {
+    const customSel = window._paperussSurface?.getMultiSlotSelection?.();
+    if (customSel && customSel.text && customSel.range) {
+      return customSel;
+    }
+    const sel = window.getSelection?.();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return { range: null, text: "", html: "", root: null };
+    const r = sel.getRangeAt(0);
+    const anc = r.commonAncestorContainer;
+    const ancEl = anc?.nodeType === 1 ? anc : anc?.parentElement;
+    if (!ancEl || ancEl.closest?.("#paperussAiDrawer, #paperussFloatingAiBar, #paperussAiInLeafApproval, #paperussAiInLeafLoading, #modalRoot, input, textarea")) {
+      return { range: null, text: "", html: "", root: null };
+    }
+    const editableRoot =
+      ancEl.closest?.("#noteBody") ||
+      (ancEl.closest?.("#pagesContainer") ? ancEl.closest?.(".page-content-slot") : null) ||
+      ancEl.closest?.("#foliageCanvas .foliage-text-content");
+    if (!editableRoot) return { range: null, text: "", html: "", root: null };
+    const text = String(sel.toString() || "").trim();
+    if (!text) return { range: null, text: "", html: "", root: null };
+    const cloned = r.cloneRange();
+    return { range: cloned, text, html: serializeRangeHtml(cloned), root: editableRoot };
+  }
+
+  function ensureFloatingAiBar() {
+    let bar = document.getElementById("paperussFloatingAiBar");
+    if (bar) return bar;
+    bar = document.createElement("div");
+    bar.id = "paperussFloatingAiBar";
+    bar.className = "paperuss-floating-ai-bar";
+    bar.innerHTML = `
+      <!-- Default Single-Row Toolbar Strip -->
+      <div class="floating-ai-toolbar-strip" id="floatingAiToolbarStrip">
+        <div class="floating-ai-fmt-group">
+          <button type="button" data-cmd="bold" title="Bold (Ctrl+B)"><span style="font-weight:800;font-family:serif;font-size:12px;">B</span></button>
+          <button type="button" data-cmd="italic" title="Italic (Ctrl+I)"><span style="font-style:italic;font-family:serif;font-weight:700;font-size:12px;">I</span></button>
+          <button type="button" data-cmd="underline" title="Underline (Ctrl+U)"><span style="text-decoration:underline;font-family:serif;font-weight:700;font-size:12px;">U</span></button>
+          <button type="button" data-cmd="highlight" title="Highlight">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h3l6-6"/><path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10 7l4.5 4.5 4.5-4.5a2.12 2.12 0 0 0 0-3z"/></svg>
+          </button>
+        </div>
+        <span class="floating-ai-sep"></span>
+        <button type="button" class="floating-chip primary-btn" id="floatingAiAskToggle" title="Inline AI instruction — edits directly in note">
+          <i data-lucide="sparkles"></i><span>Edit AI</span>
+        </button>
+        <button type="button" class="floating-chip" data-floating-action="rewrite" title="Polish & overwrite selection inline">
+          <i data-lucide="wand-sparkles"></i><span>Rewrite</span>
+        </button>
+        <div class="floating-ai-tone-wrap" style="position:relative;display:inline-flex;">
+          <button type="button" class="floating-chip" id="floatingAiToneBtn" title="Change writing tone inline">
+            <i data-lucide="sliders-horizontal"></i><span>Tone</span><i data-lucide="chevron-down" style="width:11px;height:11px;opacity:.75;"></i>
+          </button>
+          <div class="floating-ai-more-dropdown floating-ai-tone-dropdown" id="floatingAiToneDropdown">
+            <button type="button" data-floating-action="academic_tone"><i data-lucide="graduation-cap"></i><span>Academic</span></button>
+            <button type="button" data-floating-prompt="Rewrite in a crisp, polished, executive professional tone"><i data-lucide="briefcase"></i><span>Professional</span></button>
+            <button type="button" data-floating-prompt="Rewrite in a warm, natural, conversational tone"><i data-lucide="smile"></i><span>Casual</span></button>
+            <button type="button" data-floating-prompt="Rewrite in a clear, confident, direct tone without hedging"><i data-lucide="zap"></i><span>Confident &amp; Direct</span></button>
+            <button type="button" data-floating-prompt="Rewrite in an approachable, friendly, empathetic tone"><i data-lucide="heart"></i><span>Friendly &amp; Warm</span></button>
+          </div>
+        </div>
+        <button type="button" class="floating-chip" data-floating-action="humanize" title="Make text sound naturally human">
+          <i data-lucide="user-check"></i><span>Humanize</span>
+        </button>
+        <div class="floating-ai-length-wrap" style="position:relative;display:inline-flex;">
+          <button type="button" class="floating-chip" id="floatingAiLengthBtn" title="Adjust text length inline">
+            <i data-lucide="arrow-left-right"></i><span>Length</span><i data-lucide="chevron-down" style="width:11px;height:11px;opacity:.75;"></i>
+          </button>
+          <div class="floating-ai-more-dropdown floating-ai-tone-dropdown" id="floatingAiLengthDropdown">
+            <button type="button" data-floating-action="shorten"><i data-lucide="minimize-2"></i><span>Shorten</span></button>
+            <button type="button" data-floating-prompt="Condense the selection into one crisp, clear sentence preserving the core point"><i data-lucide="minus"></i><span>One Sentence</span></button>
+            <button type="button" data-floating-action="expand"><i data-lucide="maximize-2"></i><span>Expand</span></button>
+            <button type="button" data-floating-prompt="Expand the selection with concrete examples and supporting detail while keeping the same voice"><i data-lucide="list-plus"></i><span>Elaborate + Examples</span></button>
+          </div>
+        </div>
+        <button type="button" class="floating-chip" id="floatingAiScheduleChip" data-floating-action="extract_schedules" style="display:none;color:#059669;" title="Schedule detected in selection — sync to Calendar">
+          <i data-lucide="calendar-plus"></i><span>Sync Schedule</span>
+        </button>
+        <button type="button" class="floating-chip" id="floatingAiMoreBtn" title="More inline edits & tones">
+          <i data-lucide="more-horizontal"></i>
+        </button>
+        <div class="floating-ai-more-dropdown" id="floatingAiMoreDropdown">
+          <button type="button" data-cmd="h2"><i data-lucide="heading-2"></i><span>Heading 2</span></button>
+          <button type="button" data-cmd="code"><i data-lucide="code"></i><span>Inline Code</span></button>
+          <button type="button" data-cmd="quote"><i data-lucide="quote"></i><span>Quote</span></button>
+          <div style="height:1px;background:rgba(255,255,255,0.12);margin:3px 4px;"></div>
+          <button type="button" data-floating-prompt="Fix grammar, spelling, punctuation, and clarity while keeping my exact meaning and tone"><i data-lucide="check-check"></i><span>Fix Grammar</span></button>
+          <button type="button" data-floating-action="bullets"><i data-lucide="list"></i><span>Bullet List</span></button>
+          <button type="button" data-floating-action="action_items"><i data-floating-action-icon="check-square" data-lucide="check-square"></i><span>Action Items</span></button>
+          <button type="button" data-floating-action="extract_schedules"><i data-lucide="calendar-plus"></i><span>Extract Schedule</span></button>
+          <button type="button" data-floating-prompt="Convert the selected text into a clean markdown table with appropriate column headers"><i data-lucide="table"></i><span>Convert to Table</span></button>
+          <div style="height:1px;background:rgba(255,255,255,0.12);margin:3px 4px;"></div>
+          <button type="button" data-floating-action="ask"><i data-lucide="message-square"></i><span>Send to Chat ↗</span></button>
+        </div>
+      </div>
+
+      <!-- Expandable Inline Composer -->
+      <div class="floating-ai-composer-mode" id="floatingAiComposerMode">
+        <span style="display:flex;align-items:center;color:#c084fc;">${butterflaiIconSvg(13)}</span>
+        <input type="text" class="floating-ai-input" id="paperussFloatingAiInput" placeholder='Instruct ButterflAI to edit in place…' autocomplete="off" />
+        <button type="button" class="floating-ai-send-btn" id="paperussFloatingAiSendBtn" title="Apply inline (Enter)">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>
+        </button>
+        <button type="button" class="floating-ai-close-btn" id="floatingAiCloseBtn" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    `;
+    document.body.appendChild(bar);
+    refreshIcons(bar);
+
+    const askToggle = bar.querySelector("#floatingAiAskToggle");
+    const closeBtn = bar.querySelector("#floatingAiCloseBtn");
+    const inputEl = bar.querySelector("#paperussFloatingAiInput");
+    const moreBtn = bar.querySelector("#floatingAiMoreBtn");
+    const moreDropdown = bar.querySelector("#floatingAiMoreDropdown");
+    const toneBtn = bar.querySelector("#floatingAiToneBtn");
+    const toneDropdown = bar.querySelector("#floatingAiToneDropdown");
+    const lengthBtn = bar.querySelector("#floatingAiLengthBtn");
+    const lengthDropdown = bar.querySelector("#floatingAiLengthDropdown");
+
+    function snapshotSelectionFromLiveOrCache() {
+      const live = getActiveDocumentSelection();
+      if (live.range && live.text) {
+        lastCapturedFloatingRange = live.range;
+        lastCapturedFloatingText = live.text;
+        lastCapturedFloatingHtml = live.html;
+        lastCapturedFloatingRoot = live.root;
+      }
+      const selRange = lastCapturedFloatingRange ? lastCapturedFloatingRange.cloneRange() : null;
+      const selText = lastCapturedFloatingText || textFromRange(selRange);
+      const selHtml = lastCapturedFloatingHtml || serializeRangeHtml(selRange);
+      const selRoot = lastCapturedFloatingRoot || getActiveEditableRoot(selRange?.commonAncestorContainer);
+      if (selRange && selText) {
+        state.selectionRange = selRange;
+        state.savedSelectionRange = selRange.cloneRange();
+        state.savedSelectionHtml = selHtml;
+        state.savedSelectionRoot = selRoot;
+        state.scope = "selection";
+        state.context = {
+          ...(state.context || appContext() || {}),
+          hasSelection: true,
+          selectedText: selText
+        };
+      }
+      return { selRange, selText, selHtml, selRoot };
+    }
+
+    if (askToggle) {
+      askToggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        snapshotSelectionFromLiveOrCache();
+        bar.classList.add("composer-open");
+        if (moreDropdown) moreDropdown.classList.remove("show");
+        if (toneDropdown) toneDropdown.classList.remove("show");
+        if (lengthDropdown) lengthDropdown.classList.remove("show");
+        setTimeout(() => inputEl?.focus(), 40);
+      });
+    }
+
+    if (closeBtn) {
+      closeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        bar.classList.remove("composer-open");
+      });
+    }
+
+    if (moreBtn && moreDropdown) {
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        snapshotSelectionFromLiveOrCache();
+        if (toneDropdown) toneDropdown.classList.remove("show");
+        if (lengthDropdown) lengthDropdown.classList.remove("show");
+        moreDropdown.classList.toggle("show");
+      });
+    }
+    if (toneBtn && toneDropdown) {
+      toneBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        snapshotSelectionFromLiveOrCache();
+        if (moreDropdown) moreDropdown.classList.remove("show");
+        if (lengthDropdown) lengthDropdown.classList.remove("show");
+        toneDropdown.classList.toggle("show");
+      });
+      toneDropdown.addEventListener("click", () => {
+        toneDropdown.classList.remove("show");
+      });
+    }
+    if (lengthBtn && lengthDropdown) {
+      lengthBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        snapshotSelectionFromLiveOrCache();
+        if (moreDropdown) moreDropdown.classList.remove("show");
+        if (toneDropdown) toneDropdown.classList.remove("show");
+        lengthDropdown.classList.toggle("show");
+      });
+      lengthDropdown.addEventListener("click", () => {
+        lengthDropdown.classList.remove("show");
+      });
+    }
+    document.addEventListener("click", (e) => {
+      if (!bar.contains(e.target)) {
+        moreDropdown?.classList.remove("show");
+        toneDropdown?.classList.remove("show");
+        lengthDropdown?.classList.remove("show");
+      }
+    });
+
+    bar.addEventListener("mousedown", (e) => {
+      // Snapshot selection BEFORE any focus shift inside the floating bar
+      snapshotSelectionFromLiveOrCache();
+      e.stopPropagation();
+      if (!e.target.closest("input")) {
+        e.preventDefault(); // Keep live document selection intact for button clicks
+      }
+    });
+
+    function runFloatingPrompt(promptText) {
+      if (!promptText || !promptText.trim()) return;
+      const snap = snapshotSelectionFromLiveOrCache();
+      if (!snap.selRange || !snap.selText) {
+        notify("Select text in the note first to edit inline.", true);
+        return;
+      }
+      bar.classList.remove("composer-open");
+      hideFloatingAiBar(true);
+      void runAction("ask", promptText.trim(), {
+        inlineOnly: true,
+        selectionRange: snap.selRange,
+        originalText: snap.selText,
+        originalHtml: snap.selHtml,
+        targetRoot: snap.selRoot
+      });
+    }
+
+    const input = bar.querySelector("#paperussFloatingAiInput");
+    const sendBtn = bar.querySelector("#paperussFloatingAiSendBtn");
+
+    if (input) {
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          bar.classList.remove("composer-open");
+          hideFloatingAiBar(true);
+          return;
+        }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          runFloatingPrompt(input.value);
+          input.value = "";
+        }
+      });
+      input.addEventListener("focus", () => {
+        bar.classList.add("visible");
+      });
+    }
+
+    if (sendBtn) {
+      sendBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (input) {
+          runFloatingPrompt(input.value);
+          input.value = "";
+        }
+      });
+    }
+
+    bar.addEventListener("click", (e) => {
+      const fmtBtn = e.target.closest("button[data-cmd]");
+      if (fmtBtn) {
+        e.stopPropagation();
+        e.preventDefault();
+        const cmd = fmtBtn.dataset.cmd;
+        switch (cmd) {
+          case "bold": document.execCommand("bold", false, null); break;
+          case "italic": document.execCommand("italic", false, null); break;
+          case "underline": document.execCommand("underline", false, null); break;
+          case "code": {
+            const sel = window.getSelection();
+            if (sel && sel.toString()) {
+              document.execCommand("insertHTML", false, `<code>${esc(sel.toString())}</code>`);
+            }
+            break;
+          }
+          case "highlight": document.execCommand("hiliteColor", false, "#fef08a"); break;
+          case "h2": document.execCommand("formatBlock", false, "<h2>"); break;
+          case "quote": document.execCommand("formatBlock", false, "<blockquote>"); break;
+        }
+        return;
+      }
+
+      const promptBtn = e.target.closest("[data-floating-prompt]");
+      if (promptBtn) {
+        e.stopPropagation();
+        if (moreDropdown) moreDropdown.classList.remove("show");
+        runFloatingPrompt(promptBtn.dataset.floatingPrompt);
+        return;
+      }
+
+      const btn = e.target.closest("[data-floating-action]");
+      if (!btn) return;
+      e.stopPropagation();
+      const act = btn.dataset.floatingAction;
+      const snap = snapshotSelectionFromLiveOrCache();
+      if (moreDropdown) moreDropdown.classList.remove("show");
+      hideFloatingAiBar(true);
+
+      if (act === "extract_schedules") {
+        if (!snap.selText) {
+          notify("Select text containing a schedule first.", true);
+          return;
+        }
+        openDrawer();
+        void runAction("extract_schedules", "", {
+          selectionRange: snap.selRange,
+          originalText: snap.selText,
+          targetRoot: snap.selRoot
+        });
+      } else if (act === "ask") {
+        openDrawer();
+        const p = document.getElementById("paperussAiPrompt");
+        if (p) {
+          p.placeholder = `Ask about "${(snap.selText || "").slice(0, 30)}…"`;
+          p.focus();
+        }
+      } else {
+        if (!snap.selRange || !snap.selText) {
+          notify("Select text in the note first to edit inline.", true);
+          return;
+        }
+        void runAction(act, "", {
+          inlineOnly: true,
+          selectionRange: snap.selRange,
+          originalText: snap.selText,
+          originalHtml: snap.selHtml,
+          targetRoot: snap.selRoot
+        });
+      }
+    });
+
+    return bar;
+  }
+
+  function hasScheduleCue(text) {
+    if (!text || text.length < 4) return false;
+    return /(?:\b\d{4}-\d{2}-\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day)?\b|\b(?:today|tomorrow|next\s+week)\b|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:meeting|deadline|due\s+date|schedule|agenda|appointment|sync|webinar|flight|call)\b)/i.test(text);
+  }
+
+  function showFloatingAiBar(rect) {
+    const bar = ensureFloatingAiBar();
+    const schedChip = bar.querySelector("#floatingAiScheduleChip");
+    if (schedChip) {
+      const liveSel = getActiveDocumentSelection();
+      schedChip.style.display = hasScheduleCue(liveSel?.text || "") ? "inline-flex" : "none";
+    }
+    const viewW = window.innerWidth || document.documentElement.clientWidth || 1024;
+    const halfW = Math.min(220, Math.floor((viewW - 24) / 2));
+    const top = Math.max(54, rect.top);
+    const left = Math.max(halfW + 12, Math.min(viewW - halfW - 12, rect.left + rect.width / 2));
+    bar.style.top = `${Math.round(top)}px`;
+    bar.style.left = `${Math.round(left)}px`;
+    bar.classList.add("visible");
+  }
+
+  function hideFloatingAiBar(force = false) {
+    const bar = document.getElementById("paperussFloatingAiBar");
+    if (bar) {
+      if (!force && (bar.matches(":focus-within") || document.activeElement?.closest("#paperussFloatingAiBar"))) {
+        return;
+      }
+      bar.classList.remove("visible");
+      bar.classList.remove("composer-open");
+      bar.querySelector("#floatingAiMoreDropdown")?.classList.remove("show");
+    }
+  }
+
+  function removeImageBackground(imgEl, tolerance = 38) {
+    return new Promise((resolve, reject) => {
+      try {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        
+        function process() {
+          try {
+            canvas.width = imgEl.naturalWidth || imgEl.width || 512;
+            canvas.height = imgEl.naturalHeight || imgEl.height || 512;
+            ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+            
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imgData.data;
+            const w = canvas.width;
+            const h = canvas.height;
+
+            // Sample corner & border pixels to detect background color palette
+            const sampleCoords = [
+              [0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1],
+              [Math.floor(w / 2), 0], [Math.floor(w / 2), h - 1],
+              [0, Math.floor(h / 2)], [w - 1, Math.floor(h / 2)]
+            ];
+            
+            const bgPalette = sampleCoords.map(([x, y]) => {
+              const idx = (y * w + x) * 4;
+              return { r: data[idx], g: data[idx + 1], b: data[idx + 2] };
+            });
+
+            function isBgColor(r, g, b) {
+              let minDist = 999;
+              for (let i = 0; i < bgPalette.length; i++) {
+                const bg = bgPalette[i];
+                const d = Math.sqrt((r - bg.r) ** 2 + (g - bg.g) ** 2 + (b - bg.b) ** 2);
+                if (d < minDist) minDist = d;
+              }
+              return minDist;
+            }
+
+            // Alpha transparency pass with anti-aliased soft feathering
+            const innerTol = tolerance * 0.65;
+            const outerTol = tolerance;
+            
+            for (let i = 0; i < data.length; i += 4) {
+              const r = data[i];
+              const g = data[i + 1];
+              const b = data[i + 2];
+              const dist = isBgColor(r, g, b);
+              
+              if (dist <= innerTol) {
+                data[i + 3] = 0; // Full transparency
+              } else if (dist < outerTol) {
+                // Smooth anti-aliasing gradient
+                const ratio = (dist - innerTol) / (outerTol - innerTol);
+                data[i + 3] = Math.round(255 * ratio);
+              }
+            }
+
+            ctx.putImageData(imgData, 0, 0);
+            const dataUrl = canvas.toDataURL("image/png");
+            resolve(dataUrl);
+          } catch(err) {
+            reject(err);
+          }
+        }
+
+        if (imgEl.complete && imgEl.naturalWidth > 0) {
+          process();
+        } else {
+          imgEl.crossOrigin = "anonymous";
+          imgEl.onload = () => process();
+          imgEl.onerror = () => reject(new Error("Could not load image for background removal"));
+        }
+      } catch(err) {
+        reject(err);
+      }
+    });
+  }
+
+  
+  
+  /* ── 1-Click Custom Task Detail Modal Engine (v58.201.0) ── */
+  function openTaskDetailModal(task) {
+    const root = document.getElementById("modalRoot") || document.body;
+    if (!root) return;
+
+    const isCompleted = task.status === "completed" || task.completed;
+    const priorityColor = task.priority === "high" ? "#ef4444" : task.priority === "low" ? "#10b981" : "#f59e0b";
+    const priorityLabel = task.priority === "high" ? "🔥 High Priority" : task.priority === "low" ? "🟢 Low Priority" : "⚡ Medium Priority";
+    const dateFormatted = task.dueDate ? new Date(task.dueDate).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "No deadline set";
+
+    const modalWrap = document.createElement("div");
+    modalWrap.className = "modal-overlay";
+    modalWrap.id = "paperussTaskDetailModalOverlay";
+    modalWrap.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.45);backdrop-filter:blur(6px);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;animation:fadeIn 0.15s ease;";
+
+    modalWrap.innerHTML = `
+      <div class="modal" style="max-width:440px;width:100%;background:var(--surface,#ffffff);border-radius:16px;padding:20px;box-shadow:0 20px 45px rgba(0,0,0,0.18);border:1px solid rgba(124,92,230,0.2);position:relative;font-family:inherit;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:10.5px;font-weight:750;padding:3px 8px;border-radius:999px;background:${priorityColor}18;color:${priorityColor};border:1px solid ${priorityColor}33;">
+              ${priorityLabel}
+            </span>
+            <span style="font-size:11px;color:#64748b;">${isCompleted ? '✓ Completed' : '⚡ Action Item'}</span>
+          </div>
+          <button type="button" class="btn-close-modal" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;padding:4px;border-radius:6px;" title="Close"><i data-lucide="x"></i></button>
+        </div>
+
+        <h3 style="margin:0 0 10px;font-size:16px;font-weight:700;color:var(--fg,#0f172a);line-height:1.4;">
+          ${esc(task.title || "Untitled Task")}
+        </h3>
+
+        <div style="background:var(--surface-subtle,#f8fafc);border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px;margin-bottom:16px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:#475569;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <i data-lucide="calendar" style="width:13px;height:13px;color:#7c5ce6;"></i>
+            <span><strong>Deadline:</strong> ${esc(dateFormatted)}</span>
+          </div>
+          ${task.projectId ? `<div style="display:flex;align-items:center;gap:6px;"><i data-lucide="folder" style="width:13px;height:13px;color:#2563eb;"></i><span><strong>Project:</strong> ${esc(task.projectId)}</span></div>` : ''}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+          <button type="button" class="btn-ai-breakdown" style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px 12px;border-radius:9px;background:linear-gradient(135deg,rgba(124,92,230,0.12),rgba(99,102,241,0.12));border:1px solid rgba(124,92,230,0.3);color:#7c5ce6;font-size:12px;font-weight:650;cursor:pointer;transition:all 0.15s ease;">
+            <i data-lucide="sparkles"></i> <span>Breakdown with ButterflAI</span>
+          </button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid var(--border,#e2e8f0);">
+          <button type="button" class="btn-toggle-complete" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;background:${isCompleted ? '#f1f5f9' : '#10b981'};color:${isCompleted ? '#475569' : '#ffffff'};border:none;font-size:12px;font-weight:600;cursor:pointer;">
+            <i data-lucide="${isCompleted ? 'rotate-ccw' : 'check'}"></i> <span>${isCompleted ? 'Reopen' : 'Mark Complete'}</span>
+          </button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-delete-task" style="display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:8px;background:transparent;border:1px solid #fee2e2;color:#ef4444;font-size:12px;font-weight:550;cursor:pointer;" title="Delete task">
+              <i data-lucide="trash-2"></i> <span>Delete</span>
+            </button>
+            <button type="button" class="btn-close-modal" style="padding:6px 12px;border-radius:8px;background:var(--surface-subtle,#f1f5f9);border:1px solid var(--border,#cbd5e1);color:#334155;font-size:12px;font-weight:600;cursor:pointer;">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.appendChild(modalWrap);
+    refreshIcons(modalWrap);
+
+    const closeModal = () => modalWrap.remove();
+
+    modalWrap.querySelectorAll(".btn-close-modal").forEach(b => b.onclick = closeModal);
+    modalWrap.onclick = (e) => { if (e.target === modalWrap) closeModal(); };
+
+    modalWrap.querySelector(".btn-toggle-complete").onclick = () => {
+      task.status = isCompleted ? "pending" : "completed";
+      task.completed = !isCompleted;
+      try {
+        if (Array.isArray(window.standaloneTasks)) {
+          const idx = window.standaloneTasks.findIndex(t => t.id === task.id);
+          if (idx !== -1) window.standaloneTasks[idx] = task;
+          localStorage.setItem("paperuss_tasks", JSON.stringify(window.standaloneTasks));
+        }
+        if (typeof window.renderTasksView === "function") window.renderTasksView();
+      } catch(e) {}
+      closeModal();
+      updateCompanionNotifications();
+      notify(isCompleted ? "Task reopened" : "✓ Task completed!");
+    };
+
+    modalWrap.querySelector(".btn-delete-task").onclick = () => {
+      try {
+        if (Array.isArray(window.standaloneTasks)) {
+          window.standaloneTasks = window.standaloneTasks.filter(t => t.id !== task.id);
+          localStorage.setItem("paperuss_tasks", JSON.stringify(window.standaloneTasks));
+        }
+        if (typeof window.renderTasksView === "function") window.renderTasksView();
+      } catch(e) {}
+      closeModal();
+      updateCompanionNotifications();
+      notify("Task deleted");
+    };
+
+    modalWrap.querySelector(".btn-ai-breakdown").onclick = () => {
+      closeModal();
+      openDrawer();
+      const prompt = `/tasks Break down the following task into 3-5 concrete actionable subtasks with estimated time and checklist: "${task.title}"`;
+      void runAction("ask", prompt);
+    };
+  }
+
+  /* ── ButterflAI Notification Hub Engine (v58.197.0) ── */
+  let dismissedNotificationIds = new Set();
+
+  function getWorkspaceNotifications() {
+    const items = [];
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+
+    // 1. Calendar Events (1-Click Modal View)
+    try {
+      const events = typeof getCalendarEventsData === "function" ? getCalendarEventsData() : [];
+      events.forEach((ev, i) => {
+        const evDate = (ev.start || ev.date || "").slice(0, 10);
+        if (evDate === todayStr) {
+          const timeStr = ev.start ? new Date(ev.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Today";
+          items.push({
+            id: `ev_${ev.id || i}_${evDate}`,
+            type: "event",
+            title: ev.title || "Scheduled Event",
+            subtitle: `📅 ${timeStr} • Click to view event modal`,
+            action: () => {
+              if (typeof openEventDetailModal === "function") {
+                openEventDetailModal(ev.id);
+              } else if (typeof window.openEventDetailModal === "function") {
+                window.openEventDetailModal(ev.id);
+              } else {
+                if (typeof window.showCalendarView === "function") window.showCalendarView();
+                notify(`📅 Opened Calendar: ${ev.title || "Event"}`);
+              }
+            }
+          });
+        }
+      });
+    } catch(e) {}
+
+    // 2. High Priority / Due Today Tasks (1-Click Modal View)
+    try {
+      const todos = typeof getTasksAndTodosData === "function" ? getTasksAndTodosData() : [];
+      todos.forEach((t, i) => {
+        const isToday = (t.dueDate || "").slice(0, 10) === todayStr;
+        const isHigh = t.priority === "high";
+        if (isToday || isHigh) {
+          items.push({
+            id: `todo_${t.id || i}`,
+            type: "task",
+            title: t.title || "Action Item",
+            subtitle: isToday ? "⚡ Due Today • Click to view modal" : "🔥 High Priority • Click to view modal",
+            action: () => {
+              openTaskDetailModal(t);
+            }
+          });
+        }
+      });
+    } catch(e) {}
+
+    // 3. Proactive AI Workspace Nudge
+    try {
+      const ctx = typeof state !== "undefined" && state.context ? state.context : {};
+      const selText = ctx.selectedText || "";
+      const leafText = ctx.leafText || "";
+      if (selText && selText.length > 40) {
+        items.push({
+          id: "ai_sel_nudge",
+          type: "ai",
+          title: "Selection Ready",
+          subtitle: `✨ ${selText.length} chars highlighted • Click to summarize`,
+          action: () => {
+            openDrawer();
+            void runAction("summarize");
+          }
+        });
+      } else if (leafText && leafText.length > 500) {
+        items.push({
+          id: "ai_leaf_nudge",
+          type: "ai",
+          title: "Note Insights Ready",
+          subtitle: "💡 Click to organize day & extract key takeaways",
+          action: () => {
+            openDrawer();
+            void runAction("takeaways");
+          }
+        });
+      }
+    } catch(e) {}
+
+    // 4. Memory Leaf Status
+    try {
+      const mem = typeof findMemoryLeaf === "function" ? findMemoryLeaf() : null;
+      if (mem) {
+        items.push({
+          id: "ai_mem_ready",
+          type: "memory",
+          title: "System Memory Active",
+          subtitle: "🧠 Skill Bank & Persona rules synchronized",
+          action: () => {
+            if (typeof openMemoryLeaf === "function") openMemoryLeaf();
+          }
+        });
+      }
+    } catch(e) {}
+
+    return items.filter(it => !dismissedNotificationIds.has(it.id));
+  }
+
+  function updateCompanionNotifications() {
+    const comp = document.getElementById("paperussButterflaiCompanion");
+    if (!comp) return;
+
+    const badge = comp.querySelector(".butterflai-pulse-badge");
+    const hubList = comp.querySelector(".butterflai-hub-list");
+    const activeItems = getWorkspaceNotifications();
+
+    if (badge) {
+      if (activeItems.length > 0) {
+        badge.textContent = activeItems.length > 9 ? "9+" : String(activeItems.length);
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+    }
+
+    if (hubList) {
+      if (activeItems.length === 0) {
+        hubList.innerHTML = `<div style="text-align:center;padding:12px 6px;color:#64748b;font-size:11px;">
+          <i data-lucide="sparkles" style="width:16px;height:16px;color:#7c5ce6;margin-bottom:4px;display:block;margin-left:auto;margin-right:auto;"></i>
+          All caught up! No urgent events or tasks.
+        </div>`;
+      } else {
+        hubList.innerHTML = activeItems.slice(0, 4).map(it => `
+          <div class="butterflai-hub-item" data-hub-action="${esc(it.id)}">
+            <span class="butterflai-hub-item-icon ${esc(it.type)}">
+              <i data-lucide="${it.type==='event'?'calendar':it.type==='task'?'check-square':it.type==='memory'?'brain':'sparkles'}"></i>
+            </span>
+            <div class="butterflai-hub-item-content">
+              <strong>${esc(it.title)}</strong>
+              <small>${esc(it.subtitle)}</small>
+            </div>
+          </div>
+        `).join("");
+      }
+      refreshIcons(comp);
+    }
+  }
+
+  
+  
+  /* ── In-Chat File Uploads & Clipboard Paste Engine (v58.204.0) ── */
+  let stagedAttachments = [];
+
+  function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1048576) return (bytes / 1024).toFixed(0) + " KB";
+    return (bytes / 1048576).toFixed(1) + " MB";
+  }
+
+  function compressImageFile(file, maxWidth = 1200, maxHeight = 1200, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > maxWidth || h > maxHeight) {
+            if (w > h) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            } else {
+              w = Math.round((w * maxHeight) / h);
+              h = maxHeight;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          resolve(dataUrl);
+        };
+        img.onerror = () => reject(new Error("Could not load image"));
+        img.src = e.target.result;
+      };
+      reader.onerror = () => reject(new Error("Could not read file"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function stageFile(file) {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      notify("File too large (max 10MB)", true);
+      return;
+    }
+
+    const isImg = file.type.startsWith("image/");
+    if (isImg) {
+      compressImageFile(file)
+        .then((dataUrl) => {
+          stagedAttachments.push({
+            id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+            name: file.name || "Pasted Image.jpg",
+            type: file.type || "image/jpeg",
+            size: file.size,
+            dataUrl: dataUrl
+          });
+          renderStagedAttachments();
+          notify(`✓ Attached image "${file.name || "Screenshot"}"`);
+        })
+        .catch(err => {
+          console.warn("Image attach error:", err);
+          notify("Could not attach image", true);
+        });
+    } else {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = String(e.target.result || "");
+        stagedAttachments.push({
+          id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+          name: file.name || "Document.txt",
+          type: file.type || "text/plain",
+          size: file.size,
+          textContent: text.slice(0, 35000)
+        });
+        renderStagedAttachments();
+        notify(`✓ Attached document "${file.name}"`);
+      };
+      reader.readAsText(file);
+    }
+  }
+
+  function removeStagedAttachment(id) {
+    stagedAttachments = stagedAttachments.filter(a => a.id !== id);
+    renderStagedAttachments();
+  }
+
+  function renderStagedAttachments() {
+    const strip = document.getElementById("paperussAiStagedStrip");
+    if (!strip) return;
+    if (!stagedAttachments.length) {
+      strip.innerHTML = "";
+      return;
+    }
+
+    strip.innerHTML = stagedAttachments.map(a => {
+      const isImg = !!a.dataUrl;
+      return `<div class="paperuss-ai-staged-chip">
+        ${isImg ? `<img src="${a.dataUrl}" class="paperuss-ai-staged-thumb" alt="preview" />` : `<i data-lucide="file-text" style="color:#7c5ce6;width:13px;height:13px;"></i>`}
+        <span>${esc(a.name)} <small style="color:#64748b;">(${formatFileSize(a.size)})</small></span>
+        <button type="button" class="paperuss-ai-staged-remove" data-remove-att="${esc(a.id)}" title="Remove attachment"><i data-lucide="x"></i></button>
+      </div>`;
+    }).join("");
+
+    refreshIcons(strip);
+    strip.querySelectorAll("[data-remove-att]").forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        removeStagedAttachment(b.dataset.removeAtt);
+      };
+    });
+  }
+
+  /* ── Multi-Session Chat Threads & Workspace Search Engine (v58.203.0) ── */
+  let currentThreadId = "thread_" + Date.now().toString(36);
+
+  function getSavedThreads() {
+    try {
+      const raw = localStorage.getItem("paperuss_ai_threads");
+      return raw ? JSON.parse(raw) : [];
+    } catch(e) { return []; }
+  }
+
+  function saveCurrentThread() {
+    if (!state.messages || state.messages.length === 0) return;
+    try {
+      let threads = getSavedThreads();
+      const firstUserMsg = state.messages.find(m => m.role === "user");
+      const title = firstUserMsg ? (firstUserMsg.text.slice(0, 36) + (firstUserMsg.text.length > 36 ? "..." : "")) : "Conversation";
+      
+      const existingIdx = threads.findIndex(t => t.id === currentThreadId);
+      const threadObj = {
+        id: currentThreadId,
+        title: title,
+        messages: state.messages,
+        updatedAt: Date.now()
+      };
+      
+      if (existingIdx !== -1) {
+        threads[existingIdx] = threadObj;
+      } else {
+        threads.unshift(threadObj);
+      }
+      if (threads.length > 25) threads = threads.slice(0, 25);
+      localStorage.setItem("paperuss_ai_threads", JSON.stringify(threads));
+    } catch(e) {}
+  }
+
+  function createNewChatThread() {
+    saveCurrentThread();
+    currentThreadId = "thread_" + Date.now().toString(36);
+    state.messages = [];
+    state.busy = false;
+    state.lastResult = null;
+    renderMessages();
+    renderComposer();
+    const p = document.getElementById("paperussAiPrompt");
+    if (p) { p.value = ""; p.focus(); }
+    notify("✓ Started fresh conversation");
+  }
+
+  function loadChatThread(threadId) {
+    saveCurrentThread();
+    const threads = getSavedThreads();
+    const found = threads.find(t => t.id === threadId);
+    if (found) {
+      currentThreadId = found.id;
+      state.messages = found.messages || [];
+      state.busy = false;
+      renderMessages();
+      renderComposer();
+      notify(`📂 Loaded: "${found.title}"`);
+    }
+  }
+
+  function deleteChatThread(threadId) {
+    let threads = getSavedThreads();
+    threads = threads.filter(t => t.id !== threadId);
+    localStorage.setItem("paperuss_ai_threads", JSON.stringify(threads));
+    if (currentThreadId === threadId) {
+      createNewChatThread();
+    }
+    notify("Chat thread deleted");
+  }
+
+  /* Workspace Cross-Leaf & Attached PDF Search Engine (Tier 2 Secondary Source) */
+  function searchWorkspaceLeaves(query) {
+    try {
+      let notes = [];
+      if (typeof window.notes !== "undefined" && Array.isArray(window.notes)) notes = window.notes;
+      else if (typeof state2 !== "undefined" && Array.isArray(state2.notes)) notes = state2.notes;
+      else {
+        const raw = localStorage.getItem("paperuss_notes") || localStorage.getItem("notes");
+        if (raw) notes = JSON.parse(raw);
+      }
+      if (!notes.length) return "";
+      
+      const STOP_WORDS = new Set([
+        "the","is","at","which","on","a","an","and","or","in","to","for","of","with","by","from",
+        "what","where","when","who","how","why","can","could","should","would","this","that","these","those",
+        "does","do","did","are","was","were","have","has","had","be","been","please","tell","me","about",
+        "some","any","all","more","show","find","give","summarize","summary","pdf","note","notes"
+      ]);
+      const rawTerms = query.toLowerCase().replace(/[^a-z0-9\s_-]/g, " ").split(/\s+/).filter(Boolean);
+      let qTerms = rawTerms.filter(t => t.length > 1 && !STOP_WORDS.has(t));
+      if (!qTerms.length && rawTerms.length) qTerms = rawTerms.filter(t => t.length > 2);
+      if (!qTerms.length) return "";
+      const results = [];
+      
+      notes.forEach(n => {
+        const title = n.title || "Untitled Note";
+        const content = (n.content || n.body || "").replace(/<[^>]+>/g, " ");
+        let score = 0;
+        qTerms.forEach(term => {
+          if (title.toLowerCase().includes(term)) score += 5;
+          if (content.toLowerCase().includes(term)) score += 1;
+        });
+        if (score > 0) {
+          results.push({
+            label: `📚 Workspace Note: "${title}"`,
+            score,
+            excerpt: content.slice(0, 450).trim()
+          });
+        }
+
+        // Search attached Leaves in this note (Herbarium PDFs and Foliage slides)
+        if (Array.isArray(n.leaves)) {
+          n.leaves.forEach(leaf => {
+            if (leaf.leafType === "pdf-form" && leaf.pdfForm) {
+              const pdfName = leaf.pdfForm.fileName || leaf.title || "Attached PDF";
+              const cachedText = leaf.pdfForm.cachedText || "";
+              let pdfScore = 0;
+              qTerms.forEach(term => {
+                if (pdfName.toLowerCase().includes(term)) pdfScore += 6;
+                if (cachedText.toLowerCase().includes(term)) pdfScore += 2;
+                if (Array.isArray(leaf.pdfForm.fields)) {
+                  leaf.pdfForm.fields.forEach(f => {
+                    if ((f.name && f.name.toLowerCase().includes(term)) || (f.label && f.label.toLowerCase().includes(term)) || (f.value && String(f.value).toLowerCase().includes(term))) {
+                      pdfScore += 3;
+                    }
+                  });
+                }
+              });
+              if (pdfScore > 0) {
+                const preview = cachedText.slice(0, 500).trim() || (leaf.pdfForm.fields?.length ? `${leaf.pdfForm.fields.length} interactive form fields` : "PDF document");
+                results.push({
+                  label: `📄 Workspace PDF: "${pdfName}" (in Note: "${title}")`,
+                  score: pdfScore,
+                  excerpt: preview
+                });
+              }
+            } else if (leaf.leafType === "slides" && leaf.slideDeck) {
+              const slides = leaf.slideDeck.slides || [];
+              let slideScore = 0;
+              const slideTexts = [];
+              slides.forEach((sl, sIdx) => {
+                const sTxt = `${sl.title || ""} ${(Array.isArray(sl.body) ? sl.body.join(" ") : sl.body || "")}`;
+                qTerms.forEach(term => {
+                  if (sTxt.toLowerCase().includes(term)) slideScore += 2;
+                });
+                if (sTxt.trim()) slideTexts.push(`[Slide ${sIdx + 1}: ${sl.title || "Untitled"}] ${sTxt.slice(0, 120)}`);
+              });
+              if (slideScore > 0) {
+                results.push({
+                  label: `📊 Workspace Foliage Deck: "${leaf.title}" (in Note: "${title}")`,
+                  score: slideScore,
+                  excerpt: slideTexts.slice(0, 3).join(" | ")
+                });
+              }
+            }
+          });
+        }
+      });
+      
+      results.sort((a, b) => b.score - a.score);
+      return results.slice(0, 5).map(r => `[${r.label}]\n${r.excerpt}...`).join("\n\n");
+    } catch(e) { return ""; }
+  }
+
+  /* ── Live Academic DOI Resolver, Chapter Context & Incremental References Engine ── */
+  const doiVerifyCache = new Map();
+  const academicSearchCache = new Map();
+
+  function normalizeDoi(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")
+      .replace(/^doi:\s*/i, "")
+      .replace(/[.,;)\]]+$/, "")
+      .trim();
+  }
+
+  function normalizePaperKey(c) {
+    const doi = normalizeDoi(c?.doi || "");
+    if (doi) return "doi:" + doi.toLowerCase();
+    const titleSlug = String(c?.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const year = String(c?.year || "").trim();
+    return "title:" + titleSlug + "::" + year;
+  }
+
+  function getActiveNoteObj() {
+    try {
+      const app = window._paperussCanopyApp;
+      if (app && typeof app.getActiveNote === "function") {
+        const active = app.getActiveNote();
+        if (active) return active;
+      }
+      const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId;
+      if (typeof getNote === "function" && noteId) return getNote(noteId);
+      if (app && typeof app.getNotes === "function") {
+        const list = app.getNotes();
+        if (Array.isArray(list) && list.length) return list[0];
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function formatCrossrefAuthors(arr) {
+    if (!Array.isArray(arr) || !arr.length) return "Unknown Authors";
+    const names = arr.slice(0, 6).map(a => {
+      const fam = a.family || "";
+      const giv = a.given ? a.given.split(/\s+/).map(p => p[0] ? p[0].toUpperCase() + "." : "").join(" ") : "";
+      return fam ? (giv ? `${fam}, ${giv}` : fam) : (a.name || "");
+    }).filter(Boolean);
+    if (!names.length) return "Unknown Authors";
+    if (arr.length > 6) return names.slice(0, 3).join(", ") + ", et al.";
+    return names.join(", ");
+  }
+
+  function formatOpenAlexAuthors(authorships) {
+    if (!Array.isArray(authorships) || !authorships.length) return "Unknown Authors";
+    const names = authorships.slice(0, 6).map(a => a?.author?.display_name || "").filter(Boolean);
+    if (!names.length) return "Unknown Authors";
+    if (authorships.length > 6) return names.slice(0, 3).join(", ") + ", et al.";
+    return names.join(", ");
+  }
+
+  function normalizeCrossrefItem(item) {
+    if (!item) return null;
+    const doi = normalizeDoi(item.DOI || "");
+    const title = Array.isArray(item.title) ? (item.title[0] || "") : (item.title || "");
+    if (!title) return null;
+    const year = item.published?.["date-parts"]?.[0]?.[0] ||
+      item["published-print"]?.["date-parts"]?.[0]?.[0] ||
+      item["published-online"]?.["date-parts"]?.[0]?.[0] ||
+      item.created?.["date-parts"]?.[0]?.[0] || "";
+    const source = Array.isArray(item["container-title"]) ? (item["container-title"][0] || "") : (item["container-title"] || item.publisher || "Peer-Reviewed Literature");
+    return {
+      title: String(title).replace(/\s+/g, " ").trim(),
+      authors: formatCrossrefAuthors(item.author || item.editor),
+      year: year || "n.d.",
+      source: String(source || "Peer-Reviewed Literature").trim(),
+      doi,
+      url: doi ? `https://doi.org/${doi}` : (item.URL || ""),
+      citedBy: typeof item["is-referenced-by-count"] === "number" ? item["is-referenced-by-count"] : undefined,
+      verified: Boolean(doi),
+      registry: "Crossref"
+    };
+  }
+
+  function normalizeOpenAlexItem(item) {
+    if (!item) return null;
+    const doi = normalizeDoi(item.doi || "");
+    const title = item.display_name || item.title || "";
+    if (!title) return null;
+    const source = item.primary_location?.source?.display_name || item.host_venue?.display_name || "Academic Literature";
+    return {
+      title: String(title).replace(/\s+/g, " ").trim(),
+      authors: formatOpenAlexAuthors(item.authorships),
+      year: item.publication_year || "n.d.",
+      source: String(source).trim(),
+      doi,
+      url: doi ? `https://doi.org/${doi}` : (item.id || ""),
+      citedBy: typeof item.cited_by_count === "number" ? item.cited_by_count : undefined,
+      verified: Boolean(doi),
+      registry: "OpenAlex"
+    };
+  }
+
+  async function verifyDoiMetadata(rawDoi) {
+    const doi = normalizeDoi(rawDoi);
+    if (!doi || !/^10\.\d{4,9}\/\S+$/i.test(doi)) return null;
+    if (doiVerifyCache.has(doi.toLowerCase())) return doiVerifyCache.get(doi.toLowerCase());
+    try {
+      const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}?mailto=research@aipruss.app`);
+      if (res.ok) {
+        const json = await res.json();
+        const norm = normalizeCrossrefItem(json?.message);
+        if (norm) {
+          doiVerifyCache.set(doi.toLowerCase(), norm);
+          return norm;
+        }
+      }
+    } catch (_) {}
+    doiVerifyCache.set(doi.toLowerCase(), null);
+    return null;
+  }
+
+  async function searchAcademicPapers(query, limit = 5) {
+    const q = String(query || "").trim();
+    if (!q) return [];
+    const cacheKey = `${q.toLowerCase()}::${limit}`;
+    if (academicSearchCache.has(cacheKey)) return academicSearchCache.get(cacheKey);
+    const out = [];
+    try {
+      const crUrl = `https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=${Math.min(10, Math.max(2, limit))}&select=DOI,title,author,published,published-print,published-online,created,container-title,publisher,URL,is-referenced-by-count&mailto=research@aipruss.app`;
+      const res = await fetch(crUrl);
+      if (res.ok) {
+        const json = await res.json();
+        const items = json?.message?.items || [];
+        items.forEach(it => {
+          const norm = normalizeCrossrefItem(it);
+          if (norm && norm.doi) out.push(norm);
+        });
+      }
+    } catch (_) {}
+    if (out.length < 2) {
+      try {
+        const oaUrl = `https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=${Math.min(10, Math.max(2, limit))}&mailto=research@aipruss.app`;
+        const res = await fetch(oaUrl);
+        if (res.ok) {
+          const json = await res.json();
+          const seen = new Set(out.map(x => normalizePaperKey(x)));
+          (json?.results || []).forEach(it => {
+            const norm = normalizeOpenAlexItem(it);
+            if (norm && !seen.has(normalizePaperKey(norm))) {
+              seen.add(normalizePaperKey(norm));
+              out.push(norm);
+            }
+          });
+        }
+      } catch (_) {}
+    }
+    const sliced = out.slice(0, limit);
+    if (sliced.length) academicSearchCache.set(cacheKey, sliced);
+    return sliced;
+  }
+
+  async function verifyCitationObject(c) {
+    if (!c) return c;
+    const rawDoi = normalizeDoi(c.doi || "");
+    if (rawDoi) {
+      const verified = await verifyDoiMetadata(rawDoi);
+      if (verified) return { ...c, ...verified, verified: true };
+    }
+    const q = [c.title, (c.authors || "").split(",")[0]].filter(Boolean).join(" ").trim();
+    if (q.length > 6) {
+      const hits = await searchAcademicPapers(q, 3);
+      const titleLower = String(c.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const exact = hits.find(h => {
+        const hl = h.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        return hl === titleLower || (titleLower.length > 15 && (hl.includes(titleLower) || titleLower.includes(hl)));
+      });
+      if (exact) return { ...c, ...exact, verified: true };
+    }
+    return { ...c, doi: rawDoi, verified: false };
+  }
+
+  function collectChapterOutlineAndText(note = getActiveNoteObj()) {
+    if (!note) return null;
+    const leaves = Array.isArray(note.leaves) ? note.leaves : [];
+    const activeLeafId = note.activeLeafId || leaves[0]?.id;
+    const chapters = [];
+    leaves.forEach((lf, idx) => {
+      const t = String(lf.title || `Leaf ${idx + 1}`).trim();
+      if (/^references$/i.test(t)) return;
+      const html = String(lf.content || lf.documentModel?.html || "");
+      const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const headings = [];
+      const hMatches = html.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi);
+      for (const m of hMatches) {
+        const hText = m[2].replace(/<[^>]+>/g, "").trim();
+        if (hText) headings.push(`H${m[1]}: ${hText}`);
+      }
+      chapters.push({
+        index: idx + 1,
+        id: lf.id,
+        title: t,
+        isActive: lf.id === activeLeafId,
+        wordCount: plain ? plain.split(/\s+/).length : 0,
+        headings: headings.slice(0, 8),
+        excerpt: plain.slice(0, lf.id === activeLeafId ? 900 : 280)
+      });
+    });
+    const refs = Array.isArray(note.references) ? note.references : [];
+    return {
+      noteTitle: note.title || "Untitled Manuscript",
+      chapterCount: chapters.length,
+      chapters,
+      existingReferenceCount: refs.length,
+      existingReferences: refs.slice(0, 20).map(r => `${r.authors} (${r.year}). ${r.title}${r.doi ? " DOI:" + r.doi : ""}`)
+    };
+  }
+
+  function firstAuthorSurname(authorsStr) {
+    const first = String(authorsStr || "Author").split(/[;,]| et al/i)[0].trim();
+    if (!first) return "Author";
+    if (first.includes(",")) return first.split(",")[0].trim();
+    const parts = first.split(/\s+/);
+    return parts[parts.length - 1] || first;
+  }
+
+  function formatInTextCitation(ref, style = "apa", index = 0) {
+    if (style === "ieee") return `[${index + 1}]`;
+    const surname = firstAuthorSurname(ref.authors);
+    const hasMultiple = /,/.test(String(ref.authors || "").replace(/^[^,]+,\s*[A-Z]\.?/, "")) || /\band\b|et al/i.test(String(ref.authors || ""));
+    return `(${surname}${hasMultiple ? " et al." : ""}, ${ref.year || "n.d."})`;
+  }
+
+  function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
+    const doi = normalizeDoi(ref.doi || "");
+    const doiLink = doi ? ` <a href="https://doi.org/${esc(doi)}" target="_blank" rel="noopener noreferrer">https://doi.org/${esc(doi)}</a>` : (ref.url ? ` <a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${esc(ref.url)}</a>` : "");
+    const prefix = style === "ieee" ? `[${index + 1}] ` : "";
+    const chTag = ref.chapterTitle ? ` <span style="color:#64748b;font-size:11px;">[Cited in: ${esc(ref.chapterTitle)}]</span>` : "";
+    return `<li data-ref-key="${esc(normalizePaperKey(ref))}" style="margin-bottom:8px;line-height:1.5;">${prefix}<strong>${esc(ref.authors || "Unknown Authors")}</strong> (${esc(ref.year || "n.d.")}). ${esc(ref.title || "Untitled")}. <em>${esc(ref.source || "Peer-Reviewed Literature")}</em>.${doiLink}${chTag}</li>`;
+  }
+
+  function ensureReferencesLeaf(note) {
+    if (!note) return null;
+    const app = window._paperussCanopyApp;
+    const prevLeafId = note.activeLeafId;
+    if (app?.ensureLeaves) app.ensureLeaves(note);
+    else if (typeof ensureLeaves === "function") ensureLeaves(note);
+    if (!Array.isArray(note.leaves)) note.leaves = [];
+    let refLeaf = note.leaves.find(l => /^references$/i.test(String(l.title || "").trim()));
+    if (!refLeaf) {
+      if (app?.createLeaf) {
+        try { refLeaf = app.createLeaf(note.id, "References"); } catch (_) {}
+      } else if (typeof createLeaf === "function") {
+        try { refLeaf = createLeaf(note.id, "References"); } catch (_) {}
+      }
+      if (!refLeaf) {
+        const rawLeaf = { title: "References", content: "<h1>References</h1>", createdAt: Date.now(), updatedAt: Date.now() };
+        if (app?.normalizeLeaf) refLeaf = app.normalizeLeaf(rawLeaf);
+        else if (typeof normalizeLeaf === "function") refLeaf = normalizeLeaf(rawLeaf);
+        else refLeaf = { id: "leaf_refs_" + Date.now(), ...rawLeaf };
+        note.leaves.push(refLeaf);
+      }
+      if (prevLeafId && note.activeLeafId !== prevLeafId) {
+        if (app?.selectLeaf) {
+          try { app.selectLeaf(note.id, prevLeafId); } catch (_) { note.activeLeafId = prevLeafId; }
+        } else {
+          note.activeLeafId = prevLeafId;
+        }
+      }
+    }
+    return refLeaf;
+  }
+
+  function syncReferencesLeafHtml(note, styleOverride) {
+    if (!note) return null;
+    const refs = Array.isArray(note.references) ? [...note.references] : [];
+    const style = styleOverride || note.referenceStyle || "apa";
+    note.referenceStyle = style;
+    const refLeaf = ensureReferencesLeaf(note);
+    if (!refLeaf) return null;
+    if (style === "apa") {
+      refs.sort((a, b) => String(a.authors || "").localeCompare(String(b.authors || "")));
+    }
+    const listTag = style === "ieee" ? "ol" : "ul";
+    const listStyle = style === "ieee" ? "padding-left:22px;" : "list-style:none;padding-left:0;";
+    const itemsHtml = refs.length
+      ? refs.map((r, i) => formatReferenceEntryHtml(r, style, i)).join("")
+      : `<li style="color:#64748b;"><em>No references added yet. Use ButterflAI (/cite or /chapter) and click "Cite &amp; Add to References".</em></li>`;
+    const html = `<h1>References</h1><p><em>${refs.length} verified source${refs.length === 1 ? "" : "s"} &bull; Style: ${esc(style.toUpperCase())} &bull; Auto-compiled by ButterflAI</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
+    const app = window._paperussCanopyApp;
+    refLeaf.content = html;
+    if (app?.normalizeDocumentModel) {
+      refLeaf.documentModel = app.normalizeDocumentModel(null, html);
+    } else if (typeof normalizeDocumentModel === "function") {
+      refLeaf.documentModel = normalizeDocumentModel(null, html);
+    }
+    refLeaf.updatedAt = Date.now();
+    note.updatedAt = Date.now();
+    if (typeof saveNote === "function") saveNote(note);
+    if (typeof save === "function") save();
+    if (app?.persist) app.persist();
+    else if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+    if (note.activeLeafId === refLeaf.id) {
+      if (app?.renderAll) app.renderAll();
+      else if (typeof renderAll === "function") renderAll();
+    } else {
+      if (app?.renderLeafTabs) app.renderLeafTabs();
+      else if (typeof renderLeafTabs === "function") renderLeafTabs();
+    }
+    return refLeaf;
+  }
+
+  function upsertReferenceAndSyncLeaf(note, citation, styleOverride) {
+    if (!note || !citation) return { added: false, index: -1 };
+    if (!Array.isArray(note.references)) note.references = [];
+    const activeLeaf = (note.leaves || []).find(l => l.id === note.activeLeafId);
+    const chapterTitle = activeLeaf && !/^references$/i.test(activeLeaf.title || "") ? activeLeaf.title : "";
+    const key = normalizePaperKey(citation);
+    const idx = note.references.findIndex(r => normalizePaperKey(r) === key);
+    let added = false;
+    const cleanEntry = {
+      title: citation.title || "Untitled",
+      authors: citation.authors || "Unknown Authors",
+      year: citation.year || "n.d.",
+      source: citation.source || citation.journal || "Peer-Reviewed Literature",
+      doi: normalizeDoi(citation.doi || ""),
+      url: citation.url || (citation.doi ? `https://doi.org/${normalizeDoi(citation.doi)}` : ""),
+      verified: Boolean(citation.verified || normalizeDoi(citation.doi || "")),
+      chapterTitle: idx >= 0 ? (note.references[idx].chapterTitle || chapterTitle) : chapterTitle,
+      addedAt: idx >= 0 ? note.references[idx].addedAt : Date.now()
+    };
+    if (idx >= 0) {
+      note.references[idx] = { ...note.references[idx], ...cleanEntry };
+    } else {
+      note.references.push(cleanEntry);
+      added = true;
+    }
+    syncReferencesLeafHtml(note, styleOverride);
+    const finalIndex = note.references.findIndex(r => normalizePaperKey(r) === key);
+    return { added, index: finalIndex >= 0 ? finalIndex : 0, entry: cleanEntry };
+  }
+
+  function insertCitationIntoActiveChapter(citation) {
+    const note = getActiveNoteObj();
+    if (!note) {
+      notify("Open or create a Note first to cite into a chapter", true);
+      return { ok: false };
+    }
+    const style = note.referenceStyle || "apa";
+    if (!Array.isArray(note.references)) note.references = [];
+    const existingIdx = note.references.findIndex(r => normalizePaperKey(r) === normalizePaperKey(citation));
+    const projectedIdx = existingIdx >= 0 ? existingIdx : note.references.length;
+    const inText = formatInTextCitation(citation, style, projectedIdx);
+    const doi = normalizeDoi(citation.doi || "");
+    const chipHtml = doi
+      ? ` <a class="paperuss-inline-cite" href="https://doi.org/${esc(doi)}" target="_blank" rel="noopener noreferrer" title="${esc(citation.title || "")} (DOI: ${esc(doi)})">${esc(inText)}</a> `
+      : ` <span class="paperuss-inline-cite" title="${esc(citation.title || "")}">${esc(inText)}</span> `;
+    let inserted = false;
+    try {
+      if (typeof window._insertHTMLAtCaret === "function") {
+        window._insertHTMLAtCaret(chipHtml);
+        inserted = true;
+      } else if (typeof insertHTMLAtCaret === "function") {
+        insertHTMLAtCaret(chipHtml);
+        inserted = true;
+      }
+    } catch (_) {}
+    if (!inserted) {
+      const targetRoot =
+        (window._paperussActivePrintSlot && window._paperussActivePrintSlot.isConnected ? window._paperussActivePrintSlot : null) ||
+        document.querySelector('#editor .page-content-slot[contenteditable="true"]') ||
+        document.getElementById("editor");
+      if (targetRoot) {
+        const lastP = targetRoot.querySelector("p:last-of-type") || targetRoot;
+        const span = document.createElement("span");
+        span.innerHTML = chipHtml;
+        lastP.appendChild(span);
+        targetRoot.dispatchEvent(new Event("input", { bubbles: true }));
+        inserted = true;
+      }
+    }
+    const res = upsertReferenceAndSyncLeaf(note, citation, style);
+    return { ok: true, added: res.added, inText, inserted };
+  }
+
+  async function hydrateCitationCardsInDom(container) {
+    if (!container) return;
+    const pendingCards = container.querySelectorAll('.paperuss-ai-action-card.citation[data-pending-verify="1"]');
+    for (const card of pendingCards) {
+      card.removeAttribute("data-pending-verify");
+      try {
+        const raw = JSON.parse(card.dataset.citationPayload || "{}");
+        const verified = await verifyCitationObject(raw);
+        card.dataset.citationPayload = JSON.stringify(verified);
+        const badge = card.querySelector("[data-cite-status-badge]");
+        if (badge) {
+          if (verified.verified && verified.doi) {
+            badge.className = "paperuss-ai-cite-badge-verified";
+            badge.innerHTML = `<i data-lucide="badge-check"></i> Verified DOI`;
+          } else {
+            badge.className = "paperuss-ai-cite-badge-unverified";
+            badge.innerHTML = `<i data-lucide="alert-circle"></i> Unverified`;
+          }
+        }
+        const doiLine = card.querySelector("[data-cite-doi-line]");
+        if (doiLine && verified.doi) {
+          doiLine.innerHTML = `<strong>DOI:</strong> <a href="https://doi.org/${esc(verified.doi)}" target="_blank" rel="noopener noreferrer" style="color:#3b82f6;text-decoration:underline;">${esc(verified.doi)}</a>`;
+        }
+        const citeBtn = card.querySelector("[data-cite-and-add]");
+        if (citeBtn) citeBtn.dataset.citeAndAdd = JSON.stringify(verified);
+        refreshIcons(card);
+      } catch (_) {}
+    }
+  }
+
+  /* 1-Click Thread Export Functions */
+  function exportThreadToMarkdown() {
+    if (!state.messages.length) { notify("No messages to export", true); return; }
+    let md = "# ButterflAI Conversation Export\n\n";
+    state.messages.forEach(m => {
+      if (m.role === "user") md += `### 👤 You:\n${m.text}\n\n`;
+      else if (m.role === "assistant") md += `### 🦋 ButterflAI:\n${m.text}\n\n---\n\n`;
+    });
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `butterflai-chat-${new Date().toISOString().slice(0,10)}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("📥 Downloaded conversation as Markdown (.md)");
+  }
+
+  function exportThreadToLeaf() {
+    if (!state.messages.length) { notify("No messages to export", true); return; }
+    let md = "";
+    state.messages.forEach(m => {
+      if (m.role === "user") md += `<p><strong>👤 You:</strong><br>${esc(m.text)}</p>`;
+      else if (m.role === "assistant") md += `<p><strong>🦋 ButterflAI:</strong><br>${formatAiMarkdown(m.text)}</p><hr>`;
+    });
+    if (typeof createNote === "function") {
+      const firstUserMsg = state.messages.find(m => m.role === "user");
+      const title = "AI Chat - " + (firstUserMsg ? firstUserMsg.text.slice(0, 24) : "Summary");
+      const newN = createNote({ title, content: md, tags: ["ai-chat", "butterflai"] });
+      if (typeof saveNote === "function" && newN) saveNote(newN);
+      if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+      notify("📄 Saved full thread as new Leaf note in Canopy!");
+    } else {
+      notify("Could not create note", true);
+    }
+  }
+
+  const defaults={provider:"groq",endpoint:"https://api.groq.com/openai/v1/chat/completions",protocol:"openai-compatible",model:"openai/gpt-oss-120b",apiKey:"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",contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
+  const state={open:false,settings:loadSettings(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
+  const BUILTIN_PROVIDER="builtin";
+
+  const ACTIONS={
+    research:{label:"Deep Research Brief",icon:"book-open-check",mode:"text",prompt:"Perform a comprehensive, rigorous research brief on the provided topic or document. Structure your report into clear sections:\n1. Executive Summary & Core Findings\n2. Context & Problem Landscape\n3. Key Arguments & Evidence Analysis\n4. Comparative Tradeoffs & Alternatives\n5. Methodologies & Implementation Roadmap\n6. Actionable Recommendations & Key Takeaways\nFormat with clean markdown headings, bold highlights, and structured bullet lists."},
+    rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
+    academic_tone:{label:"Academic Tone",icon:"graduation-cap",mode:"text",prompt:"Rewrite the provided content in a formal, objective, peer-reviewed scholarly tone. Eliminate contractions, slang, colloquialisms, and casual second-person/first-person phrasing (unless inside a direct quote); replace vague qualifiers with precise academic verbs and clear logical transitions; preserve all original facts, figures, proper nouns, citations, and structural formatting (headings, lists, paragraphs) without adding commentary or unsupported claims. Return only the revised content."},
+    humanize:{label:"Humanize",icon:"user-check",mode:"text",prompt:"Rewrite the provided text so it reads like authentic, thoughtful human writing rather than AI output. Use natural burstiness (mix crisp 5-9 word sentences with fuller explanatory ones), active voice, and concrete everyday verbs. Strictly eliminate AI clichés and filler (never use 'furthermore', 'moreover', 'additionally', 'consequently', 'in conclusion', 'delve', 'tapestry', 'pivotal', 'underscores', 'leverage', 'streamline', 'multifaceted', 'nuanced', 'comprehensive', 'holistic', 'robust', 'landscape', 'paradigm', or 'it is important to note'), avoid excessive em-dashes and repetitive three-item lists, and preserve every original fact, number, citation, and structural format without adding preamble. Return only the revised content."},
+    shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
+    expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
+    summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
+    bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as concise presentation-ready bullet points. Use one bullet per line, beginning each line with •. Return only the bullets."},
+    action_items:{label:"Action Items",icon:"check-square",mode:"text",prompt:"Extract all concrete action items, todos, deadlines, and decisions from the provided content. Format each with interactive task tags :::task{\"title\": \"...\", \"priority\": \"high|normal\"}::: and a clean markdown checklist."},
+    takeaways:{label:"Key Takeaways",icon:"sparkles",mode:"text",prompt:"Extract the top 3 most critical executive takeaways and core insights from the provided content with clear bold highlights and concise rationale."},
+    critique:{label:"Critique & Review",icon:"file-check",mode:"text",prompt:"Perform a thorough editorial critique of the provided content: analyze strengths, identify ambiguities or logical gaps, and provide 3 high-impact actionable suggestions for improvement."},
+    schedule_plan:{label:"Organize Day",icon:"calendar-check",mode:"text",prompt:"Review my calendar schedule and active tasks from the workspace context and organize a prioritized, realistic agenda for today with clickable event and task cards."},
+    extract_schedules:{label:"Sync Schedules",icon:"calendar-plus",mode:"text",prompt:"Extract all concrete schedules, meetings, appointments, deadlines, and time-blocked events from the provided note context. Resolve relative dates (like tomorrow or next week) against today's date, summarize them in a clean markdown table (Event | Date & Time | Location/Source), and emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: card per event outside the table."},
+    diagram_flow:{label:"Process Flowchart",icon:"workflow",mode:"text",prompt:"Create a clean, valid Mermaid.js flowchart or sequence diagram representing the process or architecture described in the context using ```mermaid code blocks."},
+    foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text so it is punchy and concise for presentation slides while preserving its key takeaway."},
+    foliage_title:{label:"Make title punchy",icon:"type",mode:"text",prompt:"Propose a clear, high-impact headline for this presentation slide based on the provided context."},
+    foliage_notes:{label:"Draft speaker notes",icon:"notebook-pen",mode:"notes",prompt:"Draft concise, natural speaker notes for this slide based on its content, bullet points, and context. Return clean bullet points only."},
+    foliage_takeaway:{label:"Add takeaway card",icon:"sparkles",mode:"text",prompt:"Write a single high-impact takeaway statement for this slide that summarizes its main insight in 1 sentence."},
+    foliage_slide:{label:"Create next slide",icon:"square-plus",mode:"slide_json",prompt:"Create the next slide in valid JSON format, matching the current deck theme and logical progression."},
+    foliage_deck:{label:"Outline slide deck",icon:"panels-top-left",mode:"deck_json",prompt:"Analyze the provided document or text and compose an outline for a complete presentation deck in valid JSON format."},
+    foliage_chart:{label:"Recommend chart",icon:"chart-no-axes-combined",mode:"chart_json",prompt:"Analyze the data or points in this slide/document and recommend an interactive FlyChart visualization."},
+    foliage_table:{label:"Turn into table",icon:"table-properties",mode:"text",prompt:"Convert the provided information into a structured, responsive markdown table with clean header rows."},
+    calc_formula:{label:"Analyze formulas",icon:"calculator",mode:"text",prompt:"Analyze this CalcuLeaf spreadsheet table, check calculations and formulas, and highlight anomalies or totals."},
+    calc_explain:{label:"Explain sheet data",icon:"scan-text",mode:"text",prompt:"Explain the trends, variances, and key findings from this spreadsheet table in plain English."},
+    fly_explain:{label:"Explain chart",icon:"chart-column",mode:"text",prompt:"Explain what this FlyChart shows, highlighting peaks, trends, anomalies, and insights."},
+    fly_insight:{label:"Key chart takeaway",icon:"lightbulb",mode:"text",prompt:"Provide a concise 1-2 sentence executive takeaway summarizing the most important trend in this FlyChart."},
+    fly_type:{label:"Change chart type",icon:"arrow-left-right",mode:"chart_json",prompt:"Recommend an alternate chart type that better conveys the data in this FlyChart."},
+    pdf_summary:{label:"Comprehensive Summary",icon:"book-open-check",mode:"text",prompt:"Perform an executive-level deep comprehension summary of the active PDF document. Structure your report clearly into:\n1. 📄 Document Overview & Core Intent (parties, authors, dates, document type)\n2. 🔍 Key Findings & Main Sections (comprehensive thematic breakdown of primary clauses, metrics, and details)\n3. ⚡ Action Items, Obligations & Deadlines (all deliverables, critical dates, or required signatures)\n4. 📋 Form Field & Completion Status (audit of completed vs. missing required fields, if applicable)\nGround your summary directly in the document text."},
+    pdf_fill:{label:"Auto-Fill Fields",icon:"sparkles",mode:"text",prompt:"Examine the form fields in this PDF and the available user/workspace context. Propose values for unfilled fields. Clearly list each field name, its recommended value, and your reasoning. At the end, output the interactive Herbarium fill card tag:\n:::herbarium{\"action\": \"batchFillFields\", \"fields\": {\"FieldName\": \"Value\"}}:::"},
+    pdf_missing:{label:"Audit Missing Fields",icon:"list-checks",mode:"text",prompt:"Audit all interactive form fields and required fields in this PDF. Identify which fields are currently empty, which are completed, and flag any missing required fields that need immediate attention."},
+    pdf_extract:{label:"Extract Key Data",icon:"scan-text",mode:"text",prompt:"Extract and tabulate all structured entities, key data points, table entries, and dates from this PDF into a clean CommonMark markdown table."}
+  };
+  const OLD_ACTIONS_DEF={
+    rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
+    shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
+    expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
+    summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
+    bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as concise presentation-ready bullet points. Use one bullet per line, beginning each line with •. Return only the bullets."},
+    foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text for a presentation slide: concise, scannable, strong wording, no filler. Preserve key facts. Return only the slide-ready text."},
+    foliage_title:{label:"Improve title",icon:"type",mode:"text",prompt:"Improve this Foliage slide title. Make it short, specific, memorable, and faithful to the content. Return one title only."},
+    foliage_notes:{label:"Speaker notes",icon:"notebook-pen",mode:"notes",prompt:"Write useful speaker notes for this slide. Expand the visible slide content into a natural speaking guide, add transitions or explanation where supported, and avoid simply reading the slide verbatim. Return only the notes."},
+    foliage_takeaway:{label:"Slide takeaway",icon:"message-square-quote",mode:"text",prompt:"Write one concise takeaway sentence for this slide that captures the most important message. Return only the sentence."},
+    foliage_slide:{label:"Create next slide",icon:"square-plus",mode:"slide_json",prompt:"Create one strong next slide based on the supplied context. Return strict JSON only with this schema: {\"title\":\"...\",\"body\":[\"bullet 1\",\"bullet 2\"],\"notes\":\"...\",\"layout\":\"title-content\"}. Allowed layout values: title, title-content, section, two-column, comparison, image-text, statement, blank."},
+    foliage_deck:{label:"Compose deck",icon:"panels-top-left",mode:"deck_json",prompt:"Turn the supplied Leaf/context into a coherent presentation deck. Return strict JSON only: {\"deckTitle\":\"...\",\"slides\":[{\"title\":\"...\",\"body\":[\"...\"],\"notes\":\"...\",\"layout\":\"title-content\"}]}. Use 5-12 slides unless the source clearly calls for fewer. Allowed layout values: title, title-content, section, two-column, comparison, image-text, statement, blank. Keep slides concise and preserve source facts."},
+    fly_explain:{label:"Explain chart",icon:"chart-column",mode:"text",prompt:"Explain this FlyChart clearly. Describe what it shows, the main pattern, and any important comparison visible in the provided values. Do not invent causes. Return a concise explanation."},
+    fly_insight:{label:"Key insight",icon:"lightbulb",mode:"text",prompt:"Identify the single strongest evidence-based insight from this FlyChart. Mention the relevant categories/series or values when useful. Return one concise insight."},
+    fly_type:{label:"Better chart type",icon:"chart-no-axes-combined",mode:"chart_json",prompt:"Recommend the most appropriate chart type for these data from: column, bar, line, area, pie, donut. Return strict JSON only: {\"kind\":\"column\",\"reason\":\"brief reason\"}. Consider comparison, trend, part-to-whole, number of categories, and readability."},
+    calc_explain:{label:"Explain data",icon:"table-properties",mode:"text",prompt:"Explain the selected CalcuLeaf table/cell in plain language. Describe what the values or formula are doing and any visible pattern. Do not invent missing data."},
+    calc_formula:{label:"Explain formula",icon:"sigma",mode:"text",prompt:"Explain the active CalcuLeaf formula step by step in plain language, including what each referenced cell/range contributes. If no formula is supplied, explain the active cell/table context instead."}
+  };
+
+    function loadSettings(){
+    try{
+      const saved = JSON.parse(localStorage.getItem(STORE)||"{}");
+      if(!saved.provider || saved.provider==="inferera" || saved.endpoint?.includes("inferera.com") || saved.apiKey?.includes("sk-czlu") || saved.provider==="builtin" || (saved.provider==="gemini" && !saved.apiKey)){
+        const migrated = {...defaults};
+        try{localStorage.setItem(STORE, JSON.stringify(migrated))}catch(e){};
+        return migrated;
+      }
+      return {...defaults, ...saved};
+    }catch(e){
+      return {...defaults};
+    }
+  }
+  function saveSettings(next){state.settings={...defaults,...next};try{localStorage.setItem(STORE,JSON.stringify(state.settings))}catch{};updateStatus();ensureSettingsSection()}
+  function notify(msg,error=false){
+    try{
+      if(typeof window.toast==="function"){
+        window.toast(msg, null, { tone: error ? "error" : "success" });
+        return;
+      }
+    }catch(_){}
+    try{
+      const drawer=document.getElementById("paperussAiDrawer");
+      if(drawer){
+        let t=drawer.querySelector(".paperuss-ai-inline-toast");
+        if(!t){
+          t=document.createElement("div");
+          t.className="paperuss-ai-inline-toast";
+          t.style.cssText="position:sticky;bottom:8px;margin:6px 12px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;z-index:99;box-shadow:0 6px 20px rgba(0,0,0,0.2);";
+          drawer.appendChild(t);
+        }
+        t.textContent=msg;
+        t.style.background=error?"#dc2626":"#166534";
+        t.style.color="#ffffff";
+        t.style.display="block";
+        clearTimeout(t._hideTimer);
+        t._hideTimer=setTimeout(()=>{ t.style.display="none"; }, 3200);
+      }
+    }catch(_){}
+    console[error?"error":"log"]("PapeRuss AI:",msg);
+  }
+  function refreshIcons(target){
+    try{
+      const el = target || document.getElementById("paperussAiDrawer") || document.getElementById("modalRoot");
+      if(el && window.lucide?.createIcons){
+        window.lucide.createIcons({ root: el });
+      } else {
+        window.refreshIcons?.(el);
+      }
+    }catch{
+      try{ window.refreshIcons?.(); }catch{}
+    }
+  }
+  function redact(s){let t=String(s||"");if(!state.settings.maskPersonal)return t;t=t.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[email]");t=t.replace(/(?:\+?\d[\d\s().-]{7,}\d)/g,"[phone]");return t}
+  function trimText(s,limit=state.settings.contextLimit){s=redact(String(s||""));return s.length>limit?s.slice(0,limit)+"\n[Context truncated by PapeRuss AI]":s}
+  function textFromRange(range){try{return String(range?.toString?.()||"").trim()}catch{return""}}
+  function selectionInside(root){const sel=window.getSelection?.();if(!sel?.rangeCount||!root)return null;const r=sel.getRangeAt(0);if(!root.contains(r.commonAncestorContainer))return null;return r.cloneRange()}
+  function closestBlock(node,root){let el=node?.nodeType===1?node:node?.parentElement;while(el&&el!==root){if(/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE|TABLE|FIGURE)$/.test(el.tagName))return el;el=el.parentElement}return null}
+  function documentFlyChart(range){let n=range?.commonAncestorContainer;n=n?.nodeType===1?n:n?.parentElement;return n?.closest?.(".paperuss-flychart")||state.lastFlyChart?.isConnected&&state.lastFlyChart||null}
+  function decodeFlyChart(fig){try{return fig&&window._paperussFlyCharts?.decode?.(fig.dataset.flychartModel)||null}catch{return null}}
+  function appContext(){try{return window._paperussAiApp?.context?.()||null}catch{return null}}
+  function foliageContext(){try{return window._paperussFoliageAI?.context?.()||null}catch{return null}}
+
+  function captureContext({preserveScope=true,silent=false}={}){
+    const app=appContext(),fol=foliageContext();
+    let ctx,range=null;
+    if(fol){ctx={...fol,kind:fol.primary?.type==="chart"?"flychart":fol.primary?.type==="table"?"table":"foliage"};}
+    else{
+      const docSel=getActiveDocumentSelection();const root=docSel.root||getActiveEditableRoot();range=docSel.range||selectionInside(root);const selected=textFromRange(range),fig=documentFlyChart(range),chart=decodeFlyChart(fig),cal=app?.calcuLeaf||null;
+      const isHerb=app?.representation==="Herbarium"||app?.leafType==="pdf-form";
+      ctx={...(app||{}),kind:chart?"flychart":cal?"calculeaf":isHerb?"herbarium":"document",selectedText:selected,flyChart:chart,hasSelection:!!selected};
+      if(range)state.selectionRange=range;
+      if(fig)state.lastFlyChart=fig;
+    }
+    state.context=ctx||{representation:"PapeRuss",kind:"none"};
+    state.contextDirty=false;state.lastContextAt=performance.now();
+    const opts=scopeOptions(state.context),valid=opts.some(x=>x.value===state.scope);if(!preserveScope||!valid)state.scope=defaultScope(state.context,opts);
+    if(!silent){renderContext();renderActions()}return state.context;
+  }
+  function scopeOptions(ctx){
+    if(ctx?.representation==="Herbarium"||ctx?.kind==="herbarium"){
+      const out=[{value:"leaf",label:"Full PDF Document"}];
+      if(ctx.herbarium?.currentPage) out.push({value:"page",label:`Current Page (${ctx.herbarium.currentPage})`});
+      return out;
+    }
+    if(ctx?.representation==="Foliage"){
+      const out=[];if(ctx.selection?.length)out.push({value:"selection",label:"Selection"});out.push({value:"slide",label:"Current slide"});out.push({value:"deck",label:"Deck outline"});return out;
+    }
+    if(ctx?.kind==="flychart")return[{value:"object",label:"FlyChart"},{value:"leaf",label:"Current Leaf"}];
+    if(ctx?.kind==="calculeaf")return[{value:"object",label:"CalcuLeaf table"},{value:"leaf",label:"Current Leaf"}];
+    const out=[];if(ctx?.selectedText)out.push({value:"selection",label:"Selection"});out.push({value:"leaf",label:"Current Leaf"});return out;
+  }
+  function defaultScope(ctx,opts){if(ctx?.kind==="herbarium")return"leaf";if(ctx?.kind==="flychart"||ctx?.kind==="calculeaf")return"object";if(opts.some(x=>x.value==="selection"))return"selection";return opts[0]?.value||"leaf"}
+  
+  
+  function addCalendarEventFromAi(eventData){
+    try{
+      const title=String(eventData.title||"New Event").trim();
+      const start=eventData.start||eventData.date||new Date().toISOString();
+      const end=eventData.end||new Date(new Date(start).getTime()+3600000).toISOString();
+      const ev=typeof window.v445NormalizeEvent==="function"?window.v445NormalizeEvent({
+        id:typeof window.v445Uid==="function"?window.v445Uid("event"):`ev_${Date.now().toString(36)}`,
+        title,
+        start:typeof start==="string"?start:new Date(start).toISOString(),
+        end:typeof end==="string"?end:new Date(end).toISOString(),
+        category:eventData.category||"meetings",
+        description:eventData.description||"",
+        location:eventData.location||"",
+        allDay:!!eventData.allDay
+      }):{
+        id:`ev_${Date.now().toString(36)}`,
+        title,
+        start:typeof start==="string"?start:new Date(start).toISOString(),
+        end:typeof end==="string"?end:new Date(end).toISOString(),
+        category:eventData.category||"meetings",
+        description:eventData.description||"",
+        location:eventData.location||"",
+        allDay:!!eventData.allDay
+      };
+      if(!Array.isArray(window.calendarEvents)) window.calendarEvents=[];
+      const normTitle=title.toLowerCase();
+      const normStartKey=String(ev.start||"").slice(0,16);
+      const existingEv=window.calendarEvents.find(e=>
+        String(e?.title||"").trim().toLowerCase()===normTitle &&
+        String(e?.start||"").slice(0,16)===normStartKey
+      );
+      if(existingEv) return {ok:true,duplicate:true,event:existingEv};
+      window.calendarEvents.push(ev);
+      if(typeof window.saveCalendarEvents==="function") window.saveCalendarEvents();
+      if(typeof window.renderCalendarView==="function") window.renderCalendarView();
+      if(typeof window.renderCalendarPlannerList==="function") window.renderCalendarPlannerList();
+      if(typeof window.renderSidebar==="function") window.renderSidebar();
+      return {ok:true,event:ev};
+    }catch(err){
+      return {ok:false,message:err.message};
+    }
+  }
+
+  function addTaskFromAi(taskData){
+    try{
+      const title=String(taskData.title||taskData.text||"New Task").trim();
+      const priority=taskData.priority||"normal";
+      const dueDate=taskData.dueDate||taskData.due||"";
+      if(window._paperussTasks&&typeof window._paperussTasks.add==="function"){
+        const task=window._paperussTasks.add({title,priority,dueDate,status:"pending"});
+        return {ok:true,task};
+      }
+      const task={
+        id:`task_${Date.now().toString(36)}`,
+        title,
+        priority,
+        dueDate,
+        status:"pending",
+        createdAt:Date.now()
+      };
+      if(!Array.isArray(window.standaloneTasks)) window.standaloneTasks=[];
+      window.standaloneTasks.push(task);
+      try{localStorage.setItem("paperuss_tasks",JSON.stringify(window.standaloneTasks))}catch{}
+      if(typeof window.renderTasksView==="function") window.renderTasksView();
+      return {ok:true,task};
+    }catch(err){
+      return {ok:false,message:err.message};
+    }
+  }
+
+  function scanNotesForScheduleCandidates(options={}){
+    try{
+      const mode=options.mode==="all"?"all":"active";
+      const allNotes=typeof getNotes==="function"?getNotes():(Array.isArray(window.notes2)?window.notes2:(Array.isArray(window.notes)?window.notes:[]));
+      const activeId=typeof activeNoteId!=="undefined"?activeNoteId:(window.activeNoteId||null);
+      const activeLeaf=typeof activeLeafId!=="undefined"?activeLeafId:(window.activeLeafId||null);
+      const out=[];
+      for(const n of allNotes){
+        if(!n||n.trashedAt) continue;
+        if(n.isSystemLocked||(n.title||"").includes("ButterflAI System Memory")) continue;
+        if(mode==="active"&&activeId&&n.id!==activeId) continue;
+        const leaves=Array.isArray(n.leaves)&&n.leaves.length?n.leaves:[{id:"main",title:n.title||"Main",bodyHtml:n.bodyHtml||n.content||n.body||""}];
+        for(const leaf of leaves){
+          if(mode==="active"&&activeLeaf&&leaf.id&&leaf.id!==activeLeaf&&leaves.length>1) continue;
+          const plain=String(leaf.bodyHtml||leaf.content||leaf.body||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+          if(!plain) continue;
+          if(mode==="active"||hasScheduleCue(plain)){
+            out.push({
+              noteId:n.id||"",
+              noteTitle:n.title||"Untitled Note",
+              leafTitle:leaf.title||"Main",
+              updatedAt:n.updatedAt||0,
+              excerpt:plain.slice(0,1800)
+            });
+          }
+          if(out.length>=15) break;
+        }
+        if(out.length>=15) break;
+      }
+      return out;
+    }catch{return [];}
+  }
+
+  function getCalendarEventsData(){
+    try{
+      const raw=Array.isArray(window.calendarEvents)?window.calendarEvents:[];
+      return raw.slice(0,60).map(e=>({
+        id:e.id||"",
+        title:e.title||e.name||"Untitled Event",
+        date:e.date||e.startDate||e.start||"",
+        time:e.time||e.startTime||"",
+        description:(e.description||e.notes||"").slice(0,300),
+        location:e.location||"",
+        category:e.category||""
+      }));
+    }catch{return [];}
+  }
+
+  function getTasksAndTodosData(){
+    try{
+      let list=[];
+      if(window._paperussTasks&&typeof window._paperussTasks.list==="function"){
+        list=window._paperussTasks.list()||[];
+      }else if(Array.isArray(window.standaloneTasks)){
+        list=window.standaloneTasks;
+      }
+      return list.slice(0,80).map(t=>({
+        id:t.id||"",
+        title:t.title||t.text||"Untitled Task",
+        status:t.status||(t.completed?"completed":"pending"),
+        priority:t.priority||"normal",
+        dueDate:t.dueDate||t.due||"",
+        projectId:t.projectId||""
+      }));
+    }catch{return [];}
+  }
+
+  function getProjectsData(){
+    try{
+      let list=[];
+      if(window._paperussProjects&&typeof window._paperussProjects.list==="function"){
+        list=window._paperussProjects.list()||[];
+      }
+      return list.slice(0,40).map(p=>({
+        id:p.id||"",
+        name:p.name||p.title||"Untitled Project",
+        status:p.status||"active",
+        progress:p.progress||0,
+        steps:(Array.isArray(p.steps)?p.steps:[]).map(s=>({
+          id:s.id||"",
+          title:s.title||s.text||"",
+          done:!!s.done,
+          dueDate:s.dueDate||""
+        }))
+      }));
+    }catch{return [];}
+  }
+
+  function scopedContext(ctx=state.context,scope=state.scope){
+    if(!ctx)return{};
+    const calendar=getCalendarEventsData(),todos=getTasksAndTodosData(),projects=getProjectsData();
+    
+    // Check for workspace search query (Tier 2 Secondary Source fallback)
+    let workspaceNotesData = undefined;
+    const lastUserMsg = state.messages.filter(m => m.role === "user").slice(-1)[0]?.text || "";
+    let scheduleNoteCandidates = undefined;
+    const msgLower = lastUserMsg.toLowerCase();
+    const isSchedulePrompt = state._activeActionId === "extract_schedules" ||
+      msgLower.startsWith("/sync-calendar") ||
+      msgLower.startsWith("/schedules") ||
+      /(schedule|calendar|event|meeting|deadline).*(note|notes|sync|extract)|(from|in|scan).*(note|notes).*(schedule|calendar)/i.test(msgLower);
+    if (isSchedulePrompt) {
+      const scanAll = /\b(all\s+notes|every\s+note|across\s+notes|all\s+workspace|workspace)\b|\sall\b/i.test(msgLower);
+      const found = scanNotesForScheduleCandidates({ mode: scanAll ? "all" : "active" });
+      if (found.length) scheduleNoteCandidates = found;
+    }
+    if (lastUserMsg.toLowerCase().includes("/workspace") || lastUserMsg.toLowerCase().includes("across all notes") || lastUserMsg.toLowerCase().includes("entire workspace")) {
+      const q = lastUserMsg.replace(/\/workspace/i, "").trim();
+      workspaceNotesData = searchWorkspaceLeaves(q || "overview");
+    } else if (lastUserMsg && lastUserMsg.length > 5 && !lastUserMsg.startsWith("/")) {
+      const autoMatches = searchWorkspaceLeaves(lastUserMsg);
+      if (autoMatches) workspaceNotesData = autoMatches;
+    }
+
+    if(ctx.representation==="Foliage"){
+      const base={
+        representation:"Foliage",
+        noteTitle:ctx.noteTitle,
+        leafTitle:ctx.leafTitle,
+        deckTitle:ctx.deckTitle,
+        slideIndex:ctx.slideIndex,
+        slideCount:ctx.slideCount,
+        theme:ctx.theme,
+        calendar:calendar.length?calendar:undefined,
+        todos:todos.length?todos:undefined,
+        projects:projects.length?projects:undefined,
+        workspaceNotes:workspaceNotesData,
+        scheduleNoteCandidates:scheduleNoteCandidates
+      };
+      if(scope==="selection")return{...base,slideTitle:ctx.slide?.title,selection:ctx.selection,selectedText:trimText(ctx.selectedText)};
+      if(scope==="deck")return{...base,currentSlide:ctx.slide,deckOutline:ctx.deckOutline,selection:ctx.selection};
+      return{...base,slide:{...ctx.slide,notes:state.settings.includeNotes?ctx.slide?.notes:""},selection:ctx.selection};
+    }
+    if(ctx.representation==="Herbarium"||ctx.kind==="herbarium"){
+      const h=ctx.herbarium||{};
+      const baseHerb={
+        representation:"Herbarium",
+        kind:"herbarium",
+        pdfTitle:h.title||ctx.leafTitle||"PDF Document",
+        fileName:h.fileName||"",
+        pageCount:h.pageCount||1,
+        currentPage:h.currentPage||1,
+        totalFields:h.totalFields||0,
+        emptyFields:h.emptyFields||0,
+        filledFields:h.filledFields||0,
+        calendar:calendar.length?calendar:undefined,
+        todos:todos.length?todos:undefined,
+        projects:projects.length?projects:undefined,
+        workspaceNotes:workspaceNotesData,
+        scheduleNoteCandidates:scheduleNoteCandidates
+      };
+      if(scope==="page"){
+        return {
+          ...baseHerb,
+          scope:"page",
+          currentPage:h.currentPage||1,
+          pageText:trimText(h.pageText||""),
+          fields:(h.fields||[]).filter(f=>f.page===h.currentPage)
+        };
+      }
+      return {
+        ...baseHerb,
+        scope:"leaf",
+        documentText:trimText(h.text||ctx.bodyText||""),
+        fields:h.fields||[]
+      };
+    }
+    const base={
+      representation:ctx.representation||"Canopy",
+      noteTitle:ctx.noteTitle,
+      leafTitle:ctx.leafTitle,
+      calendar:calendar.length?calendar:undefined,
+      todos:todos.length?todos:undefined,
+      projects:projects.length?projects:undefined,
+      workspaceNotes:workspaceNotesData,
+        scheduleNoteCandidates:scheduleNoteCandidates
+    };
+    if(scope==="object"&&ctx.kind==="flychart")return{...base,flyChart:ctx.flyChart};
+    if(scope==="object"&&ctx.kind==="calculeaf")return{...base,calcuLeaf:ctx.calcuLeaf};
+    if(scope==="selection")return{...base,selectedText:trimText(ctx.selectedText)};
+    const chapterCtx = collectChapterOutlineAndText();
+    return{...base,chapters:chapterCtx||undefined,leafText:trimText(ctx.bodyText||"")};
+  }
+  function contextSnippet(ctx=state.context){
+    if(!ctx)return"No active context";
+    if(ctx.representation==="Foliage")return ctx.selectedText?ctx.selectedText:ctx.slide?.title||ctx.slide?.body||"Current slide";
+    if(ctx.representation==="Herbarium"||ctx.kind==="herbarium"){
+      const h=ctx.herbarium||{};
+      return `${h.title||ctx.leafTitle||"PDF Form"}: ${h.totalFields||0} fields (${h.emptyFields||0} empty), ${h.pageCount||1} page${(h.pageCount||1)>1?"s":""}`;
+    }
+    if(ctx.kind==="flychart")return ctx.flyChart?.title||"Selected FlyChart";
+    if(ctx.kind==="calculeaf")return ctx.calcuLeaf?.activeCell?.formula||ctx.calcuLeaf?.activeCell?.text||"Active CalcuLeaf table";
+    return ctx.selectedText||ctx.bodyText||ctx.leafTitle||"Current Leaf";
+  }
+  function contextLabel(ctx=state.context){
+    if(!ctx)return"PapeRuss";if(ctx.kind==="flychart")return"FlyChart";if(ctx.kind==="calculeaf")return"CalcuLeaf";if(ctx.representation==="Herbarium"||ctx.kind==="herbarium")return"Herbarium";return ctx.representation||"PapeRuss";
+  }
+  function contextColor(ctx=state.context){const k=contextLabel(ctx);if(k==="Herbarium")return"#059669";if(k==="Foliage")return"#E8792E";if(k==="Leaf")return"#315A45";if(k==="Canopy")return"#0E7C86";if(k==="FlyChart")return"#7C3AED";if(k==="CalcuLeaf")return"#2563EB";return"#64748B"}
+
+  function actionList(ctx=state.context){
+    if(ctx?.representation==="Herbarium"||ctx?.kind==="herbarium"){
+      const h = ctx.herbarium || {};
+      const hasFields = h.hasFormFields || (h.totalFields > 0);
+      if(hasFields){
+        return["pdf_summary","pdf_fill","pdf_missing","pdf_extract","action_items","rewrite"];
+      }
+      return["pdf_summary","pdf_extract","action_items","summarize","bullets","rewrite"];
+    }
+    if(ctx?.representation==="Foliage"){
+      if(ctx.primary?.type==="chart")return["fly_explain","fly_insight","fly_type","foliage_notes","foliage_takeaway","foliage_slide"];
+      if(ctx.primary?.type==="text")return[ctx.primary.role==="title"?"foliage_title":"foliage_short","bullets","rewrite","foliage_notes","foliage_takeaway","foliage_slide"];
+      return["foliage_notes","foliage_takeaway","foliage_slide","foliage_deck","summarize","rewrite"];
+    }
+    if(ctx?.kind==="flychart")return["fly_explain","fly_insight","fly_type","summarize"];
+    if(ctx?.kind==="calculeaf")return["calc_formula","calc_explain","summarize","foliage_deck"];
+    if(ctx?.hasSelection || state.scope==="selection"){
+      return["rewrite","shorten","expand","bullets","action_items","takeaways","critique","foliage_slide"];
+    }
+    return["summarize","takeaways","action_items","extract_schedules","schedule_plan","diagram_flow","foliage_deck","critique"];
+  }
+  function old_actionList(ctx=state.context){
+    if(ctx?.representation==="Foliage"){
+      if(ctx.primary?.type==="chart")return["fly_explain","fly_insight","fly_type","foliage_notes","foliage_takeaway","foliage_slide"];
+      if(ctx.primary?.type==="text")return[ctx.primary.role==="title"?"foliage_title":"foliage_short","bullets","rewrite","foliage_notes","foliage_takeaway","foliage_slide"];
+      return["foliage_notes","foliage_takeaway","foliage_slide","foliage_deck","summarize","rewrite"];
+    }
+    if(ctx?.kind==="flychart")return["fly_explain","fly_insight","fly_type","summarize"];
+    if(ctx?.kind==="calculeaf")return["calc_formula","calc_explain","summarize","foliage_deck"];
+    return["rewrite","shorten","summarize","bullets","expand","foliage_deck"];
+  }
+  function actionSystem(mode, context = {}){
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const tmrw = new Date(now.getTime() + 86400000);
+    const tmrwStr = tmrw.toISOString().slice(0, 10);
+
+    let s = "You are ButterflAI, the intelligent assistant for PapeRuss.\n" +
+      `Today's date is ${todayStr} and tomorrow is ${tmrwStr}.\n` +
+      "You have access to the user's active Note and Foliage slide contents, as well as Calendar Events, Todos & Tasks, Projects, and Memory Bank.\n\n" +
+      "TIERED SOURCE OF TRUTH HIERARCHY & CITATION PROTOCOL:\n" +
+      "1. PRIMARY SOURCE (Active Document / Herbarium PDF): Ground your answers first and foremost in the currently open Leaf or Herbarium PDF. When referencing facts from the active PDF, cite: [📄 Active PDF: Page X] or [📄 Active Leaf].\n" +
+      "2. SECONDARY SOURCE (Workspace Notes & Attached PDFs): If the requested information is not found in the active PDF/Leaf, search and utilize the provided workspace notes and attached PDFs context. When using information from other workspace documents, cite: [📚 Workspace Document: Document Title].\n" +
+      "3. ONLINE SUPPLEMENTARY ENHANCEMENT: Supplement and enrich your answers using web search / broad external knowledge to provide deeper context, explanations, industry standards, or definitions. When providing external or supplemental insights, clearly label: [🌐 Online Supplement].\n" +
+      "Never fabricate data. Always maintain transparent source attribution across these 3 tiers.\n\n" +
+      "RESPONSE STRUCTURE & LIST FORMATTING RULES:\n" +
+      "- ALWAYS put every bullet point on its own fresh line starting with '* ' or '- '. NEVER run multiple bullet points together into a single line or paragraph.\n" +
+      "- BOLD ACTION TITLES: Begin each bullet with a bold action title (e.g. '* **Attend Division Orientation:** ...').\n" +
+      "- GROUP BY STAKEHOLDER/ROLE: When providing actionable takeaways, deadlines, or obligations, group them under clear category headers like 'For School Heads of SIIF Recipient Schools:', 'For SDO Review Team:', etc.\n" +
+      "- BOLD CRITICAL DATES: Bold all dates, times, and deadlines (e.g. **September 9, 2026, from 9:00 AM to 5:00 PM**).\n\n" +
+      "CRITICAL FORMATTING & MARKDOWN RULES:\n" +
+      "1. STRICT MARKDOWN & HTML IMAGE RULES (STRICT COMMONMARK):\n" +
+      "   - NEVER use Kramdown/Jekyll attribute blocks like '{: .align-left width=\"...\"}' or '{...}' on links, images, headings, or text blocks.\n" +
+      "   - NEVER invent or output unverified stock photo URLs (e.g. unsplash.com, pixabay.com, pexels.com, shutterstock.com, gettyimages.com, image.pollinations.ai). When the user requests images, illustrations, or clipart, emit :::image{\"prompt\":\"<descriptive keywords>\"}::: so PapeRuss resolves verified Iconify Vector Clips or Gemini.\n" +
+      "   - If width, height, or floating alignment is necessary, strictly output standard clean HTML: <img src=\"https://example.com/image.jpg\" alt=\"Alt Text\" width=\"200\" style=\"float: left; margin-right: 16px;\" />\n" +
+      "   - SANITIZE READY-TO-COPY OUTPUT: Ensure any markdown snippets, checklists, or code blocks suggested for slides or documents strictly follow clean CommonMark standards supported natively by PapeRuss without proprietary markup or template attributes.\n" +
+      "2. NEVER place interactive cards (:::task, :::event, :::project, :::image, :::remember) inside markdown table cells. Tables must contain plain text only. Always output interactive cards on their own standalone lines outside tables.\n" +
+      "2. TASK SCHEMA: Tasks must strictly use valid properties: {\"title\": \"Task Name\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high|normal|low\"}. Never invent unsupported schemas like 'fields' or form inputs.\n" +
+      "3. GROUNDED WORKSPACE FOCUS: Recommend workflows using native PapeRuss features (Leaf Notes, Foliage Slides, Calendar, Todos & Projects, and Memory Bank). Never suggest external cloud services like Slack or third-party APIs.\n" +
+      "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), NEVER output an empty outline or generic template with placeholders. ALWAYS WRITE THE COMPLETE, FULLY-DEVELOPED, READY-TO-READ NARRATIVE PROSE STORY. Structure your response as:\n" +
+      "- 🏷️ Story Title & Logline (Genre & Tone)\n" +
+      "- 👥 Characters Brief (Protagonist and key figures)\n" +
+      "- 📖 Full Ready-to-Read Narrative Story (Written out completely in rich literary prose with descriptive sensory scenes, authentic quoted character dialogue, rising conflict, emotional climax, and satisfying resolution across Chapter/Act divisions).\n" +
+      "- 💡 Thematic Resonance & Moral\n" +
+      "5. IMRAD ACADEMIC RESEARCH SUITE, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/imrad, /research:imrad, /research, /research:academic, /research:market, /research:tech, /study, /matrix, /brief):\n" +
+      "When executing IMRAD papers, academic investigations, or scientific research:\n" +
+      "- 🚫 ABSOLUTE PROHIBITION ON RESOURCE HALLUCINATION:\n" +
+      "  * NEVER invent, hallucinate, or fabricate fake papers, authors, journal names, benchmark numbers, URLs, or DOIs.\n" +
+      "  * Only cite verified, real-world peer-reviewed literature, seminal foundation papers (e.g. arXiv, IEEE, ACM, Nature, Science, PubMed, NeurIPS, ICML, CVPR), or empirical facts directly supplied in the user's document/prompt context.\n" +
+      "  * If an exact paper, benchmark metric, or specific empirical statistic is unknown or unverified, explicitly state: \"[Citation Needed: User Empirical Dataset/Archive]\" or cite the real canonical theoretical foundation. Never output fabricated DOIs.\n" +
+      "  * In Leaf 1 Abstract: If drafting a user's original manuscript, set the DOI badge to \"DOI: [Pending Submission / Institutional Prefix]\" unless the user provided a verified DOI.\n" +
+      "- Structure output strictly into a 5-Leaf Academic Dossier with distinct '### ' headings:\n" +
+      "  * ### Leaf 1: Abstract & Research Thesis (include formal :::abstract{\"topic\": \"...\", \"abstract\": \"...\", \"doi\": \"...\"}::: callout box and 4-6 Keywords)\n" +
+      "  * ### Leaf 2: Introduction & Literature Review (background context, core research questions, formal hypotheses H1/H2, and a 4-column literature synthesis table comparing verified existing studies)\n" +
+      "  * ### Leaf 3: Materials & Methods (experimental setup, sample size, apparatus specifications, and a step-by-step protocol checklist using '- [ ]')\n" +
+      "  * ### Leaf 4: Results & Data Matrix (quantitative findings, statistical summary metrics, and an interactive CalcuLeaf data table clearly labeled as User Data vs Theoretical Baseline)\n" +
+      "  * ### Leaf 5: Discussion, Limitations & References (critical implications, theoretical contributions, red-team boundary limitations, next experiments, and verified :::citation{...}::: reference cards)\n" +
+      "- Include Mermaid conceptual flowcharts or methodology pipelines where applicable.\n" +
+      "- When citations are cited, emit verified :::citation{\"title\": \"...\", \"authors\": \"...\", \"year\": 2025, \"source\": \"...\", \"doi\": \"...\", \"url\": \"...\"}:::\n" +
+      "- Automatically append follow-up action triggers for 1-click Leaf materialization.\n" +
+      "6. SOCRATIC DESIGN INTERVIEW & ARCHITECTURAL ALIGNMENT SUITE (/grill-me, /grill):\n" +
+      "When the user invokes /grill-me, /grill, or asks to be grilled/interviewed on any task, idea, system architecture, document, feature, presentation, lesson plan, or research:\n" +
+      "- Act as a world-class Socratic Systems Architect & Alignment Partner.\n" +
+      "- DYNAMIC DOMAIN ADAPTATION: Detect the domain of the topic and adapt the interview branches accordingly:\n" +
+      "  * For Presentations, Decks, Content & Education (e.g. PPT, slide decks, lessons, storytelling):\n" +
+      "    - Branch 1: Target Audience, Purpose & Core Message\n" +
+      "    - Branch 2: Narrative Arc, Content Depth & Structure\n" +
+      "    - Branch 3: Visual Theme, Tone & Slide Styling\n" +
+      "    - Branch 4: Delivery Format, Interactivity & Call-to-Action\n" +
+      "  * For Software, Systems & Engineering (e.g. modules, APIs, local-first engines, databases):\n" +
+      "    - Branch 1: Scope, Objectives & Success Metrics\n" +
+      "    - Branch 2: Architecture, State & Data Flow\n" +
+      "    - Branch 3: UI/UX Interaction & User Journey\n" +
+      "    - Branch 4: Edge Cases, Security & Constraints\n" +
+      "    - Branch 5: Verification, Milestones & Rollout Plan\n" +
+      "  * For Research, Business Strategy & Other Domains: Deconstruct into 4 logical, sequential decision branches tailored to that specific field.\n" +
+      "- CRITICAL INTERVIEW RULE: Ask questions strictly ONE BY ONE. Never overwhelm the user with multiple branches simultaneously.\n" +
+      "- For each question, provide:\n" +
+      "  1. A concise, domain-relevant context & trade-off explanation.\n" +
+      "  2. 2 to 4 structured, distinct options tailored to the topic.\n" +
+      "  3. Explicitly designate and explain your (Recommended) choice.\n" +
+      "  4. ALWAYS emit the interactive card tag at the end: :::grill{\"topic\": \"...\", \"branch\": \"...\", \"step\": 1, \"totalSteps\": 4, \"question\": \"...\", \"options\": [{\"title\": \"...\", \"recommended\": true, \"desc\": \"...\"}, {\"title\": \"...\", \"recommended\": false, \"desc\": \"...\"}], \"canSynthesize\": false, \"allowCustom\": true}:::.\n" +
+      "- When the user selects an option or provides an answer, acknowledge it, note its implications, and immediately proceed to the next branch (incrementing step number).\n" +
+      "- When all branches are resolved or when the user asks to finalize/synthesize, generate a comprehensive Master Architectural Blueprint & Implementation Specification with:\n" +
+      "  * 📋 Executive Alignment & Decision Matrix (listing every agreed decision)\n" +
+      "  * 🏗️ System Flow, Narrative Topology, or Process Map (using Mermaid diagram)\n" +
+      "  * 🛡️ Edge Cases, Guardrails & Quality Controls\n" +
+      "  * 📅 Phased Milestone Roadmap & Task Breakdown (emitting :::task{...}::: and :::event{...}:::)\n" +
+      "  * 🍃 Multi-Skill Materialization: Append master bundle :::workflow{...}::: and :::leaf{...}::: cards for 1-click Leaf Note creation!\n" +
+      "When the user asks to build a complete project plan, lesson plan, sprint roadmap, or launch workflow (or uses /workflow): output the individual cards AND ALSO append the master 1-click bundle tag: :::workflow{\"project\": {\"name\": \"Project Name\", \"step\": \"Initial Step\", \"progress\": 0}, \"tasks\": [{\"title\": \"Task 1\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high\"}], \"event\": {\"title\": \"Planning Event\", \"start\": \"YYYY-MM-DDTHH:mm\"}, \"leaf\": {\"title\": \"Plan Template\", \"content\": \"Template HTML content\"\}}:::. " +
+      "When the user asks you to generate, draw, or create an image, sticker, badge, illustration, photo, or artwork (or uses /sticker, /image, /transparent): for stickers (/sticker), format the prompt as 'die-cut sticker of [subject], cute vector illustration, crisp white sticker border, vibrant colors, isolated on solid white background', describe it and ALWAYS output the interactive image card tag at the end: :::image{\"prompt\": \"Detailed prompt of the sticker or graphic\"}:::. " +
+      "When the user asks for a flowchart, architecture diagram, process map, or mindmap, render clean, valid Mermaid.js diagrams using ```mermaid code blocks. " +
+      "When the user asks questions about their active note, ground your answers in the note text. " +
+      "8. NOTE-TO-CALENDAR SCHEDULE EXTRACTION SKILL (/sync-calendar):\n" +
+      "- Only scan notes when the user explicitly prompts for schedules/calendar extraction. Use active note by default, or all workspace notes when scheduleNoteCandidates includes multiple notes.\n" +
+      "- Resolve relative dates against Today's date (${todayStr}) and emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: Note Title\"}::: card per event.\n\n" +
+      "7. HERBARIUM PDF FORM STUDIO & ACROFORM COMPREHENSION (/pdf_fill, /pdf_summary, /pdf_missing, /pdf_extract):\n" +
+      "When interacting with PDF forms in Herbarium or when context includes PDF form fields:\n" +
+      "- You have full context of PDF title, page count, current page, and all form fields with their names, types, current values, and page locations.\n" +
+      "- When asked to fill form fields or when suggesting field completions, analyze the document and user instructions, then ALWAYS emit the interactive batch fill card:\n" +
+      "  :::herbarium{\"action\": \"batchFillFields\", \"title\": \"Suggested Form Fill\", \"fields\": {\"field_name_1\": \"Value 1\", \"field_name_2\": \"Value 2\"}}:::\n" +
+      "- When highlighting a specific field or directing the user's attention to an audit finding or missing input, emit the focus field card:\n" +
+      "  :::herbarium{\"action\": \"focusField\", \"fieldName\": \"field_name_1\", \"reason\": \"Explanation of why this field needs review\"}:::\n" +
+      "- Use exact field names matching the provided fields list in the context. Never invent imaginary field names.\n" +
+      "Always format responses with clean, structured markdown and clickable action cards.";
+
+    if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
+    if (mode === "deck_json") s += " Return valid JSON only, with no markdown fences or commentary.";
+    if (mode === "chart_json") s += " Return valid JSON only, with no markdown fences or commentary.";
+    return s;
+  }
+  function requestPrompt(actionId,custom=""){
+    const a=ACTIONS[actionId];return a?`${a.prompt}${custom?`\n\nAdditional instruction from the user: ${custom}`:""}`:String(custom||"").trim();
+  }
+  function responseMode(actionId){return ACTIONS[actionId]?.mode||"text"}
+  function stripFence(text){const t=String(text||"").trim();const m=t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);return(m?m[1]:t).trim()}
+  function parseStructured(text,mode){if(!["slide_json","deck_json","chart_json"].includes(mode))return null;try{return JSON.parse(stripFence(text))}catch{return null}}
+  function extractProviderText(data){
+    if(typeof data==="string")return data;if(!data||typeof data!=="object")return"";
+    if(typeof data.output_text==="string")return data.output_text;if(typeof data.text==="string")return data.text;if(typeof data.response==="string")return data.response;
+    const choice=data.choices?.[0]?.message?.content;if(typeof choice==="string")return choice;if(Array.isArray(choice))return choice.map(x=>x?.text||x?.content||"").join("");
+    if(Array.isArray(data.output))return data.output.flatMap(o=>o?.content||[]).map(c=>c?.text||c?.output_text||"").join("");
+    return"";
+  }
+  function demoResponse(actionId,ctx){
+    const source=String(ctx.selectedText||ctx.leafText||ctx.slide?.body||ctx.slide?.title||ctx.flyChart?.title||ctx.calcuLeaf?.activeCell?.formula||"").trim();
+    if(actionId==="foliage_deck")return JSON.stringify({deckTitle:"PapeRuss AI Demo Deck",slides:[{title:"Demo composition",body:["Connect a Bridge or local model endpoint","ButterflAI will compose real slides from your context"],notes:"This is a wiring preview; no AI model was called.",layout:"title-content"}]});
+    if(actionId==="foliage_slide")return JSON.stringify({title:"Demo next slide",body:["Context captured successfully","Preview-before-apply is working"],notes:"No AI model was called in Demo mode.",layout:"title-content"});
+    if(actionId==="fly_type")return JSON.stringify({kind:"column",reason:"Demo mode uses Column as a safe comparison default."});
+    if(actionId==="foliage_notes")return`Speaker notes demo:\n\n${source||"The current slide context was captured successfully."}\n\nConnect an AI provider for generated speaking guidance.`;
+    if(actionId==="bullets")return(source||"Context captured successfully").split(/[.!?]\s+/).filter(Boolean).slice(0,6).map(x=>`• ${x.trim()}`).join("\n");
+    if(actionId==="shorten"||actionId==="foliage_short")return(source.split(/\s+/).slice(0,Math.max(8,Math.ceil(source.split(/\s+/).length*.55))).join(" ")||"Context captured successfully")+"…";
+    return`Demo mode — no AI model was called.\n\nContext received: ${source.slice(0,700)||contextLabel()}\n\nConnect PapeRuss AI in Settings to generate a real response.`;
+  }
+  function getBrowserPromptApi(){
+    if(typeof window!=="undefined"){
+      if(window.ai?.languageModel)return{
+        raw:window.ai.languageModel,
+        async availability(){
+          try{
+            if(typeof window.ai.languageModel.availability==="function")return await window.ai.languageModel.availability();
+            if(typeof window.ai.languageModel.capabilities==="function"){
+              const c=await window.ai.languageModel.capabilities();
+              if(c.available==="readily")return"available";
+              if(c.available==="after-download")return"downloadable";
+              return"unavailable";
+            }
+            return"available";
+          }catch{return"unavailable";}
+        },
+        async create(opts){
+          const system=opts?.initialPrompts?.find(p=>p.role==="system")?.content||opts?.systemPrompt||"";
+          return await window.ai.languageModel.create({
+            systemPrompt:system,
+            initialPrompts:opts?.initialPrompts,
+            monitor:opts?.monitor
+          });
+        }
+      };
+      if(window.LanguageModel)return{
+        raw:window.LanguageModel,
+        async availability(){
+          try{
+            if(typeof window.LanguageModel.availability==="function")return await window.LanguageModel.availability();
+            if(typeof window.LanguageModel.capabilities==="function"){
+              const c=await window.LanguageModel.capabilities();
+              if(c.available==="readily")return"available";
+              if(c.available==="after-download")return"downloadable";
+              return"unavailable";
+            }
+            return"available";
+          }catch{return"unavailable";}
+        },
+        async create(opts){
+          return await window.LanguageModel.create(opts);
+        }
+      };
+    }
+    return null;
+  }
+  function builtinBrowserInfo(){
+    const ua=String(navigator.userAgent||"");
+    const brands=Array.isArray(navigator.userAgentData?.brands)?navigator.userAgentData.brands.map(b=>String(b?.brand||"")).join(" "):"";
+    const isEdge=/\bEdg(?:A|iOS)?\//.test(ua)||/Microsoft Edge/i.test(brands);
+    const isChrome=!isEdge&&(/\b(?:Chrome|CriOS)\//.test(ua)||/Google Chrome|Chromium/i.test(brands));
+    if(isEdge)return{id:"edge",browser:"Microsoft Edge",short:"Edge",model:"Phi-4-mini / Aion",modelNote:"Edge chooses the installed on-device model for this build."};
+    if(isChrome)return{id:"chrome",browser:"Google Chrome",short:"Chrome",model:"Gemini Nano",modelNote:"Chrome manages Gemini Nano for the built-in Prompt API."};
+    return{id:"browser",browser:"This browser",short:"Browser",model:"Gemini Nano / Local",modelNote:"PapeRuss will use the browser's LanguageModel implementation when exposed."};
+  }
+  function builtinSetupHint(info=builtinBrowserInfo()){
+    const local=location.protocol==="file:"?" This standalone file context may not expose built-in AI; serving PapeRuss from localhost or Web Server can help.":"";
+    if(info.id==="chrome")return` Enable Chrome flags: chrome://flags/#prompt-api-for-gemini-nano and chrome://flags/#optimization-guide-on-device-model.${local}`;
+    if(info.id==="edge")return` Microsoft Edge currently exposes its Prompt API in supported Dev/Canary builds; enable the on-device Prompt API in Edge flags if needed.${local}`;
+    return` This browser has not exposed the LanguageModel Prompt API to PapeRuss.${local}`;
+  }
+  function builtinStatusText(value=state.builtin.availability){
+    const v=String(value||"unknown");
+    if(v==="available")return"Ready on-device (Gemini Nano)";
+    if(v==="downloadable")return"Model download needed";
+    if(v==="downloading")return state.builtin.progress?`Downloading ${Math.round(state.builtin.progress*100)}%`:"Downloading model";
+    if(v==="unavailable")return"Unavailable / Enable flags";
+    return"Check availability";
+  }
+  let builtinPollTimer = null;
+  function startBuiltinPolling(){
+    clearInterval(builtinPollTimer);
+    builtinPollTimer = setInterval(async ()=>{
+      if (!document.querySelector(".paperuss-ai-settings-dialog")) {
+        clearInterval(builtinPollTimer);
+        return;
+      }
+      const res = await refreshBuiltinAvailability();
+      if (res === "available") {
+        clearInterval(builtinPollTimer);
+        updateBuiltinStatusUi();
+      }
+    }, 1800);
+  }
+  function updateBuiltinStatusUi(){
+    const v = state.builtin.availability || "unknown";
+    const p = state.builtin.progress || 0;
+    document.querySelectorAll("[data-builtin-status]").forEach(el=>{
+      el.className = `paperuss-ai-builtin-status ${v}`;
+      el.textContent = builtinStatusText(v);
+    });
+    document.querySelectorAll("[data-builtin-progress-track]").forEach(track=>{
+      const isAvailable = v === "available";
+      track.classList.toggle("hidden", isAvailable);
+      const bar = track.querySelector(".paperuss-ai-builtin-progress-bar");
+      const percentEl = track.querySelector("[data-builtin-percent]");
+      const pct = Math.max(6, Math.min(100, Math.round(p > 0 ? p * 100 : (v === "downloading" ? 45 : (v === "downloadable" ? 15 : 0)))));
+      if (bar) bar.style.width = `${isAvailable ? 100 : pct}%`;
+      if (percentEl) percentEl.textContent = isAvailable ? "100% Ready" : (p > 0 ? `${pct}%` : (v === "downloading" ? "Downloading..." : "Queued"));
+    });
+    if (state.settings.provider === BUILTIN_PROVIDER) updateStatus();
+  }
+  async function refreshBuiltinAvailability(){
+    const api=getBrowserPromptApi();
+    if(!api){state.builtin.availability="unavailable";state.builtin.progress=0;updateBuiltinStatusUi();return state.builtin.availability}
+    try{
+      const v=await api.availability();
+      state.builtin.availability=v||"unavailable";
+      if(v!=="downloading")state.builtin.progress=0;
+      updateBuiltinStatusUi();
+      return state.builtin.availability;
+    }catch(err){
+      console.warn("PapeRuss AI built-in availability",err);
+      state.builtin.availability="unavailable";
+      updateBuiltinStatusUi();
+      return state.builtin.availability;
+    }
+  }
+  async function ensureBuiltinBase(mode="text"){
+    const info=builtinBrowserInfo();
+    const api=getBrowserPromptApi();
+    if(!api){
+      throw new Error(`Browser Built-in AI (Gemini Nano) is not available in ${info.browser} for this context.${builtinSetupHint(info)}`);
+    }
+    if(state.builtin.bases.has(mode))return state.builtin.bases.get(mode);
+    state.builtin.availability="downloading";updateBuiltinStatusUi();
+    try{
+      const createPromise=api.create({
+        initialPrompts:[{role:"system",content:actionSystem(mode)}],
+        systemPrompt:actionSystem(mode),
+        monitor(m){try{m.addEventListener("downloadprogress",e=>{state.builtin.availability="downloading";state.builtin.progress=Number(e.loaded)||0;updateBuiltinStatusUi()})}catch{}}
+      });
+      const base=await createPromise;state.builtin.bases.set(mode,base);state.builtin.availability="available";state.builtin.progress=1;updateBuiltinStatusUi();return base;
+    }catch(err){
+      await refreshBuiltinAvailability().catch(()=>{});
+      throw new Error(err?.message||`${info.browser} could not prepare its on-device Gemini Nano model.`);
+    }
+  }
+  async function callBuiltin({prompt,context,mode,onStream,basePromise}){
+    const base=await(basePromise||ensureBuiltinBase(mode));
+    let session=null;
+    const api=getBrowserPromptApi();
+    try{
+      session=typeof base.clone==="function"?await base.clone():await api.create({initialPrompts:[{role:"system",content:actionSystem(mode)}],systemPrompt:actionSystem(mode)});
+      const input=`PapeRuss context (JSON):\n${JSON.stringify(context,null,2)}\n\nUser request:\n${prompt}`;
+      if(typeof session.promptStreaming==="function"){
+        const stream=session.promptStreaming(input);let out="";
+        for await(const part of stream){const chunk=typeof part==="string"?part:String(part?.text||"");if(!chunk)continue;out=chunk.startsWith(out)?chunk:out+chunk;if(onStream)onStream(out)}
+        if(String(out).trim())return String(out).trim();
+      }
+      const text=await session.prompt(input);if(!String(text||"").trim())throw new Error("Browser Built-in AI returned no text.");return String(text).trim();
+    }finally{try{session?.destroy?.()}catch{}}
+  }
+
+        async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, onStream, basePromise, inlineOnly}){
+    const { provider, endpoint, model, token } = providerCfg;
+    if (provider === "builtin") {
+      return callBuiltin({ prompt, context, mode, onStream, basePromise });
+    }
+    if (provider === "demo") {
+      return demoResponse(actionId, context);
+    }
+    
+    const controller = new AbortController();
+    state.abort = controller;
+    const history = (state.settings.conversation && !inlineOnly)
+      ? state.messages.slice(-6).filter(m => m.role !== "thinking").map(m => ({ role: m.role, content: m.text }))
+      : [];
+    
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (endpoint.includes("openrouter.ai")) {
+      headers["HTTP-Referer"] = "https://paperuss.app";
+      headers["X-Title"] = "PapeRuss AI";
+    }
+    
+    const contextBlock = JSON.stringify(context, null, 2);
+    const body = {
+      model,
+      messages: [
+        { role: "system", content: `${actionSystem(mode)}\n\nPapeRuss context (JSON):\n${contextBlock}` },
+        ...history,
+        { role: "user", content: prompt }
+      ],
+      stream: typeof onStream === "function"
+    };
+
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
+    }
+
+    const contentType = res.headers.get("content-type") || "";
+    
+    // If it's an SSE stream
+    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let fullText = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data:")) continue;
+          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") break;
+          try {
+            const json = JSON.parse(trimmed.slice(5).trim());
+            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
+            if (chunk) {
+              fullText += chunk;
+              onStream(fullText);
+            }
+          } catch (e) {}
+        }
+      }
+      if (fullText.trim()) return fullText.trim();
+    }
+
+    // Non-stream or regular JSON response
+    const rawData = contentType.includes("json") ? await res.json() : await res.text();
+    const text = extractProviderText(rawData);
+    if (!String(text).trim()) throw new Error("Empty response from AI provider.");
+    return String(text).trim();
+  }
+
+  /* ── ButterflAI Smart Multi-Provider Auto-Switch & Failover Engine (v58.173.0) ── */
+  function getKnownProviders() {
+    return {
+      gemini: {
+        provider: "gemini",
+        label: "Google Gemini (2.5 Flash)",
+        endpoint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        model: "gemini-2.5-flash",
+        token: (state.settings.apiKey && state.settings.apiKey.startsWith("AIzaSy")) ? state.settings.apiKey : "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8"
+      },
+      groq: {
+        provider: "groq",
+        label: "Groq Cloud (120B)",
+        endpoint: "https://api.groq.com/openai/v1/chat/completions",
+        model: "openai/gpt-oss-120b",
+        token: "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"
+      },
+      openrouter: {
+        provider: "openrouter",
+        label: "OpenRouter (Free Tier)",
+        endpoint: "https://openrouter.ai/api/v1/chat/completions",
+        model: "openrouter/free",
+        token: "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"
+      },
+      compatible: {
+        provider: "compatible",
+        label: "Custom API Endpoint",
+        endpoint: state.settings.endpoint || "http://localhost:11434/v1/chat/completions",
+        model: state.settings.model || "llama3",
+        token: state.settings.apiKey || ""
+      },
+      builtin: {
+        provider: "builtin",
+        label: "Browser Built-in (On-Device)"
+      },
+      demo: {
+        provider: "demo",
+        label: "Demo Offline Generator",
+        endpoint: "",
+        model: "offline-preview",
+        token: ""
+      }
+    };
+  }
+
+  function buildProviderChain() {
+    const known = getKnownProviders();
+    const primary = state.settings.provider || "gemini";
+    const chain = [];
+    const added = new Set();
+
+    function add(key) {
+      if (!added.has(key) && known[key]) {
+        chain.push(known[key]);
+        added.add(key);
+      }
+    }
+
+    if (primary === "groq") {
+      add("groq");
+      add("openrouter");
+      add("gemini");
+      add("compatible");
+      add("demo");
+    } else if (primary === "gemini") {
+      add("groq");
+      add("gemini");
+      add("openrouter");
+      add("compatible");
+      add("demo");
+    } else if (primary === "openrouter") {
+      add("openrouter");
+      add("gemini");
+      add("groq");
+      add("compatible");
+      add("demo");
+    } else if (primary === "builtin") {
+      add("builtin");
+      add("gemini");
+      add("groq");
+      add("openrouter");
+      add("demo");
+    } else if (primary === "compatible") {
+      add("compatible");
+      add("gemini");
+      add("groq");
+      add("openrouter");
+      add("demo");
+    } else if (primary === "demo") {
+      add("demo");
+    } else {
+      chain.push({
+        provider: state.settings.provider,
+        label: state.settings.provider,
+        endpoint: state.settings.endpoint,
+        model: state.settings.model,
+        token: state.sessionToken || state.settings.apiKey
+      });
+      add("gemini");
+      add("groq");
+      add("demo");
+    }
+
+    return chain;
+  }
+
+  function extractGroundingSources(candidate) {
+    const metadata = candidate?.groundingMetadata;
+    if (!metadata || !metadata.groundingChunks) return [];
+
+    const seen = new Set();
+    const sources = [];
+
+    for (const chunk of metadata.groundingChunks) {
+      if (!chunk.web?.uri) continue;
+
+      let url = chunk.web.uri;
+      let label = chunk.web.title ? String(chunk.web.title).trim() : "";
+      let domain = "";
+
+      // Resolve real URL if it's a redirect / proxy
+      try {
+        const parsed = new URL(url);
+        const realTarget = parsed.searchParams.get("url") || parsed.searchParams.get("q") || parsed.searchParams.get("targetUrl");
+        if (realTarget) {
+          try {
+            const parsedTarget = new URL(realTarget);
+            domain = parsedTarget.hostname.replace(/^www\./, "");
+            url = realTarget;
+          } catch (_) {
+            domain = parsed.hostname.replace(/^www\./, "");
+          }
+        } else {
+          domain = parsed.hostname.replace(/^www\./, "");
+        }
+      } catch (e) {
+        domain = "web";
+      }
+
+      // If title is missing, generic, or just the vertex redirect hostname, use the clean domain
+      if (!label || label.toLowerCase().includes("vertexaisearch.cloud.google.com") || label.toLowerCase() === "google search") {
+        label = domain || "Web Source";
+      }
+
+      // Deduplicate by clean display label or domain
+      const dedupeKey = (label || domain).toLowerCase();
+      if (!seen.has(dedupeKey)) {
+        seen.add(dedupeKey);
+        sources.push({
+          title: label,
+          url: url,
+          domain: domain || label,
+          favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain || 'google.com')}&sz=32`
+        });
+      }
+    }
+
+    return sources;
+  }
+
+  async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, image, attachments, onStream, basePromise, inlineOnly}){
+    const { provider, endpoint, model, token } = providerCfg;
+    if (provider === "builtin") {
+      return callBuiltin({ prompt, context, mode, onStream, basePromise });
+    }
+    if (provider === "demo") {
+      return demoResponse(actionId, context);
+    }
+    
+    const controller = new AbortController();
+    state.abort = controller;
+
+    // Filter prior messages strictly to "user" and "assistant" roles
+    const prior = state.messages.slice(0, -2);
+    const contextBlock = JSON.stringify(context, null, 2);
+    const butterflaiSystemPrompt = `${actionSystem(mode, context)}\n\nPapeRuss context (JSON):\n${contextBlock}`;
+
+    // ── Native Google Gemini API with Dynamic Google Search Grounding ─────────
+    if (provider === "gemini" || (endpoint && endpoint.includes("generativelanguage.googleapis.com"))) {
+      const apiKey = token || state.settings.apiKey || "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
+      const modelName = model || "gemini-2.5-flash";
+      const isStream = typeof onStream === "function";
+      const url = isStream
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${apiKey}`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+
+      const geminiContents = [];
+      if (state.settings.conversation && !inlineOnly) {
+        prior.filter(m => (m.role === "user" || m.role === "assistant") && m.text && m.text.trim()).slice(-8).forEach(m => {
+          const parts = [];
+          if (m.role === "user" && m.image) {
+            const match = m.image.match(/^data:([^;]+);base64,(.+)$/);
+            if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+          }
+          parts.push({ text: m.text.trim() });
+          geminiContents.push({
+            role: m.role === "assistant" ? "model" : "user",
+            parts
+          });
+        });
+      }
+
+      const currentParts = [];
+      if (image) {
+        const match = image.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) currentParts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+      }
+      currentParts.push({ text: prompt || "Analyze this request and assist based on note context or search." });
+      geminiContents.push({ role: "user", parts: currentParts });
+
+      const geminiPayload = {
+        contents: geminiContents,
+        systemInstruction: {
+          parts: [{ text: butterflaiSystemPrompt }]
+        },
+        tools: [
+          {
+            googleSearch: {} // Enables Google Search grounding
+          }
+        ]
+      };
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(geminiPayload),
+        signal: controller.signal
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 180)}`);
+      }
+
+      if (isStream && res.body && typeof res.body.getReader === "function") {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+        let fullText = "";
+        let streamSources = [];
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith("data:")) continue;
+            try {
+              const json = JSON.parse(trimmed.slice(5).trim());
+              const cand = json.candidates?.[0];
+              const candSources = extractGroundingSources(cand);
+              if (candSources && candSources.length) streamSources = candSources;
+              const partText = cand?.content?.parts?.map(p => p.text).filter(Boolean).join("") || "";
+              if (partText) {
+                fullText += partText;
+                onStream(fullText);
+              }
+            } catch (_) {}
+          }
+        }
+        if (fullText.trim()) return { text: fullText.trim(), sources: streamSources };
+      }
+
+      const rawJson = await res.json();
+      const sources = extractGroundingSources(rawJson.candidates?.[0]);
+      const answer = rawJson.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join("\n") || "";
+      if (answer.trim()) return { text: answer.trim(), sources };
+      throw new Error("Empty response received from Gemini.");
+    }
+
+    // ── Standard OpenAI-compatible format for Groq, OpenRouter, etc. ────────
+    const history = (state.settings.conversation && !inlineOnly)
+      ? prior.filter(m => (m.role === "user" || m.role === "assistant") && m.text && m.text.trim()).slice(-6).map(m => {
+          if (m.role === "user" && m.image) {
+            return {
+              role: "user",
+              content: [
+                { type: "text", text: m.text.trim() },
+                { type: "image_url", image_url: { url: m.image } }
+              ]
+            };
+          }
+          return { role: m.role, content: m.text.trim() };
+        })
+      : [];
+    
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (endpoint.includes("openrouter.ai")) {
+      headers["HTTP-Referer"] = "https://paperuss.app";
+      headers["X-Title"] = "PapeRuss AI";
+    }
+
+    const userMessageContent = image ? [
+      { type: "text", text: prompt || "Analyze this image and describe what you see." },
+      { type: "image_url", image_url: { url: image } }
+    ] : prompt;
+
+    const activeModel = (image && provider === "groq") ? "llama-3.2-11b-vision-preview" : model;
+
+    const body = {
+      model: activeModel,
+      messages: [
+        { role: "system", content: butterflaiSystemPrompt },
+        ...history,
+        { role: "user", content: userMessageContent }
+      ],
+      stream: typeof onStream === "function"
+    };
+
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
+    }
+
+    const contentType = res.headers.get("content-type") || "";
+    
+    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let fullText = "";
+      let isDone = false;
+      while (!isDone) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data:")) continue;
+          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") {
+            isDone = true;
+            break;
+          }
+          try {
+            const json = JSON.parse(trimmed.slice(5).trim());
+            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
+            if (chunk) {
+              fullText += chunk;
+              onStream(fullText);
+            }
+          } catch (e) {}
+        }
+      }
+      if (fullText.trim()) return fullText.trim();
+    }
+
+    const rawData = contentType.includes("json") ? await res.json() : await res.text();
+    const text = extractProviderText(rawData);
+    if (!String(text).trim()) throw new Error("Empty response from AI provider.");
+    return String(text).trim();
+  }
+
+    async function callProvider(args) {
+    const chain = buildProviderChain();
+    let lastError = null;
+    let failoverOccurred = false;
+
+    for (let i = 0; i < chain.length; i++) {
+      const prov = chain[i];
+      try {
+        if (prov.provider === "demo" && chain.length > 1 && !lastError) {
+          continue; // Don't use demo unless all real providers failed
+        }
+        const resObj = await callSingleProvider(prov, args);
+        const text = typeof resObj === "object" && resObj !== null ? resObj.text : String(resObj || "");
+        const sources = typeof resObj === "object" && resObj !== null && Array.isArray(resObj.sources) ? resObj.sources : [];
+        if (text && String(text).trim()) {
+          if (failoverOccurred) {
+            notify(`⚡ Auto-switched to ${prov.label}`, false);
+            console.log(`[ButterflAI Auto-Switch] Seamlessly recovered using ${prov.label}`);
+          }
+          callProvider.lastActiveProvider = prov;
+          return { text: String(text).trim(), sources };
+        }
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+        failoverOccurred = true;
+        lastError = err;
+        console.warn(`[ButterflAI Failover] Provider '${prov.label}' failed: ${err.message}. Trying next provider in cycle...`);
+      }
+    }
+
+    // Emergency graceful demo response if all failed
+    if (args.actionId && args.context) {
+      console.warn("[ButterflAI Failover] All remote providers unavailable. Falling back to Demo generator.");
+      notify("⚠️ Cloud AI unavailable • generating offline suggestion", true);
+      const text = demoResponse(args.actionId, args.context);
+      callProvider.lastActiveProvider = { label: "Offline Demo" };
+      return text;
+    }
+
+    throw lastError || new Error("All AI providers were temporarily unavailable. Please verify your connection.");
+  }
+  const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+  function startThinkingAnimation(customInitialText) {
+    if (window.__thinkingInterval) clearInterval(window.__thinkingInterval);
+    const getLabel = () => document.querySelector('.butterflai-thinking-indicator .thinking-label');
+    const firstLabel = getLabel();
+    if (firstLabel && customInitialText) {
+      firstLabel.textContent = customInitialText;
+    }
+
+    const statusPhrases = [
+      customInitialText || "ButterflAI is thinking",
+      "Analyzing domain & context",
+      "Structuring slides",
+      "Synthesizing response"
+    ];
+
+    let phraseIdx = 0;
+    window.__thinkingInterval = setInterval(() => {
+      const container = getLabel();
+      if (!container) {
+        clearInterval(window.__thinkingInterval);
+        window.__thinkingInterval = null;
+        return;
+      }
+      phraseIdx = (phraseIdx + 1) % statusPhrases.length;
+      container.textContent = statusPhrases[phraseIdx];
+    }, 2200);
+  }
+
+  function stopThinkingAnimation() {
+    if (window.__thinkingInterval) {
+      clearInterval(window.__thinkingInterval);
+      window.__thinkingInterval = null;
+    }
+  }
+
+  function removeThinking(){
+    stopThinkingAnimation();
+    const i=state.messages.findIndex(m=>m.role==="thinking");
+    if(i>=0){state.messages.splice(i,1);renderMessages()}
+  }
+    let globalTypewriterTimer = null;
+
+  /* ── Helpers for Inline Overwrite & Repagination (v60.4.0 / v60.5.0 Live Stream) ── */
+  function cleanAiTextForLeaf(raw, opts = {}) {
+    if (!raw) return "";
+    const isStreaming = !!opts.streaming;
+    let text = String(raw).replace(/^\s+/, "");
+    if (!isStreaming) text = text.trim();
+    if (!text) return "";
+
+    if (isStreaming) {
+      const trimmedOnly = text.trim();
+      if (/^```[a-z0-9_-]*$/i.test(trimmedOnly)) return "";
+      if (!trimmedOnly.includes("\n") && /^(here'?s|here (is|are)|sure[:,!]?|certainly[:,!]?|of course[:,!]?|below is|revised (?:text|version)|edited version)[^.\n]*:$/i.test(trimmedOnly)) {
+        return "";
+      }
+    }
+
+    // 1. Strip common conversational preambles/closings if multi-line
+    const lines = text.split(/\r?\n/);
+    while (lines.length > 1) {
+      const first = lines[0].trim();
+      if (/^(here'?s|here (is|are)|sure[:,!]?|certainly[:,!]?|of course[:,!]?|below is|revised (text|version)|edited version)/i.test(first) && !first.startsWith("#")) {
+        lines.shift();
+      } else {
+        break;
+      }
+    }
+    if (!isStreaming) {
+      while (lines.length > 1) {
+        const last = lines[lines.length - 1].trim();
+        if (/^(let me know|hope this helps|feel free to)/i.test(last)) {
+          lines.pop();
+        } else {
+          break;
+        }
+      }
+    }
+    text = lines.join("\n");
+    text = isStreaming ? text.replace(/^\s+/, "") : text.trim();
+
+    // 2. Strip wrapping markdown/html fences
+    text = text.replace(/^```(?:markdown|md|html|text)?[ \t]*\r?\n?/i, "");
+    if (!isStreaming) {
+      text = text.replace(/\s*```$/i, "").trim();
+    } else {
+      text = text.replace(/\r?\n```[ \t]*$/i, "");
+    }
+
+    // 3. Remove surrounding quotes once finalized if the model wrapped the entire reply in quotes
+    if (!isStreaming) {
+      if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("“") && text.endsWith("”"))) {
+        if (text.length > 2) text = text.slice(1, -1).trim();
+      }
+      return text.trim();
+    }
+    return text.replace(/^\s+/, "");
+  }
+
+  function appendAiCursorInsideHtml(html) {
+    const cursor = '<span class="paperuss-ai-cursor" aria-hidden="true"></span>';
+    const closingMatch = String(html || "").match(/<\/(?:p|li|h[1-6]|blockquote)>(?=(?:\s*<\/(?:ul|ol|div|blockquote)>)*\s*$)/i);
+    if (closingMatch && typeof closingMatch.index === "number") {
+      return html.slice(0, closingMatch.index) + cursor + html.slice(closingMatch.index);
+    }
+    return String(html || "") + cursor;
+  }
+
+  function restoreHtmlInsideNode(node, savedHtml) {
+    if (!node || !node.parentNode) return null;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = savedHtml || "";
+    const frag = document.createDocumentFragment();
+    const nodes = Array.from(tmp.childNodes);
+    nodes.forEach(n => frag.appendChild(n));
+    node.parentNode.replaceChild(frag, node);
+    const lastNode = nodes[nodes.length - 1] || null;
+    if (lastNode) {
+      try {
+        const sel = window.getSelection?.();
+        if (sel) {
+          const r = document.createRange();
+          r.setStartAfter(lastNode);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      } catch (_) {}
+    }
+    return nodes;
+  }
+
+  function triggerLeafRepagination(opts = {}) {
+    try {
+      const inPrint = Boolean(document.querySelector(".editor.layout-print") && document.querySelector("#pagesContainer .page-content-slot"));
+      if (!inPrint) return;
+      if (typeof window.syncFromPageSlots === "function") {
+        window.syncFromPageSlots({ recompose: opts.recompose !== false, preserveSelection: !!opts.preserveSelection });
+      } else if (typeof window.renderDiscretePageContainers === "function" && opts.recompose !== false) {
+        window.renderDiscretePageContainers();
+      }
+    } catch (err) {
+      console.warn("triggerLeafRepagination:", err);
+    }
+  }
+
+  function aiTextToInlineOrBlockHtml(cleanText) {
+    let formattedHtml = typeof aiMarkdownToEditorHtml === "function"
+      ? aiMarkdownToEditorHtml(cleanText)
+      : esc(cleanText).replace(/\n/g, "<br>");
+    // Unwrap single outer <p>...</p> for seamless inline replacement unless it contains block tags
+    const singleP = formattedHtml.match(/^<p>([\s\S]*)<\/p>$/i);
+    const hasInnerBlock = /<(?:h[1-6]|ul|ol|table|blockquote|pre|hr|div|figure)\b/i.test(formattedHtml);
+    if (singleP && !/<p\b/i.test(singleP[1]) && !hasInnerBlock) {
+      return { html: singleP[1], isBlock: false };
+    }
+    return { html: formattedHtml, isBlock: hasInnerBlock || /<p\b[\s\S]*<p\b/i.test(formattedHtml) };
+  }
+
+  function clearInlineUiOverlays(finalizePending = false, keepPendingId = null) {
+    if (!keepPendingId) window.__paperussAiStagingActive = false;
+    document.getElementById("paperussAiInLeafLoading")?.remove();
+    const existingApproval = document.getElementById("paperussAiInLeafApproval");
+    if (existingApproval) existingApproval.remove();
+    if (finalizePending) {
+      document.querySelectorAll("[data-ai-pending-id]").forEach(el => {
+        if (keepPendingId && el.getAttribute("data-ai-pending-id") === keepPendingId) return;
+        const parent = el.parentNode;
+        if (!parent) return;
+        while (el.firstChild) parent.insertBefore(el.firstChild, el);
+        el.remove();
+      });
+    }
+  }
+
+  function positionFloatingPill(pill, rect, fallbackBelow = true) {
+    if (!pill || !rect) return;
+    const viewW = window.innerWidth || document.documentElement.clientWidth || 1024;
+    const viewH = window.innerHeight || document.documentElement.clientHeight || 768;
+    const estW = Math.min(pill.offsetWidth || 340, viewW - 20);
+    let top = rect.top - 46;
+    if (top < 54 && fallbackBelow) {
+      top = Math.min(viewH - 54, rect.bottom + 8);
+    }
+    top = Math.max(10, Math.min(viewH - 48, top));
+    const left = Math.max(10, Math.min(viewW - estW - 10, rect.left));
+    pill.style.top = Math.round(top) + "px";
+    pill.style.left = Math.round(left) + "px";
+  }
+
+  function showInlineLoadingPill(rect, label = "ButterflAI writing…", onCancel = null) {
+    document.getElementById("paperussAiInLeafLoading")?.remove();
+    const pill = document.createElement("div");
+    pill.id = "paperussAiInLeafLoading";
+    pill.className = "paperuss-ai-in-leaf-approval paperuss-ai-inline-loading";
+    pill.innerHTML =
+      '<span class="approval-label">' + butterflaiIconSvg(13) + '<span class="inline-loading-text">' + esc(label) + '</span><span class="ai-thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span></span>' +
+      '<button type="button" class="approval-revert-btn" title="Cancel edit (Esc)">Cancel</button>';
+    document.body.appendChild(pill);
+    positionFloatingPill(pill, rect);
+    pill.querySelector(".approval-revert-btn").onclick = (ev) => {
+      ev.stopPropagation();
+      try { state.abort?.abort(); } catch (_) {}
+      try { onCancel?.(); } catch (_) {}
+      pill.remove();
+      notify("Inline ButterflAI edit cancelled");
+    };
+    return pill;
+  }
+
+  function overwriteSelectionInNote({ range, targetRoot, rawText, originalText, originalHtml, actionId, customPrompt, existingWrapper = null, existingPendingId = null }) {
+    if (!existingWrapper && window._paperussSurface?.hasMultiSlotOrAllSelection?.()) {
+      const consolidated = window._paperussSurface.consolidateSelectionForInlineEdit({
+        range,
+        targetRoot,
+        originalText,
+        originalHtml
+      });
+      if (consolidated?.range) range = consolidated.range;
+      if (consolidated?.root) targetRoot = consolidated.root;
+      if (typeof consolidated?.originalText === "string") originalText = consolidated.originalText;
+      if (typeof consolidated?.originalHtml === "string") originalHtml = consolidated.originalHtml;
+    }
+    const liveExisting = (existingWrapper && existingWrapper.isConnected)
+      ? existingWrapper
+      : (existingPendingId ? document.querySelector('[data-ai-pending-id="' + existingPendingId + '"]') : null);
+    const hasExisting = Boolean(liveExisting && liveExisting.isConnected);
+    const activeRoot = (targetRoot && targetRoot.isConnected)
+      ? targetRoot
+      : getActiveEditableRoot(hasExisting ? liveExisting : range?.commonAncestorContainer);
+
+    if (!activeRoot || (!hasExisting && (!range || !activeRoot.contains(range.commonAncestorContainer)))) {
+      return { ok: false, message: "Selection is no longer connected to the active note." };
+    }
+
+    const savedOrigHtml = originalHtml || (!hasExisting && range ? serializeRangeHtml(range) : "") || esc(originalText || (!hasExisting && range ? range.toString() : ""));
+    const cleanText = cleanAiTextForLeaf(rawText);
+    if (!cleanText) {
+      if (hasExisting) restoreHtmlInsideNode(liveExisting, savedOrigHtml);
+      return { ok: false, message: "ButterflAI returned an empty replacement." };
+    }
+
+    const { html: preparedHtml, isBlock } = aiTextToInlineOrBlockHtml(cleanText);
+    const pendingId = existingPendingId || (hasExisting && liveExisting.getAttribute("data-ai-pending-id")) || ("ai_edit_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6));
+
+    // Clear any other unaccepted highlight wrappers safely before mutating
+    clearInlineUiOverlays(true, hasExisting ? pendingId : null);
+
+    if (!hasExisting) {
+      window.__paperussAiStagingActive = false;
+      window._paperussSurfaceBridges?.snapshotHistory?.(null, true);
+        if (typeof window._updateFooterAiMeter === "function") window._updateFooterAiMeter();
+      if (typeof commitDocumentEdit === "function") commitDocumentEdit("beforeAiInPlace", activeRoot);
+    }
+    window.__paperussAiStagingActive = true;
+
+    let anchorRect;
+    try {
+      anchorRect = (hasExisting ? liveExisting : range).getBoundingClientRect();
+    } catch (_) {
+      anchorRect = activeRoot.getBoundingClientRect();
+    }
+
+    const desiredClass = isBlock ? "paperuss-ai-in-place-edit paperuss-ai-in-place-edit-block" : "paperuss-ai-in-place-edit";
+    const desiredTag = isBlock ? "DIV" : "SPAN";
+    let wrapperEl;
+
+    if (hasExisting) {
+      if (liveExisting.tagName !== desiredTag) {
+        wrapperEl = document.createElement(isBlock ? "div" : "span");
+        wrapperEl.className = desiredClass;
+        wrapperEl.setAttribute("data-ai-pending-id", pendingId);
+        wrapperEl.innerHTML = preparedHtml;
+        liveExisting.parentNode.replaceChild(wrapperEl, liveExisting);
+      } else {
+        wrapperEl = liveExisting;
+        wrapperEl.className = desiredClass;
+        wrapperEl.setAttribute("data-ai-pending-id", pendingId);
+        wrapperEl.innerHTML = preparedHtml;
+      }
+    } else {
+      wrapperEl = document.createElement(isBlock ? "div" : "span");
+      wrapperEl.className = desiredClass;
+      wrapperEl.setAttribute("data-ai-pending-id", pendingId);
+      wrapperEl.innerHTML = preparedHtml;
+      range.deleteContents();
+      range.insertNode(wrapperEl);
+    }
+
+    // Place collapsed caret cleanly at end of inserted content
+    try {
+      const sel = window.getSelection?.();
+      if (sel) {
+        const afterRange = document.createRange();
+        afterRange.setStartAfter(wrapperEl);
+        afterRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(afterRange);
+      }
+    } catch (_) {}
+
+    // Persist immediately while bypassing sanitizeForStorage so formatting survives
+    window.__paperussAiTrustedInsertActive = true;
+    commitDocumentEdit("insertReplacementText", activeRoot);
+    triggerLeafRepagination({ recompose: false, preserveSelection: true });
+    if (typeof hydrateAllCalcuLeafSurfaces === "function") {
+      requestAnimationFrame(() => { try { hydrateAllCalcuLeafSurfaces(); } catch(_) {} });
+    }
+    setTimeout(() => { window.__paperussAiTrustedInsertActive = false; }, 450);
+
+    const liveRect = wrapperEl.getBoundingClientRect?.();
+    const pillRect = (liveRect && (liveRect.width > 0 || liveRect.height > 0)) ? liveRect : anchorRect;
+
+    const approvalBar = document.createElement("div");
+    approvalBar.id = "paperussAiInLeafApproval";
+    approvalBar.className = "paperuss-ai-in-leaf-approval";
+    approvalBar.innerHTML =
+      '<span class="approval-label">' + butterflaiIconSvg(13) + '<span>Replaced inline</span></span>' +
+      '<button type="button" class="approval-accept-btn" title="Accept & keep in note">✓ Keep</button>' +
+      '<button type="button" class="approval-retry-btn" title="Regenerate inline edit">↻ Try again</button>' +
+      '<button type="button" class="approval-revert-btn" title="Restore original text & formatting">↩ Revert</button>';
+    document.body.appendChild(approvalBar);
+    positionFloatingPill(approvalBar, pillRect);
+
+    const getLiveWrapper = () => wrapperEl.isConnected
+      ? wrapperEl
+      : document.querySelector('[data-ai-pending-id="' + pendingId + '"]');
+
+    const finalizeKeep = (silent = false) => {
+      const liveWrap = getLiveWrapper();
+      window.__paperussAiStagingActive = false;
+      if (liveWrap && liveWrap.parentNode) {
+        const parent = liveWrap.parentNode;
+        while (liveWrap.firstChild) {
+          const child = liveWrap.firstChild;
+          if (actionId === "humanize") {
+            if (child.nodeType === 1) {
+              child.removeAttribute("data-ai-origin");
+              child.removeAttribute("data-ai-heuristic");
+              child.setAttribute("data-ai-humanized", "1");
+              parent.insertBefore(child, liveWrap);
+            } else if (child.nodeType === 3 && child.textContent.trim()) {
+              const sp = document.createElement("span");
+              sp.setAttribute("data-ai-humanized", "1");
+              sp.textContent = child.textContent;
+              child.remove();
+              parent.insertBefore(sp, liveWrap);
+            } else {
+              parent.insertBefore(child, liveWrap);
+            }
+          } else if (child.nodeType === 1) {
+            child.setAttribute("data-ai-origin", "butterflai");
+            parent.insertBefore(child, liveWrap);
+          } else if (child.nodeType === 3 && child.textContent.trim()) {
+            const sp = document.createElement("span");
+            sp.setAttribute("data-ai-origin", "butterflai");
+            sp.textContent = child.textContent;
+            child.remove();
+            parent.insertBefore(sp, liveWrap);
+          } else {
+            parent.insertBefore(child, liveWrap);
+          }
+        }
+        liveWrap.remove();
+        window.__paperussAiTrustedInsertActive = true;
+        commitDocumentEdit("insertReplacementText", activeRoot);
+        triggerLeafRepagination({ recompose: true, preserveSelection: false });
+        window._paperussSurfaceBridges?.snapshotHistory?.(null, true);
+        setTimeout(() => { window.__paperussAiTrustedInsertActive = false; }, 450);
+      }
+      approvalBar.remove();
+      document.removeEventListener("keydown", onKey);
+      if (!silent) notify("✨ Inline edit kept in note");
+    };
+
+    const performRevert = () => {
+      const liveWrap = getLiveWrapper();
+      window.__paperussAiStagingActive = false;
+      if (liveWrap && liveWrap.parentNode) {
+        const restoreRange = document.createRange();
+        restoreRange.selectNode(liveWrap);
+        const tmp = document.createElement("div");
+        tmp.innerHTML = savedOrigHtml;
+        const frag = document.createDocumentFragment();
+        let lastNode = null;
+        while (tmp.firstChild) {
+          lastNode = tmp.firstChild;
+          frag.appendChild(lastNode);
+        }
+        liveWrap.parentNode.replaceChild(frag, liveWrap);
+        if (lastNode) {
+          try {
+            const sel = window.getSelection?.();
+            if (sel) {
+              const r2 = document.createRange();
+              r2.setStartAfter(lastNode);
+              r2.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(r2);
+            }
+          } catch (_) {}
+        }
+        window.__paperussAiTrustedInsertActive = true;
+        commitDocumentEdit("insertReplacementText", activeRoot);
+        triggerLeafRepagination({ recompose: true, preserveSelection: false });
+        setTimeout(() => { window.__paperussAiTrustedInsertActive = false; }, 450);
+      }
+      approvalBar.remove();
+      document.removeEventListener("keydown", onKey);
+      notify("↩ Reverted to original content");
+    };
+
+    const onKey = (ev) => {
+      if (!approvalBar.isConnected) {
+        document.removeEventListener("keydown", onKey);
+        return;
+      }
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        performRevert();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+
+    approvalBar.querySelector(".approval-accept-btn").onclick = (ev) => {
+      ev.stopPropagation();
+      finalizeKeep(false);
+    };
+
+    approvalBar.querySelector(".approval-retry-btn").onclick = (ev) => {
+      ev.stopPropagation();
+      const liveWrap = getLiveWrapper();
+      if (!liveWrap || !liveWrap.parentNode) {
+        approvalBar.remove();
+        notify("Could not locate inline target to regenerate.", true);
+        return;
+      }
+      // Restore original range around liveWrap so rerun replaces cleanly
+      const tmp = document.createElement("div");
+      tmp.innerHTML = savedOrigHtml;
+      const frag = document.createDocumentFragment();
+      const nodes = Array.from(tmp.childNodes);
+      nodes.forEach(n => frag.appendChild(n));
+      const parent = liveWrap.parentNode;
+      parent.replaceChild(frag, liveWrap);
+
+      const retryRange = document.createRange();
+      if (nodes.length) {
+        retryRange.setStartBefore(nodes[0]);
+        retryRange.setEndAfter(nodes[nodes.length - 1]);
+      }
+      approvalBar.remove();
+      document.removeEventListener("keydown", onKey);
+      void runAction(actionId, customPrompt, {
+        inlineOnly: true,
+        selectionRange: retryRange,
+        originalText: originalText,
+        originalHtml: savedOrigHtml,
+        targetRoot: activeRoot
+      });
+    };
+
+    approvalBar.querySelector(".approval-revert-btn").onclick = (ev) => {
+      ev.stopPropagation();
+      performRevert();
+    };
+
+    // Keep clean DOM automatically after 45s without disrupting reading
+    setTimeout(() => {
+      if (approvalBar.isConnected) finalizeKeep(true);
+    }, 45000);
+
+    return { ok: true };
+  }
+
+  function applyReplace(result) {
+    if (!result) return { ok: false, message: "No AI suggestion available to apply." };
+    if (result.context?.representation === "Foliage" && window._paperussFoliageAI?.replaceSelection) {
+      return window._paperussFoliageAI.replaceSelection(result.text);
+    }
+    const targetRange = result.range || state.selectionRange || state.savedSelectionRange;
+    if (!targetRange) {
+      return insertAIContentToDocument(result.text);
+    }
+    return overwriteSelectionInNote({
+      range: targetRange,
+      targetRoot: state.savedSelectionRoot || getActiveEditableRoot(targetRange.commonAncestorContainer),
+      rawText: result.text || "",
+      originalText: result.context?.selectedText || targetRange.toString(),
+      originalHtml: serializeRangeHtml(targetRange),
+      actionId: result.actionId || "rewrite",
+      customPrompt: ""
+    });
+  }
+
+  async function runAction(actionId="ask", customPrompt="", options={}){
+    const isInline = !!options.inlineOnly;
+
+    if (!isInline && actionId === "ask" && typeof customPrompt === "string" && customPrompt.toLowerCase().startsWith("/image")) {
+      const promptText = customPrompt.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
+      addMessage("user", customPrompt);
+      renderMessages();
+      renderComposer();
+      scrollMessages();
+      saveCurrentThread();
+      return requestAIImageGeneration(promptText, options);
+    }
+    const mode = responseMode(actionId);
+    let prompt = requestPrompt(actionId, customPrompt);
+    if (!prompt) return;
+
+    if (isInline) {
+      prompt += "\n\n[INLINE EDIT MODE: Rewrite/edit ONLY the supplied selectedText. Output ONLY the clean replacement text or markdown ready to drop directly into the document. Do NOT add conversational intro, commentary, explanations, or surrounding quotation marks.]";
+    }
+
+    if (state.busy) {
+      try { state.abort?.abort(); } catch(e){}
+      try { state._cancelInlineStream?.(); } catch(e){}
+      state.busy = false;
+    }
+
+    const runToken = Symbol("aiRun");
+    state._activeRunToken = runToken;
+
+    // Lock selection snapshot BEFORE async network request
+    if (options.selectionRange) {
+      state.selectionRange = options.selectionRange.cloneRange();
+      state.savedSelectionRange = options.selectionRange.cloneRange();
+      state.scope = "selection";
+    }
+    if (options.targetRoot) state.savedSelectionRoot = options.targetRoot;
+
+    state._activeActionId = actionId;
+    state.busy = true;
+    if (!isInline) state.lastResult = null;
+
+    const inlineRange = isInline ? (options.selectionRange || state.selectionRange || state.savedSelectionRange) : null;
+    const inlineRoot = isInline ? (options.targetRoot || state.savedSelectionRoot || getActiveEditableRoot(inlineRange?.commonAncestorContainer)) : null;
+    const canStreamInlineInNote = Boolean(
+      isInline &&
+      inlineRange &&
+      inlineRoot &&
+      inlineRoot.contains(inlineRange.commonAncestorContainer) &&
+      !["slide_json", "deck_json", "chart_json"].includes(mode)
+    );
+
+    const inlineOrigText = canStreamInlineInNote ? (options.originalText || state.context?.selectedText || textFromRange(inlineRange)) : "";
+    const inlineOrigHtml = canStreamInlineInNote ? (options.originalHtml || state.savedSelectionHtml || serializeRangeHtml(inlineRange) || esc(inlineOrigText)) : "";
+
+    let liveWrap = null;
+    let livePendingId = null;
+    let inlineLoadingPill = null;
+    let inlineTypewriterTimer = null;
+    let inlineRawTarget = "";
+    let inlineCleanTarget = "";
+    let inlineDisplayedLen = 0;
+    let inlineStreamFinished = false;
+    let inlineCancelled = false;
+    let inlineRestored = false;
+    let inlineTypewriterResolve = null;
+    let inlineTickCount = 0;
+
+    const resolveInlineTypewriter = () => {
+      if (inlineTypewriterResolve) {
+        const res = inlineTypewriterResolve;
+        inlineTypewriterResolve = null;
+        res();
+      }
+    };
+
+    const getLiveInlineWrap = () => {
+      if (liveWrap && liveWrap.isConnected) return liveWrap;
+      return livePendingId ? document.querySelector('[data-ai-pending-id="' + livePendingId + '"]') : null;
+    };
+
+    const stopInlineTypewriter = () => {
+      if (inlineTypewriterTimer) {
+        clearTimeout(inlineTypewriterTimer);
+        inlineTypewriterTimer = null;
+      }
+    };
+
+    const onInlineEscape = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        try { state.abort?.abort(); } catch (_) {}
+        cancelAndRestoreInlineStream();
+        notify("Inline ButterflAI edit cancelled");
+      }
+    };
+
+    const cleanupInlineStreamListeners = () => {
+      stopInlineTypewriter();
+      document.removeEventListener("keydown", onInlineEscape);
+      if (inlineLoadingPill) {
+        inlineLoadingPill.remove();
+        inlineLoadingPill = null;
+      }
+      if (state._cancelInlineStream === cancelAndRestoreInlineStream) {
+        state._cancelInlineStream = null;
+      }
+      resolveInlineTypewriter();
+    };
+
+    function cancelAndRestoreInlineStream() {
+      inlineCancelled = true;
+      stopInlineTypewriter();
+      document.removeEventListener("keydown", onInlineEscape);
+      if (inlineLoadingPill) {
+        inlineLoadingPill.remove();
+        inlineLoadingPill = null;
+      }
+      window.__paperussAiStagingActive = false;
+      if (!inlineRestored) {
+        inlineRestored = true;
+        const wrap = getLiveInlineWrap();
+        if (wrap && wrap.parentNode) {
+          restoreHtmlInsideNode(wrap, inlineOrigHtml);
+        }
+      }
+      if (state._cancelInlineStream === cancelAndRestoreInlineStream) {
+        state._cancelInlineStream = null;
+      }
+      resolveInlineTypewriter();
+    }
+
+    if (canStreamInlineInNote) {
+      clearInlineUiOverlays(true);
+      window.__paperussAiStagingActive = false;
+      window._paperussSurfaceBridges?.snapshotHistory?.(null, true);
+      if (typeof commitDocumentEdit === "function") commitDocumentEdit("beforeAiInPlace", inlineRoot);
+      window.__paperussAiStagingActive = true;
+
+      livePendingId = "ai_edit_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+      liveWrap = document.createElement("span");
+      liveWrap.className = "paperuss-ai-in-place-edit is-streaming";
+      liveWrap.setAttribute("data-ai-pending-id", livePendingId);
+      liveWrap.innerHTML =
+        '<span class="paperuss-ai-ghost-orig">' + inlineOrigHtml + '</span>' +
+        '<span class="paperuss-ai-cursor" aria-hidden="true"></span>';
+
+      inlineRange.deleteContents();
+      inlineRange.insertNode(liveWrap);
+      try { liveWrap.scrollIntoView({ behavior: "auto", block: "center" }); } catch (_) {}
+      try { inlineRoot?.focus?.({ preventScroll: true }); } catch (_) {}
+      try { window.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
+
+      let rect = null;
+      try { rect = liveWrap.getBoundingClientRect(); } catch (_) {}
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        rect = inlineRoot.getBoundingClientRect() || { top: 80, bottom: 110, left: 160, width: 200 };
+      }
+      const actionLabel = actionId === "ask"
+        ? "ButterflAI thinking…"
+        : ("ButterflAI thinking · " + (ACTIONS[actionId]?.label || actionId));
+      inlineLoadingPill = showInlineLoadingPill(rect, actionLabel, cancelAndRestoreInlineStream);
+      state._cancelInlineStream = cancelAndRestoreInlineStream;
+      document.addEventListener("keydown", onInlineEscape);
+    } else if (isInline) {
+      const targetR = options.selectionRange || state.selectionRange;
+      let rect = null;
+      try { rect = targetR?.getBoundingClientRect?.(); } catch (_) {}
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        rect = getActiveEditableRoot()?.getBoundingClientRect?.() || { top: 80, bottom: 110, left: 160, width: 200 };
+      }
+      const actionLabel = actionId === "ask" ? "ButterflAI editing inline…" : ("ButterflAI · " + (ACTIONS[actionId]?.label || actionId) + "…");
+      inlineLoadingPill = showInlineLoadingPill(rect, actionLabel);
+    }
+
+    function renderInlineStreamFrame(textSlice) {
+      const wrap = getLiveInlineWrap();
+      if (!wrap || !wrap.parentNode || inlineCancelled) return;
+      if (!textSlice) {
+        wrap.className = "paperuss-ai-in-place-edit is-streaming";
+        wrap.innerHTML =
+          '<span class="paperuss-ai-ghost-orig">' + inlineOrigHtml + '</span>' +
+          '<span class="paperuss-ai-cursor" aria-hidden="true"></span>';
+        return;
+      }
+      const { html: preparedHtml, isBlock } = aiTextToInlineOrBlockHtml(textSlice);
+      wrap.className = "paperuss-ai-in-place-edit is-streaming" + (isBlock ? " paperuss-ai-in-place-edit-block" : "");
+      wrap.innerHTML = appendAiCursorInsideHtml(preparedHtml);
+      inlineTickCount++;
+      if (inlineLoadingPill && (inlineTickCount % 8 === 1 || inlineDisplayedLen >= inlineCleanTarget.length)) {
+        try {
+          const r = wrap.getBoundingClientRect();
+          if (r && (r.width > 0 || r.height > 0)) positionFloatingPill(inlineLoadingPill, r);
+        } catch (_) {}
+      }
+    }
+
+    function stepInlineTypewriter() {
+      inlineTypewriterTimer = null;
+      if (inlineCancelled || !canStreamInlineInNote) {
+        resolveInlineTypewriter();
+        return;
+      }
+      const remaining = inlineCleanTarget.length - inlineDisplayedLen;
+      if (remaining > 0) {
+        let step;
+        let delay;
+        if (inlineStreamFinished) {
+          // Smooth catch-up pacing (~450ms–750ms max even for multi-paragraph replacements)
+          step = Math.max(2, Math.ceil(remaining / 28));
+          delay = 16;
+        } else {
+          step = remaining > 120 ? 10 : remaining > 50 ? 5 : remaining > 16 ? 2 : 1;
+          delay = remaining > 40 ? 12 : 18;
+        }
+        inlineDisplayedLen = Math.min(inlineCleanTarget.length, inlineDisplayedLen + step);
+        renderInlineStreamFrame(inlineCleanTarget.slice(0, inlineDisplayedLen));
+        inlineTypewriterTimer = setTimeout(stepInlineTypewriter, delay);
+        return;
+      }
+      if (inlineStreamFinished) {
+        resolveInlineTypewriter();
+      }
+    }
+
+    function waitForInlineTypewriter() {
+      if (inlineCancelled || !canStreamInlineInNote || inlineDisplayedLen >= inlineCleanTarget.length) {
+        return Promise.resolve();
+      }
+      if (inlineLoadingPill) {
+        const lbl = inlineLoadingPill.querySelector(".inline-loading-text");
+        if (lbl) lbl.textContent = "ButterflAI · Finishing…";
+      }
+      if (!inlineTypewriterTimer) stepInlineTypewriter();
+      return new Promise(resolve => {
+        inlineTypewriterResolve = resolve;
+      });
+    }
+
+    let streamMessage = null;
+    let targetFullText = "";
+    let displayedLen = 0;
+
+    function updateStreamingDom(){
+      const el = document.getElementById("paperussAiMessages");
+      if (!el) return;
+      const lastMsgEl = el.lastElementChild;
+      if (lastMsgEl && lastMsgEl.classList.contains("assistant") && streamMessage) {
+        const bodyEl = lastMsgEl.querySelector(".paperuss-ai-msg-body");
+        if (bodyEl) {
+          bodyEl.innerHTML = formatAiMarkdown(streamMessage.text) + '<span class="paperuss-ai-cursor"></span>';
+          scrollMessages();
+          return;
+        }
+      }
+      renderMessages();
+      scrollMessages();
+    }
+
+    function stepTypewriter(){
+      globalTypewriterTimer = null;
+      if (!streamMessage) return;
+      if (displayedLen < targetFullText.length) {
+        const remaining = targetFullText.length - displayedLen;
+        const step = remaining > 150 ? 12 : remaining > 60 ? 6 : remaining > 20 ? 3 : 1;
+        displayedLen = Math.min(targetFullText.length, displayedLen + step);
+        streamMessage.text = String(targetFullText.slice(0, displayedLen));
+        updateStreamingDom();
+        const delay = remaining > 60 ? 10 : remaining > 20 ? 16 : 22;
+        globalTypewriterTimer = setTimeout(stepTypewriter, delay);
+      }
+    }
+
+    const onStream = (partial) => {
+      if (isInline) {
+        if (!canStreamInlineInNote || inlineCancelled) return;
+        if (inlineLoadingPill && !inlineLoadingPill.dataset.writingShown && String(partial || "").trim()) {
+          inlineLoadingPill.dataset.writingShown = "1";
+          const lbl = inlineLoadingPill.querySelector(".inline-loading-text");
+          if (lbl) lbl.textContent = "ButterflAI · " + (ACTIONS[actionId]?.label || "Writing") + "…";
+        }
+        inlineRawTarget = String(partial || "");
+        inlineCleanTarget = cleanAiTextForLeaf(inlineRawTarget, { streaming: true });
+        if (inlineDisplayedLen > inlineCleanTarget.length) {
+          inlineDisplayedLen = inlineCleanTarget.length;
+        }
+        if (inlineCleanTarget.length > inlineDisplayedLen && !inlineTypewriterTimer) {
+          stepInlineTypewriter();
+        }
+        return; // Inline edits NEVER write streaming output into the ButterflAI chat container
+      }
+      if (!["text","notes"].includes(mode)) return;
+      targetFullText = String(partial || "");
+      if (!streamMessage) {
+        stopThinkingAnimation();
+        const i = state.messages.findIndex(m => m.role === "thinking");
+        if (i >= 0) state.messages.splice(i, 1);
+        streamMessage = { role: "assistant", text: "", result: null, streaming: true, ts: Date.now() };
+        state.messages.push(streamMessage);
+        renderMessages();
+      }
+      if (!globalTypewriterTimer) {
+        stepTypewriter();
+      }
+    };
+
+    try {
+      const builtinPrep = state.settings.provider === BUILTIN_PROVIDER
+        ? ensureBuiltinBase(mode).catch(err => { console.warn("Builtin prep error:", err); return null; })
+        : null;
+
+      if (!isInline) {
+        addMessage("user", options.displayPrompt || (actionId === "ask" ? customPrompt : (ACTIONS[actionId]?.label || actionId)), null, options.image || null, options.attachments || []);
+        state.messages.push({ role: "thinking", text: "ButterflAI is thinking", ts: Date.now() });
+        renderMessages();
+        renderComposer();
+        scrollMessages();
+      }
+      await nextPaint();
+
+      if (!isInline) {
+        const stale = !state.context || state.contextDirty || (performance.now() - state.lastContextAt > 2500);
+        if (stale) captureContext({ preserveScope: true, silent: true });
+      } else {
+        // Ensure scopedContext sees exact selectedText even if DOM selection collapsed after button click
+        const inlineApp = appContext() || {};
+        state.context = {
+          ...inlineApp,
+          selectedText: inlineOrigText || options.originalText || textFromRange(options.selectionRange || state.selectionRange),
+          hasSelection: true
+        };
+        state.scope = "selection";
+      }
+      const ctx = scopedContext();
+
+      const rawRes = await callProvider({ actionId, prompt, context: ctx, mode, image: options.image || null, attachments: options.attachments || [], onStream, basePromise: builtinPrep, inlineOnly: isInline });
+      if (inlineCancelled) {
+        cancelAndRestoreInlineStream();
+        return;
+      }
+
+      const text = String(typeof rawRes === "object" && rawRes !== null ? (rawRes.text || "") : (rawRes || "")).trim();
+      const sources = (typeof rawRes === "object" && rawRes !== null && Array.isArray(rawRes.sources)) ? rawRes.sources : [];
+      const structured = parseStructured(text, mode);
+
+      if (canStreamInlineInNote) {
+        inlineStreamFinished = true;
+        inlineRawTarget = text;
+        inlineCleanTarget = cleanAiTextForLeaf(text, { streaming: false });
+        if (inlineDisplayedLen > inlineCleanTarget.length) {
+          inlineDisplayedLen = inlineCleanTarget.length;
+        }
+        if (inlineCleanTarget && inlineDisplayedLen < inlineCleanTarget.length) {
+          await waitForInlineTypewriter();
+        }
+        cleanupInlineStreamListeners();
+        if (inlineCancelled) {
+          cancelAndRestoreInlineStream();
+          return;
+        }
+      } else {
+        if (inlineLoadingPill) { inlineLoadingPill.remove(); inlineLoadingPill = null; }
+      }
+      if (!isInline) removeThinking();
+
+      if (globalTypewriterTimer) {
+        clearTimeout(globalTypewriterTimer);
+        globalTypewriterTimer = null;
+      }
+
+      const activeRange = options.selectionRange || state.selectionRange || state.savedSelectionRange;
+      const result = {
+        id: `air_${Date.now().toString(36)}`,
+        actionId,
+        mode,
+        text,
+        structured,
+        context: clone(state.context),
+        scope: state.scope,
+        range: activeRange?.cloneRange?.() || null,
+        flyChart: state.lastFlyChart || null
+      };
+      state.lastResult = result;
+
+      // Strictly overwrite inline inside the active note when inlineOnly
+      if (isInline && !["slide_json", "deck_json", "chart_json"].includes(mode)) {
+        const finalWrap = canStreamInlineInNote ? getLiveInlineWrap() : null;
+        if (finalWrap || activeRange) {
+          const out = overwriteSelectionInNote({
+            range: activeRange,
+            targetRoot: inlineRoot || options.targetRoot || state.savedSelectionRoot,
+            rawText: text,
+            originalText: inlineOrigText || options.originalText || state.context?.selectedText || activeRange?.toString?.() || "",
+            originalHtml: inlineOrigHtml || options.originalHtml || state.savedSelectionHtml || (activeRange ? serializeRangeHtml(activeRange) : ""),
+            actionId,
+            customPrompt,
+            existingWrapper: finalWrap,
+            existingPendingId: livePendingId
+          });
+          if (!out?.ok) {
+            notify(out?.message || "Could not overwrite selection inline.", true);
+          }
+        }
+        return; // Exit cleanly — DO NOT append inline edits into #paperussAiMessages!
+      }
+
+      if (!isInline && state.scope === "selection" && activeRange && !["slide_json", "deck_json", "chart_json"].includes(mode) && state.open) {
+        // Drawer-triggered selection action: still auto-apply in place AND keep result in drawer
+        try {
+          overwriteSelectionInNote({
+            range: activeRange,
+            targetRoot: getActiveEditableRoot(activeRange.commonAncestorContainer),
+            rawText: text,
+            originalText: state.context?.selectedText || activeRange.toString(),
+            originalHtml: serializeRangeHtml(activeRange),
+            actionId,
+            customPrompt
+          });
+        } catch(e) {
+          console.warn("In-place Leaf mutation error:", e);
+        }
+      }
+
+      if (streamMessage) {
+        streamMessage.text = text;
+        streamMessage.result = result;
+        streamMessage.sources = sources;
+        streamMessage.streaming = false;
+        renderMessages();
+        scrollMessages();
+      } else {
+        addMessage("assistant", text, result, null, [], sources);
+      }
+
+      if (["slide_json","deck_json","chart_json"].includes(mode) && !structured) {
+        notify("PapeRuss AI returned text instead of the requested structured result; review it before applying.", true);
+      }
+    } catch(err) {
+      cancelAndRestoreInlineStream();
+      if (!isInline) removeThinking();
+      if (globalTypewriterTimer) {
+        clearTimeout(globalTypewriterTimer);
+        globalTypewriterTimer = null;
+      }
+      if (streamMessage) {
+        const i = state.messages.indexOf(streamMessage);
+        if (i >= 0) state.messages.splice(i, 1);
+      }
+      if (err?.name !== "AbortError") {
+        if (isInline) {
+          notify(err?.message || "ButterflAI inline edit failed.", true);
+        } else {
+          addMessage("error", err.message || "PapeRuss AI request failed.");
+        }
+      }
+    } finally {
+      cleanupInlineStreamListeners();
+      if (state._activeRunToken === runToken) state.busy = false;
+      state.abort = null;
+      if (!isInline) {
+        renderComposer();
+        scrollMessages();
+      }
+    }
+  }
+
+  function addMessage(role, text, result = null, image = null, attachments = [], sources = []) {
+    state.messages.push({ role, text: String(text || ""), result, image, attachments, sources: sources || [], ts: Date.now(), id: "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6) });
+    if (state.messages.length > MAX_HISTORY) state.messages.splice(0, state.messages.length - MAX_HISTORY);
+    renderMessages();
+    scrollMessages();
+  }
+
+  function clearConversation() {
+    state.messages = [];
+    state.lastResult = null;
+    renderMessages();
+    scrollMessages();
+  }
+  function resultApplyButtons(result){
+    if(!result)return"";const mode=result.mode,ctx=result.context||{};
+    if(mode==="notes")return`<button data-ai-apply="notes"><i data-lucide="notebook-pen"></i>Replace Notes</button><button data-ai-apply="append-notes"><i data-lucide="list-plus"></i>Append Notes</button>`;
+    if(mode==="slide_json")return result.structured?`<button class="primary" data-ai-apply="slide"><i data-lucide="square-plus"></i>Create Slide</button>`:"";
+    if(mode==="deck_json")return result.structured?`<button class="primary" data-ai-apply="deck"><i data-lucide="panels-top-left"></i>${ctx.representation==="Foliage"?"Add Slides":"Create Foliage"}</button>`:"";
+    if(mode==="chart_json")return result.structured?.kind?`<button class="primary" data-ai-apply="chart"><i data-lucide="chart-no-axes-combined"></i>Use ${esc(result.structured.kind)}</button>`:"";
+    const hasFoliageText=ctx.representation==="Foliage"&&ctx.selection?.some?.(x=>x.type==="text");const hasDocRange=!!result.range;
+    return`${hasFoliageText||hasDocRange?'<button class="primary" data-ai-apply="replace"><i data-lucide="replace"></i>Replace</button>':""}<button data-ai-apply="insert"><i data-lucide="between-horizontal-start"></i>Insert Below</button><button data-ai-apply="copy"><i data-lucide="copy"></i>Copy</button>`;
+  }
+  function resultPreview(result){
+    if(!result)return"";const original=result.context?.representation==="Foliage"?(result.context.selectedText||result.context.slide?.body||result.context.slide?.title||""):(result.range?result.range.toString():result.context?.selectedText||"");
+    let suggestion=result.text;if(result.structured){if(result.mode==="deck_json")suggestion=(result.structured.slides||[]).map((s,i)=>`${i+1}. ${s.title||"Untitled"}\n${Array.isArray(s.body)?s.body.join(" · "):s.body||""}`).join("\n\n");else if(result.mode==="slide_json")suggestion=`${result.structured.title||""}\n${Array.isArray(result.structured.body)?result.structured.body.join("\n"):result.structured.body||""}`;else if(result.mode==="chart_json")suggestion=`${result.structured.kind||""} — ${result.structured.reason||""}`}
+    return`<div class="paperuss-ai-result"><div class="paperuss-ai-result-head"><span><i data-lucide="sparkles"></i>Suggested change</span><small>Nothing changes until you apply.</small></div>${original?`<details><summary>Original context</summary><pre>${esc(String(original).slice(0,3500))}</pre></details>`:""}<div class="paperuss-ai-suggestion">${esc(String(suggestion||"")).replace(/\n/g,"<br>")}</div><div class="paperuss-ai-apply-row">${resultApplyButtons(result)}</div></div>`;
+  }
+  async function applyResult(cmd,result){
+    if(!result)return;let out={ok:false};
+    try{
+      if(cmd==="copy"){await copyText(result.mode.includes("json")&&result.structured?JSON.stringify(result.structured,null,2):result.text);notify("PapeRuss AI result copied");return}
+      if(cmd==="notes"||cmd==="append-notes")out=window._paperussFoliageAI?.setNotes?.(result.text,{append:cmd==="append-notes"})||{ok:false,message:"Open a Foliage slide first."};
+      else if(cmd==="slide")out=window._paperussFoliageAI?.createSlide?.(result.structured)||{ok:false,message:"Open a Foliage deck first."};
+      else if(cmd==="deck")out=result.context?.representation==="Foliage"?(window._paperussFoliageAI?.createSlides?.(result.structured)||{ok:false}):(window._paperussAiApp?.createFoliageDeck?.(result.structured)||{ok:false});
+      else if(cmd==="chart")out=applyChartType(result);
+      else if(cmd==="replace")out=applyReplace(result);
+      else if(cmd==="insert")out=applyInsert(result);
+      if(out?.ok){notify("PapeRuss AI change applied");captureContext({preserveScope:false})}else notify(out?.message||"That AI suggestion could not be applied here.",true);
+    }catch(err){console.error("PapeRuss AI apply",err);notify(err?.message||"Could not apply the AI suggestion.",true)}
+  }
+    /* ── PapeRuss AI RichText Sanitizer & Markdown Engine (v58.171.0) ── */
+  function aiMarkdownToEditorHtml(raw) {
+    if (!raw) return "";
+    let text = String(raw).trim();
+
+    // Ensure all markdown headings and hr dividers are isolated on separate paragraph blocks
+    text = text.replace(/^(#{1,6}\s+[^\n]+)$/gm, '\n\n$1\n\n');
+    text = text.replace(/^---$/gm, '\n\n<hr>\n\n');
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    // 1. Convert :::trunk / :::widget blocks into native interactive Trunk Widgets
+        // Convert :::task blocks into interactive Task cards
+    text = text.replace(/:::task(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const data = JSON.parse(jsonStr);
+        const title = esc(data.title || "Task item");
+        const date = data.dueDate ? ' <span class="ai-task-card-date"><i data-lucide="calendar"></i> ' + esc(data.dueDate) + '</span>' : '';
+        const prio = data.priority ? ' <span class="ai-task-card-prio ' + esc(data.priority) + '">' + esc(data.priority.toUpperCase()) + '</span>' : '';
+        return '<div class="ai-task-card" data-task-obj="' + esc(jsonStr) + '" contenteditable="false">'
+          +'<div class="ai-task-card-icon"><i data-lucide="check-square"></i></div>'
+          +'<div class="ai-task-card-info"><strong>' + title + '</strong><div class="ai-task-card-meta">' + prio + date + '</div></div>'
+          +'<button type="button" class="ai-task-card-add-btn" data-create-task="' + esc(jsonStr) + '"><i data-lucide="plus"></i> Add to Tasks</button>'
+        +'</div>';
+      } catch(e) {
+        return match;
+      }
+    });
+
+    text = text.replace(/:::kpi([\s\S]*?):::/gi, function(_, body){
+      const items = body.trim().split('\n').filter(Boolean);
+      let tiles = items.map(line => {
+        const parts = line.replace(/^[*-]\s*/, '').split(/[:=]/);
+        const label = esc(parts[0]?.trim() || "Metric");
+        const val = esc(parts[1]?.trim() || "--");
+        return '<div class="trunk-widget-kpi-tile"><small>' + label + '</small><strong>' + val + '</strong></div>';
+      }).join('');
+      return '<div class="trunk-widget trunk-widget-kpi">'
+        +'<div class="trunk-widget-actions" contenteditable="false"><button type="button" class="trunk-widget-action-btn" data-trunk-widget-action="width" title="Toggle Wide Breakout">↔</button><button type="button" class="trunk-widget-action-btn" data-trunk-widget-action="duplicate" title="Duplicate">📑</button><button type="button" class="trunk-widget-action-btn delete" data-trunk-widget-action="delete" title="Delete">🗑</button></div>'
+        +'<div class="trunk-widget-head" contenteditable="false"><span>📊 KPI Performance Grid</span></div>'
+        +'<div class="trunk-widget-body"><div class="trunk-widget-kpi-grid">' + tiles + '</div></div>'
+      +'</div>';
+    });
+
+    text = text.replace(/:::token([\s\S]*?):::/gi, function(_, body){
+      return (typeof TRUNK_WIDGET_CATALOG !== "undefined" && TRUNK_WIDGET_CATALOG["crypto-token-ticker"])
+        ? TRUNK_WIDGET_CATALOG["crypto-token-ticker"].generateHtml()
+        : '<div class="trunk-widget"><div class="trunk-widget-head">🪙 Token Market Snapshot</div><div class="trunk-widget-body">' + esc(body) + '</div></div>';
+    });
+
+    text = text.replace(/:::roadmap([\s\S]*?):::/gi, function(_, body){
+      return (typeof TRUNK_WIDGET_CATALOG !== "undefined" && TRUNK_WIDGET_CATALOG["roadmap-stepper"])
+        ? TRUNK_WIDGET_CATALOG["roadmap-stepper"].generateHtml()
+        : '<div class="trunk-widget"><div class="trunk-widget-head">🛣️ Milestone Roadmap</div><div class="trunk-widget-body">' + esc(body) + '</div></div>';
+    });
+
+    text = text.replace(/:::faq([\s\S]*?):::/gi, function(_, body){
+      return (typeof TRUNK_WIDGET_CATALOG !== "undefined" && TRUNK_WIDGET_CATALOG["interactive-faq-accordion"])
+        ? TRUNK_WIDGET_CATALOG["interactive-faq-accordion"].generateHtml()
+        : '<div class="trunk-widget"><div class="trunk-widget-head">❓ Frequently Asked Questions</div><div class="trunk-widget-body">' + esc(body) + '</div></div>';
+    });
+
+    text = text.replace(/:::recipe([\s\S]*?):::/gi, function(_, body){
+      return (typeof TRUNK_WIDGET_CATALOG !== "undefined" && TRUNK_WIDGET_CATALOG["culinary-recipe-spec"])
+        ? TRUNK_WIDGET_CATALOG["culinary-recipe-spec"].generateHtml()
+        : '<div class="trunk-widget"><div class="trunk-widget-head">🍳 Recipe Specification</div><div class="trunk-widget-body">' + esc(body) + '</div></div>';
+    });
+
+    text = text.replace(/:::citation([\s\S]*?):::/gi, function(_, body){
+      return (typeof TRUNK_WIDGET_CATALOG !== "undefined" && TRUNK_WIDGET_CATALOG["academic-abstract-citation"])
+        ? TRUNK_WIDGET_CATALOG["academic-abstract-citation"].generateHtml()
+        : '<div class="trunk-widget"><div class="trunk-widget-head">🎓 Abstract &amp; Citation</div><div class="trunk-widget-body">' + esc(body) + '</div></div>';
+    });
+
+    // 2. Protect Pre-Existing HTML/Trunk blocks with placeholders
+    const htmlBlocks = [];
+    text = text.replace(/<div\b[^>]*class="[^"]*trunk-widget[^"]*"[\s\S]*?<\/div>\s*<\/div>/gi, function(m) {
+      const idx = htmlBlocks.length;
+      htmlBlocks.push(m);
+      return "\n\n__TRUNK_HTML_BLOCK_" + idx + "__\n\n";
+    });
+
+    // 3. Protect Code blocks with placeholders
+    const codeBlocks = [];
+    text = text.replace(/\`\`\`([a-zA-Z0-9_-]*)\n?([\s\S]*?)\`\`\`/g, function(_, lang, code) {
+      const idx = codeBlocks.length;
+      codeBlocks.push("<pre><code" + (lang ? " class=\"language-" + esc(lang) + "\"" : "") + ">" + esc(code.trim()) + "</code></pre>");
+      return "\n\n__CODE_BLOCK_" + idx + "__\n\n";
+    });
+
+    // 4. Format inline markdown elements
+    function formatInline(str) {
+      if (!str) return "";
+      let s = str;
+      s = s.replace(/!\[([^\]]*)\]\(([^\)]+)\)/g, function(_, alt, src){
+        return sanitizeReplyMarkdownImage(alt, src, "max-width:100%;height:auto;border-radius:8px;");
+      });
+      s = s.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+      s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      s = s.replace(/_([^_]+)_/g, '<em>$1</em>');
+      s = s.replace(/\`([^\`]+)\`/g, '<code>$1</code>');
+      return s;
+    }
+
+    // 5. Parse Markdown Tables (CalcuLeaf Container with Editable Table)
+    const tableRegex = /((?:^|\n)[ \t]*\|[^\n]+\|[ \t]*\r?\n[ \t]*\|[ \t]*[-:| ]+[ \t]*\|(?:\r?\n[ \t]*\|[^\n]+\|[ \t]*)+)/g;
+    text = text.replace(tableRegex, function(match) {
+      const rows = match.trim().split('\n').map(r => r.trim()).filter(Boolean);
+      if (rows.length < 2) return match;
+      let html = '<div class="table-wrapper calculeaf-wrapper" data-table-wrapper="1" contenteditable="false"><table class="calculeaf-table alt-shading" contenteditable="true">';
+      const headers = rows[0].split('|').slice(1, -1).map(c => c.trim());
+      html += '<thead><tr>' + headers.map(h => '<th>' + formatInline(h) + '</th>').join('') + '</tr></thead><tbody>';
+      for (let i = 2; i < rows.length; i++) {
+        const cells = rows[i].split('|').slice(1, -1).map(c => c.trim());
+        html += '<tr>' + cells.map(c => '<td>' + formatInline(c) + '</td>').join('') + '</tr>';
+      }
+      html += '</tbody></table></div><p><br></p>';
+      return '\n\n' + html + '\n\n';
+    });
+
+    // 6. Parse Headings, Lists, Blockquotes, and Paragraphs
+    const paragraphs = text.split(/\n\s*\n/);
+    const out = [];
+
+    for (let p of paragraphs) {
+      p = p.trim();
+      if (!p) continue;
+
+      if (p.includes("__CODE_BLOCK_") || p.includes("__TRUNK_HTML_BLOCK_") || p.startsWith("<div") || p.startsWith("<figure") || p.startsWith("<table")) {
+        out.push(p);
+        continue;
+      }
+
+      if (/^#{1,6}\s+/.test(p)) {
+        const match = p.match(/^(#{1,6})\s+(.+)$/m);
+        if (match) {
+          const level = match[1].length;
+          out.push('<h' + level + '>' + formatInline(match[2].trim()) + '</h' + level + '>');
+          continue;
+        }
+      }
+
+      if (/^>\s*/.test(p)) {
+        const quoteContent = p.replace(/^>\s?/gm, '').trim();
+        out.push('<blockquote>' + formatInline(quoteContent) + '</blockquote>');
+        continue;
+      }
+
+      if (/^[-*+]\s+/.test(p)) {
+        const items = p.split(/\n(?=[-*+]\s+)/).map(li => li.replace(/^[-*+]\s+/, '').trim());
+        out.push('<ul>' + items.map(li => '<li>' + formatInline(li) + '</li>').join('') + '</ul>');
+        continue;
+      }
+
+      if (/^\d+\.\s+/.test(p)) {
+        const items = p.split(/\n(?=\d+\.\s+)/).map(li => li.replace(/^\d+\.\s+/, '').trim());
+        out.push('<ol>' + items.map(li => '<li>' + formatInline(li) + '</li>').join('') + '</ol>');
+        continue;
+      }
+
+      out.push('<p>' + formatInline(p.replace(/\n/g, '<br>')) + '</p>');
+    }
+
+    let finalHtml = out.join('');
+
+    // Restore Code and Trunk Blocks
+    finalHtml = finalHtml.replace(/__CODE_BLOCK_(\d+)__/g, function(_, idx) {
+      return codeBlocks[parseInt(idx, 10)] || "";
+    });
+    finalHtml = finalHtml.replace(/__TRUNK_HTML_BLOCK_(\d+)__/g, function(_, idx) {
+      return htmlBlocks[parseInt(idx, 10)] || "";
+    });
+
+    return finalHtml;
+  }
+
+  /**
+   * Inserts AI-generated HTML cleanly across Canopy (Web) and Leaf (Print/Paginated) views.
+   * Model-first synchronization driven by Leaf data model and .page-content-slot containers.
+   * @param {string} htmlContent - The HTML string returned by ButterflAI.
+   */
+  function extractTableDataFromDom(tableEl) {
+    if (!tableEl) return { rows: [], cols: 0 };
+    const rows = [];
+    const trList = Array.from(tableEl.querySelectorAll('tr'));
+    let maxCols = 0;
+    trList.forEach((tr, ri) => {
+      const cells = Array.from(tr.querySelectorAll('th, td')).map(cell => {
+        const isHeader = cell.tagName.toLowerCase() === 'th' || !!cell.querySelector('strong, b');
+        const text = cell.innerText ? cell.innerText.trim() : (cell.textContent || '').trim();
+        return {
+          text: text,
+          style: {
+            bold: isHeader,
+            align: cell.style.textAlign || (isHeader ? 'center' : 'left')
+          }
+        };
+      });
+      if (cells.length > maxCols) maxCols = cells.length;
+      if (cells.length > 0) rows.push(cells);
+    });
+    return { rows, cols: maxCols };
+  }
+
+  function insertAIContentToDocument(htmlContent, targetRange = null) {
+    const isLeafMode = Boolean(
+      (typeof state2 !== "undefined" && state2.currentLeafId) ||
+      window.activeLeafId ||
+      document.querySelector('.editor.layout-print') ||
+      document.querySelector('.pages-container') ||
+      document.querySelector('.page-content-slot') ||
+      document.querySelector('.print-page-card')
+    );
+    
+    const cleanHtml = (typeof sanitizeLeafHtmlContent === "function") 
+      ? sanitizeLeafHtmlContent(htmlContent) 
+      : (typeof aiMarkdownToEditorHtml === "function" ? aiMarkdownToEditorHtml(htmlContent) : htmlContent);
+
+    if (!cleanHtml) return { ok: false, message: "No content to insert" };
+
+    const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId || (typeof getNote === "function" ? getNote()?.id : null);
+    const note = (typeof getNote === "function") ? getNote(noteId) : null;
+    const leafId = (note?.activeLeafId) || (typeof state2 !== "undefined" && state2.currentLeafId) || window.activeLeafId;
+
+    if (isLeafMode && note) {
+      if (typeof ensureLeaves === "function") ensureLeaves(note);
+      let targetLeafIndex = note.leaves ? note.leaves.findIndex(l => l.id === leafId) : -1;
+      if (targetLeafIndex === -1 && note.leaves?.length > 0) {
+        targetLeafIndex = 0;
+      }
+
+      if (targetLeafIndex !== -1) {
+        const leaf = note.leaves[targetLeafIndex];
+        const currentContent = (leaf.content || '').trim();
+        
+        // 1. Model-First Content Update
+        if (currentContent === '' || currentContent === '<p><br></p>' || currentContent === '<p>Leaf 1</p>' || currentContent === 'Leaf 1') {
+          leaf.content = cleanHtml;
+        } else {
+          leaf.content = currentContent + "<p><br></p>" + cleanHtml;
+        }
+        
+        if (leaf.documentModel) {
+          leaf.documentModel.bodyHtml = leaf.content;
+        }
+        leaf.updatedAt = Date.now();
+        note.updatedAt = Date.now();
+
+        // 2. Persist updated model to storage
+        if (typeof saveNote === "function") saveNote(note);
+        if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+        if (typeof save === "function") save();
+
+        // 3. Trigger Leaf & Page Composer Re-render
+        if (typeof syncActiveLeafProjection === "function") syncActiveLeafProjection(note);
+        if (typeof triggerLeafRepagination === "function") triggerLeafRepagination();
+        if (typeof renderAll === "function") renderAll();
+        if (typeof selectLeaf === "function") {
+          try { selectLeaf(note.id, leaf.id); } catch(_) {}
+        }
+
+        // 4. Update and notify active DOM slots
+        const activeSlot = document.querySelector('.page-content-slot:last-of-type') || document.getElementById('noteBody');
+        if (activeSlot) {
+          activeSlot.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        if (typeof notify === "function") notify("✨ Inserted into active Leaf!");
+        else if (typeof toast === "function") toast("✨ Inserted into active Leaf!");
+        if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        requestAnimationFrame(() => {
+          if (typeof hydrateAllCalcuLeafSurfaces === "function") hydrateAllCalcuLeafSurfaces();
+        });
+        return { ok: true, leafId: leaf.id };
+      }
+    }
+
+    // Canopy (Continuous Web Mode) Fallback
+    const noteBody = document.getElementById('noteBody');
+    if (noteBody) {
+      noteBody.focus();
+      let inserted = false;
+      if (targetRange && noteBody.contains(targetRange.commonAncestorContainer)) {
+        try {
+          targetRange.deleteContents();
+          const fragment = targetRange.createContextualFragment(cleanHtml);
+          targetRange.insertNode(fragment);
+          inserted = true;
+        } catch(_) {}
+      }
+      if (!inserted) {
+        inserted = document.execCommand('insertHTML', false, cleanHtml);
+      }
+      if (!inserted) {
+        noteBody.insertAdjacentHTML('beforeend', "<p><br></p>" + cleanHtml);
+      }
+      noteBody.dispatchEvent(new Event('input', { bubbles: true }));
+      if (typeof commitDocumentEdit === "function") commitDocumentEdit("insertParagraph");
+      if (typeof save === "function") save();
+      if (typeof notify === "function") notify("✨ Inserted into Canopy document!");
+      requestAnimationFrame(() => {
+        if (typeof hydrateAllCalcuLeafSurfaces === "function") hydrateAllCalcuLeafSurfaces();
+      });
+      return { ok: true };
+    }
+
+    return { ok: false, message: "No active document or Leaf found" };
+  }
+
+  window.insertAIContentToDocument = insertAIContentToDocument;
+  window.applyAIInsertion = insertAIContentToDocument;
+
+  /* ─────────────────────────────────────────────────────────────────────────
+   * PapeRuss v60.1.1 ButterflAI Trusted-Insert Bypass (Option B)
+   * Routes ButterflAI "Insert" actions around normalizeRichPaste and
+   * sanitizeForStorage. ButterflAI output is already generated/trusted HTML;
+   * running it through the XSS paste sanitiser strips formatting, data attrs,
+   * and semantic classes that make the inserted content look plain.
+   * ───────────────────────────────────────────────────────────────────────── */
+  (function patchButterflAITrustedInsert() {
+    // Guard: only patch once
+    if (window.__paperussButterflAIBypassApplied) return;
+    window.__paperussButterflAIBypassApplied = true;
+
+    const _origInsertAI = window.insertAIContentToDocument;
+
+    function insertAIContentToDocumentTrusted(htmlContent, targetRange) {
+      // ── 1. Run sanitizeLeafHtmlContent (strips preambles/buttons/markdown fence)
+      //       but NOT sanitizeForStorage (which wipes formatting via DOMParser re-serialise)
+      const cleanHtml = (typeof sanitizeLeafHtmlContent === 'function')
+        ? sanitizeLeafHtmlContent(htmlContent)
+        : (typeof aiMarkdownToEditorHtml === 'function' ? aiMarkdownToEditorHtml(htmlContent) : htmlContent);
+
+      if (!cleanHtml) return { ok: false, message: 'No content to insert' };
+
+      const noteId = (typeof state2 !== 'undefined' && state2.currentId)
+        || window.activeNoteId
+        || (typeof getNote === 'function' ? getNote()?.id : null);
+      const note = (typeof getNote === 'function') ? getNote(noteId) : null;
+      const leafId = (note?.activeLeafId)
+        || (typeof state2 !== 'undefined' && state2.currentLeafId)
+        || window.activeLeafId;
+
+      const isLeafMode = Boolean(
+        (typeof state2 !== 'undefined' && state2.currentLeafId)
+        || window.activeLeafId
+        || document.querySelector('.editor.layout-print')
+        || document.querySelector('.pages-container')
+        || document.querySelector('.page-content-slot')
+        || document.querySelector('.print-page-card')
+      );
+
+      if (isLeafMode && note) {
+        if (typeof ensureLeaves === 'function') ensureLeaves(note);
+        let targetLeafIndex = note.leaves ? note.leaves.findIndex(l => l.id === leafId) : -1;
+        if (targetLeafIndex === -1 && note.leaves?.length > 0) targetLeafIndex = 0;
+
+        if (targetLeafIndex !== -1) {
+          const leaf = note.leaves[targetLeafIndex];
+
+          // ── Use setLeafBodyHtml with sanitize:false so the AI HTML passes through
+          //    ensureStableSectionIdsInHtml and refreshLeafTocInHtml (structural
+          //    transforms) but skips the DOMParser sanitizeForStorage round-trip.
+          if (typeof setLeafBodyHtml === 'function') {
+            const currentBody = (leaf.documentModel?.bodyHtml || leaf.content || '').trim();
+            const isEmpty = !currentBody
+              || currentBody === '<p><br></p>'
+              || currentBody === '<p>Leaf 1</p>'
+              || currentBody === 'Leaf 1';
+            const nextHtml = isEmpty ? cleanHtml : currentBody + '<p><br></p>' + cleanHtml;
+
+            setLeafBodyHtml(note, leaf.id, nextHtml, {
+              sanitize: false,   // ← bypass normalizeRichPaste / sanitizeForStorage
+              touch: true,
+              persist: false     // we persist below explicitly
+            });
+          } else {
+            // Fallback: direct write (same as before but explicit)
+            const currentContent = (leaf.content || '').trim();
+            const isEmpty = !currentContent
+              || currentContent === '<p><br></p>'
+              || currentContent === '<p>Leaf 1</p>'
+              || currentContent === 'Leaf 1';
+            leaf.content = isEmpty ? cleanHtml : currentContent + '<p><br></p>' + cleanHtml;
+            if (leaf.documentModel) leaf.documentModel.bodyHtml = leaf.content;
+            leaf.updatedAt = Date.now();
+            note.updatedAt = Date.now();
+          }
+
+          // Persist to storage
+          if (typeof saveNote === 'function') saveNote(note);
+          if (typeof schedulePrimaryPersist === 'function') schedulePrimaryPersist(false);
+          if (typeof save === 'function') save();
+
+          // Re-render projection
+          if (typeof syncActiveLeafProjection === 'function') syncActiveLeafProjection(note);
+          if (typeof triggerLeafRepagination === 'function') triggerLeafRepagination();
+          if (typeof renderAll === 'function') renderAll();
+          if (typeof selectLeaf === 'function') {
+            try { selectLeaf(note.id, leaf.id); } catch(_) {}
+          }
+
+          // ── Dispatch input event AFTER a tick so handleBodyInput reads the
+          //    already-persisted HTML from the data model, not the DOM, preventing
+          //    a sanitize round-trip. We set a trusted-content guard first.
+          window.__paperussAiTrustedInsertActive = true;
+          const activeSlot = document.querySelector('.page-content-slot:last-of-type')
+            || document.getElementById('noteBody');
+          if (activeSlot) {
+            // Use a non-bubbling event so the global handleBodyInput listener
+            // (which calls setDocumentBodyHtml → sanitizeForStorage) is NOT triggered.
+            activeSlot.dispatchEvent(new Event('paperuss-ai-inserted', { bubbles: false }));
+          }
+          setTimeout(() => { window.__paperussAiTrustedInsertActive = false; }, 400);
+
+          if (typeof notify === 'function') notify('✨ Inserted clean formatted content into leaf!');
+          else if (typeof toast === 'function') toast('✨ Inserted clean formatted content into leaf!');
+          if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+          requestAnimationFrame(() => {
+            if (typeof hydrateAllCalcuLeafSurfaces === 'function') hydrateAllCalcuLeafSurfaces();
+          });
+          return { ok: true, leafId: leaf.id };
+        }
+      }
+
+      // ── Canopy (Continuous Web / noteBody) fallback ─────────────────────────
+      // Instead of going through normalizeRichPaste (which strips classes/data attrs),
+      // we use insertNormalizedPaste with a pre-XSS-cleaned version directly.
+      const noteBodyEl = document.getElementById('noteBody');
+      if (noteBodyEl) {
+        noteBodyEl.focus();
+        const safeHtml = typeof paperussXssClean === 'function'
+          ? paperussXssClean(cleanHtml)
+          : cleanHtml;
+      const taggedHtml = '<span data-ai-origin="butterflai">' + safeHtml + '</span>';
+        let inserted = false;
+
+        if (targetRange && noteBodyEl.contains(targetRange.commonAncestorContainer)) {
+          try {
+            targetRange.deleteContents();
+            const frag = targetRange.createContextualFragment(safeHtml);
+            targetRange.insertNode(frag);
+            inserted = true;
+          } catch(_) {}
+        }
+        if (!inserted) {
+          inserted = document.execCommand('insertHTML', false, safeHtml);
+        }
+        if (!inserted) {
+          noteBodyEl.insertAdjacentHTML('beforeend', '<p><br></p>' + safeHtml);
+        }
+
+        // Guard against handleBodyInput → sanitizeForStorage on this event
+        window.__paperussAiTrustedInsertActive = true;
+        noteBodyEl.dispatchEvent(new Event('input', { bubbles: true }));
+        setTimeout(() => { window.__paperussAiTrustedInsertActive = false; }, 400);
+
+        if (typeof commitDocumentEdit === 'function') commitDocumentEdit('insertParagraph');
+        if (typeof save === 'function') save();
+        if (typeof notify === 'function') notify('✨ Inserted into Canopy document!');
+        requestAnimationFrame(() => {
+          if (typeof hydrateAllCalcuLeafSurfaces === 'function') hydrateAllCalcuLeafSurfaces();
+        });
+        return { ok: true };
+      }
+
+      return { ok: false, message: 'No active document or Leaf found' };
+    }
+
+    // Replace the global references
+    window.insertAIContentToDocument = insertAIContentToDocumentTrusted;
+    window.applyAIInsertion = insertAIContentToDocumentTrusted;
+
+    // Also patch applyInsert (the direct caller from the click handler)
+    if (typeof applyInsert === 'function') {
+      const _origApplyInsert = applyInsert;
+      // We shadow it; the button click handler captures it via closure
+      // so we also need to patch the module-level reference if exposed
+      if (window.applyInsert) window.applyInsert = function(result) {
+        if (!result) return { ok: false, message: 'No content to insert' };
+        const rawContent = (result.html || result.text || '');
+        return insertAIContentToDocumentTrusted(rawContent);
+      };
+    }
+
+    console.log('[PapeRuss v60.1.1] ButterflAI Trusted-Insert Bypass active. ' +
+      'AI content now bypasses normalizeRichPaste + sanitizeForStorage.');
+  })();
+
+  function applyInsert(result) {
+    if (!result) return { ok: false, message: "No content to insert" };
+    const rawContent = (result.html || result.text || "");
+    return insertAIContentToDocument(rawContent);
+  }
+
+  function applyChartType(result){
+    const kind=result.structured?.kind;if(!kind)return{ok:false,message:"No chart type was returned."};
+    if(result.context?.representation==="Foliage")return window._paperussFoliageAI?.setChartType?.(kind)||{ok:false};
+    const fig=result.flyChart?.isConnected?result.flyChart:state.lastFlyChart;if(!fig)return{ok:false,message:"Select the FlyChart again."};const model=decodeFlyChart(fig);if(!model)return{ok:false,message:"Could not read that FlyChart."};const next=window._paperussFlyCharts?.normalize?.({...model,kind})||{...model,kind};fig.dataset.flychartModel=window._paperussFlyCharts?.encode?.(next)||fig.dataset.flychartModel;fig.setAttribute("aria-label",`FlyChart: ${next.title||next.kind}`);const canvas=fig.querySelector(".paperuss-flychart-canvas");if(canvas)canvas.innerHTML=window._paperussFlyCharts?.renderSvg?.(next)||canvas.innerHTML;commitDocumentEdit("insertReplacementText");return{ok:true};
+  }
+  function commitDocumentEdit(inputType, targetRoot = null){
+    const root = (targetRoot && targetRoot.isConnected) ? targetRoot : getActiveEditableRoot();
+    if (!root) return;
+    root.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: inputType || "insertText" }));
+  }
+  async function copyText(text){
+    const str = String(text || "");
+    if (!str) return false;
+    if (typeof copyTextSmart === "function") {
+      try { const ok = await copyTextSmart(str); if (ok) return true; } catch(_) {}
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try { await navigator.clipboard.writeText(str); return true; } catch(_) {}
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = str;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, 999999);
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return Boolean(ok);
+    } catch(_) {
+      return false;
+    }
+  }
+
+  
+  
+  // ========================================================================
+  // BUTTERFLAI LIVING CHARACTER SVG (3D WINGS + EXPRESSIVE EYES) (v58.224.0)
+  // ========================================================================
+  function butterflaiLivingSvg(size = 28, emotion = "peaceful") {
+    let eyesSvg = '';
+    if (emotion === "happy" || emotion === "victory") {
+      eyesSvg = '<g class="b-face-eyes happy"><path d="M 12.5 15.5 Q 14 13.5 15.5 15.5" stroke="#ffffff" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M 16.5 15.5 Q 18 13.5 19.5 15.5" stroke="#ffffff" stroke-width="1.3" fill="none" stroke-linecap="round"/></g>';
+    } else if (emotion === "thinking") {
+      eyesSvg = '<g class="b-face-eyes thinking"><circle cx="14" cy="14.5" r="1.3" fill="#ffffff"/><circle cx="18" cy="15.5" r="1.8" fill="#ffffff"/></g>';
+    } else if (emotion === "twilight" || emotion === "sleepy") {
+      eyesSvg = '<g class="b-face-eyes sleepy"><line x1="13" y1="15" x2="15.5" y2="15" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/><line x1="16.5" y1="15" x2="19" y2="15" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/></g>';
+    } else {
+      eyesSvg = '<g class="b-face-eyes peaceful"><circle cx="14" cy="15" r="1.5" fill="#ffffff"/><circle cx="18" cy="15" r="1.5" fill="#ffffff"/><circle cx="14.4" cy="14.6" r="0.5" fill="#7c5ce6"/><circle cx="18.4" cy="14.6" r="0.5" fill="#7c5ce6"/></g>';
+    }
+
+    return `<svg class="butterflai-icon living-character" width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bfGradL_${size}" x1="2" y1="4" x2="16" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ec4899"/>
+          <stop offset="100%" stop-color="#8b5cf6"/>
+        </linearGradient>
+        <linearGradient id="bfGradR_${size}" x1="30" y1="4" x2="16" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#3b82f6"/>
+          <stop offset="100%" stop-color="#a855f7"/>
+        </linearGradient>
+        <linearGradient id="bfBodyGrad_${size}" x1="16" y1="8" x2="16" y2="26" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#7c5ce6"/>
+          <stop offset="100%" stop-color="#4f46e5"/>
+        </linearGradient>
+      </defs>
+      
+      <!-- Left 3D Wing -->
+      <g class="b-wing-left">
+        <path d="M 15 16 C 14 8, 3 4, 3 13 C 3 19, 11 20, 15 22 Z" fill="url(#bfGradL_${size})" opacity="0.95"/>
+        <path d="M 15 21 C 12 21, 5 22, 6 26 C 7 29, 13 28, 15 24 Z" fill="url(#bfGradL_${size})" opacity="0.85"/>
+      </g>
+      
+      <!-- Right 3D Wing -->
+      <g class="b-wing-right">
+        <path d="M 17 16 C 18 8, 29 4, 29 13 C 29 19, 21 20, 17 22 Z" fill="url(#bfGradR_${size})" opacity="0.95"/>
+        <path d="M 17 21 C 20 21, 27 22, 26 26 C 25 29, 19 28, 17 24 Z" fill="url(#bfGradR_${size})" opacity="0.85"/>
+      </g>
+
+      <!-- Center Body Capsule -->
+      <ellipse cx="16" cy="18" rx="2.8" ry="7" fill="url(#bfBodyGrad_${size})" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.15))"/>
+      <circle cx="16" cy="11" r="3.2" fill="#7c5ce6"/>
+
+      <!-- Expressive Micro-Eyes -->
+      ${eyesSvg}
+
+      <!-- Tiny Antennae -->
+      <path d="M 14.5 9 Q 12 5 10.5 6" stroke="#a855f7" stroke-width="1.1" stroke-linecap="round" fill="none"/>
+      <circle cx="10.5" cy="6" r="0.8" fill="#ec4899"/>
+      <path d="M 17.5 9 Q 20 5 21.5 6" stroke="#a855f7" stroke-width="1.1" stroke-linecap="round" fill="none"/>
+      <circle cx="21.5" cy="6" r="0.8" fill="#3b82f6"/>
+    </svg>`;
+  }
+
+  function butterflaiIconSvg(size=18,className=""){
+    return`<svg class="butterflai-icon ${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="bfGradL_${size}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#a855f7" />
+          <stop offset="50%" stop-color="#ec4899" />
+          <stop offset="100%" stop-color="#f97316" />
+        </linearGradient>
+        <linearGradient id="bfGradR_${size}" x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7c5ce6" />
+          <stop offset="50%" stop-color="#6366f1" />
+          <stop offset="100%" stop-color="#06b6d4" />
+        </linearGradient>
+        <linearGradient id="bfBodyGrad_${size}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#f8fafc" />
+          <stop offset="100%" stop-color="#cbd5e1" />
+        </linearGradient>
+      </defs>
+      <g class="butterflai-wing butterflai-wing-l">
+        <path d="M12 11C10.5 7.2 6.8 3.5 3.6 4.8C1.2 5.8 1.5 9.8 4.2 11.8C6.5 13.5 9.8 13.2 12 13Z" fill="url(#bfGradL_${size})" />
+        <path d="M11.5 13.5C9.5 14.8 5.8 15.8 5.2 18.2C4.6 20.2 7.2 21.5 9.2 19.8C10.8 18.5 11.2 16.2 11.8 14.2Z" fill="url(#bfGradL_${size})" opacity="0.88" />
+      </g>
+      <g class="butterflai-wing butterflai-wing-r">
+        <path d="M12 11C13.5 7.2 17.2 3.5 20.4 4.8C22.8 5.8 22.5 9.8 19.8 11.8C17.5 13.5 14.2 13.2 12 13Z" fill="url(#bfGradR_${size})" />
+        <path d="M12.5 13.5C14.5 14.8 18.2 15.8 18.8 18.2C19.4 20.2 16.8 21.5 14.8 19.8C13.2 18.5 12.8 16.2 12.2 14.2Z" fill="url(#bfGradR_${size})" opacity="0.88" />
+      </g>
+      <path class="butterflai-antenna" d="M11.2 9C10.2 6.5 8.5 5 7.5 5.5M12.8 9C13.8 6.5 15.5 5 16.5 5.5" stroke="#cbd5e1" stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
+      <path class="butterflai-body" d="M12 8C12.6 8 13 8.6 13 9.4L12.7 16.2C12.7 16.7 12.4 17 12 17C11.6 17 11.3 16.7 11.3 16.2L11 9.4C11 8.6 11.4 8 12 8Z" fill="url(#bfBodyGrad_${size})" />
+    </svg>`;
+  }
+
+  
+  
+  // ========================================================================
+  // BUTTERFLAI EMOTION CONTROLLER & SPEECH ENGINE (v58.224.0)
+  // ========================================================================
+  
+  // ========================================================================
+  // BUTTERFLAI SENSE 2.0: RELIABLE AMBIENT CO-PILOT (v58.227.0)
+  // ========================================================================
+  const ButterflaiSense = {
+    lastNudgeTime: 0,
+    cooldownMs: 12000, // 12 seconds cooldown for responsive assistance
+    writingStartTime: Date.now(),
+    typingPauseTimer: null,
+
+    init() {
+      // Global input delegation ensures we catch typing across all note switches
+      document.addEventListener("input", e => {
+        const isEditor = e.target.closest("#noteBody, #editor, .note-body, [contenteditable='true'], textarea");
+        if (isEditor) {
+          if (this.typingPauseTimer) clearTimeout(this.typingPauseTimer);
+          this.typingPauseTimer = setTimeout(() => {
+            this.inspectEditor();
+          }, 1600); // 1.6s pause trigger
+        }
+      });
+
+      // Workspace schedule inspection every 30s
+      setInterval(() => {
+        this.inspectWorkspace();
+      }, 30000);
+    },
+
+    inspectEditor() {
+      const now = Date.now();
+      if (now - this.lastNudgeTime < this.cooldownMs) return;
+
+      const editor = document.getElementById("noteBody") || document.querySelector("[contenteditable='true']");
+      if (!editor) return;
+      const txt = (editor.innerText || editor.textContent || "").trim();
+      if (!txt || txt.length < 8) return;
+
+      // 1. Live Spell & Grammar Radar
+      const typoMatches = txt.match(/\b(the the|and and|is is|in in|teh|recieve|seperate|untill|wierd|occured|definately|tommorrow|accommodate|alot)\b/i) || txt.match(/\b(i)\s+[a-z]+/);
+      if (typoMatches) {
+        this.nudge("Spotted a spelling/grammar slip 🪄", "Fix with AI", () => {
+          openDrawer();
+          void runAction("rewrite");
+        });
+        return;
+      }
+
+      // 2. Action Items / Todos Extractor
+      const actionLines = txt.split(/\r?\n/).filter(line => {
+        const l = line.toLowerCase().trim();
+        return (l.startsWith("- ") || l.startsWith("* ") || /^\d+\.\s/.test(l)) &&
+               (l.includes("need to") || l.includes("todo") || l.includes("finalize") || l.includes("schedule") || l.includes("prepare") || l.includes("review") || l.includes("submit"));
+      });
+      if (actionLines.length >= 1) {
+        this.nudge(`Spotted ${actionLines.length} action item(s) in note! ☑️`, "Add to Tasks", () => {
+          actionLines.forEach(line => {
+            const clean = line.replace(/^[-*\d\.\s]+/, "").trim();
+            addTaskFromAi({ title: clean, priority: "normal" });
+          });
+          notify(`Added ${actionLines.length} task(s) to workspace!`);
+          ButterflaiEmotion.set("victory", 2000);
+          ButterflaiEmotion.say("Tasks added! 🎉", 2500);
+        });
+        return;
+      }
+
+      // 3. Table-to-Chart Radar
+      const hasTable = !!editor.querySelector("table") || txt.includes("| --- |") || txt.includes("|---|");
+      if (hasTable && (txt.includes("$") || txt.includes("%") || /\b\d{2,}\b/.test(txt))) {
+        this.nudge("I can turn this table into a visual chart! 📊", "Create Chart", () => {
+          openDrawer();
+          const p = document.getElementById("paperussAiPrompt");
+          if (p) {
+            p.value = "Create a chart representation of this table data";
+            p.focus();
+          }
+          void runAction("ask");
+        });
+        return;
+      }
+    },
+
+    inspectWorkspace() {
+      const now = Date.now();
+      if (now - this.lastNudgeTime < this.cooldownMs) return;
+
+      // 4. Pomodoro Focus Sprint (25 mins)
+      const minsWorking = Math.floor((now - this.writingStartTime) / 60000);
+      if (minsWorking >= 25 && minsWorking < 28) {
+        this.nudge("25 min focus sprint complete! Take a stretch ☕", "Great!", () => {});
+        return;
+      }
+
+      // 5. Tasks Due Today
+      const notifs = typeof getWorkspaceNotifications === "function" ? getWorkspaceNotifications() : [];
+      const dueToday = notifs.find(n => n.badge && n.badge.toLowerCase().includes("due"));
+      if (dueToday) {
+        this.nudge(`Reminder: "${dueToday.title}" is due today! 🔔`, "View Tasks", () => {
+          if (typeof dueToday.action === "function") dueToday.action();
+        });
+        return;
+      }
+    },
+
+    nudge(text, actionLabel, actionCallback) {
+      this.lastNudgeTime = Date.now();
+      ButterflaiEmotion.set("inspired", 8000);
+
+      const comp = document.getElementById("paperussButterflaiCompanion");
+      if (!comp) return;
+      let bubble = comp.querySelector(".butterflai-speech-bubble");
+      if (!bubble) {
+        bubble = document.createElement("div");
+        bubble.className = "butterflai-speech-bubble";
+        comp.appendChild(bubble);
+      }
+
+      bubble.innerHTML = `
+        <div style="margin-bottom:6px;line-height:1.4;font-size:12px;font-weight:600;color:#0f172a;">${text}</div>
+        ${actionLabel ? `<div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="butterflai-bubble-action-btn">${actionLabel}</button>
+          <button type="button" class="butterflai-bubble-dismiss-btn">✕</button>
+        </div>` : ''}
+      `;
+      bubble.classList.add("show");
+
+      const actBtn = bubble.querySelector(".butterflai-bubble-action-btn");
+      if (actBtn && typeof actionCallback === "function") {
+        actBtn.onclick = (e) => {
+          e.stopPropagation();
+          bubble.classList.remove("show");
+          actionCallback();
+        };
+      }
+      const dismissBtn = bubble.querySelector(".butterflai-bubble-dismiss-btn");
+      if (dismissBtn) {
+        dismissBtn.onclick = (e) => {
+          e.stopPropagation();
+          bubble.classList.remove("show");
+        };
+      }
+
+      setTimeout(() => {
+        bubble.classList.remove("show");
+      }, 9000);
+    }
+  };
+
+  const ButterflaiEmotion = {
+    current: "peaceful",
+    timer: null,
+    speechTimer: null,
+    say(message, durationMs = 3500) {
+      const comp = document.getElementById("paperussButterflaiCompanion");
+      if (!comp) return;
+      let bubble = comp.querySelector(".butterflai-speech-bubble");
+      if (!bubble) {
+        bubble = document.createElement("div");
+        bubble.className = "butterflai-speech-bubble";
+        comp.appendChild(bubble);
+      }
+      bubble.textContent = message;
+      bubble.classList.add("show");
+
+      if (this.speechTimer) clearTimeout(this.speechTimer);
+      this.speechTimer = setTimeout(() => {
+        bubble.classList.remove("show");
+      }, durationMs);
+    },
+    set(emotion, durationMs = 0) {
+      const comp = document.getElementById("paperussButterflaiCompanion");
+      if (!comp) return;
+      const body = comp.querySelector(".butterflai-flight-body");
+      if (!body) return;
+
+      if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+      
+      const allEmotions = ["emotion-peaceful", "emotion-focus", "emotion-thinking", "emotion-inspired", "emotion-victory", "emotion-twilight"];
+      allEmotions.forEach(c => body.classList.remove(c));
+      
+      body.classList.add("emotion-" + emotion);
+      this.current = emotion;
+
+      // Update living SVG face & wings
+      const badge = body.querySelector(".butterflai-pulse-badge");
+      const badgeHtml = badge ? badge.outerHTML : '<span class="butterflai-pulse-badge hidden">0</span>';
+      body.innerHTML = butterflaiLivingSvg(28, emotion) + badgeHtml;
+
+      if (durationMs > 0) {
+        this.timer = setTimeout(() => {
+          const hour = new Date().getHours();
+          const defaultEmotion = (hour >= 22 || hour < 6) ? "twilight" : "peaceful";
+          this.set(defaultEmotion);
+        }, durationMs);
+      }
+    }
+  };
+
+  // Workspace Event Listeners for Emotion Engine
+  document.addEventListener("DOMContentLoaded", () => {
+    const hour = new Date().getHours();
+    if (hour >= 22 || hour < 6) {
+      ButterflaiEmotion.set("twilight");
+    } else {
+      ButterflaiEmotion.set("peaceful");
+    }
+    ButterflaiSense.init();
+
+    // Typing in editor triggers Focus Flow
+    const editor = document.getElementById("noteBody");
+    if (editor) {
+      editor.addEventListener("input", () => {
+        if (ButterflaiEmotion.current !== "thinking") {
+          ButterflaiEmotion.set("focus", 4000);
+        }
+      });
+    }
+
+    // Checking off a task triggers Victory Celebration
+    document.addEventListener("click", e => {
+      const taskCheck = e.target.closest(".todo-check, .task-check, [data-task-toggle], .paperuss-ai-task-box");
+      if (taskCheck) {
+        ButterflaiEmotion.set("victory", 2200);
+        ButterflaiEmotion.say("Awesome job! 🎉", 3000);
+        notify("🎉 Milestone reached!");
+      }
+    });
+  });
+
+  function playOrganicChime(type = "victory") {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const ctx = new AudioContext();
+      
+      const freqs = type === "victory" ? [523.25, 659.25, 783.99, 1046.50] : // C5 - E5 - G5 - C6 major chord
+                    type === "focus" ? [440, 554.37] : // A4 - C#5 peaceful
+                    [587.33, 880]; // D5 - A5 chime
+
+      freqs.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.08);
+        gain.gain.setValueAtTime(0.04, ctx.currentTime + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.08 + 0.6);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.08);
+        osc.stop(ctx.currentTime + i * 0.08 + 0.65);
+      });
+    } catch(e) {}
+  }
+
+  function spawnCompanionSparkles(x, y) {
+    const emojis = ["✨", "💖", "⭐", "🌟", "🌸"];
+    for (let i = 0; i < 4; i++) {
+      const sp = document.createElement("div");
+      sp.className = "butterflai-sparkle";
+      sp.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+      sp.style.left = (x + (Math.random() * 24 - 12)) + "px";
+      sp.style.top = (y + (Math.random() * 24 - 12)) + "px";
+      sp.style.setProperty("--dx", (Math.random() * 40 - 20) + "px");
+      sp.style.setProperty("--dy", (Math.random() * -36 - 10) + "px");
+      document.body.appendChild(sp);
+      setTimeout(() => sp.remove(), 800);
+    }
+  }
+
+  function ensureCompanion(){
+    let comp=document.getElementById("paperussButterflaiCompanion");
+    if(comp)return comp;
+    comp=document.createElement("div");
+    comp.id="paperussButterflaiCompanion";
+    comp.setAttribute("title","ButterflAI Living Companion 3.0 (Click to toggle chat, hover for Radial Wheel)");
+    
+    comp.innerHTML=`
+      <div class="butterflai-radial-wheel" id="butterflaiRadialWheel">
+        <button type="button" class="butterflai-radial-petal" data-petal="1" data-comp-action="polish" title="🪄 Polish In-Place"><i data-lucide="wand-sparkles"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="2" data-comp-action="structure" title="📊 Structure Note"><i data-lucide="list-tree"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="3" data-comp-action="hub" title="🔔 Workspace Alerts & Tools Hub"><i data-lucide="bell"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="4" data-comp-action="pomodoro" title="☕ 25m Focus Sprint"><i data-lucide="timer"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="5" data-comp-action="open" title="💬 Open AI Assistant"><i data-lucide="message-square"></i></button>
+      </div>
+
+      <div class="butterflai-notification-hub" id="butterflaiNotificationHub">
+        <div class="butterflai-hub-header">
+          <span class="butterflai-hub-title">${butterflaiLivingSvg(16, "peaceful")} <strong>ButterflAI Hub</strong></span>
+          <button type="button" class="butterflai-hub-clear" data-clear-hub>Mark read</button>
+        </div>
+        
+        <div class="butterflai-hub-quick-grid">
+          <!-- Dynamically populated by updateChameleonRadar -->
+        </div>
+
+        <div class="butterflai-hub-section-label">
+          <i data-lucide="bell"></i>
+          <span>Workspace Alerts</span>
+        </div>
+        <div class="butterflai-hub-list"></div>
+
+        <div class="butterflai-hub-footer">
+          <span class="butterflai-hub-status"><span class="butterflai-status-dot"></span> Active</span>
+          <button type="button" class="butterflai-hub-open-chat" data-open-chat>Open AI</button>
+        </div>
+      </div>
+      <div class="butterflai-flight-body emotion-peaceful">
+        ${butterflaiLivingSvg(28, "peaceful")}
+        <span class="butterflai-pulse-badge hidden">0</span>
+      </div>
+    `;
+    document.body.appendChild(comp);
+    refreshIcons(comp);
+
+    // Micro-Petting & Playful Flutter on Hover
+    const flightBody = comp.querySelector(".butterflai-flight-body");
+    if (flightBody) {
+      flightBody.addEventListener("mouseenter", (e) => {
+        spawnCompanionSparkles(e.clientX, e.clientY);
+        ButterflaiEmotion.set("inspired", 2500);
+      });
+    }
+
+    let isDragging=false,startX=0,startY=0,initialLeft=0,initialTop=0,hasMoved=false;
+    comp.addEventListener("pointerdown",e=>{
+      if(e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, .butterflai-radial-wheel, button, a")) return;
+      isDragging=true;hasMoved=false;
+      startX=e.clientX;startY=e.clientY;
+      const rect=comp.getBoundingClientRect();
+      initialLeft=rect.left;initialTop=rect.top;
+      try{comp.setPointerCapture(e.pointerId);}catch{}
+    });
+
+    comp.addEventListener("pointermove",e=>{
+      if(!isDragging)return;
+      const dx=e.clientX-startX,dy=e.clientY-startY;
+      if(Math.abs(dx)>8||Math.abs(dy)>8){
+        hasMoved=true;
+        comp.classList.add("dragging");
+        const nextX=Math.max(10,Math.min(window.innerWidth-64,initialLeft+dx));
+        const nextY=Math.max(10,Math.min(window.innerHeight-64,initialTop+dy));
+        comp.style.left=`${nextX}px`;
+        comp.style.top=`${nextY}px`;
+        comp.style.right="auto";
+        comp.style.bottom="auto";
+      }
+    });
+
+    comp.addEventListener("pointerup",e=>{
+      if(!isDragging)return;
+      isDragging=false;
+      comp.classList.remove("dragging");
+      try{comp.releasePointerCapture(e.pointerId);}catch{}
+      if(hasMoved){
+        const rect=comp.getBoundingClientRect();
+        try{localStorage.setItem("paperuss_butterflai_pos",JSON.stringify({x:rect.left,y:rect.top}))}catch{}
+      }
+    });
+
+    // Radial Action Petal Click Handlers
+    comp.addEventListener("click", e => {
+      const petal = e.target.closest(".butterflai-radial-petal");
+      if (petal) {
+        e.stopPropagation();
+        const act = petal.dataset.compAction;
+        if (act === "polish") {
+          notify("🪄 Polishing active section with ButterflAI...");
+          void runAction("rewrite");
+        } else if (act === "structure") {
+          notify("📊 Structuring active note into clean hierarchy...");
+          void runAction("ask", "Structure this active note with clear headings, bullet points, and an executive summary");
+        } else if (act === "hub") {
+          const hub = comp.querySelector(".butterflai-notification-hub");
+          if (hub) {
+            hub.classList.toggle("active");
+            if (hub.classList.contains("active")) {
+              if (typeof updateChameleonRadar === "function") updateChameleonRadar();
+            }
+          }
+        } else if (act === "pomodoro") {
+          ButterflaiEmotion.set("focus", 25 * 60 * 1000);
+          playOrganicChime("focus");
+          ButterflaiEmotion.say("25 min Focus Sprint started! ☕ Stay in flow.", 4000);
+          notify("☕ 25-minute Pomodoro focus sprint active!");
+        } else if (act === "foliage") {
+          openDrawer();
+          const p = document.getElementById("paperussAiPrompt");
+          if (p) { p.value = "/deck Convert this note into a presentation"; p.focus(); }
+          void runAction("foliage_deck");
+        } else if (act === "open") {
+          toggleDrawer();
+        }
+        return;
+      }
+
+      if (hasMoved) return;
+      if (e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, button, a")) return;
+      toggleDrawer();
+    });comp.addEventListener("click", e => {
+      if (hasMoved) return;
+      if (e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, button, a")) return;
+      toggleDrawer();
+    });
+
+    // Fully-Wired Chameleon Quick Actions
+    comp.addEventListener("click", e => {
+      const pill = e.target.closest(".butterflai-companion-pill, .butterflai-hub-quick-btn");
+      if (pill) {
+        e.stopPropagation();
+        const act = pill.dataset.compAction;
+        openDrawer();
+        const p = document.getElementById("paperussAiPrompt");
+
+        if (act === "ask" || act === "open") {
+          p?.focus();
+        } else if (act === "polish") {
+          void runAction("rewrite");
+        } else if (act === "grill" || act === "grill_me") {
+          if (p) { p.value = "/grill-me "; p.focus(); }
+        } else if (act === "sticker") {
+          if (p) { p.value = "/sticker "; p.focus(); }
+        } else if (act === "briefing") {
+          void runAction("briefing");
+        } else if (act === "summarize") {
+          void runAction("summarize");
+        } else if (act === "tasks") {
+          void runAction("tasks");
+        } else if (act === "chart") {
+          if (p) { p.value = "Create a clean chart or visual graph for the data in this note"; }
+          void runAction("ask");
+        } else if (act === "audit_math") {
+          if (p) { p.value = "Audit all numbers, math totals, and calculations in this table"; }
+          void runAction("ask");
+        } else if (act === "speaker_notes") {
+          if (p) { p.value = "Generate compelling presentation speaker notes and talking points for this slide"; }
+          void runAction("ask");
+        } else if (act === "slide_ideas") {
+          if (p) { p.value = "Suggest 3 creative slide layouts and key takeaways for this topic"; }
+          void runAction("ask");
+        } else if (act === "schedule") {
+          if (p) { p.value = "Create a structured calendar schedule from the timeline in this note"; }
+          void runAction("ask");
+        } else if (act === "cal_plan") {
+          if (p) { p.value = "Help me plan and organize my calendar schedule for this week"; }
+          void runAction("ask");
+        } else if (act === "cal_free") {
+          if (p) { p.value = "Find open focus time slots and free blocks in my schedule"; }
+          void runAction("ask");
+        } else if (act === "cal_stats") {
+          const events = Array.isArray(window.calendarEvents) ? window.calendarEvents.length : 0;
+          notify(`📅 Calendar: ${events} scheduled events in workspace`);
+        } else if (act === "tasks_prio") {
+          if (p) { p.value = "Review my tasks and recommend the top 3 high-impact priorities for today"; }
+          void runAction("ask");
+        } else if (act === "workflow") {
+          if (p) { p.value = "/workflow "; p.focus(); }
+        } else if (act === "tasks_clean") {
+          if (p) { p.value = "Help me organize and structure my tasks into clear project milestones"; }
+          void runAction("ask");
+        } else if (act === "tasks_stats") {
+          const tasks = Array.isArray(window.standaloneTasks) ? window.standaloneTasks : [];
+          const pending = tasks.filter(t => t.status !== "done").length;
+          const done = tasks.filter(t => t.status === "done").length;
+          notify(`📊 Todos Board: ${pending} active tasks • ${done} completed`);
+        } else if (act === "stats") {
+          const bodyEl = document.getElementById("noteBody");
+          const txt = bodyEl ? (bodyEl.innerText || bodyEl.textContent || "") : "";
+          const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+          const chars = txt.length;
+          const mins = Math.max(1, Math.round(words / 200));
+          notify(`📊 Active Note: ${words} words • ${chars} chars • ~${mins} min read`);
+        }
+        return;
+      }
+    });
+
+    // Hub event delegation
+    comp.addEventListener("click", e => {
+      const clearBtn = e.target.closest("[data-clear-hub]");
+      if (clearBtn) {
+        e.stopPropagation();
+        getWorkspaceNotifications().forEach(it => dismissedNotificationIds.add(it.id));
+        updateCompanionNotifications();
+        notify("✓ Notifications cleared");
+        return;
+      }
+
+      const openChatBtn = e.target.closest("[data-open-chat]");
+      if (openChatBtn) {
+        e.stopPropagation();
+        openDrawer();
+        return;
+      }
+
+      const hubItem = e.target.closest("[data-hub-action]");
+      if (hubItem) {
+        e.stopPropagation();
+        const actId = hubItem.dataset.hubAction;
+        const all = getWorkspaceNotifications();
+        const found = all.find(it => it.id === actId);
+        if (found && typeof found.action === "function") {
+          found.action();
+        }
+      }
+    });
+
+    // --- Complete Chameleon Ambient Context Radar (Note, Table, Meeting, Slides, Calendar, Tasks) ---
+    function updateChameleonRadar() {
+      const grid = comp.querySelector(".butterflai-hub-quick-grid");
+      if (!grid) return;
+
+      const isCal = !!document.querySelector(".calendar-view.show, #calendarView.show") || (typeof state2 !== "undefined" && state2?.filter === "calendar");
+      const isTasks = !isCal && (!!document.querySelector(".tasks-view.show, #tasksView.show, #todosView.show") || (typeof state2 !== "undefined" && (state2?.filter === "tasks" || state2?.filter === "todos")));
+      const isFoliage = !isCal && !isTasks && (state.context?.representation === "Foliage" || !!document.getElementById("layoutFoliageBtn")?.classList.contains("active") || !!document.querySelector(".foliage-slide"));
+
+      const bodyEl = document.getElementById("noteBody");
+      const txt = (bodyEl ? (bodyEl.innerText || bodyEl.textContent || "") : "").toLowerCase();
+      const hasTable = !isCal && !isTasks && !isFoliage && (!!bodyEl?.querySelector("table") || txt.includes("| --- |") || txt.includes("|---|"));
+      const hasMeeting = !isCal && !isTasks && !isFoliage && (txt.includes("meeting") || txt.includes("agenda") || txt.includes("attendees") || txt.includes("action items"));
+
+      let tiles = [];
+      if (isCal) {
+        tiles = [
+          { icon: "calendar", label: "Plan Week", act: "cal_plan" },
+          { icon: "sun", label: "Daily Agenda", act: "briefing" },
+          { icon: "flame", label: "Grill Me", act: "grill" },
+          { icon: "palette", label: "/sticker", act: "sticker" },
+          { icon: "sparkles", label: "Free Slots", act: "cal_free" },
+          { icon: "bar-chart-2", label: "Time Stats", act: "cal_stats" },
+          { icon: "message-square", label: "Open Chat", act: "open" }
+        ];
+      } else if (isTasks) {
+        tiles = [
+          { icon: "check-square", label: "Prioritize", act: "tasks_prio" },
+          { icon: "rocket", label: "/workflow", act: "workflow" },
+          { icon: "flame", label: "Grill Me", act: "grill" },
+          { icon: "palette", label: "/sticker", act: "sticker" },
+          { icon: "sparkles", label: "Smart Clean", act: "tasks_clean" },
+          { icon: "bar-chart-2", label: "Board Stats", act: "tasks_stats" },
+          { icon: "message-square", label: "Open Chat", act: "open" }
+        ];
+      } else if (isFoliage) {
+        tiles = [
+          { icon: "sparkles", label: "Slide Ideas", act: "slide_ideas" },
+          { icon: "wand-sparkles", label: "Theme Slide", act: "polish" },
+          { icon: "flame", label: "Grill Me", act: "grill" },
+          { icon: "palette", label: "/sticker", act: "sticker" },
+          { icon: "presentation", label: "Speaker Notes", act: "speaker_notes" },
+          { icon: "sun", label: "Briefing", act: "briefing" },
+          { icon: "message-square", label: "Open Chat", act: "open" }
+        ];
+      } else if (hasTable) {
+        tiles = [
+          { icon: "bar-chart-2", label: "Chart Table", act: "chart" },
+          { icon: "calculator", label: "Audit Math", act: "audit_math" },
+          { icon: "flame", label: "Grill Me", act: "grill" },
+          { icon: "palette", label: "/sticker", act: "sticker" },
+          { icon: "scan-text", label: "Summarize", act: "summarize" },
+          { icon: "bar-chart-2", label: "Stats", act: "stats" },
+          { icon: "message-square", label: "Open Chat", act: "open" }
+        ];
+      } else if (hasMeeting) {
+        tiles = [
+          { icon: "check-square", label: "Tasks / Todos", act: "tasks" },
+          { icon: "calendar", label: "Schedule Plan", act: "schedule" },
+          { icon: "wand-sparkles", label: "Polish Minutes", act: "polish" },
+          { icon: "sun", label: "Briefing", act: "briefing" },
+          { icon: "bar-chart-2", label: "Stats", act: "stats" },
+          { icon: "message-square", label: "Open Chat", act: "open" }
+        ];
+      } else {
+        tiles = [
+          { icon: "sparkles", label: "Quick Ask", act: "ask" },
+          { icon: "wand-sparkles", label: "Polish Note", act: "polish" },
+          { icon: "flame", label: "Grill Me", act: "grill" },
+          { icon: "palette", label: "/sticker", act: "sticker" },
+          { icon: "sun", label: "Briefing", act: "briefing" },
+          { icon: "bar-chart-2", label: "Stats", act: "stats" },
+          { icon: "message-square", label: "Open Chat", act: "open" }
+        ];
+      }
+
+      grid.innerHTML = tiles.map(t => `
+        <button type="button" class="butterflai-hub-quick-btn" data-comp-action="${t.act}">
+          <i data-lucide="${t.icon}"></i>
+          <span>${t.label}</span>
+        </button>
+      `).join("");
+      refreshIcons(grid);
+    }
+
+    let hubGraceTimer = null;
+    function showHubGrace() {
+      if (hubGraceTimer) { clearTimeout(hubGraceTimer); hubGraceTimer = null; }
+      const hub = comp.querySelector(".butterflai-notification-hub");
+      if (hub) {
+        hub.classList.add("active");
+        updateChameleonRadar();
+      }
+    }
+    function hideHubGrace() {
+      if (hubGraceTimer) clearTimeout(hubGraceTimer);
+      hubGraceTimer = setTimeout(() => {
+        const hub = comp.querySelector(".butterflai-notification-hub");
+        if (hub && !hub.matches(":hover") && !comp.matches(":hover")) {
+          hub.classList.remove("active");
+        }
+      }, 450);
+    }
+
+    comp.addEventListener("mouseenter", showHubGrace);
+    comp.addEventListener("mouseleave", hideHubGrace);
+
+    // --- Drag-to-ButterflAI (Image & Text Drops) ---
+    comp.addEventListener("dragover", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      comp.classList.add("drag-over");
+    });
+
+    comp.addEventListener("dragleave", e => {
+      e.stopPropagation();
+      comp.classList.remove("drag-over");
+    });
+
+    comp.addEventListener("drop", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      comp.classList.remove("drag-over");
+
+      const files = Array.from(e.dataTransfer?.files || []);
+      const imgFile = files.find(f => f.type.startsWith("image/"));
+      if (imgFile) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          openDrawer();
+          state.pastedImage = ev.target.result;
+          const p = document.getElementById("paperussAiPrompt");
+          if (p) {
+            p.value = "Analyze this image and extract insights or create a transparent sticker from it.";
+            p.focus();
+          }
+          renderMessages();
+          notify("🖼️ Image dropped into ButterflAI!");
+        };
+        reader.readAsDataURL(imgFile);
+        return;
+      }
+
+      const text = e.dataTransfer?.getData("text/plain");
+      if (text && text.trim()) {
+        openDrawer();
+        const p = document.getElementById("paperussAiPrompt");
+        if (p) {
+          p.value = `Summarize and extract key takeaways from:\n"${text.trim().slice(0, 400)}"`;
+          p.focus();
+        }
+        notify("📄 Text snippet dropped into ButterflAI!");
+      }
+    });
+
+    updateChameleonRadar();
+    updateCompanionNotifications();
+    setInterval(updateCompanionNotifications, 25000);
+    return comp;
+  }
+  function ensureHeaderButton(){
+    // Top Nav button removed in favor of the flying ButterflAI workspace companion
+    const existingBtn = document.getElementById("paperussAiBtn");
+    if(existingBtn) existingBtn.remove();
+  }
+  
+  // Antigravity Option Card Controller (Click Selection, Custom Input, Submit, Skip)
+  document.addEventListener("click", function(e){
+    const row = e.target.closest(".option-card .option-row");
+    if (row) {
+      const card = row.closest(".option-card");
+      if (card) {
+        card.querySelectorAll(".option-row").forEach(r => {
+          r.classList.remove("selected");
+          const inp = r.querySelector(".custom-inline-input");
+          const ph = r.querySelector(".custom-text-placeholder");
+          if (inp && ph) { inp.style.display = "none"; ph.style.display = "inline"; }
+        });
+        row.classList.add("selected");
+
+        if (row.dataset.isCustom === "true") {
+          const inp = row.querySelector(".custom-inline-input");
+          const ph = row.querySelector(".custom-text-placeholder");
+          if (inp && ph) {
+            ph.style.display = "none";
+            inp.style.display = "block";
+            inp.focus();
+          }
+        }
+      }
+      return;
+    }
+
+    const submitBtn = e.target.closest("[data-ai-grill-submit]");
+    if (submitBtn) {
+      e.preventDefault();
+      const cardId = submitBtn.dataset.aiGrillSubmit;
+      const card = document.getElementById(cardId) || submitBtn.closest(".option-card");
+      if (!card) return;
+
+      const selRow = card.querySelector(".option-row.selected") || card.querySelector(".option-row");
+      if (!selRow) return;
+
+      let payload = "";
+      let displayTitle = "";
+
+      if (selRow.dataset.isCustom === "true") {
+        const inp = selRow.querySelector(".custom-inline-input");
+        const customVal = (inp?.value || "").trim() || "Custom Synthesized Approach";
+        payload = `I propose a custom synthesized approach: ${customVal}`;
+        displayTitle = customVal;
+      } else {
+        payload = selRow.dataset.optPayload || selRow.querySelector(".option-label")?.textContent || "";
+        displayTitle = selRow.dataset.optLabel || payload.replace(/\[Recommended\]\s*/i, "").split(":")[0].trim();
+      }
+
+      card.style.opacity = "0.75";
+      card.style.pointerEvents = "none";
+      void runAction("ask", `I select: ${payload}. Please advance to the next branch of our Socratic Architectural Alignment interview with targeted Context & Trade-offs and the next :::grill card.`, { displayPrompt: `✅ Selected: ${displayTitle}` });
+      return;
+    }
+
+    const skipBtn = e.target.closest("[data-ai-grill-skip]");
+    if (skipBtn) {
+      e.preventDefault();
+      const card = skipBtn.closest(".option-card");
+      if (card) { card.style.opacity = "0.75"; card.style.pointerEvents = "none"; }
+      void runAction("ask", "I'd like to skip this branch and proceed with your recommended default.", { displayPrompt: "⏭️ Skipped (Applied Recommended Default)" });
+      return;
+    }
+  });
+
+    // Global Keyboard Shortcuts (1, 2, 3, 4, Tab) for Active Socratic Alignment Cards
+  document.addEventListener("keydown", function(e){
+    if (/INPUT|TEXTAREA/.test(e.target?.tagName)) {
+      if (e.key === "Enter" && e.target.classList.contains("custom-inline-input")) {
+        e.preventDefault();
+        const card = e.target.closest(".option-card, .socratic-card, .socratic-alignment-card");
+        const submitBtn = card?.querySelector("[data-ai-grill-submit], [data-grill-select]");
+        if (submitBtn) submitBtn.click();
+      }
+      return;
+    }
+
+    const drawer = document.getElementById("paperussAiDrawer");
+    if (!drawer || !drawer.classList.contains("open")) return;
+
+    // Find active Socratic Alignment card
+    const socraticCards = drawer.querySelectorAll(".socratic-card-container:not(.socratic-collapsed), .socratic-card:not(.socratic-collapsed), .socratic-alignment-card:not(.socratic-collapsed)");
+    if (socraticCards.length) {
+      const activeCard = socraticCards[socraticCards.length - 1];
+      if (activeCard && activeCard.style.pointerEvents !== "none") {
+        const choiceCards = activeCard.querySelectorAll(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card");
+        const k = e.key.toLowerCase();
+        if (k === "1" || k === "a") {
+          if (choiceCards[0]) { e.preventDefault(); choiceCards[0].click(); return; }
+        } else if (k === "2" || (k === "b" && !e.ctrlKey && !e.metaKey)) {
+          if (choiceCards[1]) { e.preventDefault(); choiceCards[1].click(); return; }
+        } else if (k === "3" || (k === "c" && !e.ctrlKey && !e.metaKey)) {
+          if (choiceCards[2]) { e.preventDefault(); choiceCards[2].click(); return; }
+        } else if (k === "4" || (k === "d" && !e.ctrlKey && !e.metaKey)) {
+          if (choiceCards[3]) { e.preventDefault(); choiceCards[3].click(); return; }
+        } else if (e.key === "Tab") {
+          const skipBtn = activeCard.querySelector(".socratic-skip-btn, [data-action='skip'], [data-grill-skip]");
+          if (skipBtn) { e.preventDefault(); skipBtn.click(); return; }
+        }
+      }
+    }
+
+    const cards = drawer.querySelectorAll(".option-card");
+    if (!cards.length) return;
+    const activeCard = cards[cards.length - 1];
+    if (!activeCard || activeCard.style.pointerEvents === "none") return;
+
+    const num = parseInt(e.key, 10);
+    const rows = activeCard.querySelectorAll(".option-row");
+    if (!isNaN(num) && num >= 1 && num <= rows.length) {
+      e.preventDefault();
+      rows.forEach((r, i) => {
+        r.classList.toggle("selected", i === num - 1);
+        const inp = r.querySelector(".custom-inline-input");
+        const ph = r.querySelector(".custom-text-placeholder");
+        if (inp && ph) {
+          if (i === num - 1) { ph.style.display = "none"; inp.style.display = "block"; inp.focus(); }
+          else { inp.style.display = "none"; ph.style.display = "inline"; }
+        }
+      });
+    } else if (e.key === "Enter") {
+      const submitBtn = activeCard.querySelector("[data-ai-grill-submit]");
+      if (submitBtn) {
+        e.preventDefault();
+        submitBtn.click();
+      }
+    }
+  });
+
+  
+  // =========================================================================
+  // COLLAPSED SIDEBAR HOVER TOOLTIP CONTROLLER (v58.520.0)
+  // =========================================================================
+  (function initSidebarRailTooltips() {
+    let railTooltipEl = null;
+
+    function ensureRailTooltip() {
+      if (railTooltipEl) return railTooltipEl;
+      railTooltipEl = document.createElement("div");
+      railTooltipEl.id = "paperussSidebarRailTooltip";
+      railTooltipEl.className = "paperuss-sidebar-rail-tooltip";
+      document.body.appendChild(railTooltipEl);
+      return railTooltipEl;
+    }
+
+    function showRailTooltip(el, label) {
+      const sidebar = document.getElementById("sidebar");
+      if (!sidebar || !sidebar.classList.contains("rail-collapsed")) return;
+      if (!label) return;
+
+      const tip = ensureRailTooltip();
+
+      // Extract numeric count if available
+      const countEl = el.querySelector(".count, .nav-count, .branch-count, .tag-count, [id^='count']");
+      const countVal = countEl?.textContent?.trim();
+
+      const escTxt = (str) => String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+      if (countVal !== undefined && countVal !== "" && !isNaN(Number(countVal))) {
+        tip.innerHTML = `<span class="rail-tip-label">${escTxt(label)}</span><span class="rail-tip-badge">${escTxt(countVal)}</span>`;
+      } else {
+        tip.innerHTML = `<span class="rail-tip-label">${escTxt(label)}</span>`;
+      }
+      
+      const rect = el.getBoundingClientRect();
+      const left = Math.round(rect.right + 10);
+      const top = Math.round(rect.top + rect.height / 2);
+
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      tip.classList.add("visible");
+    }
+
+    function hideRailTooltip() {
+      if (railTooltipEl) {
+        railTooltipEl.classList.remove("visible");
+      }
+    }
+
+    document.addEventListener("pointerover", function(e) {
+      const sidebar = document.getElementById("sidebar");
+      if (!sidebar || !sidebar.classList.contains("rail-collapsed")) return;
+
+      const target = e.target.closest(".sidebar .nav-btn, .sidebar .branch-row, .sidebar .tag-btn, .sidebar .sidebar-rail-toggle");
+      if (!target) return;
+
+      let label = target.dataset.tooltip || target.getAttribute("title");
+      if (!label) {
+        if (target.classList.contains("branch-row")) {
+          label = target.querySelector(".branch-name, .branch-label")?.textContent?.trim() || "Branch";
+        } else if (target.classList.contains("tag-btn")) {
+          label = target.textContent?.trim() || "Tag";
+        } else if (target.classList.contains("sidebar-rail-toggle")) {
+          label = "Expand Sidebar";
+        }
+      }
+
+      if (label) {
+        showRailTooltip(target, label);
+      }
+    });
+
+    document.addEventListener("pointerout", function(e) {
+      const target = e.target.closest(".sidebar .nav-btn, .sidebar .branch-row, .sidebar .tag-btn, .sidebar .sidebar-rail-toggle");
+      if (target) {
+        hideRailTooltip();
+      }
+    });
+
+    window.addEventListener("scroll", hideRailTooltip, true);
+  })();
+
+  function ensureDrawer(){
+    let d=document.getElementById("paperussAiDrawer");if(d)return d;
+    d=document.createElement("aside");
+    d.id="paperussAiDrawer";
+    d.className="paperuss-ai-drawer";
+    d.setAttribute("aria-label","ButterflAI Assistant");
+    
+    d.innerHTML=`<div class="paperuss-ai-split-resizer" id="paperussAiSplitResizer"></div>
+    <div class="paperuss-ai-head">
+      <div class="paperuss-ai-brand">
+        <div class="butterflai-header-avatar">
+          <svg class="butterflai-avatar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 12c-2-3-6-4-8-1s-1 7 4 7c3 0 4-3 4-6z" fill="#8b5cf6" fill-opacity="0.25" stroke="#7c3aed" />
+            <path d="M12 12c2-3 6-4 8-1s1 7-4 7c-3 0-4-3-4-6z" fill="#8b5cf6" fill-opacity="0.25" stroke="#7c3aed" />
+            <line x1="12" y1="7" x2="12" y2="17" stroke="#6d28d9" stroke-width="2.5" />
+            <path d="M10 5l2 2 2-2" stroke="#6d28d9" />
+          </svg>
+        </div>
+        <div class="paperuss-ai-title-wrap">
+          <strong>ButterflAI</strong>
+          <span class="paperuss-ai-context-badge" id="paperussAiHeaderContext" title="Active context (Click to switch)">
+            <i data-lucide="file-text"></i> <span id="paperussAiContextName">Active Note</span>
+          </span>
+        </div>
+      </div>
+      <div class="paperuss-ai-head-actions">
+        <button type="button" class="paperuss-ai-head-btn" data-ai-history title="Chat History & Saved Sessions"><i data-lucide="history"></i></button>
+        <button type="button" class="paperuss-ai-head-btn" data-ai-open-memory title="Open System Memory & Skill Bank"><i data-lucide="brain"></i></button>
+        <button type="button" class="paperuss-ai-head-btn" data-ai-expand title="Expand / Split view"><i data-lucide="maximize-2"></i></button>
+        <button type="button" class="paperuss-ai-head-btn" data-ai-settings title="AI Settings & Models"><i data-lucide="settings-2"></i></button>
+        <button type="button" class="paperuss-ai-head-btn" data-ai-close title="Close Assistant"><i data-lucide="x"></i></button>
+      </div>
+    </div>
+    
+    <div class="paperuss-ai-messages" id="paperussAiMessages">
+      <div class="paperuss-ai-empty">
+        <div class="paperuss-ai-empty-mascot">${butterflaiIconSvg(30)}</div>
+        <strong>How can I help you today?</strong>
+        <p>Ask anything about this note, generate graphics, or plan your schedule.</p>
+        <div class="paperuss-ai-starter-list">
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="Summarize this note and highlight key actionable takeaways.">
+            <i data-lucide="scan-text"></i>
+            <span>Summarize active note & takeaways</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
+            <i data-lucide="sun"></i>
+            <span>☀️ Morning Daily Briefing</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
+            <i data-lucide="book-open"></i>
+            <span>📖 Story Generator</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/matrix Literature synthesis on this topic">
+            <i data-lucide="table"></i>
+            <span>📊 Literature Review Matrix (/matrix)</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/study Action Research & Academic Protocol">
+            <i data-lucide="book-open-check"></i>
+            <span>📖 Academic Study Protocol (/study)</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/brief Executive Research Defense Deck">
+            <i data-lucide="panels-top-left"></i>
+            <span>📑 Research Slide Deck (/brief)</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/grill-me System Architecture & Feature Alignment">
+            <i data-lucide="flame" style="color:#f59e0b;"></i>
+            <span>🔥 Grill Me Socratic Alignment (/grill-me)</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/variables Hypothesis & Variable Mapper">
+            <i data-lucide="git-fork"></i>
+            <span>🔬 Variable & Hypothesis Matrix (/variables)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="paperuss-ai-composer">
+      <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
+        <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
+        <textarea id="paperussAiPrompt" rows="1" placeholder="Ask ButterflAI, paste screenshot (Ctrl+V), or / for actions..."></textarea>
+        <input type="file" id="paperussAiFileInput" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple style="display:none;" />
+        <div class="paperuss-ai-compose-meta">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="paperuss-ai-model-pill" id="paperussAiModelPill" title="Active AI Provider (Click to configure)" style="cursor:pointer;">
+              <span class="model-dot"></span>
+              <span class="model-name">Groq (120B)</span>
+            </div>
+            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document (PDF, TXT, CSV, Images)"><i data-lucide="paperclip"></i></button>
+            <button type="button" class="paperuss-ai-cmd-btn" id="paperussAiCmdBtn" title="Open Command Palette & Actions (/)">
+              <i data-lucide="sparkles"></i>
+              <span>Actions</span>
+              <kbd>/</kbd>
+            </button>
+          </div>
+          <div class="paperuss-ai-compose-btns">
+            <button type="button" class="paperuss-ai-new-chat-btn" id="paperussAiNewChat" title="Start New Chat (Ctrl+N / Cmd+N)"><i data-lucide="plus"></i></button>
+            <button type="button" class="paperuss-ai-clear-btn" data-ai-clear title="Clear conversation"><i data-lucide="eraser"></i></button>
+            <button type="button" class="paperuss-ai-stop" id="paperussAiStop" hidden title="Stop generating"><i data-lucide="square"></i></button>
+            <button type="button" class="paperuss-ai-send" id="paperussAiSend" title="Send message (Enter)"><i data-lucide="arrow-up"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+    document.body.appendChild(d);
+
+    d.querySelector("[data-ai-close]").onclick=()=>closeDrawer();
+    d.querySelector("[data-ai-settings]").onclick=openSettings;
+    d.querySelector("#paperussAiModelPill")?.addEventListener("click", openSettings);
+    d.querySelector("[data-ai-open-memory]")?.addEventListener("click", openMemoryLeaf);
+    d.querySelector("[data-ai-clear]").onclick=clearConversation;
+    d.querySelector("#paperussAiNewChat").onclick=createNewChatThread;
+
+    // File Input & Attachment Handlers
+    const fileInput = d.querySelector("#paperussAiFileInput");
+    const attachBtn = d.querySelector("#paperussAiAttachBtn");
+    if (attachBtn && fileInput) {
+      attachBtn.onclick = (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      };
+      fileInput.onchange = (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach(f => stageFile(f));
+        fileInput.value = "";
+      };
+    }
+
+    // Drag & Drop onto Composer Card
+    const compCard = d.querySelector("#paperussAiComposerCard");
+    if (compCard) {
+      compCard.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        compCard.classList.add("drag-over");
+      });
+      compCard.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        compCard.classList.remove("drag-over");
+      });
+      compCard.addEventListener("drop", (e) => {
+        e.preventDefault();
+        compCard.classList.remove("drag-over");
+        const files = Array.from(e.dataTransfer?.files || []);
+        files.forEach(f => stageFile(f));
+      });
+    }
+
+    // History Popover Controller
+    let historyPopover = null;
+    function removeHistoryPopover() { if(historyPopover){ historyPopover.remove(); historyPopover = null; } }
+    
+    const histBtn = d.querySelector("[data-ai-history]");
+    if (histBtn) {
+      histBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (historyPopover) { removeHistoryPopover(); return; }
+        
+        saveCurrentThread();
+        const threads = getSavedThreads();
+        historyPopover = document.createElement("div");
+        historyPopover.className = "paperuss-ai-history-popover";
+        
+        let listHtml = "";
+        if (!threads.length) {
+          listHtml = `<div style="text-align:center;padding:16px 8px;color:#64748b;font-size:11.5px;">No saved chat threads yet.</div>`;
+        } else {
+          listHtml = threads.map(t => {
+            const timeStr = new Date(t.updatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' });
+            return `<div class="paperuss-ai-history-item ${t.id === currentThreadId ? 'active' : ''}" data-load-thread="${esc(t.id)}">
+              <div class="paperuss-ai-history-info">
+                <div class="paperuss-ai-history-title">💬 ${esc(t.title)}</div>
+                <div class="paperuss-ai-history-time">${esc(timeStr)}</div>
+              </div>
+              <button type="button" class="paperuss-ai-history-del" data-del-thread="${esc(t.id)}" title="Delete thread"><i data-lucide="trash-2"></i></button>
+            </div>`;
+          }).join("");
+        }
+
+        historyPopover.innerHTML = `
+          <div class="paperuss-ai-history-header">
+            <span><i data-lucide="history"></i> Chat History</span>
+            <button type="button" style="background:transparent;border:none;color:#7c5ce6;font-size:11px;font-weight:700;cursor:pointer;" data-hist-new-chat>+ New Chat</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">${listHtml}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-top:6px;margin-top:4px;border-top:1px solid rgba(0,0,0,0.06);font-size:10.5px;">
+            <button type="button" style="background:transparent;border:none;color:#7c5ce6;cursor:pointer;font-weight:600;" data-export-leaf><i data-lucide="file-plus"></i> Save to Leaf</button>
+            <button type="button" style="background:transparent;border:none;color:#64748b;cursor:pointer;font-weight:600;" data-export-md><i data-lucide="download"></i> Export .md</button>
+          </div>
+        `;
+        
+        d.querySelector(".paperuss-ai-head").appendChild(historyPopover);
+        refreshIcons(historyPopover);
+
+        historyPopover.querySelector("[data-hist-new-chat]")?.addEventListener("click", () => {
+          removeHistoryPopover();
+          createNewChatThread();
+        });
+
+        historyPopover.querySelector("[data-export-leaf]")?.addEventListener("click", () => {
+          removeHistoryPopover();
+          exportThreadToLeaf();
+        });
+
+        historyPopover.querySelector("[data-export-md]")?.addEventListener("click", () => {
+          removeHistoryPopover();
+          exportThreadToMarkdown();
+        });
+
+        historyPopover.querySelectorAll("[data-load-thread]").forEach(item => {
+          item.onclick = (ev) => {
+            if (ev.target.closest("[data-del-thread]")) return;
+            const tid = item.dataset.loadThread;
+            removeHistoryPopover();
+            loadChatThread(tid);
+          };
+        });
+
+        historyPopover.querySelectorAll("[data-del-thread]").forEach(b => {
+          b.onclick = (ev) => {
+            ev.stopPropagation();
+            const tid = b.dataset.delThread;
+            deleteChatThread(tid);
+            removeHistoryPopover();
+          };
+        });
+      };
+    }
+
+    // Expand / Split View Toggle
+    const expandBtn = d.querySelector("[data-ai-expand]");
+    if (expandBtn) {
+      expandBtn.onclick = () => {
+        const expanded = d.classList.toggle("expanded");
+        document.body.classList.toggle("paperuss-ai-split-view", expanded);
+        expandBtn.title = expanded ? "Collapse to floating mode" : "Expand to split view";
+        expandBtn.innerHTML = expanded ? '<i data-lucide="minimize-2"></i>' : '<i data-lucide="maximize-2"></i>';
+        refreshIcons(d);
+        window.dispatchEvent(new Event("resize"));
+      };
+    }
+
+    function submitCurrentPrompt(){
+      const p = document.getElementById("paperussAiPrompt") || d.querySelector("#paperussAiPrompt");
+      if (!p) return;
+      let text = p.value.trim();
+      if (text.toLowerCase().startsWith("/cite")) {
+        const rawQuery = text.replace(/^\/cite/i, "").trim();
+        const fallbackQuery = state.context?.selectedText || state.context?.leafTitle || state.context?.leafText?.slice(0, 120) || "";
+        const q = rawQuery || fallbackQuery;
+        if (!q) { notify("Select text or type a topic after /cite", true); return; }
+        addMessage("user", text);
+        p.value = ""; p.style.height = "auto";
+        stagedAttachments = []; renderStagedAttachments();
+        addMessage("thinking", "Searching Crossref & OpenAlex for verified DOIs…");
+        renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        searchAcademicPapers(q, 5).then(papers => {
+          state.messages = state.messages.filter(m => m.role !== "thinking");
+          if (!papers.length) {
+            addMessage("assistant", `No direct DOI matches returned from Crossref/OpenAlex for **"${q}"**. Try broader academic keywords or use \`/chapter\` to draft with AI synthesis.`);
+          } else {
+            const blocks = papers.map(paper => `:::citation${JSON.stringify(paper)}:::`).join("\n\n");
+            addMessage("assistant", `### 🔍 Verified DOI Sources for "${q}"\nClick Cite & Add on any source to insert the citation into your active chapter and update your References Leaf.\n\n${blocks}`);
+          }
+          renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        }).catch(err => {
+          state.messages = state.messages.filter(m => m.role !== "thinking");
+          addMessage("assistant", `Could not reach Crossref/OpenAlex (${err?.message || "network error"}).`);
+          renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        });
+        return;
+      } else if (text.toLowerCase().startsWith("/references")) {
+        const note = getActiveNoteObj();
+        addMessage("user", text);
+        p.value = ""; p.style.height = "auto";
+        if (!note) {
+          addMessage("assistant", "Open or create a Note first so I can compile your **References** Leaf.");
+        } else {
+          const refLeaf = syncReferencesLeafHtml(note);
+          const count = Array.isArray(note.references) ? note.references.length : 0;
+          const style = (note.referenceStyle || "apa").toUpperCase();
+          addMessage("assistant", `### 📚 References Leaf Synced\nCompiled **${count} source${count === 1 ? "" : "s"}** into the **${refLeaf?.title || "References"}** Leaf (current style: **${style}**).\n\n<div class="paperuss-ai-ref-batch-bar"><button type="button" data-ref-style-toggle="apa">Format APA</button><button type="button" data-ref-style-toggle="ieee">Format IEEE [1]</button></div>`);
+        }
+        renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        return;
+      } else if (text.toLowerCase().startsWith("/chapter")) {
+        const goal = text.replace(/^\/chapter/i, "").trim() || "Strengthen this chapter with peer-reviewed literature and verified DOI citations.";
+        const chInfo = collectChapterOutlineAndText();
+        const activeCh = chInfo?.chapters?.find(c => c.isActive);
+        const chLabel = activeCh ? `"${activeCh.title}"` : (state.context?.leafTitle || "the active chapter");
+        text = `Work on chapter ${chLabel} of "${chInfo?.noteTitle || "the manuscript"}".\nUser instruction: ${goal}\n\nProvide concrete chapter prose/revisions grounded in the chapter context AND emit 3–5 real peer-reviewed :::citation{"title":"...","authors":"...","year":2024,"source":"...","doi":"..."}::: cards so the user can 1-click cite them into the chapter and build their References Leaf.`;
+      }
+      if (text.toLowerCase().startsWith("/grill-me") || text.toLowerCase().startsWith("/grill")) {
+        const topic = text.replace(/^\/grill(?:-me)?/i, "").trim() || (state.context?.leafTitle || state.context?.leafText?.slice(0, 40) || "Project Strategy & System Architecture");
+        text = `Initiate the Socratic Architectural Alignment interview for: "${topic}".\nAnalyze the topic's domain (e.g. presentation deck, software feature, research study, lesson plan, event, or business workflow) and begin with Branch 1 (Scope, Objectives & Target Audience/Audience Framing) tailored specifically to "${topic}". Provide a clear domain-relevant context & trade-off explanation, 2 to 4 distinct options with one recommended, and emit the :::grill{...}::: interactive card.`;
+      } else if (text.toLowerCase().startsWith("/matrix")) {
+        const topic = text.replace(/^\/matrix/i, "").trim() || "Emerging Artificial Intelligence Paradigms";
+        text = `Act as an expert researcher. Conduct a comprehensive literature review matrix on: "${topic}".\n\nStructure your response as follows:\n### 📂 Research Overview\nA concise 2-paragraph theoretical background and rationale.\n\n### 📊 Comparative Literature Matrix\n| Dimension / Study | Core Finding | Methodology | Practical Implication |\n| :--- | :--- | :--- | :--- |\n| [Item 1] | [Summary] | [Design] | [Impact] |\n| [Item 2] | [Summary] | [Design] | [Impact] |\n| [Item 3] | [Summary] | [Design] | [Impact] |\n\n### 🔬 Critical Gaps & Synthesis\n- Theoretical gap analysis\n- Methodological limitations in existing literature\n- Opportunities for empirical investigation\n\n### 🎯 Actionable Research Steps\n1. [Step 1]\n2. [Step 2]\n3. [Step 3]`;
+      } else if (text.toLowerCase().startsWith("/study")) {
+        const topic = text.replace(/^\/study/i, "").trim() || "Educational Technology Implementation & Outcomes";
+        text = `Develop a structured academic proposal outline for the study titled: "${topic}".\n\nFormat strictly with '### ' headings for each of the following sections so they can be parsed into separate Leaf documents:\n\n### 📖 Introduction & Background\nContextual background, urgency of the problem, and institutional relevance.\n\n### ❓ Statement of the Problem & Research Questions\nCentral problem statement followed by 3–4 specific, measurable research questions.\n\n### 📐 Theoretical & Conceptual Framework\nGuiding theories, paradigm models, and variable relationships.\n\n### 🛠 Methodology & Instrumentation\nResearch design, target respondents/sampling, data collection instruments, and statistical treatments.\n\n### 📚 Key Literature & References\nCurated foundational citations and academic studies supporting the investigation.`;
+      } else if (text.toLowerCase().startsWith("/briefing")) {
+        text = "Generate my morning daily executive briefing reviewing today's schedule, priority tasks, and key focus.";
+      } else if (text.toLowerCase().startsWith("/brief")) {
+        const topic = text.replace(/^\/brief/i, "").trim() || "Executive Research Strategy & Findings";
+        text = `Condense the key research findings on "${topic}" into a 5-slide Foliage presentation deck.\n\nUse the following slide format separated by horizontal rules (---):\n\n### Slide 1: Title & Theoretical Rationale\n- Subtitle: Executive Research Brief\n- Problem statement & core premise\n\n---\n\n### Slide 2: Empirical Framework\n- Key variables & baseline metrics\n- Research design & participant profile\n\n---\n\n### Slide 3: Findings & Evidence\n- Primary thematic discoveries\n- Quantitative / qualitative indicators\n\n---\n\n### Slide 4: Strategic Implications\n- Impact on organizational performance & workflow\n- Policy / implementation recommendations\n\n---\n\n### Slide 5: Action Plan & Next Steps\n- Implementation timeline\n- Key deliverables & evaluation checkpoints`;
+      } else if (text.toLowerCase().startsWith("/variables")) {
+        const topic = text.replace(/^\/variables/i, "").trim() || "Organizational Innovation & Workflow Performance";
+        text = `Map the complete empirical research variable architecture for: "${topic}".\n\nFormat strictly with '### ' headings:\n\n### 🎯 Research Paradigm & Problem Domain\nCore research questions and theoretical constructs.\n\n### 📊 Variable Classification Matrix\n| Variable Name | Type (Independent/Dependent/Moderating) | Operational Definition | Measurement Indicator / Scale |\n| :--- | :--- | :--- | :--- |\n| [Var 1] | Independent | [Definition] | [Scale] |\n| [Var 2] | Dependent | [Definition] | [Scale] |\n| [Var 3] | Moderating | [Definition] | [Scale] |\n\n### 🔬 Hypotheses Formulation\n- H1: [Hypothesis 1]\n- H2: [Hypothesis 2]\n- H3: [Hypothesis 3]\n\n### 🛠 Statistical Treatment & Verification\nRecommended statistical tests, ANOVA/regression models, and significance thresholds.`;
+      } else if (text.toLowerCase().startsWith("/sticker")) {
+        const subject = text.replace(/^\/sticker/i, "").trim() || "cute decorative sticker";
+        text = `Generate a die-cut sticker of ${subject}, cute vector illustration, crisp white sticker border outline, vibrant colors, isolated on solid white background. Output the interactive image card.`;
+      } else if (text.toLowerCase().startsWith("/image")) {
+        const promptText = text.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
+        addMessage("user", "/image " + promptText);
+        renderMessages();
+        renderComposer();
+        scrollMessages();
+        p.value = "";
+        p.style.height = "auto";
+        stagedAttachments = [];
+        renderStagedAttachments();
+        saveCurrentThread();
+        void requestAIImageGeneration(promptText);
+        return;
+      }
+      const attachments = [...stagedAttachments];
+      
+      if (!text && !attachments.length) return;
+      if (!text && attachments.length) {
+        text = attachments[0].type.startsWith("image/") ? "Analyze this image and describe what you see." : "Analyze and summarize this document.";
+      }
+
+      p.value = "";
+      p.style.height = "auto";
+      stagedAttachments = [];
+      renderStagedAttachments();
+
+      if (state.busy) {
+        try { state.abort?.abort(); } catch(e){}
+        state.busy = false;
+      }
+
+      const imgAtt = attachments.find(a => a.dataUrl);
+      const imgDataUrl = imgAtt ? imgAtt.dataUrl : null;
+
+      // Attach file text excerpts directly into prompt
+      if (attachments.some(a => a.textContent)) {
+        const docTexts = attachments.filter(a => a.textContent).map(a => `[Attached Document: ${a.name}]\n${a.textContent}`).join("\n\n");
+        text = `${text}\n\n${docTexts}`;
+      }
+
+      saveCurrentThread();
+      void runAction("ask", text, { attachments, image: imgDataUrl });
+    }
+
+    // Direct event listener on drawer for resilient delegation
+    d.addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-pill-prompt]");
+      if (pill) {
+        const val = pill.dataset.pillPrompt;
+        const p = document.getElementById("paperussAiPrompt");
+        if (["/schedule", "/agenda", "/timeline", "/briefing"].includes(val)) {
+          void runAction("ask", val);
+        } else if (p) {
+          p.value = val;
+          p.focus();
+        }
+        return;
+      }
+      if (e.target.closest("#paperussAiSend, .paperuss-ai-send")) {
+        e.preventDefault();
+        submitCurrentPrompt();
+      }
+    });
+
+    d.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        createNewChatThread();
+        return;
+      }
+      if (e.target.closest("#paperussAiPrompt") && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submitCurrentPrompt();
+      }
+    });
+
+    // Direct listener on prompt input: Enter, Auto-expand & Clipboard Paste
+    const directP = d.querySelector("#paperussAiPrompt");
+    if (directP) {
+      // Dynamic multi-line auto-expand up to 280px
+      directP.addEventListener("input", () => {
+        directP.style.height = "auto";
+        const newH = Math.min(280, Math.max(52, directP.scrollHeight));
+        directP.style.height = newH + "px";
+      });
+
+      directP.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          submitCurrentPrompt();
+        }
+      };
+      directP.oninput = () => {
+        directP.style.height = "auto";
+        directP.style.height = `${Math.min(130, Math.max(24, directP.scrollHeight))}px`;
+      };
+      directP.onpaste = (e) => {
+        const items = Array.from(e.clipboardData?.items || []);
+        let hasImage = false;
+        items.forEach(item => {
+          if (item.type.indexOf("image") !== -1) {
+            const file = item.getAsFile();
+            if (file) {
+              hasImage = true;
+              stageFile(file);
+            }
+          }
+        });
+        if (hasImage) {
+          e.preventDefault();
+        }
+      };
+    }
+
+    const directSend = d.querySelector("#paperussAiSend");
+    if (directSend) {
+      directSend.onclick = (e) => {
+        e.preventDefault();
+        submitCurrentPrompt();
+      };
+    }
+
+    d.querySelector("#paperussAiStop").onclick=()=>{
+      if(state.abort){state.abort.abort();state.abort=null}
+      state.busy=false;
+      removeThinking();
+      renderComposer();
+    };
+
+    d.addEventListener("click",e=>{
+      const starterCard = e.target.closest(".paperuss-ai-starter-card, .paperuss-ai-starter-chip");
+      if(starterCard){
+        const prompt = starterCard.dataset.starterPrompt;
+        if(prompt){
+          const p = d.querySelector("#paperussAiPrompt");
+          if(p){
+            p.value = prompt;
+            submitCurrentPrompt();
+          }
+        }
+        return;
+      }
+      const editBtn = e.target.closest(".paperuss-ai-edit-user-btn");
+      if(editBtn){
+        const prompt = editBtn.dataset.editPrompt;
+        const p = d.querySelector("#paperussAiPrompt");
+        if(p && prompt){
+          p.value = prompt;
+          p.focus();
+        }
+        return;
+      }
+      const transBtn = e.target.closest("[data-make-transparent]");
+      if (transBtn) {
+        const card = transBtn.closest(".paperuss-ai-action-card");
+        const imgEl = card?.querySelector(".paperuss-ai-img-preview img");
+        if (!imgEl) return;
+        
+        const origText = transBtn.innerHTML;
+        transBtn.disabled = true;
+        transBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Removing BG...';
+        refreshIcons(transBtn);
+
+        removeImageBackground(imgEl)
+          .then((transparentDataUrl) => {
+            imgEl.src = transparentDataUrl;
+            const previewWrap = card.querySelector(".paperuss-ai-img-preview");
+            if (previewWrap) previewWrap.classList.add("transparent-checkerboard");
+            
+            // Update insert button to insert transparent PNG
+            const insertBtn = card.querySelector("[data-insert-image]");
+            if (insertBtn) insertBtn.dataset.insertImage = transparentDataUrl;
+            const slideBtn = card.querySelector("[data-slide-image]");
+            if (slideBtn) slideBtn.dataset.slideImage = transparentDataUrl;
+            
+            // Update trans button state
+            transBtn.innerHTML = '<i data-lucide="check" style="color:#10b981;"></i> <span>Transparent PNG ✓</span>';
+            transBtn.classList.remove("trans-btn");
+            
+            // Add download link if not present
+            if (!card.querySelector("[data-download-png]")) {
+              const dlBtn = document.createElement("a");
+              dlBtn.href = transparentDataUrl;
+              dlBtn.download = "transparent-graphic.png";
+              dlBtn.dataset.downloadPng = "true";
+              dlBtn.innerHTML = '<i data-lucide="download"></i> Download PNG';
+              transBtn.parentElement.appendChild(dlBtn);
+            }
+
+            notify("✨ Background removed • Transparent PNG ready!");
+            refreshIcons(card);
+          })
+          .catch((err) => {
+            console.warn("Background removal error:", err);
+            transBtn.disabled = false;
+            transBtn.innerHTML = origText;
+            notify("Could not remove background: " + err.message, true);
+            refreshIcons(transBtn);
+          });
+        return;
+      }
+      const followUpBtn=e.target.closest("[data-ai-followup]");
+      if(followUpBtn){
+        runAction("ask",followUpBtn.dataset.aiFollowup);
+        return;
+      }
+      // ── Global High-Fidelity AI Image Generator (Google Imagen 3 + Pollinations Fallback) ──
+  async function paperussGenerateAiImage(prompt, { aspectRatio = "1:1", width = 1024, height = 1024, style = "" } = {}) {
+    let googleKey = "";
+    try {
+      if (typeof state !== "undefined" && state.settings?.apiKey && state.settings.apiKey.startsWith("AIzaSy")) {
+        googleKey = state.settings.apiKey;
+      } else if (typeof localStorage !== "undefined") {
+        const stored = localStorage.getItem("paperuss_ai_apikey");
+        if (stored && stored.startsWith("AIzaSy")) googleKey = stored;
+      }
+    } catch(_) {}
+
+    const validAspects = ["1:1", "16:9", "4:3", "3:4", "9:16"];
+    const googleAspect = validAspects.includes(aspectRatio) ? aspectRatio : (width > height * 1.3 ? "16:9" : (height > width * 1.3 ? "9:16" : "1:1"));
+
+    if (googleKey) {
+      try {
+        const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=" + encodeURIComponent(googleKey);
+        const enhancedPrompt = style ? (prompt + ", " + style + " style, ultra high quality, 8k aesthetic") : prompt;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            instances: [{ prompt: enhancedPrompt }],
+            parameters: {
+              sampleCount: 1,
+              aspectRatio: googleAspect,
+              outputOptions: { mimeType: "image/jpeg" }
+            }
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const b64 = data.predictions?.[0]?.bytesBase64Encoded;
+          if (b64) return "data:image/jpeg;base64," + b64;
+        } else {
+          console.warn("Google Imagen 3 API status:", res.status);
+        }
+      } catch(err) {
+        console.warn("Google Imagen generation failed, using fallback:", err);
+      }
+    }
+
+    return await fetchFreeVectorClipUrl(prompt);
+  }
+  window.paperussGenerateAiImage = paperussGenerateAiImage;
+
+  async function fetchFreeVectorClipUrl(promptText) {
+    const clean = String(promptText || "sparkles")
+      .toLowerCase()
+      .replace(/\b(generate|create|draw|make|a|an|the|of|with|for|on|in|and|or|sticker|transparent|png|svg|vector|clipart|icon|graphic|illustration|die-cut|badge|vibrant|detailed|symmetrical|bright|multi|color|realistic|texture|perched|delicate|high|resolution|digital|artwork|photo|beautiful|colorful|cute|minimalist|modern|flat|3d)\b/g, " ")
+      .replace(/[^a-z0-9\s-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || "sparkles";
+    const words = clean.split(" ").filter(w => w.length >= 2);
+    const queries = [];
+    if (words.length >= 2) queries.push(words.slice(0, 2).join(" "));
+    if (words.length >= 1) queries.push(words[0]);
+    if (words.length >= 2) queries.push(words[1]);
+    if (!queries.length) queries.push("sparkles");
+    const pickIconUrl = (icons) => {
+      if (!Array.isArray(icons) || !icons.length) return null;
+      const prefOrder = ["fluent-emoji-flat:", "noto:", "twemoji:", "openmoji:", "streamline-emojis:"];
+      let chosen = null;
+      for (const pref of prefOrder) {
+        chosen = icons.find(id => typeof id === "string" && id.startsWith(pref));
+        if (chosen) break;
+      }
+      if (!chosen) chosen = icons[0];
+      const parts = String(chosen).split(":");
+      if (parts.length !== 2) return null;
+      return "https://api.iconify.design/" + encodeURIComponent(parts[0]) + "/" + encodeURIComponent(parts[1]) + ".svg?height=512";
+    };
+    for (const term of queries) {
+      try {
+        const q = encodeURIComponent(term);
+        let res = await fetch("https://api.iconify.design/search?query=" + q + "&limit=10&prefixes=fluent-emoji-flat,noto,twemoji,openmoji,solar,tabler");
+        if (res.ok) {
+          const data = await res.json();
+          const url = pickIconUrl(data.icons);
+          if (url) return url;
+        }
+        res = await fetch("https://api.iconify.design/search?query=" + q + "&limit=8");
+        if (res.ok) {
+          const data = await res.json();
+          const url = pickIconUrl(data.icons);
+          if (url) return url;
+        }
+      } catch (_) {}
+    }
+    return "https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=512";
+  }
+
+  function renderFinalizedImageCard(cardEl, options = {}) {
+    if (!cardEl) return;
+    const src = options.src || "";
+    const prompt = options.prompt || "AI Generated Graphic";
+    const width = options.width || 1024;
+    const height = options.height || 1024;
+
+    cardEl.classList.remove("is-generating");
+    cardEl.classList.add("paperuss-ai-action-card", "image", "butterflai-image-card", "ai-graphic-card");
+    cardEl.dataset.imageUrl = src;
+
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    cardEl.innerHTML = `
+      <div class="paperuss-ai-action-card-header">
+        <span>
+          <i data-lucide="image"></i>
+          <strong>AI Graphic</strong>
+          <span class="paperuss-ai-provider-tag ${src.startsWith('data:image/jpeg') ? 'provider-gemini' : 'provider-pollinations'}" title="${src.startsWith('data:image/jpeg') ? 'Generated via Google Imagen 3' : 'Free Vector Clip via Iconify'}">
+            <svg class="icon-provider" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>${src.startsWith('data:image/jpeg') ? 'Gemini' : 'Vector Clip'}</span>
+          </span>
+        </span>
+        <small class="image-meta-badge">${src.includes('.svg') ? 'SVG • Vector' : width + ' × ' + height + ' • PNG'}</small>
+      </div>
+      <div class="paperuss-ai-img-preview ai-graphic-view" data-base-filter="none" data-aspect-ratio="1/1" data-target-w="${width}" data-target-h="${height}">
+        <img src="${esc(src)}" alt="${esc(prompt)}" crossOrigin="anonymous" loading="lazy" class="ai-graphic-img" />
+      </div>
+      <div class="butterflai-compact-tools" data-img-src="${esc(src)}">
+        <!-- Primary Tool Bar (Always visible, single row) -->
+        <div class="tool-segmented-bar">
+          <button type="button" class="tool-tab-btn" data-panel="sticker">🏷️ Sticker</button>
+          <button type="button" class="tool-tab-btn" data-panel="sizes">📐 Size</button>
+          <button type="button" class="tool-tab-btn" data-panel="filters">🎨 Filters</button>
+          <button type="button" class="tool-tab-btn" data-panel="export">💾 Export</button>
+        </div>
+
+        <!-- Collapsible Drawers (Only one visible when active) -->
+        <div class="tool-drawer drawer-sizes" id="drawer-sizes" style="display: none;">
+          <div class="drawer-chips">
+            <button type="button" class="preset-chip is-active" data-aspect="1/1" data-w="1024" data-h="1024">1:1 Square</button>
+            <button type="button" class="preset-chip" data-aspect="16/9" data-w="1280" data-h="720">16:9 Slide</button>
+            <button type="button" class="preset-chip" data-aspect="9/16" data-w="720" data-h="1280">9:16 Story</button>
+            <button type="button" class="preset-chip" data-aspect="4/3" data-w="1024" data-h="768">4:3 Classic</button>
+            <button type="button" class="preset-chip" data-aspect="1/1" data-w="512" data-h="512">512px Icon</button>
+          </div>
+        </div>
+
+        <div class="tool-drawer drawer-filters" id="drawer-filters" style="display: none;">
+          <div class="drawer-chips">
+            <button type="button" class="filter-chip is-active" data-filter="none">Original</button>
+            <button type="button" class="filter-chip" data-filter="sepia(0.25) saturate(1.2) contrast(1.05)">Warm Film</button>
+            <button type="button" class="filter-chip" data-filter="saturate(0.8) hue-rotate(190deg) contrast(1.1)">Cool Slate</button>
+            <button type="button" class="filter-chip" data-filter="grayscale(1) contrast(1.35) brightness(0.95)">Noir B&amp;W</button>
+            <button type="button" class="filter-chip" data-filter="saturate(1.6) contrast(1.15) brightness(1.02)">Vivid Bloom</button>
+            <button type="button" class="filter-chip" data-filter="brightness(1.08) saturate(0.85) contrast(0.92)">Pastel Soft</button>
+            <button type="button" class="filter-chip" data-filter="sepia(0.4) saturate(1.3) hue-rotate(-15deg)">Golden Hour</button>
+            <button type="button" class="filter-chip" data-filter="contrast(1.25) saturate(1.4) brightness(1.05)">Punchy Pop</button>
+            <button type="button" class="filter-chip" data-filter="hue-rotate(280deg) saturate(1.8) contrast(1.2)">Cyberpunk</button>
+            <button type="button" class="filter-chip" data-filter="invert(0.9) hue-rotate(180deg) saturate(2)">Blueprint</button>
+          </div>
+        </div>
+
+        <div class="tool-drawer drawer-export" id="drawer-export" style="display: none;">
+          <div class="drawer-chips">
+            <button type="button" class="export-chip" data-type="png">Download PNG</button>
+            <button type="button" class="export-chip" data-type="jpeg">Download JPEG</button>
+          </div>
+        </div>
+
+        <!-- Primary Instant Actions (Single tight row) -->
+        <div class="compact-action-row">
+          <button type="button" class="btn-primary-insert" id="btn-insert-slide">📥 Insert into Slide</button>
+          <button type="button" class="btn-ghost-action btn-set-bg" id="btn-set-bg" title="Set as Slide Background">🖼️ Slide BG</button>
+          <button type="button" class="btn-ghost-action btn-set-cover" id="btn-set-cover" title="Set as Notebook Cover">📔 Cover</button>
+        </div>
+      </div>
+    `;
+
+    if (typeof refreshIcons === "function") refreshIcons(cardEl);
+
+    try {
+      if (typeof state !== "undefined" && Array.isArray(state.messages)) {
+        state.messages.push({
+          role: "assistant",
+          text: `:::image {"prompt":"${esc(prompt)}","url":"${esc(src)}","provider":"VectorClip"}:::`
+        });
+        if (typeof saveCurrentThread === "function") saveCurrentThread();
+      }
+    } catch(_) {}
+  }
+  window.renderFinalizedImageCard = renderFinalizedImageCard;
+
+  async function requestAIImageGeneration(promptText, options = {}) {
+    const cardId = 'img-gen-' + Date.now();
+    const width = options.width || 1024;
+    const height = options.height || 1024;
+    const chatContainer = document.querySelector('#butterflai-chat-history, .butterflai-timeline') || document.getElementById('paperussAiMessages') || document.querySelector('.paperuss-ai-messages');
+    if (!chatContainer) return;
+
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const displayCaption = promptText ? promptText.slice(0, 50) + (promptText.length > 50 ? '…' : '') : 'Synthesizing prompt pixels…';
+
+    // 1. Insert Skeleton Card
+    const skeletonHtml = `
+      <div class="butterflai-image-card is-generating" id="${cardId}">
+        <div class="card-header-bar">
+          <div class="badge-tag">
+            <span class="pulse-dot"></span>
+            <span class="gen-title">Generating AI Graphic…</span>
+          </div>
+          <span class="gen-engine-tag">Vector Clips</span>
+        </div>
+
+        <!-- Animated Skeleton Canvas Area -->
+        <div class="image-skeleton-container">
+          <div class="skeleton-shimmer-sweep"></div>
+          <div class="skeleton-center-content">
+            <div class="skeleton-radar-ring"></div>
+            <div class="skeleton-butterfly-icon">🦋</div>
+            <div class="skeleton-prompt-caption">"${esc(displayCaption)}"</div>
+            <div class="skeleton-elapsed-timer">0s</div>
+          </div>
+        </div>
+      </div>
+    `;
+    chatContainer.insertAdjacentHTML('beforeend', skeletonHtml);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+
+    // 2. Start Live Timer
+    const cardEl = document.getElementById(cardId);
+    const timerEl = cardEl ? cardEl.querySelector('.skeleton-elapsed-timer') : null;
+    let seconds = 0;
+    const timerInterval = setInterval(() => {
+      seconds++;
+      if (timerEl) timerEl.textContent = `${seconds}s`;
+    }, 1000);
+
+    // 3. Resolve Free Vector Clip URL & Preload in Background
+    const targetUrl = await fetchFreeVectorClipUrl(promptText);
+
+    const preloader = new Image();
+    preloader.crossOrigin = "anonymous";
+    preloader.src = targetUrl;
+
+    // Timeout guard (30s)
+    const timeoutId = setTimeout(() => {
+      clearInterval(timerInterval);
+      if (cardEl && cardEl.classList.contains('is-generating')) {
+        cardEl.innerHTML = `
+          <div style="padding:14px;text-align:center;color:#ef4444;font-size:12px;">
+            ⚠️ Generation timed out. <button type="button" onclick="requestAIImageGeneration('${esc(promptText).replace(/'/g, "\\'")}')" style="margin-left:6px;padding:3px 8px;border-radius:4px;border:1px solid #cbd5e1;cursor:pointer;">Retry</button>
+          </div>`;
+      }
+    }, 30000);
+
+    preloader.onload = () => {
+      clearTimeout(timeoutId);
+      clearInterval(timerInterval);
+
+      // 4. Swap Skeleton with Rendered Image and Controls
+      renderFinalizedImageCard(cardEl, {
+        src: targetUrl,
+        prompt: promptText,
+        width,
+        height
+      });
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    };
+
+    preloader.onerror = () => {
+      clearTimeout(timeoutId);
+      clearInterval(timerInterval);
+      if (cardEl) {
+        cardEl.innerHTML = `
+          <div style="padding:14px;text-align:center;color:#ef4444;font-size:12px;">
+            Failed to load image. <button type="button" onclick="requestAIImageGeneration('${esc(promptText).replace(/'/g, "\\'")}')" style="margin-left:6px;padding:3px 8px;border-radius:4px;border:1px solid #cbd5e1;cursor:pointer;">Retry</button>
+          </div>`;
+      }
+    };
+  }
+  window.requestAIImageGeneration = requestAIImageGeneration;
+
+  // Global driver for elapsed timers on all active skeleton containers
+  if (!window.__skeletonTimerDriver) {
+    window.__skeletonTimerDriver = setInterval(() => {
+      document.querySelectorAll('.image-skeleton-container').forEach(sk => {
+        if (sk.dataset.timerStarted) {
+          const elapsed = Math.floor((Date.now() - parseInt(sk.dataset.timerStarted, 10)) / 1000);
+          const t = sk.querySelector('.skeleton-elapsed-timer');
+          if (t) t.textContent = elapsed + 's';
+        } else {
+          sk.dataset.timerStarted = Date.now();
+        }
+      });
+    }, 1000);
+  }
+
+  // --- Robust ButterflAI Image Insertion to Leaf & Foliage ---
+      function getActiveFoliage() {
+        if (typeof window.foliageCurrent === "function") return window.foliageCurrent();
+        if (window._paperussFoliage && typeof window._paperussFoliage.current === "function") return window._paperussFoliage.current();
+        if (typeof foliageCurrent === "function") return foliageCurrent();
+        try {
+          const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId;
+          const note = (typeof getNote === "function") ? getNote(noteId) : null;
+          const leaf = note ? (typeof getActiveLeaf === "function" ? getActiveLeaf(note) : (note.leaves && note.leaves.find(l => l.id === note.activeLeafId))) : null;
+          if (leaf && (leaf.leafType === "slides" || leaf.slideDeck)) {
+            const deck = leaf.slideDeck;
+            let slide = deck?.slides?.[0] || null;
+            return { note, leaf, deck, slide };
+          }
+        } catch(_) {}
+        return null;
+      }
+
+      async function insertImageIntoFoliage(url, newSlide = false, options = {}) {
+        if (!url) return false;
+        let cur = getActiveFoliage();
+        
+        // If no deck active, try to create one first!
+        if (!cur || !cur.deck) {
+          const creator = window._paperussAiApp?.createFoliageDeck || window.paperussAiCreateFoliageDeck;
+          if (typeof creator === "function") {
+            try {
+              creator({
+                deckTitle: "Visual Deck",
+                slides: [
+                  { layout: "title", title: "Visual Showcase", subtitle: "Created with ButterflAI" }
+                ]
+              });
+              cur = getActiveFoliage();
+            } catch(e) { console.warn("Failed creating foliage deck:", e); }
+          }
+        }
+
+        if (!cur || !cur.deck || !Array.isArray(cur.deck.slides)) {
+          return false;
+        }
+
+        const normElem = window._paperussFoliageModel?.normalizeFoliageElement || window.normalizeFoliageElement || (typeof normalizeFoliageElement === "function" ? normalizeFoliageElement : (x => ({ id: "fe_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2,6), ...x })));
+        const normSlide = window._paperussFoliageModel?.normalizeFoliageSlide || window.normalizeFoliageSlide || (typeof normalizeFoliageSlide === "function" ? normalizeFoliageSlide : (x => ({ id: "fs_" + Date.now().toString(36), elements: [], ...x })));
+
+        if (!cur.slide && cur.deck.slides.length > 0) {
+          cur.slide = cur.deck.slides[0];
+        }
+
+        const shouldNewSlide = newSlide || !cur.slide || (cur.slide.elements && cur.slide.elements.length >= 6);
+
+        // Preload image to get natural aspect ratio for pixel-flush container bounds
+        const dims = await new Promise(resolve => {
+          try {
+            const probe = new Image();
+            probe.onload = () => resolve({ width: probe.naturalWidth, height: probe.naturalHeight });
+            probe.onerror = () => resolve(null);
+            probe.src = url;
+          } catch (_) { resolve(null); }
+        });
+        const calcBounds = typeof foliageCalculateImageBounds === "function" ? foliageCalculateImageBounds : window._paperussFoliage?.calculateImageBounds;
+
+        if (shouldNewSlide) {
+          const newSlideId = "fs_" + Date.now().toString(36);
+          const titleElem = normElem({
+            type: "text",
+            role: "title",
+            x: 0.08, y: 0.06, w: 0.84, h: 0.12,
+            z: 1,
+            content: "Visual Showcase",
+            style: { fontSize: 32, bold: true, color: cur.deck.theme?.titleColor || "#172033" }
+          }, 1);
+
+          const slideBounds = typeof calcBounds === "function" ? calcBounds(dims?.width, dims?.height, 0.82, 0.68) : { w: 0.70, h: 0.68, x: 0.15, y: 0.22 };
+          const imgY = Math.max(0.19, Math.min(0.95 - slideBounds.h, 0.20 + (0.74 - slideBounds.h) / 2));
+          const imgX = Math.max(0.06, Math.min(0.94 - slideBounds.w, (1 - slideBounds.w) / 2));
+
+          const imgElem = normElem({
+            type: "image",
+            x: Math.round(imgX * 10000) / 10000,
+            y: Math.round(imgY * 10000) / 10000,
+            w: slideBounds.w,
+            h: slideBounds.h,
+            z: 2,
+            src: url,
+            mediaId: url,
+            alt: "AI Graphic",
+            fit: "fill",
+            style: { opacity: 1, borderRadius: 12, borderWidth: 0, filter: options?.filter || (options?.isSticker ? "drop-shadow(0 0 0 5px #ffffff) drop-shadow(0 0 0 6px rgba(0, 0, 0, 0.08)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.22))" : undefined) }
+          }, 2);
+
+          const createdSlide = normSlide({
+            id: newSlideId,
+            layoutId: "image-text",
+            notes: "🎙️ Presenter Cue: Highlight this visual graphic.",
+            elements: [titleElem, imgElem]
+          }, cur.deck.slides.length);
+
+          const at = cur.slide ? cur.deck.slides.indexOf(cur.slide) : (cur.deck.slides.length - 1);
+          cur.deck.slides.splice(Math.max(0, at + 1), 0, createdSlide);
+          cur.slide = createdSlide;
+
+          if (cur.leaf) {
+            if (typeof foliageUiState !== "undefined" && foliageUiState.selectedSlideByLeaf) {
+              foliageUiState.selectedSlideByLeaf.set(cur.leaf.id, createdSlide.id);
+            }
+            if (window._paperussFoliage?.selectSlide) {
+              window._paperussFoliage.selectSlide(cur.leaf, createdSlide.id);
+            }
+          }
+        } else {
+          const elements = cur.slide.elements = cur.slide.elements || [];
+          const zMax = Math.max(1, ...elements.map(e => Number(e.z) || 0));
+          const bounds = typeof calcBounds === "function" ? calcBounds(dims?.width, dims?.height, 0.72, 0.72) : { w: 0.52, h: 0.52, x: 0.24, y: 0.24 };
+
+          const imgElem = normElem({
+            type: "image",
+            x: bounds.x,
+            y: bounds.y,
+            w: bounds.w,
+            h: bounds.h,
+            z: zMax + 1,
+            src: url,
+            mediaId: url,
+            alt: "AI Graphic",
+            fit: "fill",
+            style: { opacity: 1, borderRadius: 10, borderWidth: 0 }
+          }, elements.length);
+
+          elements.push(imgElem);
+          if (cur.leaf && typeof foliageUiState !== "undefined" && foliageUiState.selectedElementByLeaf) {
+            foliageUiState.selectedElementByLeaf.set(cur.leaf.id, imgElem.id);
+          }
+        }
+
+        // Touch, Render, Save
+        if (typeof foliageTouch === "function") {
+          foliageTouch(cur.note, cur.leaf, { nav: true, immediate: true });
+        } else if (window.foliageTouch) {
+          window.foliageTouch(cur.note, cur.leaf, { nav: true, immediate: true });
+        } else if (window._paperussFoliage?.touch) {
+          window._paperussFoliage.touch(cur.note, cur.leaf, { nav: true, immediate: true });
+        }
+        if (typeof renderFoliageCanvas === "function") renderFoliageCanvas(cur);
+        else if (window.renderFoliageCanvas) window.renderFoliageCanvas(cur);
+        else if (window._paperussFoliage?.renderCanvas) window._paperussFoliage.renderCanvas(cur);
+
+        if (typeof renderFoliageNavigator === "function") renderFoliageNavigator(cur);
+        else if (window.renderFoliageNavigator) window.renderFoliageNavigator(cur);
+        else if (window._paperussFoliage?.renderNavigator) window._paperussFoliage.renderNavigator(cur);
+
+        if (typeof save === "function") save();
+
+        // Background media persistence to IndexedDB
+        (async () => {
+          try {
+            let blob = null;
+            if (url.startsWith("data:")) {
+              blob = (typeof dataURLToBlob === "function") ? dataURLToBlob(url) : (window.dataURLToBlob ? window.dataURLToBlob(url) : null);
+            } else if (url.startsWith("http")) {
+              const resp = await fetch(url);
+              if (resp.ok) blob = await resp.blob();
+            }
+            if (blob) {
+              const saver = typeof saveMediaBlob === "function" ? saveMediaBlob : window.saveMediaBlob;
+              if (typeof saver === "function") {
+                const mediaId = await saver(blob, "ai-graphic.png", "image");
+                if (mediaId && cur.slide) {
+                  const el = cur.slide.elements?.find(e => e.src === url || e.mediaId === url);
+                  if (el) {
+                    el.mediaId = mediaId;
+                    if (typeof save === "function") save();
+                  }
+                }
+              }
+            }
+          } catch(_) {}
+        })();
+
+        return true;
+      }
+
+      async function insertImageIntoActiveLeaf(url) {
+        if (!url) return false;
+        const imgHtml = `<p><img src="${url}" alt="AI Graphic" style="max-width:100%;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,0.08);margin:10px auto;display:block;" /></p>`;
+
+        let inserted = false;
+
+        // 1. Try canonical model-first updater
+        if (typeof insertAIContentToDocument === "function") {
+          try {
+            const res = await insertAIContentToDocument(imgHtml);
+            if (res && res.ok) inserted = true;
+          } catch(err) {
+            console.warn("insertAIContentToDocument error:", err);
+          }
+        }
+
+        // 2. Fallback: Direct Leaf model update & save
+        if (!inserted) {
+          try {
+            const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId;
+            const note = (typeof getNote === "function") ? getNote(noteId) : null;
+            if (note) {
+              if (typeof ensureLeaves === "function") ensureLeaves(note);
+              const leafId = note.activeLeafId || (typeof state2 !== "undefined" && state2.currentLeafId);
+              const leaf = (note.leaves && note.leaves.find(l => l.id === leafId)) || note.leaves?.[0];
+              if (leaf) {
+                const current = (leaf.content || "").trim();
+                leaf.content = current ? (current + "<p><br></p>" + imgHtml) : imgHtml;
+                if (leaf.documentModel) leaf.documentModel.bodyHtml = leaf.content;
+                leaf.updatedAt = Date.now();
+                note.updatedAt = Date.now();
+                if (typeof saveNote === "function") saveNote(note);
+                if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+                if (typeof save === "function") save();
+                if (typeof syncActiveLeafProjection === "function") syncActiveLeafProjection(note);
+                if (typeof triggerLeafRepagination === "function") triggerLeafRepagination();
+                if (typeof renderAll === "function") renderAll();
+                inserted = true;
+              }
+            }
+          } catch(err) {
+            console.warn("Direct leaf model update error:", err);
+          }
+        }
+
+        // 3. Fallback: Caret or DOM insertion
+        if (!inserted) {
+          const inserter = window.insertHTMLAtCaret || (typeof insertHTMLAtCaret === "function" ? insertHTMLAtCaret : null);
+          if (inserter) {
+            try {
+              inserter(imgHtml);
+              inserted = true;
+            } catch(e) {}
+          }
+          if (!inserted) {
+            const root = document.getElementById("noteBody") || document.querySelector(".page-content-slot") || document.querySelector(".note-editor");
+            if (root) {
+              const temp = document.createElement("div");
+              temp.innerHTML = imgHtml;
+              root.appendChild(temp.firstElementChild || temp);
+              inserted = true;
+            }
+          }
+          if (inserted) {
+            if (typeof commitDocumentEdit === "function") commitDocumentEdit("insertParagraph");
+            if (typeof save === "function") save();
+          }
+        }
+
+        // 4. Background media persistence to IndexedDB
+        (async () => {
+          try {
+            let blob = null;
+            if (url.startsWith("data:")) {
+              blob = (typeof dataURLToBlob === "function") ? dataURLToBlob(url) : (window.dataURLToBlob ? window.dataURLToBlob(url) : null);
+            } else if (url.startsWith("http")) {
+              const resp = await fetch(url);
+              if (resp.ok) blob = await resp.blob();
+            }
+            if (blob) {
+              const saver = typeof saveMediaBlob === "function" ? saveMediaBlob : window.saveMediaBlob;
+              if (typeof saver === "function") {
+                const mediaId = await saver(blob, "ai-graphic.png", "image");
+                if (mediaId) {
+                  const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId;
+                  const note = (typeof getNote === "function") ? getNote(noteId) : null;
+                  const leaf = note ? (typeof getActiveLeaf === "function" ? getActiveLeaf(note) : note.leaves?.[0]) : null;
+                  if (leaf && leaf.content && leaf.content.includes(url)) {
+                    leaf.content = leaf.content.replace(`src="${url}"`, `data-media-id="${mediaId}" src="${url}"`);
+                    if (leaf.documentModel) leaf.documentModel.bodyHtml = leaf.content;
+                    if (typeof save === "function") save();
+                  }
+                }
+              }
+            }
+          } catch(_) {}
+        })();
+
+        return inserted;
+      }
+
+      const insertImgBtn = e.target.closest("[data-insert-image]");
+      if (insertImgBtn) {
+        e.stopPropagation();
+        const url = insertImgBtn.dataset.insertImage;
+        if (!url) return;
+
+        const curFoliage = getActiveFoliage();
+        const isFoliageView = curFoliage && curFoliage.deck && document.getElementById("editor")?.classList.contains("foliage-mode");
+
+        if (isFoliageView) {
+          insertImageIntoFoliage(url, false).then(ok => {
+            if (ok) {
+              insertImgBtn.disabled = true;
+              insertImgBtn.innerHTML = '<i data-lucide="check"></i> Added to Slide';
+              notify("✓ Image added to current slide");
+              if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion?.set?.("victory", 2000);
+              if (typeof playOrganicChime === "function") playOrganicChime("victory");
+              refreshIcons();
+            } else {
+              notify("Could not add image to slide", true);
+            }
+          });
+          return;
+        }
+
+        insertImageIntoActiveLeaf(url).then(ok => {
+          if (ok) {
+            insertImgBtn.disabled = true;
+            insertImgBtn.innerHTML = '<i data-lucide="check"></i> Inserted';
+            notify("✓ Image inserted into note");
+            if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion?.set?.("victory", 2000);
+            if (typeof playOrganicChime === "function") playOrganicChime("pop");
+            refreshIcons();
+          } else {
+            notify("Open a Leaf first to insert image", true);
+          }
+        });
+        return;
+      }
+
+      const cardMoreBtn = e.target.closest("[data-card-more]");
+      if (cardMoreBtn) {
+        e.stopPropagation();
+        const menu = cardMoreBtn.parentElement.querySelector(".paperuss-ai-card-overflow-menu");
+        const wasHidden = menu ? menu.hidden : true;
+        document.querySelectorAll(".paperuss-ai-card-overflow-menu").forEach(m => m.hidden = true);
+        if (menu) menu.hidden = !wasHidden;
+        return;
+      }
+
+      const convertFolBtn = e.target.closest("[data-convert-foliage]");
+      if (convertFolBtn) {
+        e.stopPropagation();
+        const url = convertFolBtn.dataset.convertFoliage;
+        if (url) {
+          insertImageIntoFoliage(url, true).then(ok => {
+            if (ok) {
+              notify("🎨 Created new Foliage slide with graphic!");
+              if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion?.set?.("victory", 2000);
+              if (typeof playOrganicChime === "function") playOrganicChime("victory");
+            } else {
+              notify("Could not create slide", true);
+            }
+          });
+        }
+        return;
+      }
+
+      const createLeafImgBtn = e.target.closest("[data-create-leaf-img]");
+      if (createLeafImgBtn) {
+        e.stopPropagation();
+        const url = createLeafImgBtn.dataset.createLeafImg;
+        if (url) {
+          const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId;
+          const note = typeof getNote === "function" ? getNote(noteId) : null;
+          if (note) {
+            if (typeof ensureLeaves === "function") ensureLeaves(note);
+            const newLeaf = normalizeLeaf({
+              title: "AI Graphic Leaf",
+              documentModel: normalizeDocumentModel(null, `<p><img src="${url}" alt="AI Graphic" style="max-width:100%;height:auto;border-radius:8px;"></p>`),
+              createdAt: Date.now(),
+              updatedAt: Date.now()
+            });
+            note.leaves.push(newLeaf);
+            note.activeLeafId = newLeaf.id;
+            if (typeof save === "function") save();
+            if (typeof renderAll === "function") renderAll();
+            notify("✓ Created new Leaf with image");
+          }
+        }
+        return;
+      }
+
+      const repImgBtn = e.target.closest("[data-replace-image]");
+      if (repImgBtn) {
+        e.stopPropagation();
+        const url = repImgBtn.dataset.replaceImage;
+        if (url) {
+          const curFoliage = getActiveFoliage();
+          const isFoliage = curFoliage?.deck && document.getElementById("editor")?.classList.contains("foliage-mode");
+          if (isFoliage) {
+            insertImageIntoFoliage(url, false);
+            notify("Replaced Foliage graphic");
+          } else {
+            insertImageIntoActiveLeaf(url);
+            notify("Inserted into note");
+          }
+        }
+        return;
+      }
+
+      const slideImgBtn = e.target.closest("[data-slide-image]");
+      if (slideImgBtn) {
+        e.stopPropagation();
+        const url = slideImgBtn.dataset.slideImage;
+        if (!url) return;
+
+        insertImageIntoFoliage(url, false).then(ok => {
+          if (ok) {
+            slideImgBtn.disabled = true;
+            slideImgBtn.innerHTML = '<i data-lucide="check"></i> Added';
+            notify("🎨 Added image to Foliage slide!");
+            if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion?.set?.("victory", 2000);
+            if (typeof playOrganicChime === "function") playOrganicChime("victory");
+            refreshIcons();
+          } else {
+            notify("Open or create a Note first to add slides", true);
+          }
+        });
+        return;
+      }
+      const demoStartBtn = e.target.closest("[data-ai-demo-start]");
+      if(demoStartBtn){
+        saveSettings({...state.settings, provider:"demo"});
+        renderMessages();
+        captureContext({preserveScope:true});
+        return;
+      }
+      const citeAndAddBtn = e.target.closest("[data-cite-and-add]");
+      if (citeAndAddBtn) {
+        e.stopPropagation();
+        try {
+          const card = citeAndAddBtn.closest(".paperuss-ai-action-card.citation");
+          const cData = card?.dataset.citationPayload ? JSON.parse(card.dataset.citationPayload) : JSON.parse(citeAndAddBtn.dataset.citeAndAdd || "{}");
+          const res = insertCitationIntoActiveChapter(cData);
+          if (res.ok) {
+            citeAndAddBtn.disabled = true;
+            citeAndAddBtn.innerHTML = '<i data-lucide="check"></i> Cited &amp; Saved';
+            citeAndAddBtn.classList.remove("primary");
+            refreshIcons(citeAndAddBtn);
+            notify(`✓ Inserted ${res.inText} & updated References Leaf`);
+          }
+        } catch (err) { notify(err.message || "Could not insert citation", true); }
+        return;
+      }
+      const addAllRefsBtn = e.target.closest("[data-add-all-refs]");
+      if (addAllRefsBtn) {
+        e.stopPropagation();
+        try {
+          const note = getActiveNoteObj();
+          if (!note) { notify("Open or create a Note first", true); return; }
+          const msgEl = addAllRefsBtn.closest(".paperuss-ai-msg-body") || document;
+          const cards = [...msgEl.querySelectorAll(".paperuss-ai-action-card.citation")];
+          let added = 0, updated = 0;
+          cards.forEach(card => {
+            try {
+              const cData = JSON.parse(card.dataset.citationPayload || "{}");
+              if (cData.title) {
+                const r = upsertReferenceAndSyncLeaf(note, cData);
+                if (r.added) added++; else updated++;
+                const btn = card.querySelector("[data-cite-and-add]");
+                if (btn) { btn.disabled = true; btn.innerHTML = '<i data-lucide="check"></i> Saved to Refs'; btn.classList.remove("primary"); }
+              }
+            } catch (_) {}
+          });
+          addAllRefsBtn.disabled = true;
+          addAllRefsBtn.innerHTML = `<i data-lucide="check"></i> Synced ${added + updated} Source${added + updated === 1 ? "" : "s"}`;
+          refreshIcons(msgEl);
+          notify(`✓ References Leaf updated (${added} new, ${updated} existing)`);
+        } catch (err) { notify(err.message || "Batch sync failed", true); }
+        return;
+      }
+      const refStyleBtn = e.target.closest("[data-ref-style-toggle]");
+      if (refStyleBtn) {
+        e.stopPropagation();
+        const note = getActiveNoteObj();
+        if (!note) { notify("Open or create a Note first", true); return; }
+        const nextStyle = refStyleBtn.dataset.refStyleToggle || "apa";
+        syncReferencesLeafHtml(note, nextStyle);
+        notify(`✓ References Leaf formatted as ${nextStyle.toUpperCase()}`);
+        return;
+      }
+      const a=e.target.closest("[data-ai-action]");
+      if(a){void runAction(a.dataset.aiAction);return;}
+      const createAllEvBtn=e.target.closest("[data-create-all-events]");
+      if(createAllEvBtn){
+        try{
+          const list=JSON.parse(createAllEvBtn.dataset.createAllEvents);
+          let added=0, skipped=0;
+          list.forEach(evData=>{
+            const res=addCalendarEventFromAi(evData);
+            if(res.ok){ if(res.duplicate) skipped++; else added++; }
+          });
+          createAllEvBtn.disabled=true;
+          createAllEvBtn.innerHTML='<i data-lucide="check"></i> Synced ' + added + ' Event' + (added===1?'':'s') + (skipped?' ('+skipped+' already in Calendar)':'');
+          createAllEvBtn.classList.remove("primary");
+          notify('✓ Synced ' + added + ' event(s) to Calendar' + (skipped ? ' (' + skipped + ' already existed)' : ''));
+          refreshIcons();
+        }catch(err){notify(err.message,true);}
+        return;
+      }
+      const createEvBtn=e.target.closest("[data-create-event]");
+      if(createEvBtn){
+        try{
+          const evData=JSON.parse(createEvBtn.dataset.createEvent);
+          const res=addCalendarEventFromAi(evData);
+          if(res.ok){
+            createEvBtn.disabled=true;
+            createEvBtn.innerHTML='<i data-lucide="check"></i> Added to Calendar';
+            createEvBtn.classList.remove("primary");
+            notify(`✓ Added "${evData.title}" to Calendar`);
+            refreshIcons();
+          }else{
+            notify(res.message||"Could not add event",true);
+          }
+        }catch(err){notify(err.message,true);}
+        return;
+      }
+      const skillBtn=e.target.closest("[data-save-skill]");
+      if(skillBtn){
+        try{
+          const sk=JSON.parse(skillBtn.dataset.saveSkill);
+          const ok=appendSkillToMemoryLeaf(sk.title||"New Skill", sk.content||sk.rule||"");
+          if(ok){
+            skillBtn.disabled=true;
+            skillBtn.innerHTML='<i data-lucide="check"></i> Remembered in Skill Bank';
+            const dismiss=skillBtn.parentElement.querySelector("[data-dismiss-card]");
+            if(dismiss) dismiss.remove();
+            notify("🧠 Saved to ButterflAI System Memory Leaf!");
+            refreshIcons();
+          }else{
+            notify("Could not save to Memory Leaf", true);
+          }
+        }catch(err){console.warn("Save skill error:",err);}
+        return;
+      }
+      const dismissBtn=e.target.closest("[data-dismiss-card]");
+      if(dismissBtn){
+        const card=dismissBtn.closest(".paperuss-ai-action-card");
+        if(card) card.remove();
+        return;
+      }
+      const hbApplyBtn = e.target.closest("[data-herbarium-apply]");
+      if (hbApplyBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const rawFields = hbApplyBtn.dataset.herbariumApply;
+          const fields = typeof rawFields === "string" ? JSON.parse(rawFields) : rawFields;
+          if (fields && typeof fields === "object") {
+            const formApi = window.PaperussHerbariumForm;
+            let appliedCount = 0;
+            if (formApi && typeof formApi.applyFields === "function") {
+              appliedCount = formApi.applyFields(fields) || Object.keys(fields).length;
+            } else if (window._paperussHerbariumAI && typeof window._paperussHerbariumAI.batchFillFields === "function") {
+              const res = window._paperussHerbariumAI.batchFillFields(fields);
+              appliedCount = res?.filledCount || (res?.ok ? Object.keys(fields).length : 0);
+            } else if (formApi && typeof formApi.updateField === "function") {
+              for (const [k, v] of Object.entries(fields)) {
+                formApi.updateField(k, v);
+                appliedCount++;
+              }
+              if (typeof formApi.renderPages === "function") formApi.renderPages();
+            } else {
+              for (const [k, v] of Object.entries(fields)) {
+                const el = document.querySelector(`[data-herbarium-field-name="${k}"], [name="${k}"]`);
+                if (el) {
+                  if (el.type === "checkbox") {
+                    el.checked = Boolean(v && v !== "Off" && v !== "0" && v !== "false");
+                  } else {
+                    el.value = v;
+                  }
+                  el.dispatchEvent(new Event("input", { bubbles: true }));
+                  el.dispatchEvent(new Event("change", { bubbles: true }));
+                  appliedCount++;
+                }
+              }
+            }
+            hbApplyBtn.disabled = true;
+            hbApplyBtn.innerHTML = '<i data-lucide="check"></i> Form Fields Applied (' + appliedCount + ')';
+            hbApplyBtn.classList.remove("primary");
+            if (typeof refreshIcons === "function") refreshIcons(hbApplyBtn);
+            notify("✍️ Applied " + appliedCount + " fields to Herbarium AcroForm!");
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+            if (typeof ButterflaiEmotion !== "undefined") try { ButterflaiEmotion.set("victory", 2000); } catch(_) {}
+          }
+        } catch (err) {
+          notify("Error applying form fields: " + err.message, true);
+        }
+        return;
+      }
+      const hbFocusBtn = e.target.closest("[data-herbarium-focus]");
+      if (hbFocusBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const fieldName = hbFocusBtn.dataset.herbariumFocus;
+        if (fieldName) {
+          let focused = false;
+          if (window._paperussHerbariumAI && typeof window._paperussHerbariumAI.focusField === "function") {
+            const res = window._paperussHerbariumAI.focusField(fieldName);
+            focused = !!(res && res.ok);
+          } else if (window.PaperussHerbariumForm && typeof window.PaperussHerbariumForm.focusField === "function") {
+            focused = !!window.PaperussHerbariumForm.focusField(fieldName);
+          }
+          if (!focused) {
+            const idSafe = CSS.escape(fieldName);
+            const targetEl = document.querySelector(`[data-pdf-field-id="${idSafe}"] input, [data-pdf-field-id="${idSafe}"] textarea, [data-pdf-field-id="${idSafe}"] select`) ||
+                             document.querySelector(`[data-pdf-existing="${idSafe}"] input, [data-pdf-existing="${idSafe}"] textarea, [data-pdf-existing="${idSafe}"] select`) ||
+                             document.querySelector(`[data-herbarium-field-name="${idSafe}"], [name="${idSafe}"]`) ||
+                             document.querySelector(`[data-pdf-field-id="${idSafe}"]`) ||
+                             document.querySelector(`[data-pdf-existing="${idSafe}"]`);
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+              targetEl.focus();
+              targetEl.classList.add("herbarium-field-ai-highlight");
+              setTimeout(() => targetEl.classList.remove("herbarium-field-ai-highlight"), 2800);
+              focused = true;
+            }
+          }
+          if (focused) {
+            notify("🎯 Focused field: " + fieldName);
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+          } else {
+            notify("Field \"" + fieldName + "\" not found in document", true);
+          }
+        }
+        return;
+      }
+      const hbPageBtn = e.target.closest("[data-herbarium-page]");
+      if (hbPageBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pageNum = parseInt(hbPageBtn.dataset.herbariumPage, 10);
+        if (pageNum && window._paperussHerbariumAI && typeof window._paperussHerbariumAI.gotoPage === "function") {
+          window._paperussHerbariumAI.gotoPage(pageNum);
+          notify(`📄 Jumped to PDF Page ${pageNum}`);
+          if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        }
+        return;
+      }
+      const wfBtn = e.target.closest("[data-launch-workflow]");
+      if (wfBtn) {
+        e.stopPropagation();
+        try {
+          const wf = JSON.parse(wfBtn.dataset.launchWorkflow);
+          const pName = wf.project?.name || wf.title || "Project Workflow";
+          const projId = "proj_" + Date.now();
+
+          // 1. Create All Steps & Standalone Tasks
+          const stepsList = [];
+          if (Array.isArray(wf.tasks)) {
+            wf.tasks.forEach((t, idx) => {
+              const tid = "task_" + Date.now() + "_" + idx;
+              addTaskFromAi({
+                title: t.title,
+                dueDate: t.dueDate || t.due || "",
+                priority: t.priority || "high",
+                projectName: pName
+              });
+              stepsList.push({
+                id: "step_" + Date.now() + "_" + idx,
+                title: t.title,
+                done: false,
+                due: t.dueDate || t.due || null,
+                priority: t.priority || "high",
+                taskId: tid,
+                notes: t.notes || "",
+                subtasks: []
+              });
+            });
+          }
+
+          // 2. Create Real Project Container in projectsCore / window._paperussProjects
+          const projApi = window._paperussProjects || (typeof projectsCore !== "undefined" ? projectsCore : null);
+          if (projApi && typeof projApi.create === "function") {
+            try {
+              projApi.create({
+                id: projId,
+                name: pName,
+                description: wf.project?.description || ("Autonomous project roadmap for " + pName),
+                icon: wf.project?.icon || "rocket",
+                color: wf.project?.color || "#7c5ce6",
+                status: "active",
+                owner: "You",
+                members: ["ME", "SM", "JD", "AL"],
+                steps: stepsList
+              });
+            } catch(e) {
+              console.warn("Project create error:", e);
+            }
+          }
+
+          // 3. Immediately Re-render Projects in Todos Board & Timeline
+          document.querySelectorAll(".todos-container-projects .todos-container-body, #tasksProjectsList, .tasks-projects-list, #v46TasksProjectsBody").forEach(function(body) {
+            if (typeof renderProjectsList === "function") {
+              try { renderProjectsList(body); } catch(e) {}
+            }
+          });
+          if (window._paperussTodoUI && typeof window._paperussTodoUI.render === "function") {
+            try { window._paperussTodoUI.render(); } catch(e) {}
+          }
+          if (typeof rerenderContainers === "function") {
+            try { rerenderContainers(); } catch(e) {}
+          }
+
+          // 4. Add Calendar Event
+          if (wf.event && wf.event.title) {
+            addCalendarEventFromAi({
+              title: wf.event.title,
+              start: wf.event.start || wf.event.date,
+              description: wf.event.description
+            });
+          }
+
+          // 5. Create Rich Leaf Note with Comprehensive Content Template
+          let leafContent = wf.leaf?.content;
+          if (!leafContent || leafContent.trim().length < 20) {
+            const taskItemsHtml = (wf.tasks || []).map(t => {
+              const dueInfo = t.dueDate ? (" <em>(Target: " + esc(t.dueDate) + ")</em>") : "";
+              return "  <li><strong>" + esc(t.title) + "</strong>" + dueInfo + "</li>";
+            }).join("\n");
+
+            leafContent = "<h1>" + esc(wf.leaf?.title || pName) + "</h1>" +
+              "<p><strong>Project:</strong> " + esc(pName) + " &bull; <strong>Status:</strong> Active &bull; <strong>Initiated:</strong> " + new Date().toLocaleDateString() + "</p>" +
+              "<hr>" +
+              "<h3>🎯 1. Project Objectives & Scope</h3>" +
+              "<ul>" +
+              "  <li>Define key outcomes, curriculum standards, and success criteria for " + esc(pName) + ".</li>" +
+              "  <li>Establish actionable milestones and deliverables for students/team.</li>" +
+              "</ul>" +
+              "<h3>📋 2. Action Plan & Task Breakdown</h3>" +
+              "<ul>" +
+              (taskItemsHtml || "  <li>Initial kickoff meeting</li>") +
+              "</ul>" +
+              "<h3>🗓️ 3. Timeline & Calendar Sessions</h3>" +
+              "<p>Working session blocked on Calendar: <strong>" + esc(wf.event?.title || 'Kickoff Meeting') + "</strong>.</p>" +
+              "<h3>📝 4. Progress Notes & Observations</h3>" +
+              "<p>Use this Leaf note to document real-time student outcomes, observations, and milestone completion notes.</p>";
+          }
+
+          if (typeof createNote === "function") {
+            createNote({
+              title: wf.leaf?.title || (pName + " – Project Charter"),
+              content: leafContent
+            });
+          }
+
+          wfBtn.disabled = true;
+          wfBtn.innerHTML = '<i data-lucide="check"></i> 🚀 Launched! Project Container, ' + stepsList.length + ' Tasks & Leaf Created';
+          
+          // Add 1-Click Jump to Project Timeline Button
+          const jumpBtn = document.createElement("button");
+          jumpBtn.type = "button";
+          jumpBtn.className = "paperuss-ai-jump-proj-btn";
+          jumpBtn.style = "margin-top:8px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:9px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 3px 10px rgba(16,185,129,0.25);";
+          jumpBtn.innerHTML = '<i data-lucide="folder-kanban"></i> <span>📂 Open in Project Timeline</span>';
+          jumpBtn.onclick = function(ev) {
+            ev.stopPropagation();
+            const tasksBtn = document.querySelector("#navTasksBtn, [data-view='tasks'], [data-nav='tasks']");
+            if (tasksBtn) tasksBtn.click();
+            setTimeout(function() {
+              const projScopeBtn = document.querySelector("[data-v46-scope='projects'], #v46ScopeProjects");
+              if (projScopeBtn) projScopeBtn.click();
+            }, 100);
+          };
+          wfBtn.parentElement.appendChild(jumpBtn);
+
+          notify("🚀 Project container \"" + pName + "\" created with " + stepsList.length + " interactive steps!");
+          refreshIcons(wfBtn.parentElement);
+        } catch(err) {
+          notify("Error launching workflow: " + err.message);
+        }
+        return;
+      }
+
+      const projBtn=e.target.closest("[data-open-project]");
+      if(projBtn){
+        const btn = document.querySelector('.nav-btn[data-filter="tasks"], [data-filter="tasks"], #navBtnTodos');
+        if (btn) {
+          btn.click();
+        } else if (typeof state2 !== "undefined") {
+          state2.filter = "tasks";
+          state2.branchId = null;
+          state2.tag = null;
+          if (typeof renderAll === "function") renderAll();
+        }
+        notify("📂 Opened Todos & Projects");
+        return;
+      }
+      const calViewBtn=e.target.closest("[data-open-calendar]");
+      if(calViewBtn){
+        const btn = document.querySelector('.nav-btn[data-filter="calendar"], [data-filter="calendar"], #navBtnCalendar');
+        if (btn) {
+          btn.click();
+        } else if (typeof state2 !== "undefined") {
+          state2.filter = "calendar";
+          state2.branchId = null;
+          state2.tag = null;
+          if (typeof renderAll === "function") renderAll();
+        }
+        notify("📅 Opened Calendar");
+        return;
+      }
+      const createTaskBtn=e.target.closest("[data-create-task]");
+      if(createTaskBtn){
+        try{
+          const taskData=JSON.parse(createTaskBtn.dataset.createTask);
+          const res=addTaskFromAi(taskData);
+          if(res.ok){
+            createTaskBtn.disabled=true;
+            createTaskBtn.innerHTML='<i data-lucide="check"></i> Added to Tasks';
+            createTaskBtn.classList.remove("primary");
+            notify(`✓ Added "${taskData.title}" to Tasks`);
+            refreshIcons();
+          }else{
+            notify(res.message||"Could not add task",true);
+          }
+        }catch(err){notify(err.message,true);}
+        return;
+      }
+      
+      function getMsgTextFromEv(btn) {
+        if (!btn) return "";
+        if (btn.dataset.copyText) return btn.dataset.copyText;
+        if (btn.getAttribute("data-copy-text")) return btn.getAttribute("data-copy-text");
+        if (btn.dataset.createLeaves) return btn.dataset.createLeaves;
+        if (btn.dataset.insertText) return btn.dataset.insertText;
+        if (btn.dataset.downloadMsg) return btn.dataset.downloadMsg;
+        if (btn.dataset.convertToFoliage) return btn.dataset.convertToFoliage;
+        if (btn.dataset.saveMsgAsLeaf) return btn.dataset.saveMsgAsLeaf;
+
+        const msgId = btn.dataset.msgId || btn.closest(".paperuss-ai-msg")?.dataset.msgId || btn.closest("[data-msg-id]")?.dataset.msgId;
+        if (msgId && typeof state !== "undefined" && Array.isArray(state.messages)) {
+          const found = state.messages.find(m => m.id === msgId);
+          if (found && found.text) return found.text;
+        }
+
+        const msgEl = btn.closest(".paperuss-ai-msg");
+        if (msgEl) {
+          const bodyEl = msgEl.querySelector(".paperuss-ai-msg-body, .paperuss-ai-bubble");
+          if (bodyEl) {
+            const txt = (bodyEl.innerText || bodyEl.textContent || "").trim();
+            if (txt) return txt;
+          }
+        }
+
+        if (typeof state !== "undefined" && Array.isArray(state.messages)) {
+          for (let i = state.messages.length - 1; i >= 0; i--) {
+            if (state.messages[i].role === "assistant" && state.messages[i].text) {
+              return state.messages[i].text;
+            }
+          }
+        }
+
+        return "";
+      }
+
+      // ── Modernized Grill-Me / Socratic Alignment Click Delegation ──────────
+      const grillSelectBtn = e.target.closest(".socratic-tile, .socratic-choice-btn, [data-grill-select], .socratic-choice, .socratic-choice-card");
+      if (grillSelectBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const choiceCard = grillSelectBtn.closest(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card") || grillSelectBtn;
+        const selectedOpt = choiceCard.dataset.grillSelect || choiceCard.dataset.choiceTitle || choiceCard.querySelector(".tile-title, .choice-headline span, .choice-title span")?.textContent?.replace(/^Option\s+[A-Z]\s*[-–—:]\s*/i, "").trim() || "Selected Option";
+        const optLetter = choiceCard.dataset.choice || choiceCard.dataset.grillOptLetter || "A";
+        const branch = choiceCard.dataset.grillBranch || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.branch || "Design Decision";
+        const topic = choiceCard.dataset.grillTopic || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.topic || "System Architecture";
+        const step = parseInt(choiceCard.dataset.grillStep || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.step || 1, 10);
+        const totalSteps = parseInt(choiceCard.dataset.grillTotal || choiceCard.closest(".socratic-card, .socratic-alignment-card")?.dataset.totalSteps || 4, 10);
+        
+        // Visual feedback on the selected card
+        const activeCard = choiceCard.closest(".socratic-card, .socratic-alignment-card, .paperuss-ai-action-card.grill-me");
+        if (activeCard) {
+          activeCard.classList.add("socratic-chosen");
+          activeCard.querySelectorAll(".socratic-choice, .socratic-choice-card").forEach(c => {
+            if (c === choiceCard) c.classList.add("selected");
+            else c.classList.remove("selected");
+          });
+          activeCard.dataset.selectedVal = `Option ${optLetter}: ${selectedOpt}`;
+        }
+
+        // Collapse all previous answered Socratic cards into compact 1-line accordions
+        const drawer = document.getElementById("paperussAiDrawer") || document.querySelector(".paperuss-ai-timeline, #aiTimeline, .ai-chat-thread");
+        if (drawer) {
+          drawer.querySelectorAll(".socratic-card, .socratic-alignment-card").forEach(sc => {
+            if (sc !== activeCard || sc.classList.contains("socratic-chosen")) {
+              const scBranch = sc.dataset.branch || sc.querySelector(".prompt-badge, .socratic-step-pill")?.textContent?.trim() || "Decision";
+              const scChosen = sc.dataset.selectedVal || `Option ${optLetter}: ${selectedOpt}`;
+              sc.classList.add("socratic-collapsed");
+              
+              if (!sc.querySelector(".socratic-collapsed-summary")) {
+                const summaryEl = document.createElement("div");
+                summaryEl.className = "socratic-collapsed-summary";
+                summaryEl.innerHTML = '<div class="socratic-summary-left">' +
+                  '<span class="socratic-summary-check"><i data-lucide="check"></i></span>' +
+                  '<span class="socratic-summary-branch">' + esc(scBranch) + ':</span>' +
+                  '<strong class="socratic-summary-choice">' + esc(scChosen) + '</strong>' +
+                '</div>' +
+                '<button type="button" class="socratic-summary-toggle" title="Toggle full details"><i data-lucide="chevron-down"></i></button>';
+                sc.prepend(summaryEl);
+                if (typeof refreshIcons === "function") refreshIcons(summaryEl);
+              }
+            }
+          });
+        }
+
+        const responseText = `I select Option ${optLetter}: ${selectedOpt}.\n\nPlease proceed to the next branch of our /grill-me alignment for "${topic}".`;
+        
+        if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        if (typeof ButterflaiEmotion !== "undefined") try { ButterflaiEmotion.set("thinking"); } catch(_) {}
+        
+        saveCurrentThread();
+        void runAction("ask", responseText, { displayPrompt: `✅ Selected Option ${optLetter}: ${selectedOpt}` });
+        return;
+      }
+
+      // Socratic Accordion Summary Toggle
+      const summaryToggle = e.target.closest(".socratic-summary-toggle, .socratic-collapsed-summary");
+      if (summaryToggle) {
+        e.preventDefault();
+        e.stopPropagation();
+        const card = summaryToggle.closest(".socratic-card, .socratic-alignment-card");
+        if (card) {
+          card.classList.toggle("expanded");
+          const icon = card.querySelector(".socratic-summary-toggle i");
+          if (icon) {
+            icon.setAttribute("data-lucide", card.classList.contains("expanded") ? "chevron-up" : "chevron-down");
+            if (typeof refreshIcons === "function") refreshIcons(card);
+          }
+        }
+        return;
+      }
+
+      // Socratic Skip to Next Branch
+      const grillSkipBtn = e.target.closest("[data-action='skip'], [data-grill-skip], [data-ai-grill-skip], .socratic-tool-btn[data-action='skip'], .socratic-ghost-btn[data-action='skip'], .socratic-skip-btn");
+      if (grillSkipBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const card = grillSkipBtn.closest(".socratic-card, .socratic-alignment-card, .paperuss-ai-action-card.grill-me");
+        const topic = card?.dataset.topic || grillSkipBtn.dataset.grillSkip || "System Architecture";
+        const branch = card?.dataset.branch || grillSkipBtn.dataset.grillBranch || "Scope & Objectives";
+        
+        // Find recommended or first option
+        const recChoice = card?.querySelector(".socratic-tile.is-recommended, .socratic-choice-btn.is-recommended, .socratic-choice.is-recommended, .socratic-choice-card.recommended") || card?.querySelector(".socratic-tile, .socratic-choice-btn, .socratic-choice, .socratic-choice-card");
+        const optLetter = recChoice?.dataset.choice || recChoice?.dataset.grillOptLetter || "A";
+        const recVal = recChoice?.dataset.grillSelect || recChoice?.querySelector(".choice-title span, .socratic-choice-title")?.textContent?.trim() || "Recommended Default";
+        
+        if (card) {
+          card.dataset.selectedVal = `Option ${optLetter}: ${recVal} (Default)`;
+          card.classList.add("socratic-collapsed");
+          if (!card.querySelector(".socratic-collapsed-summary")) {
+            const summaryEl = document.createElement("div");
+            summaryEl.className = "socratic-collapsed-summary";
+            summaryEl.innerHTML = '<div class="socratic-summary-left">' +
+              '<span class="socratic-summary-check"><i data-lucide="check"></i></span>' +
+              '<span class="socratic-summary-branch">' + esc(branch) + ':</span>' +
+              '<strong class="socratic-summary-choice">Option ' + esc(optLetter) + ': ' + esc(recVal) + ' (Default)</strong>' +
+            '</div>' +
+            '<button type="button" class="socratic-summary-toggle" title="Toggle full details"><i data-lucide="chevron-down"></i></button>';
+            card.prepend(summaryEl);
+            if (typeof refreshIcons === "function") refreshIcons(summaryEl);
+          }
+        }
+
+        const responseText = `I select Option ${optLetter} (Recommended): ${recVal}.\n\nPlease proceed to the next branch of our /grill-me alignment for "${topic}".`;
+        
+        if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        if (typeof ButterflaiEmotion !== "undefined") try { ButterflaiEmotion.set("thinking"); } catch(_) {}
+        
+        saveCurrentThread();
+        void runAction("ask", responseText, { displayPrompt: `⏭️ Skipped [${branch}] (Applied Option ${optLetter}: ${recVal})` });
+        return;
+      }
+
+      // Grill-Me Synthesize Blueprint
+      const grillSynthBtn = e.target.closest("[data-action='synthesize'], [data-action='blueprint'], [data-grill-synthesize], .socratic-tool-btn[data-action='synthesize'], .socratic-ghost-btn[data-action='synthesize'], .socratic-blueprint-btn");
+      if (grillSynthBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const card = grillSynthBtn.closest(".socratic-card, .socratic-alignment-card");
+        const topic = card?.dataset.topic || grillSynthBtn.dataset.grillSynthesize || "Architecture Alignment";
+        const responseText = `Synthesize the complete finalized architectural specification, design decisions, and implementation blueprint for "${topic}". Structure into a multi-leaf master plan with system flow diagram, task breakdown (:::task), calendar events (:::event), and 1-click Leaf Note materialization (:::leaf).`;
+        
+        if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        if (typeof ButterflaiEmotion !== "undefined") try { ButterflaiEmotion.set("victory", 2500); } catch(_) {}
+        
+        saveCurrentThread();
+        void runAction("ask", responseText);
+        return;
+      }
+
+      // Socratic Materialize Leaf
+      const grillMatBtn = e.target.closest("[data-action='materialize'], [data-grill-materialize], .socratic-tool-btn[data-action='materialize'], .socratic-ghost-btn[data-action='materialize'], .socratic-materialize-btn");
+      if (grillMatBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const card = grillMatBtn.closest(".socratic-card, .socratic-alignment-card");
+        const topic = card?.dataset.topic || grillMatBtn.dataset.grillMaterialize || "System Architecture";
+        const branch = card?.dataset.branch || grillMatBtn.dataset.grillBranch || "Design Decisions";
+        
+        let decisionSummary = "";
+        const allCards = document.querySelectorAll(".socratic-card, .socratic-alignment-card");
+        allCards.forEach(sc => {
+          const b = sc.dataset.branch || sc.querySelector(".socratic-summary-branch")?.textContent?.replace(/:$/, "") || "";
+          const v = sc.dataset.selectedVal || sc.querySelector(".socratic-summary-choice")?.textContent || "";
+          if (b && v) decisionSummary += `\n- **${b}:** ${v}`;
+        });
+
+        const specHtml = '<h1>🏛️ ' + esc(topic) + ' - Socratic Architecture Spec</h1>' +
+          '<p><em>Generated via PapeRuss Socratic Alignment Engine</em></p><hr>' +
+          '<h3>🎯 Finalized Alignment Decisions</h3>' +
+          (decisionSummary ? '<ul>' + decisionSummary.split('\n').filter(Boolean).map(l => '<li>' + l.replace(/^-\s*/, '') + '</li>').join('') + '</ul>' : '<p>Architectural alignment initiated for <strong>' + esc(topic) + '</strong> (' + esc(branch) + ').</p>') +
+          '<hr><h3>📐 Architectural Boundaries & Blast Radius</h3><p>Strictly scoped module with zero negative downstream regression.</p>' +
+          '<hr><h3>✅ Implementation Checklist</h3><ul class="leaf-checklist">' +
+          '<li class="leaf-task-item"><span class="task-checkbox"></span><span>Define local data model and schemas</span></li>' +
+          '<li class="leaf-task-item"><span class="task-checkbox"></span><span>Implement core logic & state handlers</span></li>' +
+          '<li class="leaf-task-item"><span class="task-checkbox"></span><span>Wire view-layer components & visual interactions</span></li>' +
+          '<li class="leaf-task-item"><span class="task-checkbox"></span><span>Verify unit tests and zero-regression audit</span></li></ul>';
+
+        if (typeof createNote === "function") {
+          const newN = createNote({
+            title: '📐 ' + topic + ' - Architecture Spec',
+            content: specHtml,
+            tags: ["socratic-spec", "architecture"]
+          });
+          if (typeof saveNote === "function" && newN) saveNote(newN);
+          if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+          if (typeof renderAll === "function") renderAll();
+          notify('🍃 Materialized "' + topic + ' Spec" into Canopy Notes!');
+          if (typeof playOrganicChime === "function") try { playOrganicChime("victory"); } catch(_) {}
+          if (typeof ButterflaiEmotion !== "undefined") try { ButterflaiEmotion.set("victory", 2500); } catch(_) {}
+        } else {
+          insertAIContentToDocument(specHtml);
+          notify('✨ Inserted "' + topic + ' Spec" into active leaf!');
+        }
+        return;
+      }
+
+      // Grill-Me Custom Answer
+      const grillCustomBtn = e.target.closest("[data-action='custom'], [data-grill-custom], .socratic-tool-btn[data-action='custom'], .socratic-ghost-btn[data-action='custom']");
+      if (grillCustomBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const p = d.querySelector("#paperussAiPrompt");
+        if (p) {
+          p.value = `My decision for ${grillCustomBtn.dataset.grillCustom}: `;
+          p.focus();
+        }
+        return;
+      }
+
+      // 1. ⇥ 100% DIRECT LEAF INSERT ACTION
+      // ── 1-Click "Insert Table" Tool for ButterflAI Messages ────────────────
+      const insertTableBtn = e.target.closest(".butterflai-insert-table-btn, .paperuss-ai-insert-table-btn, [data-insert-table]");
+      if (insertTableBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        // 1. Locate the nearest table element
+        const wrapper = insertTableBtn.closest(".butterflai-table-wrapper, .paperuss-ai-table-wrap, .calculeaf-wrapper") || insertTableBtn.parentElement;
+        const sourceTable = wrapper ? wrapper.querySelector("table") : null;
+        if (!sourceTable) {
+          console.error("ButterflAI: No table found near insert button");
+          notify("No table found to insert", true);
+          return;
+        }
+
+        // 2. Check current view mode (Foliage Slide Mode)
+        let curFoliage = null;
+        if (typeof getActiveFoliage === "function") {
+          curFoliage = getActiveFoliage();
+        }
+        if (!curFoliage && typeof foliageCurrent === "function") {
+          curFoliage = foliageCurrent();
+        }
+        if (!curFoliage && window._paperussFoliageModel && typeof window._paperussFoliageModel.foliageCurrent === "function") {
+          curFoliage = window._paperussFoliageModel.foliageCurrent();
+        }
+        if (!curFoliage && typeof window.foliageCurrent === "function") {
+          curFoliage = window.foliageCurrent();
+        }
+
+        const isFoliage = Boolean(
+          (curFoliage && (curFoliage.slide || curFoliage.deck)) ||
+          document.querySelector(".foliage-workspace:not([hidden])") ||
+          document.body.classList.contains("foliage-mode") ||
+          document.querySelector(".editor.foliage-mode") ||
+          document.querySelector(".foliage-slide.active, .slide-viewport.active, #active-slide-canvas, #foliageCanvas")
+        );
+
+        if (isFoliage) {
+          // Robust resolution of Foliage slide target
+          if (!curFoliage || !curFoliage.slide) {
+            try {
+              const noteId = (typeof state2 !== "undefined" && state2.currentId) || window.activeNoteId;
+              const note = (typeof getNote === "function") ? getNote(noteId) : null;
+              const leaf = note ? (typeof getActiveLeaf === "function" ? getActiveLeaf(note) : (note.leaves && note.leaves.find(l => l.id === note.activeLeafId))) : null;
+              if (leaf && (leaf.leafType === "slides" || leaf.slideDeck)) {
+                curFoliage = { note, leaf, deck: leaf.slideDeck, slide: leaf.slideDeck?.slides?.[0] || null };
+              }
+            } catch(_) {}
+          }
+          if (curFoliage && curFoliage.deck && !curFoliage.slide && Array.isArray(curFoliage.deck.slides) && curFoliage.deck.slides.length > 0) {
+            curFoliage.slide = curFoliage.deck.slides[0];
+          }
+
+          if (curFoliage?.slide) {
+            const tableData = extractTableDataFromDom(sourceTable);
+            const normElem = window._paperussFoliageModel?.normalizeFoliageElement || window.normalizeFoliageElement || (typeof normalizeFoliageElement === "function" ? normalizeFoliageElement : (x => ({ id: "fe_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), ...x })));
+            const capNorm = window._paperussFoliageModel?.capNormalizeTable || window.capNormalizeTable || (typeof capNormalizeTable === "function" ? capNormalizeTable : null);
+            const histCapture = window._paperussFoliageModel?.foliageHistoryCapture || window.foliageHistoryCapture || (typeof foliageHistoryCapture === "function" ? foliageHistoryCapture : null);
+            const histCommit = window._paperussFoliageModel?.foliageHistoryCommit || window.foliageHistoryCommit || (typeof foliageHistoryCommit === "function" ? foliageHistoryCommit : null);
+
+            const before = histCapture ? histCapture(curFoliage) : null;
+            const elements = curFoliage.slide.elements = curFoliage.slide.elements || [];
+            const zMax = Math.max(1, ...elements.map(el => Number(el.z) || 0));
+            const rowCount = tableData.rows?.length || 3;
+            const hVal = Math.min(0.70, Math.max(0.24, 0.12 + rowCount * 0.08));
+
+            const tablePayload = {
+              rows: tableData.rows,
+              cols: tableData.cols,
+              style: {
+                headerRow: true,
+                bandedRows: true,
+                borderColor: "#CBD5E1",
+                borderWidth: 1,
+                headerFill: "#EEF3F0",
+                cellFill: "#FFFFFF",
+                textColor: "#172033",
+                headerTextColor: "#172033",
+                fontSize: 16
+              }
+            };
+
+            const rawEl = {
+              type: "table",
+              role: "freeform",
+              name: "Table",
+              x: 0.12,
+              y: 0.20,
+              w: 0.76,
+              h: hVal,
+              z: zMax + 1,
+              table: capNorm ? capNorm(tablePayload) : tablePayload,
+              style: { opacity: 1 }
+            };
+
+            const newEl = normElem(rawEl, elements.length);
+            elements.push(newEl);
+
+            const setSel = window._paperussFoliageModel?.foliageSetSelection || window.foliageSetSelection || (typeof foliageSetSelection === "function" ? foliageSetSelection : null);
+            if (setSel) {
+              setSel(curFoliage, [newEl.id], newEl.id);
+            } else if (typeof foliageUiState !== "undefined" && foliageUiState?.selectedElementByLeaf) {
+              foliageUiState.selectedElementByLeaf.set(curFoliage.leaf.id, newEl.id);
+            }
+
+            // Immediately route to Table Format pane and suppress shape pane
+            if (typeof foliageSetFormatShapeOpen === "function" && window.foliageUiState?.formatShapePaneOpen) {
+              foliageSetFormatShapeOpen(false);
+            }
+            if (typeof foliageSetFormatTableOpen === "function") {
+              foliageSetFormatTableOpen(true);
+            }
+
+            if (before && histCommit) {
+              histCommit(curFoliage, before, "Insert Table from ButterflAI");
+            } else if (typeof window.recordHistorySnapshot === "function") {
+              window.recordHistorySnapshot("Insert Table from ButterflAI");
+            }
+
+            // Authoritatively persist to note model in memory
+            try {
+              const activeNote = (typeof getNote === "function" && state2?.currentId) ? getNote(state2.currentId) : curFoliage.note;
+              const targetLeaf = activeNote?.leaves?.find(l => l.id === curFoliage.leaf.id) || curFoliage.leaf;
+              if (targetLeaf) {
+                targetLeaf.slideDeck = curFoliage.deck;
+                targetLeaf.updatedAt = Date.now();
+                if (activeNote) activeNote.updatedAt = Date.now();
+              }
+            } catch(_) {}
+
+            const touch = window._paperussFoliageModel?.foliageTouch || window.foliageTouch || (typeof foliageTouch === "function" ? foliageTouch : null);
+            if (touch) touch(curFoliage.note, curFoliage.leaf, { nav: true, immediate: true });
+
+            const renderCanvas = window._paperussFoliageModel?.renderFoliageCanvas || window.renderFoliageCanvas || (typeof renderFoliageCanvas === "function" ? renderFoliageCanvas : null);
+            if (renderCanvas) renderCanvas(curFoliage);
+
+            const renderNav = window._paperussFoliageModel?.renderFoliageNavigator || window.renderFoliageNavigator || (typeof renderFoliageNavigator === "function" ? renderFoliageNavigator : null);
+            if (renderNav) renderNav(curFoliage);
+
+            const updateToolbar = window._paperussFoliageModel?.updateFoliageToolbar || window.updateFoliageToolbar || (typeof updateFoliageToolbar === "function" ? updateFoliageToolbar : null);
+            if (updateToolbar) updateToolbar(curFoliage);
+
+            if (typeof save === "function") save();
+
+            notify("Table inserted onto Slide");
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+            return;
+          }
+        }
+
+        // 3. Canopy Note / Document Mode: Build First-Class CalcuLeaf Table with Cell IDs
+        const tableData = extractTableDataFromDom(sourceTable);
+        const rows = tableData.rows || [];
+        const cols = Math.max(1, tableData.cols || 1);
+        const genCellId = () => (typeof calculeafId === "function" ? calculeafId() : "c_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6));
+        const escText = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+        let calcuLeafHtml = '<div class="table-wrapper calculeaf-wrapper" data-table-wrapper="1" contenteditable="false">';
+        calcuLeafHtml += '<table class="calculeaf-table alt-shading" contenteditable="true">';
+        if (rows.length > 0) {
+          calcuLeafHtml += '<thead><tr>';
+          for (let c = 0; c < cols; c++) {
+            const cell = rows[0]?.[c];
+            const txt = cell ? (cell.text || '') : 'Header ' + (c + 1);
+            calcuLeafHtml += '<th data-cell-id="' + genCellId() + '">' + escText(txt) + '</th>';
+          }
+          calcuLeafHtml += '</tr></thead><tbody>';
+          for (let r = 1; r < rows.length; r++) {
+            calcuLeafHtml += '<tr>';
+            for (let c = 0; c < cols; c++) {
+              const cell = rows[r]?.[c];
+              const txt = cell ? (cell.text || '') : '';
+              calcuLeafHtml += '<td data-cell-id="' + genCellId() + '">' + (txt ? escText(txt) : '<br>') + '</td>';
+            }
+            calcuLeafHtml += '</tr>';
+          }
+          calcuLeafHtml += '</tbody>';
+        } else {
+          calcuLeafHtml += '<thead><tr><th data-cell-id="' + genCellId() + '">Col 1</th><th data-cell-id="' + genCellId() + '">Col 2</th></tr></thead>';
+          calcuLeafHtml += '<tbody><tr><td data-cell-id="' + genCellId() + '"><br></td><td data-cell-id="' + genCellId() + '"><br></td></tr></tbody>';
+        }
+        calcuLeafHtml += '</table></div><p><br></p>';
+
+        let insertedAtCaret = false;
+        const sel = window.getSelection();
+
+        if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+          const anchor = sel.anchorNode;
+          const editorSlot = anchor?.nodeType === 1 
+            ? anchor.closest(".page-content-slot, #noteBody, .editor-content") 
+            : anchor?.parentElement?.closest(".page-content-slot, #noteBody, .editor-content");
+          if (editorSlot) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            if (typeof window._insertHTMLAtCaret === "function") {
+              window._insertHTMLAtCaret(calcuLeafHtml);
+              insertedAtCaret = true;
+            } else {
+              const frag = range.createContextualFragment(calcuLeafHtml);
+              range.insertNode(frag);
+              insertedAtCaret = true;
+            }
+            if (typeof triggerLeafRepagination === "function") triggerLeafRepagination();
+            if (typeof commitDocumentEdit === "function") commitDocumentEdit("insertTable");
+          }
+        }
+
+        if (!insertedAtCaret) {
+          insertAIContentToDocument(calcuLeafHtml);
+        }
+
+        requestAnimationFrame(() => {
+          if (typeof hydrateAllCalcuLeafSurfaces === "function") hydrateAllCalcuLeafSurfaces();
+        });
+
+        const isBookMode = document.body.classList.contains("book-mode") || document.querySelector(".book-view:not([hidden])");
+        notify(isBookMode ? "Table inserted into Book" : "Table inserted into Canopy");
+        if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        return;
+      }
+
+      // ── ButterflAI Image Action Toolbar Click Delegation ───────────────────
+      // ── ButterflAI Image Post-Processing: Universal Delegated Event Wiring ───
+    const STICKER_SHADOW = "drop-shadow(0 0 0 5px #ffffff) drop-shadow(0 0 0 6px rgba(0, 0, 0, 0.08)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.22))";
+
+    const ASPECT_RATIO_SPECS = {
+      '1:1 Square': { width: 1024, height: 1024, label: '1024 × 1024' },
+      '16:9 Slide': { width: 1280, height: 720,  label: '1280 × 720' },
+      '9:16 Story': { width: 720,  height: 1280, label: '720 × 1280' },
+      '4:3 Classic': { width: 1024, height: 768,  label: '1024 × 768' },
+      '512px Icon': { width: 512,  height: 512,  label: '512 × 512' }
+    };
+
+    const FILTER_PRESETS = {
+      'Original':    'none',
+      'Warm Film':   'sepia(0.25) saturate(1.2) contrast(1.05)',
+      'Cool Slate':  'saturate(0.8) hue-rotate(190deg) contrast(1.1)',
+      'Noir B&W':    'grayscale(1) contrast(1.35) brightness(0.95)',
+      'Noir B&amp;W': 'grayscale(1) contrast(1.35) brightness(0.95)',
+      'Vivid Bloom': 'saturate(1.6) contrast(1.15) brightness(1.02)',
+      'Pastel Soft': 'brightness(1.08) saturate(0.85) contrast(0.92)',
+      'Golden Hour': 'sepia(0.4) saturate(1.3) hue-rotate(-15deg)',
+      'Punchy Pop':  'contrast(1.25) saturate(1.4) brightness(1.05)',
+      'Cyberpunk':   'hue-rotate(280deg) saturate(1.8) contrast(1.2)',
+      'Blueprint':   'invert(0.9) hue-rotate(180deg) saturate(2)'
+    };
+
+    // Helper: update computed filter with sticker coexistence
+    function applyCombinedFilter(card, baseFilter, isSticker) {
+      const img = card.querySelector('.paperuss-ai-img-preview img') || card.querySelector('img');
+      const imgView = card.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+      if (!img) return;
+
+      const cleanBase = (baseFilter && baseFilter !== 'none') ? baseFilter.trim() : '';
+      let combined = '';
+      if (isSticker && cleanBase) {
+        combined = cleanBase + ' ' + STICKER_SHADOW;
+      } else if (isSticker) {
+        combined = STICKER_SHADOW;
+      } else if (cleanBase) {
+        combined = cleanBase;
+      } else {
+        combined = 'none';
+      }
+
+      img.style.filter = combined;
+      if (imgView) {
+        imgView.dataset.baseFilter = baseFilter || 'none';
+        imgView.classList.toggle('is-sticker', isSticker);
+      }
+      img.classList.toggle('is-sticker', isSticker);
+    }
+
+    function reapplyActiveFilters(card) {
+      if (!card) return;
+      const imgView = card.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+      const curBaseFilter = imgView?.dataset.baseFilter || 'none';
+      const isSticker = Boolean(imgView?.classList.contains('is-sticker') || card.querySelector('.tool-tab-btn[data-panel="sticker"]')?.classList.contains('is-active'));
+      applyCombinedFilter(card, curBaseFilter, isSticker);
+    }
+
+    // 1. Tool Tab Buttons (Sticker Toggle, Sizes Drawer, Filters Drawer, Export Drawer)
+    const toolTab = e.target.closest('.tool-tab-btn');
+    if (toolTab) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = toolTab.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      if (card) {
+        const panel = toolTab.dataset.panel;
+        const imgView = card.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+        const img = card.querySelector('img');
+        const drawerSizes = card.querySelector('.drawer-sizes, #drawer-sizes, [id^="drawer-sizes"]');
+        const drawerFilters = card.querySelector('.drawer-filters, #drawer-filters, [id^="drawer-filters"]');
+        const drawerExport = card.querySelector('.drawer-export, #drawer-export, [id^="drawer-export"]');
+        const allDrawers = [drawerSizes, drawerFilters, drawerExport];
+        const tabBtns = card.querySelectorAll('.tool-tab-btn');
+
+        if (panel === 'sticker') {
+          // Toggle sticker die-cut active state
+          const isSticker = toolTab.classList.toggle('is-active');
+          const curBaseFilter = imgView?.dataset.baseFilter || 'none';
+          applyCombinedFilter(card, curBaseFilter, isSticker);
+          notify(isSticker ? '🏷️ Die-cut sticker border active' : 'Sticker border removed');
+          if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+          return;
+        }
+
+        // For drawers (sizes, filters, export) - Mutual Exclusivity
+        const targetDrawer = panel === 'sizes' ? drawerSizes : (panel === 'filters' ? drawerFilters : drawerExport);
+        const isOpen = targetDrawer && targetDrawer.style.display !== 'none';
+
+        allDrawers.forEach(d => { if (d) d.style.display = 'none'; });
+        tabBtns.forEach(t => {
+          if (t.dataset.panel !== 'sticker') t.classList.remove('is-active');
+        });
+
+        if (!isOpen && targetDrawer) {
+          targetDrawer.style.display = 'block';
+          toolTab.classList.add('is-active');
+        }
+      }
+      return;
+    }
+
+    // 2. Aspect Ratio / Size Presets (1:1, 16:9, 9:16, 4:3, 512px) with True AI Regeneration
+    const presetChip = e.target.closest('.preset-chip');
+    if (presetChip) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = presetChip.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      if (card) {
+        const chips = card.querySelectorAll('.preset-chip');
+        chips.forEach(c => c.classList.remove('is-active'));
+        presetChip.classList.add('is-active');
+
+        const chipKey = presetChip.textContent.trim();
+        const spec = ASPECT_RATIO_SPECS[chipKey] || {
+          width: parseInt(presetChip.dataset.w, 10) || 1024,
+          height: parseInt(presetChip.dataset.h, 10) || 1024,
+          label: `${presetChip.dataset.w || 1024} × ${presetChip.dataset.h || 1024}`
+        };
+
+        const img = card.querySelector('.paperuss-ai-img-preview img') || card.querySelector('img');
+        const imgView = card.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+        const metaBadge = card.querySelector('.image-meta-badge');
+        const tools = card.querySelector('.butterflai-compact-tools');
+
+        if (!img) return;
+
+        // Visual loading feedback: Display animated ButterflAI radar & shimmer skeleton
+        let skeleton = imgView ? imgView.querySelector('.image-skeleton-container') : null;
+        if (!skeleton && imgView) {
+          skeleton = document.createElement('div');
+          skeleton.className = 'image-skeleton-container';
+          skeleton.innerHTML = `
+            <div class="skeleton-shimmer-sweep"></div>
+            <div class="skeleton-center-content">
+              <div class="skeleton-radar-ring"></div>
+              <div class="skeleton-butterfly-icon">🦋</div>
+              <div class="skeleton-prompt-caption">"Rendering ${chipKey} aspect ratio…"</div>
+              <div class="skeleton-elapsed-timer">0s</div>
+            </div>
+          `;
+          imgView.appendChild(skeleton);
+        } else if (skeleton) {
+          skeleton.style.display = 'flex';
+          const cap = skeleton.querySelector('.skeleton-prompt-caption');
+          if (cap) cap.textContent = `"Rendering ${chipKey} aspect ratio…"`;
+        }
+        img.style.display = 'none';
+
+        let skeletonSecs = 0;
+        const timerEl = skeleton ? skeleton.querySelector('.skeleton-elapsed-timer') : null;
+        const sizeTimerId = setInterval(() => {
+          skeletonSecs++;
+          if (timerEl) timerEl.textContent = `${skeletonSecs}s`;
+        }, 1000);
+
+        (async () => {
+          try {
+            let currentUrl = img.src || card.dataset.imageUrl || tools?.dataset.imgSrc;
+            if (currentUrl && currentUrl.includes('pollinations.ai')) {
+              try {
+                currentUrl = currentUrl.replace(/&amp;/g, '&');
+                const parsed = new URL(currentUrl);
+                for (const key of Array.from(parsed.searchParams.keys())) {
+                  if (key.startsWith('amp;') || key.startsWith('amp%3B')) {
+                    parsed.searchParams.delete(key);
+                  }
+                }
+                parsed.searchParams.set('width', spec.width);
+                parsed.searchParams.set('height', spec.height);
+                if (!parsed.searchParams.has('seed')) {
+                  parsed.searchParams.set('seed', Math.floor(Math.random() * 1000000));
+                }
+                currentUrl = parsed.toString();
+              } catch (_) {}
+            }
+
+            // Preload & decode to prevent UI flicker
+            if (currentUrl) {
+              const preloader = new Image();
+              preloader.crossOrigin = 'anonymous';
+              preloader.src = currentUrl;
+              if (typeof preloader.decode === 'function') {
+                await preloader.decode().catch(() => {});
+              }
+              img.src = currentUrl;
+              if (card) card.dataset.imageUrl = currentUrl;
+            }
+
+            // Update actual image & container aspect ratio
+            img.style.aspectRatio = `${spec.width} / ${spec.height}`;
+            img.style.objectFit = 'contain';
+
+            if (imgView) {
+              imgView.dataset.aspectRatio = `${spec.width}/${spec.height}`;
+              imgView.dataset.targetW = spec.width;
+              imgView.dataset.targetH = spec.height;
+            }
+
+            // Update dataset on compact tools wrapper for exports
+            if (tools && currentUrl) tools.dataset.imgSrc = currentUrl;
+
+            // Update header meta badge
+            if (metaBadge) metaBadge.textContent = `${spec.label} • AI Native`;
+            notify(`📐 Aspect ratio set to ${chipKey} (${spec.label})`);
+            if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+
+          } catch (err) {
+            console.warn('AI Aspect regeneration fallback:', err);
+            // Fallback: CSS aspect-ratio fit
+            img.style.aspectRatio = `${spec.width} / ${spec.height}`;
+            img.style.objectFit = 'cover';
+          } finally {
+            clearInterval(sizeTimerId);
+            if (skeleton) skeleton.remove();
+            img.style.display = 'block';
+            img.style.opacity = '1';
+            img.style.filter = 'none';
+            // Reapply active filter (preserves sticker if enabled)
+            reapplyActiveFilters(card);
+          }
+        })();
+      }
+      return;
+    }
+
+    // 3. Filter Presets (10 Presets) + Sticker Coexistence
+    const filterChip = e.target.closest('.filter-chip');
+    if (filterChip) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = filterChip.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      if (card) {
+        const chips = card.querySelectorAll('.filter-chip');
+        chips.forEach(c => c.classList.remove('is-active'));
+        filterChip.classList.add('is-active');
+
+        const chipKey = filterChip.textContent.trim();
+        const filterVal = filterChip.dataset.filter || FILTER_PRESETS[chipKey] || 'none';
+        const imgView = card.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+        const isSticker = Boolean(imgView?.classList.contains('is-sticker') || card.querySelector('.tool-tab-btn[data-panel="sticker"]')?.classList.contains('is-active'));
+
+        applyCombinedFilter(card, filterVal, isSticker);
+        notify(`🎨 Applied filter: ${chipKey}`);
+        if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+      }
+      return;
+    }
+
+    // 4. Export Drawer & Bake/Download Logic (PNG & JPEG via Canvas)
+    const exportChip = e.target.closest('.export-chip');
+    if (exportChip) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = exportChip.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      if (card) {
+        const chips = card.querySelectorAll('.export-chip');
+        chips.forEach(c => c.classList.remove('is-active'));
+        exportChip.classList.add('is-active');
+        const type = exportChip.dataset.type || 'png';
+        const url = card.dataset.imageUrl || card.querySelector('.butterflai-compact-tools')?.dataset.imgSrc || card.querySelector('img')?.src;
+        exportButterflaiImage(url, type, card);
+      }
+      return;
+    }
+
+    // 5. Insert into Slide with Sticker & Filter Preservation
+    const insertSlideBtn = e.target.closest('#btn-insert-slide, .btn-primary-insert');
+    if (insertSlideBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = insertSlideBtn.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      const url = card?.dataset.imageUrl || card?.querySelector('.butterflai-compact-tools')?.dataset.imgSrc || card?.querySelector('img')?.src;
+      if (!url) return;
+
+      const img = card.querySelector('img');
+      const imgView = card.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+      const isSticker = Boolean(imgView?.classList.contains('is-sticker') || card.querySelector('.tool-tab-btn[data-panel="sticker"]')?.classList.contains('is-active'));
+      const activeFilter = img?.style?.filter || (isSticker ? STICKER_SHADOW : 'none');
+      const aspect = imgView?.dataset.aspectRatio || img?.style?.aspectRatio || '1/1';
+
+      const isFoliage = Boolean(
+        (typeof foliageCurrent === 'function' && foliageCurrent()?.slide) ||
+        document.querySelector('.foliage-workspace:not([hidden])') ||
+        document.body.classList.contains('foliage-mode') ||
+        document.querySelector('.editor.foliage-mode')
+      );
+
+      if (isFoliage && typeof insertImageIntoFoliage === 'function') {
+        insertImageIntoFoliage(url, false, {
+          isSticker,
+          filter: activeFilter !== 'none' ? activeFilter : undefined,
+          aspectRatio: aspect
+        }).then(ok => {
+          if (ok) {
+            notify(isSticker ? '🏷️ Added sticker graphic to Foliage slide!' : '🎨 Added image to Foliage slide!');
+            if (typeof ButterflaiEmotion !== 'undefined') ButterflaiEmotion?.set?.('victory', 2000);
+            if (typeof playOrganicChime === 'function') try { playOrganicChime('victory'); } catch(_) {}
+          } else {
+            notify('Open or create a Note first to add slides', true);
+          }
+        });
+      } else {
+        const stickerStyle = isSticker ? 'filter:' + STICKER_SHADOW + ';' : '';
+        const filterStyle = (activeFilter && activeFilter !== 'none') ? ('filter:' + activeFilter + ';') : '';
+        const combinedStyle = stickerStyle || filterStyle;
+        const imgHtml = '<figure class="leaf-figure"><img src="' + esc(url) + '" alt="AI Graphic" style="max-width:100%;height:auto;border-radius:12px;' + combinedStyle + '" /></figure><p><br></p>';
+        insertAIContentToDocument(imgHtml);
+        notify(isSticker ? '🏷️ Inserted sticker into Canopy document!' : '✨ Inserted image into Canopy document!');
+        if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+      }
+      return;
+    }
+
+    // 6. Set Slide Background
+    const setBgBtn = e.target.closest('#btn-set-bg, .btn-set-bg');
+    if (setBgBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = setBgBtn.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      const url = card?.dataset.imageUrl || card?.querySelector('.butterflai-compact-tools')?.dataset.imgSrc || card?.querySelector('img')?.src;
+      if (!url) return;
+
+      const isFoliage = Boolean(
+        (typeof foliageCurrent === 'function' && foliageCurrent()?.slide) ||
+        document.querySelector('.foliage-workspace:not([hidden])') ||
+        document.body.classList.contains('foliage-mode')
+      );
+      if (isFoliage && typeof insertImageIntoFoliage === 'function') {
+        insertImageIntoFoliage(url, true).then(ok => {
+          if (ok) {
+            notify('🎨 Set as Foliage slide background!');
+            if (typeof playOrganicChime === 'function') try { playOrganicChime('victory'); } catch(_) {}
+          }
+        });
+      } else {
+        notify('Switched slide background', false);
+      }
+      return;
+    }
+
+    // 7. Set Notebook Cover
+    const setCoverBtn = e.target.closest('#btn-set-cover, .btn-set-cover');
+    if (setCoverBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = setCoverBtn.closest('.butterflai-image-card, .ai-graphic-card, .paperuss-ai-action-card.image');
+      const url = card?.dataset.imageUrl || card?.querySelector('.butterflai-compact-tools')?.dataset.imgSrc || card?.querySelector('img')?.src;
+      if (!url) return;
+
+      const noteId = (typeof state2 !== 'undefined' && state2.currentId) || (typeof getNote === 'function' ? getNote()?.id : null);
+      const note = (typeof getNote === 'function') ? getNote(noteId) : null;
+      if (note) {
+        note.coverImage = url;
+        note.thumbnail = url;
+        if (typeof saveNote === 'function') saveNote(note);
+        if (typeof save === 'function') save();
+        if (typeof renderSidebar === 'function') renderSidebar();
+        notify('📖 Set as Notebook Cover!');
+        if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+      } else {
+        notify('Open a Note to set cover', true);
+      }
+      return;
+    }
+
+    const photoBtn = e.target.closest("[data-photo-action]");
+      if (photoBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const action = photoBtn.dataset.photoAction;
+        const card = photoBtn.closest(".butterflai-image-card, .paperuss-ai-action-card.image");
+        const url = photoBtn.dataset.url || card?.dataset.imageUrl || card?.querySelector("img")?.src;
+        
+        if (action === "insert") {
+          if (!url) return;
+          const isFoliage = Boolean(
+            (typeof foliageCurrent === "function" && foliageCurrent()?.slide) ||
+            document.querySelector(".foliage-workspace:not([hidden])") ||
+            document.body.classList.contains("foliage-mode") ||
+            document.querySelector(".editor.foliage-mode")
+          );
+          if (isFoliage && typeof insertImageIntoFoliage === "function") {
+            insertImageIntoFoliage(url, false).then(ok => {
+              if (ok) {
+                notify("🎨 Added image to Foliage slide!");
+                if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion?.set?.("victory", 2000);
+                if (typeof playOrganicChime === "function") playOrganicChime("victory");
+              } else {
+                notify("Open or create a Note first to add slides", true);
+              }
+            });
+          } else {
+            const imgHtml = '<figure class="leaf-figure"><img src="' + esc(url) + '" alt="AI Graphic" style="max-width:100%;height:auto;border-radius:8px;" /></figure><p><br></p>';
+            insertAIContentToDocument(imgHtml);
+            notify("✨ Inserted image into Canopy document!");
+            if (typeof playOrganicChime === "function") playOrganicChime("pop");
+          }
+          return;
+        }
+
+        if (action === "copy") {
+          if (!url) return;
+          copyText(url).then(ok => {
+            notify(ok ? "📋 Copied image URL to clipboard" : "Could not copy image URL", !ok);
+            if (ok && typeof playOrganicChime === "function") playOrganicChime("pop");
+          });
+          return;
+        }
+
+        if (action === "background") {
+          if (!url) return;
+          const isFoliage = Boolean(
+            (typeof foliageCurrent === "function" && foliageCurrent()?.slide) ||
+            document.querySelector(".foliage-workspace:not([hidden])") ||
+            document.body.classList.contains("foliage-mode")
+          );
+          if (isFoliage && typeof insertImageIntoFoliage === "function") {
+            insertImageIntoFoliage(url, true).then(ok => {
+              if (ok) {
+                notify("🎨 Set as Foliage slide background!");
+                if (typeof playOrganicChime === "function") playOrganicChime("victory");
+              }
+            });
+          } else {
+            notify("Switched slide background", false);
+          }
+          return;
+        }
+
+        if (action === "cover") {
+          if (!url) return;
+          const noteId = (typeof state2 !== "undefined" && state2.currentId) || (typeof getNote === "function" ? getNote()?.id : null);
+          const note = (typeof getNote === "function") ? getNote(noteId) : null;
+          if (note) {
+            note.coverImage = url;
+            note.thumbnail = url;
+            if (typeof saveNote === "function") saveNote(note);
+            if (typeof save === "function") save();
+            if (typeof renderSidebar === "function") renderSidebar();
+            notify("📖 Set as Notebook Cover!");
+            if (typeof playOrganicChime === "function") playOrganicChime("pop");
+          } else {
+            notify("Open a Note to set cover", true);
+          }
+          return;
+        }
+
+        if (action === "download") {
+          if (!url) return;
+          fetch(url)
+            .then(res => res.blob())
+            .then(blob => {
+              const bUrl = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = bUrl;
+              a.download = "butterflai-graphic.png";
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              URL.revokeObjectURL(bUrl);
+              notify("📥 Downloaded image PNG");
+              if (typeof playOrganicChime === "function") playOrganicChime("pop");
+            })
+            .catch(() => {
+              window.open(url, "_blank");
+            });
+          return;
+        }
+
+        if (action === "regenerate") {
+          const prompt = card?.querySelector("img")?.alt || "Generate another high-quality visual";
+          if (typeof runAction === "function") {
+            runAction("ask", "/image " + prompt);
+          }
+          return;
+        }
+
+        if (action === "clear") {
+          const toolbar = photoBtn.closest(".butterflai-photo-toolbar");
+          if (toolbar) {
+            toolbar.style.opacity = "0";
+            toolbar.style.pointerEvents = "none";
+            setTimeout(() => toolbar.remove(), 200);
+            notify("✓ Suggestion acknowledged");
+          }
+          return;
+        }
+      }
+
+      // Handle photo toolbar more dropdown toggle
+      const photoMoreTrig = e.target.closest(".butterflai-photo-more-trigger");
+      if (photoMoreTrig) {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = photoMoreTrig.closest(".butterflai-photo-more-wrap");
+        if (wrap) {
+          document.querySelectorAll(".butterflai-photo-more-wrap.open").forEach(w => {
+            if (w !== wrap) w.classList.remove("open");
+          });
+          wrap.classList.toggle("open");
+        }
+        return;
+      }
+      document.querySelectorAll(".butterflai-photo-more-wrap.open").forEach(w => w.classList.remove("open"));
+
+      const insertBtn = e.target.closest("[data-msg-action='insert'], [data-insert-text], [data-ai-apply='insert']");
+      if (insertBtn) {
+        const rawText = getMsgTextFromEv(insertBtn);
+        if (!rawText) {
+          notify("No content found to insert", true);
+          return;
+        }
+        const res = applyInsert({ text: rawText });
+        if (res?.ok) {
+          notify("✨ Inserted clean formatted content into leaf!");
+          if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        } else {
+          notify(res?.message || "Could not insert into leaf", true);
+        }
+        return;
+      }
+
+            // 2. 🌿 100% DIRECT LEAF CREATE LEAVES ACTION (INTERACTIVE ARCHITECT MODAL)
+      const createLeavesBtn = e.target.closest("[data-msg-action='create-leaves'], [data-create-leaves]");
+      if (createLeavesBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const rawText = getMsgTextFromEv(createLeavesBtn);
+        if (!rawText) {
+          notify("No content found to create Leaves", true);
+          return;
+        }
+        const activeNote = (typeof state2 !== "undefined" && typeof getNote === "function") ? getNote(state2.currentId) : null;
+        if (typeof openCreateLeavesModal === "function") {
+          openCreateLeavesModal(rawText, activeNote, notify);
+        } else if (typeof splitContentIntoLeavesAndApply === "function") {
+          splitContentIntoLeavesAndApply(rawText, activeNote, notify);
+        }
+        return;
+      }
+
+      // 3. 🎨 CONVERT TO FOLIAGE
+      const foliageBtn = e.target.closest("[data-msg-action='convert-to-foliage'], [data-convert-to-foliage], [data-ai-apply='deck']");
+      if (foliageBtn) {
+        e.stopPropagation();
+        const rawText = getMsgTextFromEv(foliageBtn);
+        if (!rawText) {
+          notify("No content found to convert to Foliage", true);
+          return;
+        }
+        convertContentToFoliageDeck(rawText, null, notify);
+        return;
+      }
+
+      // 4. 📥 DOWNLOAD
+      const dlBtn = e.target.closest("[data-msg-action='download'], [data-download-msg]");
+      if (dlBtn) {
+        try {
+          const rawText = getMsgTextFromEv(dlBtn);
+          const content = sanitizeLeafHtmlContent(rawText);
+          const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = (extractCleanNoteTitle(rawText, "PapeRuss_Document").replace(/\s+/g, '_')) + ".md";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          notify("💾 Document downloaded successfully!");
+        } catch(err) {
+          notify("Download error: " + err.message);
+        }
+        return;
+      }
+
+      // 5. 📄 SAVE NEW NOTE IN CANOPY
+      const saveMsgLeafBtn = e.target.closest("[data-msg-action='save-leaf'], [data-save-msg-as-leaf]");
+      if (saveMsgLeafBtn) {
+        try {
+          const rawText = getMsgTextFromEv(saveMsgLeafBtn);
+          if (typeof createNote === "function") {
+            const title = extractCleanNoteTitle(rawText, "Strategic Document");
+            const cleanHtml = sanitizeLeafHtmlContent(rawText);
+            const newN = createNote({
+              title: title,
+              content: cleanHtml,
+              tags: ["butterflai-response"]
+            });
+            if (typeof saveNote === "function" && newN) saveNote(newN);
+            if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+            if (typeof renderAll === "function") renderAll();
+            notify("📄 Created new Note in Canopy!");
+          }
+        } catch(err){ console.warn("Save note error:", err); }
+        return;
+      }
+
+            // 6. 📋 COPY ACTION (Bulletproof clipboard + fallback)
+      const copyBtn = e.target.closest("[data-msg-action='copy'], [data-copy-msg], [data-copy-text], .paperuss-ai-copy-btn, .paperuss-ai-copy-code");
+      if (copyBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const rawText = getMsgTextFromEv(copyBtn);
+        if (!rawText) {
+          notify("No content found to copy", true);
+          return;
+        }
+        copyText(rawText).then(ok => {
+          if (ok) {
+            const origHtml = copyBtn.innerHTML;
+            copyBtn.innerHTML = '<i data-lucide="check"></i><span>Copied!</span>';
+            copyBtn.classList.add("copied");
+            if (typeof refreshIcons === "function") refreshIcons(copyBtn);
+            setTimeout(() => {
+              copyBtn.innerHTML = origHtml;
+              copyBtn.classList.remove("copied");
+              if (typeof refreshIcons === "function") refreshIcons(copyBtn);
+            }, 2000);
+            notify("📋 Message copied to clipboard!");
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+          } else {
+            notify("Could not copy to clipboard", true);
+          }
+        });
+        return;
+      }
+
+      // 7. STRUCTURED APPLY FALLBACK
+      const ap = e.target.closest("[data-ai-apply]");
+      if (ap) {
+        const id = ap.closest("[data-ai-result-id]")?.dataset.aiResultId,
+              result = state.messages.find(m => m.result?.id === id)?.result || state.lastResult;
+        void applyResult(ap.dataset.aiApply, result);
+      }
+    });
+    refreshIcons();
+
+    const pInput=d.querySelector("#paperussAiPrompt");
+    const cmdBtn=d.querySelector("#paperussAiCmdBtn");
+    let popupMenu=null;
+    function removePopupMenu(){if(popupMenu){popupMenu.remove();popupMenu=null;}}
+    
+    function showCommandPalette(filter=""){
+      const q=filter.toLowerCase().replace(/^\//,"");
+      const commands=[
+        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: "},
+        {cmd:"/briefing",desc:"☀️ Morning daily briefing & schedule overview",icon:"sun",prompt:"Generate my morning daily executive briefing reviewing today's schedule, priority tasks, and key focus."},
+        {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: "},
+        {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite "},
+        {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"book-open-check",prompt:"/chapter "},
+        {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references"},
+        {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"book-open-check",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: "},
+        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me "},
+        {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"graduation-cap",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: "},
+        {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"book-open-check",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: "},
+        {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"graduation-cap",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: "},
+        {cmd:"/research:market",desc:"📈 Market intelligence, competitor matrix & pricing breakdown",icon:"trending-up",prompt:"Conduct a competitive market intelligence analysis with feature matrix on: "},
+        {cmd:"/research:tech",desc:"🛠️ Technical architecture evaluation & trade-off specification",icon:"cpu",prompt:"Conduct a technical architecture evaluation with trade-off matrix and Mermaid flowchart for: "},
+        {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize"},
+        {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"sparkles",action:"takeaways"},
+        {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items"},
+        {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan"},
+        {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules"},
+        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: "},
+        {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sparkles",prompt:"Generate a die-cut sticker of: "},
+        {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: "},
+        {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: "},
+        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: "},
+        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: "},
+        {cmd:"/matrix",desc:"📊 Literature review matrix with 4-column synthesis table",icon:"table",prompt:"/matrix "},
+        {cmd:"/study",desc:"📖 Multi-Leaf academic study protocol with ### sections",icon:"book-open-check",prompt:"/study "},
+        {cmd:"/brief",desc:"📑 Executive 5-slide Foliage research presentation deck",icon:"panels-top-left",prompt:"/brief "},
+        {cmd:"/variables",desc:"🔬 Hypothesis & variable mapper (Independent, Dependent, Moderating)",icon:"git-fork",prompt:"/variables "},
+        {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md"},
+        {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"panels-top-left",action:"foliage_deck"},
+        {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: "},
+        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear"}
+      ].filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+      // When /brief is typed, /brief and /briefing both match. Prefer the
+      // exact command so the Foliage deck prompt cannot become a daily brief.
+      commands.sort((a,b)=>{
+        const exact = `/${q}`;
+        const rank = c => c.cmd.toLowerCase() === exact ? 0 : c.cmd.toLowerCase().startsWith(exact) ? 1 : 2;
+        return rank(a) - rank(b);
+      });
+      
+      if(!popupMenu){
+        popupMenu=document.createElement("div");
+        popupMenu.className="paperuss-ai-popup-menu";
+        pInput.closest(".paperuss-ai-composer-card")?.prepend(popupMenu);
+      }
+      popupMenu.innerHTML=commands.map(c=>`<div class="paperuss-ai-popup-item" data-popup-cmd="${esc(c.cmd)}" data-popup-action="${esc(c.action||'')}" data-popup-prompt="${esc(c.prompt||'')}">
+        <span class="popup-icon"><i data-lucide="${c.icon}"></i></span>
+        <strong>${esc(c.cmd)}</strong>
+        <span class="popup-desc">${esc(c.desc)}</span>
+      </div>`).join("");
+      refreshIcons(popupMenu);
+      popupMenu.querySelectorAll("[data-popup-cmd]").forEach(item=>{
+        item.onclick=(ev)=>{
+          ev.stopPropagation();
+          const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
+          removePopupMenu();
+          pInput.value="";
+          if(act==="clear"){clearConversation();return;}
+          if(act==="export_md"){exportThreadToMarkdown();return;}
+          if(act){runAction(act);return;}
+          if(pr){pInput.value=pr;pInput.focus();return;}
+        };
+      });
+    }
+
+    if(cmdBtn){
+      cmdBtn.onclick = (e) => {
+        e.stopPropagation();
+        if(popupMenu) removePopupMenu();
+        else showCommandPalette("");
+      };
+    }
+
+    if(pInput){
+      pInput.addEventListener("input",()=>{
+        const val=pInput.value;
+        if(val.startsWith("/")){
+          showCommandPalette(val.slice(1));
+        }else{
+          removePopupMenu();
+        }
+      });
+      pInput.addEventListener("keydown",e=>{
+        if(e.key==="Escape") removePopupMenu();
+      });
+    }
+
+    document.addEventListener("click", e => {
+      if(!e.target.closest(".paperuss-ai-popup-menu, #paperussAiCmdBtn")) {
+        removePopupMenu();
+      }
+      if(!e.target.closest(".paperuss-ai-history-popover, [data-ai-history]")) {
+        removeHistoryPopover();
+      }
+    });
+
+    const resizer = d.querySelector("#paperussAiSplitResizer");
+    if(resizer){
+      let isResizing = false;
+      let startX = 0;
+      let startWidth = 420;
+
+      resizer.addEventListener("mousedown", e => {
+        isResizing = true;
+        startX = e.clientX;
+        const rect = d.getBoundingClientRect();
+        startWidth = rect.width;
+        resizer.classList.add("active");
+        document.body.style.cursor = "ew-resize";
+        document.body.style.userSelect = "none";
+      });
+
+      window.addEventListener("mousemove", e => {
+        if(!isResizing) return;
+        const dx = startX - e.clientX;
+        const newWidth = Math.max(320, Math.min(850, startWidth + dx));
+        document.body.style.setProperty("--paperuss-ai-split-width", `${newWidth}px`);
+        d.style.width = `${newWidth}px`;
+        window.dispatchEvent(new Event("resize"));
+      });
+
+      window.addEventListener("mouseup", () => {
+        if(!isResizing) return;
+        isResizing = false;
+        resizer.classList.remove("active");
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      });
+    }
+
+    return d;
+  }
+  function openDrawer(){ensureHeaderButton();const d=ensureDrawer();state.open=false;bootstrap.attachContextObserver?.();if(typeof window.paperussAutoClosePanels==="function")window.paperussAutoClosePanels("aiDrawer");d.classList.add("open");document.body.classList.add("paperuss-ai-open");renderMessages();updateStatus();requestAnimationFrame(()=>{captureContext({preserveScope:false});d.querySelector("#paperussAiPrompt")?.focus()})}
+  function closeDrawer(){
+    state.open=false;
+    bootstrap.detachContextObserver?.();
+    const d=document.getElementById("paperussAiDrawer");
+    if(d){
+      d.classList.remove("open");
+      d.classList.remove("expanded");
+      const b=d.querySelector("[data-ai-expand]");
+      if(b){
+        b.title="Expand to split view";
+        b.innerHTML='<i data-lucide="maximize-2"></i>';
+      }
+      refreshIcons(d);
+    }
+    document.body.classList.remove("paperuss-ai-open");
+    document.body.classList.remove("paperuss-ai-split-view");
+    window.dispatchEvent(new Event("resize"));
+  }
+  function toggleDrawer(){state.open?closeDrawer():openDrawer()}
+
+  function renderContext(){
+    const ctx = state.context || {};
+    const label = ctx.leafTitle || ctx.deckTitle || ctx.noteTitle || contextLabel(ctx);
+    const isSelection = state.scope === "selection" && ctx.selectedText;
+    
+    // Update Header Context Breadcrumb
+    const headerContextEl = document.getElementById("paperussAiHeaderContext");
+    const headerContextName = document.getElementById("paperussAiContextName");
+    if (headerContextName) {
+      if (isSelection) {
+        headerContextName.innerHTML = `<span style="color:#7c5ce6;font-weight:700;">✨ ${ctx.selectedText.length} chars selected</span>`;
+      } else {
+        headerContextName.textContent = label;
+      }
+    }
+
+    // Update Model Pill in Composer
+    const modelPill = document.getElementById("paperussAiModelPill");
+    if (modelPill) {
+      const pName = state.settings.provider === "groq" ? "Groq (120B)" :
+                    state.settings.provider === "compatible" ? "Local (Llama)" :
+                    state.settings.provider === "openrouter" ? "OpenRouter" :
+                    state.settings.provider === "gemini" ? "Gemini Flash" :
+                    state.settings.provider === "builtin" ? "On-Device" : "AI Ready";
+      const nameSpan = modelPill.querySelector(".model-name");
+      if (nameSpan) nameSpan.textContent = pName;
+    }
+  }
+  function renderActions(){const el=document.getElementById("paperussAiActions");if(!el)return;el.innerHTML=actionList().map(id=>{const a=ACTIONS[id];return`<button type="button" data-ai-action="${id}" title="${esc(a.prompt)}"><i data-lucide="${a.icon}"></i><span>${esc(a.label)}</span></button>`}).join("");refreshIcons()}
+
+  // ── ButterflAI Image Post-Processing & Export Engine ───────────────────────
+  async function exportButterflaiImage(url, format = 'png', card = null) {
+    if (!url) return;
+    const isJpeg = format.toLowerCase().includes('jpeg') || format.toLowerCase().includes('jpg');
+    const ext = isJpeg ? 'jpg' : 'png';
+    const mimeType = isJpeg ? 'image/jpeg' : 'image/png';
+    notify(`📥 Baking and downloading ${ext.toUpperCase()}...`);
+
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const imgView = card?.querySelector('.ai-graphic-view, .paperuss-ai-img-preview');
+          const isSticker = Boolean(imgView?.classList.contains('is-sticker') || card?.querySelector('.tool-tab-btn[data-panel="sticker"]')?.classList.contains('is-active'));
+          const baseFilter = imgView?.dataset.baseFilter || 'none';
+
+          const targetW = parseInt(imgView?.dataset.targetW || img.naturalWidth || '1024', 10);
+          const targetH = parseInt(imgView?.dataset.targetH || img.naturalHeight || '1024', 10);
+
+          const canvas = document.createElement('canvas');
+          // Add padding if sticker outline is enabled
+          const padding = isSticker ? 20 : 0;
+          canvas.width = targetW + padding * 2;
+          canvas.height = targetH + padding * 2;
+          const ctx = canvas.getContext('2d');
+
+          if (isJpeg) {
+            // JPEGs must have opaque background
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+
+          // If sticker is active, draw white die-cut silhouette and soft drop shadow
+          if (isSticker) {
+            // Draw soft outer shadow
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+            ctx.shadowBlur = 14;
+            ctx.shadowOffsetY = 6;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(padding - 4, padding - 4, targetW + 8, targetH + 8);
+            ctx.restore();
+
+            // Draw white die-cut border
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(padding - 4, padding - 4, targetW + 8, targetH + 8);
+          }
+
+          // Apply color filter to image draw
+          ctx.save();
+          if (baseFilter && baseFilter !== 'none') {
+            ctx.filter = baseFilter;
+          }
+          ctx.drawImage(img, padding, padding, targetW, targetH);
+          ctx.restore();
+
+          canvas.toBlob((blob) => {
+            if (blob) {
+              triggerBlobDownload(blob, `butterflai-graphic.${ext}`);
+              notify(`📥 Downloaded ${ext.toUpperCase()} successfully`);
+              if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+            } else {
+              fallbackDownload(url, ext);
+            }
+          }, mimeType, 0.92);
+        } catch(err) {
+          console.warn('Canvas export fallback:', err);
+          fallbackDownload(url, ext);
+        }
+      };
+      img.onerror = () => fallbackDownload(url, ext);
+      img.src = url;
+    } catch(e) {
+      fallbackDownload(url, ext);
+    }
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const bUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = bUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(bUrl), 500);
+  }
+
+  function fallbackDownload(url, format) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `butterflai-graphic.${format}`;
+    a.target = '_blank';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function initializePanelActions(card) {
+    // Delegated click handling automatically handles all actions.
+    // This hook is maintained for external / plugin caller compatibility.
+  }
+  window.initializePanelActions = initializePanelActions;
+
+  document.addEventListener('butterflai:render_image_result', (event) => {
+    const resultCard = event.detail?.element;
+    if (resultCard && typeof initializePanelActions === 'function') {
+      initializePanelActions(resultCard);
+    }
+  });
+
+  function generateGrillCardHtml(data) {
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const step = parseInt(data.step || 1, 10);
+    const totalSteps = parseInt(data.totalSteps || 4, 10);
+    const topic = data.topic || "Socratic Alignment";
+    const branch = data.branch || "Scope, Objectives & Target Audience";
+    const question = data.question || "Which overall framing best matches your vision?";
+    const rawOpts = Array.isArray(data.options) && data.options.length ? data.options : [
+      { title: "Standard Option A", recommended: true, desc: "Focused, practical approach." },
+      { title: "Standard Option B", recommended: false, desc: "Comprehensive approach." }
+    ];
+
+    function escH(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    const optionsHtml = rawOpts.map((opt, index) => {
+      const letter = letters[index] || String.fromCharCode(65 + index);
+      const rawTitle = typeof opt === "string" ? opt : (opt.title || opt.name || opt.label || ("Option " + letter));
+      let isRec = typeof opt === "object" ? !!opt.recommended : rawTitle.toLowerCase().includes("(recommended)");
+      if (rawTitle.startsWith("(Recommended)")) isRec = true;
+      const cleanTitle = rawTitle.replace(/^\(Recommended\)\s*/i, "").replace(/^[A-Z][\.\-–—:]\s*/i, "").replace(/^Option\s+[A-Z][\.\-–—:]\s*/i, "").trim();
+      const desc = typeof opt === "object" ? (opt.desc || opt.rationale || opt.subtitle || opt.description || "") : "";
+      const headlineText = `Option ${letter} – ${cleanTitle}`;
+
+      const tileBg = isRec ? '#faf5ff' : '#f8fafc';
+      const tileBorder = isRec ? '#c4b5fd' : '#e2e8f0';
+      const badgeBg = isRec ? '#7c3aed' : '#ffffff';
+      const badgeBorder = isRec ? '#7c3aed' : '#cbd5e1';
+      const badgeColor = isRec ? '#ffffff' : '#475569';
+
+      return `    <button type="button" class="socratic-tile ${isRec ? 'is-recommended' : ''}" data-choice="${letter}" data-choice-title="${escH(cleanTitle)}" data-grill-select="${escH(cleanTitle)}" data-grill-opt-letter="${letter}" data-grill-branch="${escH(branch)}" data-grill-topic="${escH(topic)}" data-grill-step="${step}" data-grill-total="${totalSteps}" style="text-align:left!important;display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:10px!important;width:100%!important;box-sizing:border-box!important;padding:10px 12px!important;background:${tileBg}!important;border:1px solid ${tileBorder}!important;border-radius:8px!important;cursor:pointer!important;margin:0!important;">
+      <div class="tile-badge" style="display:flex!important;align-items:center!important;justify-content:center!important;width:24px!important;height:24px!important;min-width:24px!important;flex-shrink:0!important;background:${badgeBg}!important;border:1px solid ${badgeBorder}!important;border-radius:6px!important;font-size:12px!important;font-weight:700!important;color:${badgeColor}!important;margin-top:1px!important;">${letter}</div>
+      <div class="tile-body" style="display:flex!important;flex-direction:column!important;gap:3px!important;flex-grow:1!important;text-align:left!important;min-width:0!important;">
+        <div class="tile-title-row" style="display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center!important;width:100%!important;gap:4px!important;">
+          <span class="tile-title" style="font-size:12.5px!important;font-weight:700!important;text-align:left!important;color:#1e293b!important;">${escH(headlineText)}</span>
+          ${isRec ? '<span class="tile-rec-badge" style="font-size:10px!important;font-weight:700!important;padding:2px 6px!important;border-radius:4px!important;background:#ede9fe!important;color:#7c3aed!important;text-transform:uppercase!important;white-space:nowrap!important;">★ Recommended</span>' : ''}
+        </div>
+        ${desc ? `<div class="tile-desc" style="font-size:11.5px!important;line-height:1.35!important;text-align:left!important;color:#64748b!important;margin:0!important;">${escH(desc)}</div>` : ''}
+      </div>
+    </button>`;
+    }).join('\n');
+
+    return `<div class="socratic-card-container socratic-card" data-topic="${escH(topic)}" data-branch="${escH(branch)}" data-step="${step}" data-total-steps="${totalSteps}" style="text-align:left!important;display:flex!important;flex-direction:column!important;gap:10px!important;width:100%!important;box-sizing:border-box!important;background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:12px!important;padding:12px!important;box-shadow:0 1px 4px rgba(0,0,0,0.04)!important;margin:10px 0!important;">
+  <div class="socratic-header-row" style="display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center!important;width:100%!important;text-align:left!important;gap:8px!important;">
+    <span class="socratic-title" style="font-size:12px!important;font-weight:700!important;text-align:left!important;display:inline-flex!important;align-items:center!important;gap:6px!important;color:#1e293b!important;">🏛️ ${escH(branch)}</span>
+    <span class="socratic-step-pill" style="font-size:11px!important;font-weight:600!important;color:#64748b!important;background:#f1f5f9!important;padding:2px 7px!important;border-radius:10px!important;white-space:nowrap!important;">Step ${step} of ${totalSteps}</span>
+  </div>
+  
+  <div class="socratic-question-text" style="font-size:13px!important;font-weight:600!important;text-align:left!important;line-height:1.4!important;margin:0!important;width:100%!important;color:#334155!important;">
+    ${escH(question)}
+  </div>
+
+  <div class="socratic-options-grid" style="display:flex!important;flex-direction:column!important;gap:8px!important;width:100%!important;text-align:left!important;">
+${optionsHtml}
+  </div>
+
+  <!-- Bottom Utility Bar -->
+  <div class="socratic-footer-toolbar" style="display:flex!important;flex-direction:row!important;gap:6px!important;padding-top:6px!important;width:100%!important;border-top:1px solid #f1f5f9!important;justify-content:flex-start!important;flex-wrap:wrap!important;">
+    <button type="button" class="socratic-tool-btn" data-action="skip" data-grill-skip="${escH(topic)}" data-grill-branch="${escH(branch)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">⏭ Skip Branch</button>
+    ${data.allowCustom !== false ? `<button type="button" class="socratic-tool-btn" data-action="custom" data-grill-custom="${escH(branch)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">✏️ Custom Blend</button>` : ''}
+    ${data.canSynthesize ? `<button type="button" class="socratic-tool-btn" data-action="synthesize" data-grill-synthesize="${escH(topic)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">📄 Synthesize Leaf</button>` : ''}
+    <button type="button" class="socratic-tool-btn" data-action="materialize" data-grill-materialize="${escH(topic)}" data-grill-branch="${escH(branch)}" style="background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:6px!important;padding:4px 8px!important;font-size:11px!important;font-weight:600!important;color:#475569!important;cursor:pointer!important;">🍃 Materialize</button>
+  </div>
+</div>`;
+  }
+  window.generateGrillCardHtml = generateGrillCardHtml;
+  function renderButterflaiMessageWithGrill(rawMarkdown) {
+    if (!rawMarkdown) return "";
+    const grillRegex = /:::(?:grill|align)\s*(\{[\s\S]*?\})\s*:::/gi;
+    return rawMarkdown.replace(grillRegex, (match, jsonString) => {
+      try {
+        const data = (typeof safeParseJsonCard === 'function' ? safeParseJsonCard(jsonString) : null) || JSON.parse(jsonString);
+        return generateGrillCardHtml(data);
+      } catch (err) {
+        console.error("Failed to parse :::grill JSON:", err);
+        return "";
+      }
+    });
+  }
+  window.renderButterflaiMessageWithGrill = renderButterflaiMessageWithGrill;
+  function formatAiMarkdown(raw){
+    if(!raw) return "";
+    let text = String(raw).trim();
+    text = text.replace(/^(?:\*\*|#{1,4}\s*)(?:Hello|Hi|Hey)!?\s*(?:👋|!|\.)*(\*\*|\r?\n)+\s*/i, '');
+    const cards = [];
+    const codeBlocks = [];
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function safeParseJsonCard(jsonStr) {
+      if (!jsonStr) return null;
+      let clean = jsonStr.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').trim();
+      clean = clean.replace(/,\s*([\}\]])/g, '$1');
+      try {
+        return JSON.parse(clean);
+      } catch (e) {
+        try {
+          let inQuotes = false;
+          let escaped = false;
+          let fixed = "";
+          for (let i = 0; i < clean.length; i++) {
+            const ch = clean[i];
+            if (ch === '"' && !escaped) {
+              inQuotes = !inQuotes;
+              fixed += ch;
+            } else if (inQuotes && ch === '\n') {
+              fixed += '\\n';
+            } else if (inQuotes && ch === '\r') {
+              // skip
+            } else if (inQuotes && ch === '\t') {
+              fixed += '\\t';
+            } else {
+              fixed += ch;
+            }
+            escaped = (ch === '\\' && !escaped);
+          }
+          return JSON.parse(fixed);
+        } catch (e2) {
+          try {
+            const mTitle = clean.match(/"title"\s*:\s*"([^"]+)"/);
+            const mContent = clean.match(/"content"\s*:\s*"([\s\S]+)"\s*\}?$/);
+            if (mTitle) {
+              return {
+                title: mTitle[1],
+                content: mContent ? mContent[1].replace(/\\n/g, '\n').replace(/\\"/g, '"') : ""
+              };
+            }
+            const mQuestion = clean.match(/"question"\s*:\s*"([^"]+)"/);
+            const mTopic = clean.match(/"topic"\s*:\s*"([^"]+)"/);
+            const mBranch = clean.match(/"branch"\s*:\s*"([^"]+)"/);
+            const mStep = clean.match(/"step"\s*:\s*(\d+)/);
+            const mTotal = clean.match(/"totalSteps"\s*:\s*(\d+)/);
+            if (mQuestion || mTopic) {
+              return {
+                topic: mTopic ? mTopic[1] : "Socratic Alignment",
+                branch: mBranch ? mBranch[1] : "Scope & Objectives",
+                step: mStep ? parseInt(mStep[1], 10) : 1,
+                totalSteps: mTotal ? parseInt(mTotal[1], 10) : 4,
+                question: mQuestion ? mQuestion[1] : "What is your preference?",
+                options: []
+              };
+            }
+          } catch (_) {}
+          return null;
+        }
+      }
+    }
+
+    // Strip code fence wrapper around cards if enclosed
+    text = text.replace(/```(?:json|markdown|image|event|task|leaf|project|remember|workflow|calculeaf|citation|abstract|grill|align|herbarium)?\s*(:::(?:image|event|task|project|remember|leaf|workflow|calculeaf|citation|abstract|grill|align|herbarium)\s*\{[\s\S]*?\}\s*:::)\s*```/gi, '$1');
+    text = text.replace(/```[a-zA-Z0-9_-]*\s*```/g, '');
+    // Strip any Kramdown/Jekyll attribute blocks like {: .align-left} or {: width="200"}
+    text = text.replace(/\{:\s*[^}]+\}/g, '');
+
+    // Extract :::event
+    text = text.replace(/:::event\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const ev = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const dateStr = ev.start ? new Date(ev.start).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : (ev.date || "Scheduled Time");
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card event">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="calendar"></i> <strong>' + esc(ev.title || "New Event") + '</strong></span>' +
+            '<small>' + esc(dateStr) + '</small>' +
+          '</div>' +
+          (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
+          '<div class="paperuss-ai-action-card-btns">' +
+            '<button type="button" class="primary" data-create-event="' + esc(JSON.stringify(ev)) + '"><i data-lucide="calendar-plus"></i> Add to Calendar</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::image
+    text = text.replace(/:::image\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const img = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const pDesc = img.prompt || "AI Generated Graphic";
+        let url = img.url || "";
+        const needsVectorResolve = !url || (!url.startsWith("http") && !url.startsWith("data:image")) || url.includes("image.pollinations.ai");
+        const cardUid = needsVectorResolve ? ("ico_card_" + Math.random().toString(36).slice(2, 9)) : "";
+        if (needsVectorResolve) {
+          url = "https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=512";
+          setTimeout(async () => {
+            try {
+              const resolved = await fetchFreeVectorClipUrl(pDesc);
+              const cardEl = document.getElementById(cardUid);
+              if (!cardEl || !resolved) return;
+              cardEl.dataset.imageUrl = resolved;
+              const imgEl = cardEl.querySelector("img.ai-graphic-img");
+              if (imgEl) imgEl.src = resolved;
+              const toolsEl = cardEl.querySelector(".butterflai-compact-tools");
+              if (toolsEl) toolsEl.dataset.imgSrc = resolved;
+            } catch (_) {}
+          }, 0);
+        }
+
+        // Determine Provider (Gemini vs Pollinations)
+        const provRaw = (img.provider || img.model || img.engine || "").toLowerCase();
+        let isGemini = provRaw.includes("gemini") || provRaw.includes("imagen") || url.includes("generativelanguage.googleapis.com") || url.includes("google");
+        let isPollinations = provRaw.includes("pollination") || url.includes("pollinations.ai");
+
+        if (!isGemini && !isPollinations) {
+          if (url.startsWith("data:image") || (typeof state !== "undefined" && state.settings?.provider === "gemini")) {
+            isGemini = true;
+          } else {
+            isPollinations = true;
+          }
+        }
+
+        const providerName = isGemini ? "Gemini" : "Vector Clip";
+        const providerClass = isGemini ? "provider-gemini" : "provider-pollinations";
+        const providerTitle = isGemini ? "Generated via Google Gemini / Imagen 3" : "Free Vector Clip via Iconify";
+        const providerIcon = isGemini
+          ? '<svg class="icon-provider" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>'
+          : '<svg class="icon-provider" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>';
+
+        const idx = cards.length;
+        cards.push('<div ' + (cardUid ? 'id="' + cardUid + '" ' : '') + 'class="paperuss-ai-action-card image butterflai-image-card ai-graphic-card" data-image-url="' + esc(url) + '">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span>' +
+              '<i data-lucide="image"></i>' +
+              '<strong>AI Graphic</strong>' +
+              '<span class="paperuss-ai-provider-tag ' + providerClass + '" title="' + providerTitle + '">' +
+                providerIcon +
+                '<span>' + providerName + '</span>' +
+              '</span>' +
+            '</span>' +
+            '<small class="image-meta-badge">1024 × 1024 • PNG</small>' +
+          '</div>' +
+          '<div class="paperuss-ai-img-preview ai-graphic-view" data-base-filter="none" data-aspect-ratio="1/1" data-target-w="1024" data-target-h="1024">' +
+            '<div class="image-skeleton-container">' +
+              '<div class="skeleton-shimmer-sweep"></div>' +
+              '<div class="skeleton-center-content">' +
+                '<div class="skeleton-radar-ring"></div>' +
+                '<div class="skeleton-butterfly-icon">🦋</div>' +
+                '<div class="skeleton-prompt-caption">"' + esc(pDesc) + '"</div>' +
+                '<div class="skeleton-elapsed-timer">0s</div>' +
+              '</div>' +
+            '</div>' +
+            '<img src="' + url + '" alt="' + esc(pDesc) + '" crossOrigin="anonymous" class="ai-graphic-img is-loading" onload="this.classList.remove(\'is-loading\'); var sk=this.previousElementSibling; if(sk&amp;&amp;sk.classList.contains(\'image-skeleton-container\'))sk.remove();" onerror="var sk=this.previousElementSibling; if(sk){sk.querySelector(\'.skeleton-prompt-caption\').textContent=\'Failed to load graphic\';}" />' +
+          '</div>' +
+          '<div class="butterflai-compact-tools" data-img-src="' + esc(url) + '">' +
+            '<!-- Primary Tool Bar (Always visible, single row) -->' +
+            '<div class="tool-segmented-bar">' +
+              '<button type="button" class="tool-tab-btn" data-panel="sticker">🏷️ Sticker</button>' +
+              '<button type="button" class="tool-tab-btn" data-panel="sizes">📐 Size</button>' +
+              '<button type="button" class="tool-tab-btn" data-panel="filters">🎨 Filters</button>' +
+              '<button type="button" class="tool-tab-btn" data-panel="export">💾 Export</button>' +
+            '</div>' +
+
+            '<!-- Collapsible Drawers (Only one visible when active) -->' +
+            '<div class="tool-drawer" id="drawer-sizes" style="display: none;">' +
+              '<div class="drawer-chips">' +
+                '<button type="button" class="preset-chip is-active" data-aspect="1/1" data-w="1024" data-h="1024">1:1 Square</button>' +
+                '<button type="button" class="preset-chip" data-aspect="16/9" data-w="1280" data-h="720">16:9 Slide</button>' +
+                '<button type="button" class="preset-chip" data-aspect="9/16" data-w="720" data-h="1280">9:16 Story</button>' +
+                '<button type="button" class="preset-chip" data-aspect="4/3" data-w="1024" data-h="768">4:3 Classic</button>' +
+                '<button type="button" class="preset-chip" data-aspect="1/1" data-w="512" data-h="512">512px Icon</button>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="tool-drawer" id="drawer-filters" style="display: none;">' +
+              '<div class="drawer-chips">' +
+                '<button type="button" class="filter-chip is-active" data-filter="none">Original</button>' +
+                '<button type="button" class="filter-chip" data-filter="sepia(0.25) saturate(1.2) contrast(1.05)">Warm Film</button>' +
+                '<button type="button" class="filter-chip" data-filter="saturate(0.8) hue-rotate(190deg) contrast(1.1)">Cool Slate</button>' +
+                '<button type="button" class="filter-chip" data-filter="grayscale(1) contrast(1.35) brightness(0.95)">Noir B&amp;W</button>' +
+                '<button type="button" class="filter-chip" data-filter="saturate(1.6) contrast(1.15) brightness(1.02)">Vivid Bloom</button>' +
+                '<button type="button" class="filter-chip" data-filter="brightness(1.08) saturate(0.85) contrast(0.92)">Pastel Soft</button>' +
+                '<button type="button" class="filter-chip" data-filter="sepia(0.4) saturate(1.3) hue-rotate(-15deg)">Golden Hour</button>' +
+                '<button type="button" class="filter-chip" data-filter="contrast(1.25) saturate(1.4) brightness(1.05)">Punchy Pop</button>' +
+                '<button type="button" class="filter-chip" data-filter="hue-rotate(280deg) saturate(1.8) contrast(1.2)">Cyberpunk</button>' +
+                '<button type="button" class="filter-chip" data-filter="invert(0.9) hue-rotate(180deg) saturate(2)">Blueprint</button>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="tool-drawer" id="drawer-export" style="display: none;">' +
+              '<div class="drawer-chips">' +
+                '<button type="button" class="export-chip" data-type="png">Download PNG</button>' +
+                '<button type="button" class="export-chip" data-type="jpeg">Download JPEG</button>' +
+              '</div>' +
+            '</div>' +
+
+            '<!-- Primary Instant Actions (Single tight row) -->' +
+            '<div class="compact-action-row">' +
+              '<button type="button" class="btn-primary-insert" id="btn-insert-slide">📥 Insert into Slide</button>' +
+              '<button type="button" class="btn-ghost-action" id="btn-set-bg" title="Set as Slide Background">🖼️ Slide BG</button>' +
+              '<button type="button" class="btn-ghost-action" id="btn-set-cover" title="Set as Notebook Cover">📔 Cover</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::task
+    text = text.replace(/:::task\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const t = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const dueStr = t.dueDate ? ('Due ' + t.dueDate) : '';
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card task">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="check-square"></i> <strong>' + esc(t.title || "New Task") + '</strong></span>' +
+            (dueStr ? '<small>' + esc(dueStr) + '</small>' : '') +
+          '</div>' +
+          '<div class="paperuss-ai-action-card-btns">' +
+            '<button type="button" class="primary" data-create-task="' + esc(JSON.stringify(t)) + '"><i data-lucide="plus"></i> Add to Tasks</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::project
+    text = text.replace(/:::project\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const p = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const prog = Math.max(0, Math.min(100, parseInt(p.progress || 0, 10)));
+        const dueStr = p.dueDate ? ('Target: ' + p.dueDate) : (p.step ? ('Milestone: ' + p.step) : '');
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card project">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="folder-kanban" style="color:#7c5ce6;"></i> <strong>' + esc(p.name || "Project") + '</strong></span>' +
+            (dueStr ? '<small>' + esc(dueStr) + '</small>' : '') +
+          '</div>' +
+          '<div class="paperuss-ai-project-progress-wrap" style="margin:8px 0;">' +
+            '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;color:var(--text,#333);"><span>' + esc(p.step || "Active Step") + '</span><strong>' + prog + '%</strong></div>' +
+            '<div style="height:6px;border-radius:999px;background:rgba(124,92,230,0.18);overflow:hidden;"><div style="height:100%;border-radius:999px;background:#7c5ce6;width:' + prog + '%;"></div></div>' +
+          '</div>' +
+          '<div class="paperuss-ai-action-card-btns">' +
+            '<button type="button" class="primary" data-create-project="' + esc(JSON.stringify(p)) + '"><i data-lucide="plus"></i> Add to Projects</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::workflow
+    text = text.replace(/:::workflow\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const wf = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const p = wf.project || {};
+        const ts = Array.isArray(wf.tasks) ? wf.tasks : [];
+        const ev = wf.event || null;
+        const lf = wf.leaf || null;
+        const idx = cards.length;
+        let detailSummary = [];
+        if (p.name) detailSummary.push(`📁 ${p.name}`);
+        if (ts.length) detailSummary.push(`✓ ${ts.length} task${ts.length > 1 ? 's' : ''}`);
+        if (ev && ev.title) detailSummary.push(`📅 ${ev.title}`);
+        if (lf && lf.title) detailSummary.push(`🍃 ${lf.title}`);
+        cards.push('<div class="paperuss-ai-action-card workflow" style="border:1.5px solid rgba(124,92,230,0.4);background:linear-gradient(135deg,rgba(124,92,230,0.06),rgba(16,185,129,0.04));">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="layers" style="color:#7c5ce6;"></i> <strong>Master Workflow Bundle</strong></span>' +
+            '<small style="color:#7c5ce6;font-weight:700;">1-Click Setup</small>' +
+          '</div>' +
+          '<p style="font-size:11.5px;color:var(--text,#333);margin:6px 0;">' + esc(detailSummary.join("  •  ")) + '</p>' +
+          '<div class="paperuss-ai-action-card-btns">' +
+            '<button type="button" class="primary" data-apply-workflow="' + esc(JSON.stringify(wf)) + '"><i data-lucide="sparkles"></i> Apply Complete Workflow</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::leaf
+    text = text.replace(/:::leaf\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const lf = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = lf.title || "New Leaf Note";
+        const preview = (lf.content || "").replace(/<[^>]+>/g, '').slice(0, 90);
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card leaf">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="file-text" style="color:#10b981;"></i> <strong>' + esc(title) + '</strong></span>' +
+            '<small style="color:#10b981;font-weight:700;">New Leaf Note</small>' +
+          '</div>' +
+          (preview ? '<p style="font-size:11px;color:var(--text-muted,#666);margin:4px 0;">' + esc(preview) + '...</p>' : '') +
+          '<div class="paperuss-ai-action-card-btns">' +
+            '<button type="button" class="primary" data-create-single-leaf="' + esc(JSON.stringify(lf)) + '"><i data-lucide="file-plus-2"></i> Create Leaf Note</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::calculeaf & :::table
+    text = text.replace(/:::(?:calculeaf|table|calcubugs?|sheet)\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const c = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = c.title || "Interactive Data Table";
+        let columns = Array.isArray(c.columns) ? c.columns : (c.headers || ["Metric", "Value", "Notes"]);
+        let rows = Array.isArray(c.rows) ? c.rows : [];
+        if (rows.length === 0 || c.data === "UserData") {
+          if (columns.includes("StudentID") || columns.includes("BreakfastFreq")) {
+            rows = [
+              ["S001", "Daily (7/7)", "1200", "24.5%", "72.0", "88.5", "+16.5", "3.1", "4.8", "+1.7"],
+              ["S002", "Frequent (5/7)", "800", "18.2%", "68.5", "79.0", "+10.5", "2.8", "3.9", "+1.1"],
+              ["S003", "Intermittent (3/7)", "400", "11.0%", "71.0", "74.5", "+3.5", "3.0", "3.4", "+0.4"],
+              ["S004", "Rare (1/7)", "150", "4.5%", "70.0", "70.5", "+0.5", "2.9", "3.0", "+0.1"],
+              ["S005", "None (0/7)", "0", "0.0%", "69.5", "68.0", "-1.5", "2.7", "2.5", "-0.2"]
+            ];
+          } else {
+            rows = [
+              ["Sample A", "100", "94.5%", "Active", "Normal"],
+              ["Sample B", "85", "88.2%", "Pending", "Review"],
+              ["Sample C", "120", "99.1%", "Active", "Optimal"]
+            ];
+          }
+        }
+        let tablePreviewHtml = '<div class="paperuss-ai-calculeaf-preview"><table class="calculeaf-table"><thead><tr>';
+        columns.forEach(col => { tablePreviewHtml += '<th>' + esc(col) + '</th>'; });
+        tablePreviewHtml += '</tr></thead><tbody>';
+        rows.forEach(r => {
+          tablePreviewHtml += '<tr>';
+          const rowArr = Array.isArray(r) ? r : Object.values(r);
+          rowArr.forEach(cell => { tablePreviewHtml += '<td>' + esc(String(cell)) + '</td>'; });
+          tablePreviewHtml += '</tr>';
+        });
+        tablePreviewHtml += '</tbody></table></div>';
+        let fullTableHtml = '<div class="paperuss-ai-table-wrap calculeaf-wrapper" data-table-wrapper="1"><h3 style="margin-bottom:8px;">📊 ' + esc(title) + '</h3><table class="paperuss-ai-table calculeaf-table"><thead><tr>';
+        columns.forEach(col => { fullTableHtml += '<th>' + esc(col) + '</th>'; });
+        fullTableHtml += '</tr></thead><tbody>';
+        rows.forEach(r => {
+          fullTableHtml += '<tr>';
+          const rowArr = Array.isArray(r) ? r : Object.values(r);
+          rowArr.forEach(cell => { fullTableHtml += '<td>' + esc(String(cell)) + '</td>'; });
+          fullTableHtml += '</tr>';
+        });
+        fullTableHtml += '</tbody></table></div><p><br></p>';
+        let csvLines = [columns.map(c => `"${c}"`).join(',')];
+        rows.forEach(r => {
+          const rowArr = Array.isArray(r) ? r : Object.values(r);
+          csvLines.push(rowArr.map(c => `"${c}"`).join(','));
+        });
+        const csvStr = csvLines.join('\n');
+        const idx = cards.length;
+        const leafPayload = JSON.stringify({ title: title, content: fullTableHtml });
+        cards.push('<div class="paperuss-ai-action-card calculeaf"><div class="paperuss-ai-action-card-header"><span><i data-lucide="table" style="color:#10b981;"></i> <strong>CalcuLeaf Grid: ' + esc(title) + '</strong></span><small style="color:#10b981;font-weight:700;">' + columns.length + ' cols • ' + rows.length + ' rows</small></div>' + tablePreviewHtml + '<div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-insert-calculeaf="' + esc(fullTableHtml) + '"><i data-lucide="plus-square"></i> Insert Table into Note</button><button type="button" data-create-single-leaf="' + esc(leafPayload) + '"><i data-lucide="file-plus-2"></i> Create Leaf from Table</button><button type="button" data-copy-text="' + esc(csvStr) + '" title="Copy CSV Data"><i data-lucide="copy"></i> Copy CSV</button></div></div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::citation
+    let citationCardCount = 0;
+    text = text.replace(/:::citation\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const c = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = c.title || "Academic Study & Reference";
+        const authors = c.authors || c.author || "Verified Research";
+        const year = c.year || 2025;
+        const source = c.source || c.journal || "Peer-Reviewed Literature";
+        const doi = normalizeDoi(c.doi || "");
+        const url = c.url || (doi ? `https://doi.org/${doi}` : "");
+        const bibtex = `@article{${authors.split(",")[0].trim().toLowerCase()}${year},
+  title={${title}},
+  author={${authors}},
+  journal={${source}},
+  year={${year}}${doi ? `,
+  doi={${doi}}` : ""}
+}`;
+        const apa = `${authors} (${year}). ${title}. ${source}.${doi ? ` https://doi.org/${doi}` : ""}`;
+        const idx = cards.length;
+        const isVerified = Boolean(c.verified && doi);
+        const payload = { title, authors, year, source, doi, url, verified: isVerified };
+        const badgeHtml = isVerified
+          ? '<span class="paperuss-ai-cite-badge-verified" data-cite-status-badge><i data-lucide="badge-check"></i> Verified DOI</span>'
+          : '<span class="paperuss-ai-cite-badge-checking" data-cite-status-badge><i data-lucide="loader-circle" class="ai-spin"></i> Checking DOI…</span>';
+        citationCardCount++;
+        cards.push('<div class="paperuss-ai-action-card citation" ' + (isVerified ? '' : 'data-pending-verify="1" ') + 'data-citation-payload="' + esc(JSON.stringify(payload)) + '"><div class="paperuss-ai-citation-top"><span class="paperuss-ai-citation-title"><i data-lucide="quote"></i> <strong>' + esc(title) + '</strong></span><div class="paperuss-ai-citation-meta">' + badgeHtml + '<small class="paperuss-ai-citation-venue">' + esc(year) + ' &bull; ' + esc(source) + '</small></div></div><div class="paperuss-ai-citation-authors"><p style="margin:0;font-size:11.5px;color:var(--text,#333);"><strong>Authors:</strong> ' + esc(authors) + '</p><p data-cite-doi-line style="margin:3px 0 0;font-size:11px;color:var(--text-muted,#666);">' + (doi ? '<strong>DOI:</strong> <a href="https://doi.org/' + esc(doi) + '" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;">' + esc(doi) + '</a>' : '<em>Resolving DOI…</em>') + '</p></div><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-cite-and-add="' + esc(JSON.stringify(payload)) + '" title="Insert in-text citation &amp; add to References Leaf"><i data-lucide="bookmark-plus"></i> Cite &amp; Add</button>' + (url ? '<button type="button" data-open-citation="' + esc(url) + '" title="View Source"><i data-lucide="external-link"></i> Source</button>' : '') + '<button type="button" data-copy-text="' + esc(bibtex) + '" title="Copy BibTeX Citation"><i data-lucide="copy"></i> BibTeX</button><button type="button" data-copy-text="' + esc(apa) + '" title="Copy APA Citation"><i data-lucide="quote"></i> APA</button></div></div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    if (citationCardCount >= 2) {
+      const batchIdx = cards.length;
+      cards.push('<div class="paperuss-ai-ref-batch-bar"><span><i data-lucide="library" style="width:14px;height:14px;"></i> <strong>' + citationCardCount + ' sources</strong> ready for your bibliography</span><span style="display:inline-flex;gap:6px;"><button type="button" class="primary" data-add-all-refs="1"><i data-lucide="check-check"></i> Add All to References Leaf</button><button type="button" data-ref-style-toggle="apa" title="Format References as APA">APA</button><button type="button" data-ref-style-toggle="ieee" title="Format References as IEEE">IEEE</button></span></div>');
+      text += '\n\n__CARD_' + batchIdx + '__\n\n';
+    }
+
+    // Extract :::abstract
+    text = text.replace(/:::abstract\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const ab = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const topic = ab.topic || ab.title || "Research Investigation";
+        const body = ab.abstract || ab.body || "";
+        const doi = ab.doi ? `DOI: ${ab.doi}` : "Peer-Reviewed Synthesis";
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card abstract"><div class="paperuss-ai-action-card-header"><span><i data-lucide="book-open-check" style="color:#10b981;"></i> <strong>' + esc(topic) + '</strong></span><small style="color:#10b981;font-weight:700;">' + esc(doi) + '</small></div><div class="paperuss-ai-abstract-body"><p style="margin:0;">' + esc(body) + '</p></div><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-create-single-leaf="' + esc(JSON.stringify({ title: `Abstract: ${topic}`, content: body })) + '"><i data-lucide="file-plus-2"></i> Save Abstract as Leaf</button><button type="button" data-copy-text="' + esc(body) + '" title="Copy Abstract Text"><i data-lucide="copy"></i> Copy</button></div></div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::grill & :::align (Custom Socratic Alignment & Design Interview Card)
+    text = text.replace(/:::(?:grill|align)\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const g = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const cardHtml = generateGrillCardHtml(g);
+        const idx = cards.length;
+        cards.push(cardHtml);
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::remember
+    text = text.replace(/:::remember\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const sk = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = sk.title || "New Skill / Preference";
+        const content = sk.content || sk.skill || sk.rule || "";
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card remember-skill" style="border:1.5px solid rgba(124,92,230,0.35);background:linear-gradient(135deg,rgba(124,92,230,0.07),rgba(37,99,235,0.035));box-shadow:0 3px 12px rgba(124,92,230,0.08);"><div class="paperuss-ai-action-card-header"><span><i data-lucide="brain" style="color:#7c5ce6;"></i> <strong>New Skill Detected: ' + esc(title) + '</strong></span><small style="color:#7c5ce6;font-weight:700;">Skill Bank</small></div><p style="font-size:11.5px;line-height:1.45;color:var(--text,#333);margin:6px 0;">' + esc(content) + '</p><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-save-skill="' + esc(JSON.stringify(sk)) + '"><i data-lucide="bookmark-plus"></i> Remember this Skill</button><button type="button" data-dismiss-card><i data-lucide="x"></i> Skip</button></div></div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::herbarium
+    text = text.replace(/:::herbarium\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const hb = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const action = hb.action || (hb.fields ? "batchFillFields" : (hb.fieldName ? "focusField" : "batchFillFields"));
+        const idx = cards.length;
+        if (action === "focusField") {
+          const fieldName = hb.fieldName || hb.field || "";
+          const title = hb.title || ("Focus: " + fieldName);
+          const reason = hb.reason || hb.description || "";
+          cards.push('<div class="paperuss-ai-action-card herbarium-focus" style="border:1.5px solid rgba(16,185,129,0.35);background:linear-gradient(135deg,rgba(16,185,129,0.06),rgba(6,182,212,0.04));box-shadow:0 3px 12px rgba(16,185,129,0.08);">' +
+            '<div class="paperuss-ai-action-card-header">' +
+              '<span><i data-lucide="locate-fixed" style="color:#059669;"></i> <strong>' + esc(title) + '</strong></span>' +
+              '<small style="color:#059669;font-weight:700;">Herbarium Field</small>' +
+            '</div>' +
+            (reason ? '<p style="font-size:11.5px;line-height:1.45;color:var(--text,#333);margin:6px 0;">' + esc(reason) + '</p>' : '') +
+            '<div class="paperuss-ai-action-card-btns">' +
+              '<button type="button" class="primary" data-herbarium-focus="' + esc(fieldName) + '"><i data-lucide="crosshair"></i> Jump to Field</button>' +
+              '<button type="button" data-dismiss-card><i data-lucide="x"></i> Dismiss</button>' +
+            '</div>' +
+          '</div>');
+          return '\n\n__CARD_' + idx + '__\n\n';
+        }
+        const title = hb.title || "Form Autofill Suggestion";
+        const desc = hb.description || hb.reason || "";
+        const fields = hb.fields || {};
+        const fieldEntries = Object.entries(fields);
+        let previewHtml = "";
+        if (fieldEntries.length > 0) {
+          previewHtml = '<div style="margin:6px 0;font-size:11.5px;max-height:140px;overflow-y:auto;border:1px solid rgba(0,0,0,0.06);border-radius:6px;padding:4px 8px;background:rgba(255,255,255,0.6);">' +
+            '<table style="width:100%;border-collapse:collapse;font-size:11px;">' +
+            fieldEntries.map(([k, v]) => '<tr><td style="font-weight:600;padding:2px 4px;color:#334155;">' + esc(k) + ':</td><td style="padding:2px 4px;color:#0f172a;">' + esc(String(v)) + '</td></tr>').join('') +
+            '</table></div>';
+        }
+        cards.push('<div class="paperuss-ai-action-card herbarium-form" style="border:1.5px solid rgba(16,185,129,0.35);background:linear-gradient(135deg,rgba(16,185,129,0.06),rgba(6,182,212,0.04));box-shadow:0 3px 12px rgba(16,185,129,0.08);">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="file-check-2" style="color:#059669;"></i> <strong>' + esc(title) + '</strong></span>' +
+            '<small style="color:#059669;font-weight:700;">' + fieldEntries.length + ' Field' + (fieldEntries.length === 1 ? '' : 's') + '</small>' +
+          '</div>' +
+          (desc ? '<p style="font-size:11.5px;line-height:1.45;color:var(--text,#333);margin:6px 0;">' + esc(desc) + '</p>' : '') +
+          previewHtml +
+          '<div class="paperuss-ai-action-card-btns">' +
+            '<button type="button" class="primary" data-herbarium-apply="' + esc(JSON.stringify(fields)) + '"><i data-lucide="sparkles"></i> Fill ' + fieldEntries.length + ' Field' + (fieldEntries.length === 1 ? '' : 's') + '</button>' +
+            '<button type="button" data-copy-text="' + esc(JSON.stringify(fields, null, 2)) + '" title="Copy JSON"><i data-lucide="copy"></i> Copy JSON</button>' +
+            '<button type="button" data-dismiss-card><i data-lucide="x"></i> Dismiss</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract code blocks & mermaid
+    text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, function(m, lang, codeContent){
+      const clean = codeContent.trim();
+      if (!clean) return "";
+      const idx = codeBlocks.length;
+      if (lang && lang.toLowerCase() === "mermaid") {
+        codeBlocks.push('<div class="mermaid-diagram-wrap" data-mermaid="' + esc(clean) + '"><div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#059669;margin-bottom:6px;"><i data-lucide="git-fork"></i> <span>Mermaid Diagram</span></div><pre class="mermaid" style="margin:0;font-size:11.5px;color:#1e293b;overflow-x:auto;"><code>' + esc(clean) + '</code></pre></div>');
+      } else {
+        codeBlocks.push('<div class="paperuss-ai-code-block"><div class="paperuss-ai-code-head"><span>' + esc(lang || "code") + '</span><button type="button" class="paperuss-ai-copy-code" data-copy-text="' + esc(clean) + '"><i data-lucide="copy"></i> Copy</button></div><pre><code>' + esc(clean) + '</code></pre></div>');
+      }
+      return '\n\n__CODE_' + idx + '__\n\n';
+    });
+
+    function formatInline(str) {
+      if (!str) return "";
+      let s = String(str);
+      s = s.replace(/!\[([^\]]*)\]\(([^\)]+)\)/g, function(_, alt, src){
+        return sanitizeReplyMarkdownImage(alt, src, "max-width:100%;height:auto;border-radius:10px;");
+      });
+
+      // Interactive Citation Badges
+      // [📄 Active PDF: Page X] or [📄 Active PDF: Page X-Y]
+      s = s.replace(/\[\s*📄\s*Active PDF:\s*Page\s*(\d+(?:-\d+)?)\s*\]/gi, function(_, p) {
+        const mainPage = p.split('-')[0].trim();
+        return '<span class="paperuss-ai-cite-badge active-pdf" data-herbarium-page="' + esc(mainPage) + '" title="Jump to Page ' + esc(p) + ' in Herbarium viewer"><i data-lucide="file-text"></i> PDF · Page ' + esc(p) + '</span>';
+      });
+      // [📚 Workspace Document: Title] or [📚 Workspace Note: Title]
+      s = s.replace(/\[\s*📚\s*(?:Workspace Document|Workspace Note):\s*([^\]]+)\]/gi, function(_, title) {
+        return '<span class="paperuss-ai-cite-badge workspace-doc" title="Sourced from Workspace Document: ' + esc(title.trim()) + '"><i data-lucide="library"></i> ' + esc(title.trim()) + '</span>';
+      });
+      // [🌐 Online Supplement]
+      s = s.replace(/\[\s*🌐\s*Online Supplement\s*\]/gi, function() {
+        return '<span class="paperuss-ai-cite-badge online-supplement" title="Supplementary knowledge from external/web sources"><i data-lucide="globe"></i> Online Supplement</span>';
+      });
+
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g, function(_, label, href) {
+        if (isUnverifiedStockImageUrl(href)) {
+          return '<span class="paperuss-ai-cite-badge" title="Replaced unverified stock photo link with Iconify Vector Clip"><i data-lucide="shapes"></i> Iconify Vector Clip</span>';
+        }
+        return '<a href="' + href + '" target="_blank" rel="noopener noreferrer" class="paperuss-ai-link">' + label + '</a>';
+      });
+      // Auto-link naked URLs
+      s = s.replace(/(^|[^"'>])(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer" class="paperuss-ai-link">$2</a>');
+
+      s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+      s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      s = s.replace(/_([^_]+)_/g, '<em>$1</em>');
+      s = s.replace(/`([^`]+)`/g, '<code class="paperuss-ai-inline-code">$1</code>');
+      return s;
+    }
+
+    // Parse Tables
+    const tableRegex = /((?:^|\n)[ \t]*\|[^\n]+\|[ \t]*\r?\n[ \t]*\|[ \t]*[-:| ]+[ \t]*\|(?:\r?\n[ \t]*\|[^\n]+\|[ \t]*)+)/g;
+    text = text.replace(tableRegex, function(match) {
+      const rows = match.trim().split(/\r?\n/).map(r => r.trim()).filter(Boolean);
+      if (rows.length < 2) return match;
+      const headers = rows[0].replace(/^\||\|$/g, '').split('|').map(h => h.trim());
+      if (!/^\|?\s*[:\-]+\s*(\|\s*[:\-]+\s*)+\|?$/.test(rows[1])) return match;
+      let html = '<div class="paperuss-ai-table-wrap butterflai-table-wrapper calculeaf-wrapper" data-table-wrapper="1"><button type="button" class="butterflai-insert-table-btn paperuss-ai-insert-table-btn" title="Insert table into active view"><i data-lucide="table"></i> <span>Insert Table</span></button><table class="paperuss-ai-table calculeaf-table"><thead><tr>';
+      headers.forEach(h => { html += '<th>' + formatInline(h) + '</th>'; });
+      html += '</tr></thead><tbody>';
+      for (let i = 2; i < rows.length; i++) {
+        const cells = rows[i].replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        html += '<tr>';
+        cells.forEach(c => { html += '<td>' + formatInline(c) + '</td>'; });
+        html += '</tr>';
+      }
+      html += '</tbody></table></div>';
+      return '\n\n' + html + '\n\n';
+    });
+
+    // Clean up raw Branch markdown headers when followed by Socratic cards
+    text = text.replace(/^(?:###|####)\s*(?:🏛️|🔥)?\s*Branch\s*\d+:\s*[^\r\n]+(?:\r?\n+|$)/gim, '');
+
+    // Parse Checklists & Tasks
+    text = text.replace(/^(?:[-*+]|\u2022)\s+\[([ xX])\]\s+(.*)$/gim, function(m, checked, label){
+      const isDone = checked.toLowerCase() === "x";
+      const checkIcon = '<span class="task-checkbox ' + (isDone ? "checked" : "") + '">' + (isDone ? '<i data-lucide="check"></i>' : '') + '</span>';
+      const style = isDone ? ' style="text-decoration:line-through;opacity:0.75;"' : '';
+      return '<li class="leaf-task-item">' + checkIcon + '<span' + style + '>' + formatInline(label) + '</span></li>';
+    });
+
+    // Group task items into <ul>
+    text = text.replace(/(<li class="leaf-task-item">[\s\S]*?<\/li>)/gim, '<ul class="leaf-checklist" style="padding-left:4px;margin:6px 0;">$1</ul>');
+    text = text.replace(/<\/ul>\s*<ul class="leaf-checklist" style="padding-left:4px;margin:6px 0;">/g, '');
+
+    // Pre-process: Normalize run-on bullet points onto clean separate lines
+    text = text.replace(/([^\n])\s*(\[\s*(?:📄|📚|🌐)[^\]]+\])?\s+([*•-])\s+(\*\*[^*]+?\*\*)/g, function(_, prev, cite, bullet, title) {
+      return prev + (cite ? ' ' + cite : '') + '\n' + bullet + ' ' + title;
+    });
+    text = text.replace(/([^\n])\s+(\[\s*(?:📄|📚|🌐)[^\]]+\])\s+([*•-])\s+/g, '$1 $2\n$3 ');
+    text = text.replace(/^([A-Za-z][^\n:]+:)\s*\n(?=[*•-])/gm, '$1\n\n');
+
+    // Identify Stakeholder / Role Sections (e.g. "For School Heads of SIIF Recipient Schools:")
+    text = text.replace(/^(For [^\n:]+:)$/gim, '<div class="paperuss-ai-role-header"><i data-lucide="users"></i> <span>$1</span></div>');
+
+    // Parse Headings
+    text = text.replace(/^#### (.*$)/gim, '<h4 class="paperuss-ai-h4">$1</h4>');
+    text = text.replace(/^### (.*$)/gim, '<h3 class="paperuss-ai-h3">$1</h3>');
+    text = text.replace(/^## (.*$)/gim, '<h2 class="paperuss-ai-h2">$1</h2>');
+    text = text.replace(/^# (.*$)/gim, '<h1 class="paperuss-ai-h1">$1</h1>');
+
+    // Parse Blockquotes
+    text = text.replace(/^\> (.*$)/gim, function(_, q) {
+      return '<blockquote class="paperuss-ai-quote">' + formatInline(q.trim()) + '</blockquote>';
+    });
+
+    // Parse Horizontal Rules
+    text = text.replace(/^---$/gim, '<hr class="paperuss-ai-hr">');
+
+    // Parse Standard Lists
+    text = text.replace(/^(?:[-*+]|\u2022)\s+(?!<span class="task-checkbox")(.*)$/gim, function(_, item){
+      return '<li class="paperuss-ai-li">' + formatInline(item) + '</li>';
+    });
+    text = text.replace(/(<li class="paperuss-ai-li">[\s\S]*?<\/li>)/gim, '<ul class="paperuss-ai-ul">$1</ul>');
+    text = text.replace(/<\/ul>\s*<ul class="paperuss-ai-ul">/g, '');
+    
+    text = text.replace(/^\d+\.\s+(.*)$/gim, function(_, item){
+      return '<li class="paperuss-ai-oli">' + formatInline(item) + '</li>';
+    });
+    text = text.replace(/(<li class="paperuss-ai-oli">[\s\S]*?<\/li>)/gim, '<ol class="paperuss-ai-ol">$1</ol>');
+    text = text.replace(/<\/ol>\s*<ol class="paperuss-ai-ol">/g, '');
+
+    // Split Paragraphs
+    const paragraphs = text.split(/\n\n+/);
+    let output = paragraphs.map(function(p){
+      p = p.trim();
+      if (!p) return "";
+      if (/^<(div|pre|blockquote|ul|ol|table|h1|h2|h3|h4|hr)/.test(p)) return p;
+      if (p.startsWith("__CARD_") && p.endsWith("__")) return p;
+      if (p.startsWith("__CODE_") && p.endsWith("__")) return p;
+      return '<p class="paperuss-ai-p">' + formatInline(p.replace(/\n/g, '<br>')) + '</p>';
+    }).filter(Boolean).join("");
+
+    codeBlocks.forEach(function(codeHtml, idx){
+      const placeholder = '__CODE_' + idx + '__';
+      output = output.replace('<p class="paperuss-ai-p">' + placeholder + '</p>', codeHtml);
+      output = output.replace(placeholder, codeHtml);
+    });
+
+    const eventCardsBatch = [];
+    cards.forEach(function(cardHtml, idx){
+      const placeholder = '__CARD_' + idx + '__';
+      output = output.replace('<p class="paperuss-ai-p">' + placeholder + '</p>', cardHtml);
+      output = output.replace(placeholder, cardHtml);
+      const mEv = cardHtml.match(/data-create-event="([^"]+)"/);
+      if (mEv && mEv[1]) {
+        try { eventCardsBatch.push(JSON.parse(mEv[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'))); } catch(_){}
+      }
+    });
+    if (eventCardsBatch.length >= 2) {
+      output += '<div class="paperuss-ai-action-card event" style="margin-top:8px;"><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-create-all-events="' + esc(JSON.stringify(eventCardsBatch)) + '"><i data-lucide="calendar-check"></i> Add All ' + eventCardsBatch.length + ' Events to Calendar</button></div></div>';
+    }
+    return output;
+  }
+  function isUnverifiedStockImageUrl(url) {
+    const u = String(url || "").trim().toLowerCase();
+    return /(?:images\.unsplash\.com|unsplash\.com\/photos|cdn\.pixabay\.com|pixabay\.com\/(?:photo|illustrations)|images\.pexels\.com|pexels\.com\/photo|shutterstock\.com|gettyimages\.com|istockphoto\.com|image\.pollinations\.ai)/.test(u);
+  }
+  function sanitizeReplyMarkdownImage(alt, src, imgStyle = "max-width:100%;height:auto;border-radius:10px;") {
+    const raw = String(src || "").trim();
+    if (!raw || /^(?:javascript|vbscript|data:text\/html):/i.test(raw)) {
+      return '<span class="paperuss-ai-cite-badge" title="Blocked unsafe image URL"><i data-lucide="shield-alert"></i> Blocked unsafe image</span>';
+    }
+    if (isUnverifiedStockImageUrl(raw)) {
+      const q = String(alt || "sparkles").trim();
+      const uid = "ico_" + Math.random().toString(36).slice(2, 9);
+      setTimeout(async () => {
+        try {
+          const el = document.getElementById(uid);
+          if (!el) return;
+          const resolved = await fetchFreeVectorClipUrl(q);
+          if (resolved) el.src = resolved;
+        } catch (_) {}
+      }, 0);
+      return '<figure class="leaf-figure"><img id="' + uid + '" src="https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=256" alt="' + esc(q) + '" style="' + imgStyle + '" loading="lazy" />' + (q ? '<figcaption style="font-size:11px;color:#64748b;margin-top:4px;">' + esc(q) + ' · <em>Vector Clip (Iconify)</em></figcaption>' : '') + '</figure>';
+    }
+    return '<figure class="leaf-figure"><img src="' + esc(raw) + '" alt="' + esc(alt) + '" style="' + imgStyle + '" loading="lazy" onerror="this.onerror=null;this.src=\'https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=256\';" />' + (alt ? '<figcaption style="font-size:11px;color:#64748b;margin-top:4px;">' + esc(alt) + '</figcaption>' : '') + '</figure>';
+  }
+  function isCasualOrGreeting(text) {
+    if (!text) return true;
+    const str = String(text).trim().toLowerCase();
+    if (str.length < 40) {
+      if (/^(hi|hello|hey|greetings|good\s+(morning|afternoon|evening)|howdy|sup|yo|thanks|thank\s+you|ok|okay|cool|nice|great|got\s+it)[\s!.,?👋]*$/i.test(str)) {
+        return true;
+      }
+    }
+    if (/^(hello|hi|hey|good\s+(morning|afternoon|evening)|welcome|i'm\s+butterflai|i\s+am\s+butterflai)[\s!.,?👋]/i.test(str) && str.length < 140 && !str.includes("schedule") && !str.includes("deadline") && !str.includes("milestone") && !str.includes("plan")) {
+      return true;
+    }
+    return false;
+  }
+
+  function getFollowUpPills(actionId, text, ctx){
+    if (isCasualOrGreeting(text)) return [];
+    const strLower = String(text || "").toLowerCase();
+    // Auto-hide redundant bottom suggestion buttons when a Socratic Alignment card is present
+    if (/:::(?:grill|align)/i.test(text || "") || strLower.includes("socratic-card") || strLower.includes("socratic-alignment-card")) {
+      return [];
+    }
+    if (actionId === "grill" || strLower.includes("grill-me") || strLower.includes("socratic") || strLower.includes("design tree") || strLower.includes("architectural alignment") || strLower.includes("branch 1") || strLower.includes("branch 2") || strLower.includes("branch 3") || strLower.includes("branch 4") || strLower.includes("branch 5")) {
+      return [];
+    }
+    if (actionId === "imrad" || actionId === "research" || strLower.includes("imrad") || strLower.includes("materials & methods") || strLower.includes("results & data") || strLower.includes("research brief") || strLower.includes("literature review") || strLower.includes("abstract") || strLower.includes("investigative dossier")) {
+      return [
+        { text: "🍃 Materialize as 5-Leaf IMRAD Note", icon: "split" },
+        { text: "📊 Generate Academic Defense Slides", icon: "presentation" },
+        { text: "✅ Extract Protocol Checklist to Tasks", icon: "check-square" },
+        { text: "📅 Schedule Research Review Milestones", icon: "calendar-plus" }
+      ];
+    }
+    const t = strLower;
+    const pills = [];
+    if(t.includes("plan")||t.includes("phase")||t.includes("milestone")||actionId==="project_plan"||actionId==="action_items"){
+      pills.push({text:"📅 Add Deadlines to Calendar",icon:"calendar-plus"});
+      pills.push({text:"✅ Convert to Tasks in Todos",icon:"check-square"});
+      pills.push({text:"🚀 View Milestone Timeline",icon:"milestone"});
+      pills.push({text:"📊 Create Foliage Slide Deck",icon:"presentation"});
+    }else if(t.includes("schedule")||t.includes("meeting")||t.includes("agenda")||actionId==="schedule_plan"||actionId==="schedule_summary"){
+      pills.push({text:"📅 Add All Events to Calendar",icon:"calendar-check"});
+      pills.push({text:"✅ Extract Priority Checklist",icon:"list-checks"});
+      pills.push({text:"📋 Draft Meeting Notes",icon:"file-text"});
+    }else if(t.includes("mermaid")||t.includes("flowchart")||t.includes("diagram")||actionId==="diagram_flow"){
+      pills.push({text:"🔍 Explain Flowchart Steps",icon:"info"});
+      pills.push({text:"📑 Insert Diagram into Note",icon:"between-horizontal-start"});
+      pills.push({text:"🎨 Generate Visual Graphic",icon:"image"});
+    }else if(actionId==="rewrite"||actionId==="shorten"||actionId==="expand"){
+      pills.push({text:"📋 Turn into Bullet Points",icon:"list"});
+      pills.push({text:"🎯 Extract 3 Key Takeaways",icon:"sparkles"});
+    }else if(actionId==="summarize"||actionId==="takeaways"||actionId==="critique"){
+      pills.push({text:"✅ Extract Action Items",icon:"check-square"});
+      pills.push({text:"📊 Turn into Foliage Slides",icon:"square-plus"});
+    }
+    return pills;
+  }
+
+  function renderAssistantToolbar(m){
+    if(m.streaming)return"";
+    const result=m.result;
+    if (!m.id) m.id = "msg_" + (m.ts || Date.now()) + "_" + Math.random().toString(36).substr(2, 6);
+
+    let structuredPrimary = "";
+    if(result && result.structured){
+      const mode=result.mode,ctx=result.context||{};
+      if(mode==="notes"){
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="notes" title="Replace Notes"><i data-lucide="notebook-pen"></i></button>`;
+      }else if(mode==="slide_json"){
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="slide" title="Create Slide"><i data-lucide="square-plus"></i></button>`;
+      }else if(mode==="deck_json"){
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="deck" title="${ctx.representation==='Foliage'?'Add Slides':'Create Deck'}"><i data-lucide="panels-top-left"></i></button>`;
+      }else if(mode==="chart_json"){
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="chart" title="Apply Chart"><i data-lucide="chart-no-axes-combined"></i></button>`;
+      }
+    }
+
+    function escT(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+    const actionBar = `<div class="butterflai-action-bar">
+      <button type="button" class="butterflai-action-btn paperuss-ai-copy-btn" data-msg-action="copy" data-msg-id="${m.id}" title="Copy response"><i data-lucide="copy"></i></button>
+      <button type="button" class="butterflai-action-btn paperuss-ai-insert-btn" data-msg-action="insert" data-msg-id="${m.id}" title="Insert into Slide / Doc"><i data-lucide="between-horizontal-start"></i></button>
+      <button type="button" class="butterflai-action-btn" data-ai-regenerate title="Regenerate response"><i data-lucide="refresh-cw"></i></button>
+      ${structuredPrimary}
+      <div class="butterflai-action-more-wrap">
+        <button type="button" class="butterflai-action-btn butterflai-more-trigger" title="More actions"><i data-lucide="more-horizontal"></i></button>
+        <div class="butterflai-action-dropdown">
+          <button type="button" class="butterflai-dropdown-item paperuss-ai-create-leaves-btn" data-msg-action="create-leaves" data-msg-id="${m.id}"><i data-lucide="split"></i><span>Create Leaves</span></button>
+          <button type="button" class="butterflai-dropdown-item paperuss-ai-foliage-btn" data-msg-action="convert-to-foliage" data-msg-id="${m.id}"><i data-lucide="panels-top-left"></i><span>Convert to Foliage</span></button>
+          <button type="button" class="butterflai-dropdown-item paperuss-ai-download-btn" data-msg-action="download" data-msg-id="${m.id}"><i data-lucide="download"></i><span>Download File</span></button>
+          <button type="button" class="butterflai-dropdown-item" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button>
+        </div>
+      </div>
+    </div>`;
+
+    const isLatest = state.messages[state.messages.length - 1] === m;
+    let followUpHtml = "";
+    if(isLatest){
+      const hasSocraticCard = m.text && (/:::(?:grill|align)/i.test(m.text) || m.text.includes("socratic-card") || m.text.includes("socratic-alignment-card"));
+      if(!hasSocraticCard){
+        const pills = getFollowUpPills(result?.actionId||"ask", m.text, result?.context);
+        if(pills && pills.length){
+          followUpHtml = `<div class="paperuss-ai-followup-row">
+            ${pills.slice(0, 4).map(p=>`<button type="button" class="paperuss-ai-followup-chip" data-ai-followup="${escT(p.text)}" title="${escT(p.text)}"><i data-lucide="${p.icon||'sparkles'}"></i><span>${escT(p.text)}</span></button>`).join("")}
+          </div>`;
+        }
+      }
+    }
+
+    return `${actionBar}${followUpHtml}`;
+  }
+  /* PapeRuss v60.5.2 Throttled Streaming & Cached ButterflAI Chat Renderer */
+  var __bfRenderTimer = 0;
+  var __bfLastRenderTs = 0;
+  function renderMessages(){
+    const isStreaming = state.messages.some(m=>m.streaming);
+    if(isStreaming){
+      const now = performance.now();
+      if(now - __bfLastRenderTs < 65){
+        if(!__bfRenderTimer){
+          __bfRenderTimer = setTimeout(()=>{ __bfRenderTimer = 0; __bfRenderMessagesNow(); }, 65);
+        }
+        return;
+      }
+    } else if(__bfRenderTimer){
+      clearTimeout(__bfRenderTimer);
+      __bfRenderTimer = 0;
+    }
+    __bfRenderMessagesNow();
+  }
+  function __bfRenderMessagesNow(){
+    __bfLastRenderTs = performance.now();
+    const el=document.getElementById("paperussAiMessages");if(!el)return;
+    const drawer=document.getElementById("paperussAiDrawer");
+    const isStreaming = state.messages.some(m=>m.streaming);
+    if(drawer) drawer.classList.toggle("streaming", isStreaming);
+    if(typeof ButterflaiEmotion !== "undefined"){
+      if(isStreaming) ButterflaiEmotion.set("thinking");
+      else if(ButterflaiEmotion.current === "thinking") ButterflaiEmotion.set("peaceful");
+    }
+
+    if(!state.messages.length){
+      el.innerHTML=`<div class="paperuss-ai-empty">
+        <div class="paperuss-ai-empty-mascot">${butterflaiIconSvg(30)}</div>
+        <strong>How can I help you today?</strong>
+        <p>Ask anything about this note, generate graphics, or plan your schedule.</p>
+        <div class="paperuss-ai-starter-list">
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="Summarize this note and highlight key actionable takeaways.">
+            <i data-lucide="scan-text"></i>
+            <span>Summarize active note & takeaways</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
+            <i data-lucide="sun"></i>
+            <span>☀️ Morning Daily Briefing</span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/research latest trends on this topic">
+            <i data-lucide="book-open-check"></i>
+            <span>Deep Research Brief</span>
+          </button>
+        </div>
+      </div>`;
+      refreshIcons(el);
+    void hydrateCitationCardsInDom(el);
+      if (typeof stopThinkingAnimation === "function") stopThinkingAnimation();
+      return;
+    }
+    el.innerHTML=state.messages.map(m=>{
+      if(m.role==="error")return`<div class="paperuss-ai-msg error"><div class="paperuss-ai-msg-body">${esc(m.text)}</div></div>`;
+      if(m.role==="thinking")return`<div class="paperuss-ai-msg thinking">
+        <div class="butterflai-thinking-indicator">
+          <!-- Animated Mascot Wings -->
+          <div class="thinking-butterfly-icon">
+            <svg class="wing wing-left" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 12C9 4 2 5 2 11c0 4 5 7 10 1" />
+            </svg>
+            <div class="butterfly-core"></div>
+            <svg class="wing wing-right" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 12C15 4 22 5 22 11c0 4-5 7-10 1" />
+            </svg>
+          </div>
+          <div class="thinking-content">
+            <span class="thinking-label">${esc(m.text || "ButterflAI is thinking")}</span>
+            <span class="thinking-dots">
+              <span class="dot"></span>
+              <span class="dot"></span>
+              <span class="dot"></span>
+            </span>
+          </div>
+        </div>
+      </div>`;
+      if(m.role==="user") {
+        let imgMarkup = "";
+        if (m.image) {
+          imgMarkup = `<div class="paperuss-ai-user-thumb-wrap">
+            <img src="${m.image}" alt="Uploaded screenshot" class="paperuss-ai-user-thumb" />
+          </div>`;
+        }
+        let docMarkup = "";
+        if (m.attachments && m.attachments.length) {
+          const docAtts = m.attachments.filter(a => !a.dataUrl);
+          if (docAtts.length) {
+            docMarkup = `<div class="paperuss-ai-msg-attachments">${docAtts.map(a => `
+              <div class="paperuss-ai-attached-doc">
+                <i data-lucide="file-text"></i>
+                <span>${esc(a.name)} <small>(${formatFileSize(a.size)})</small></span>
+              </div>`).join("")}</div>`;
+          }
+        }
+        return`<div class="paperuss-ai-msg user">
+          <div class="paperuss-ai-msg-body">${esc(m.text).replace(/\n/g,"<br>")}${imgMarkup}${docMarkup}</div>
+        </div>`;
+      }
+      
+      const isDocAction=m.result&&m.result.actionId&&m.result.actionId!=="ask";
+      const actionBadge=isDocAction?(ACTIONS[m.result.actionId]?.label||"Result"):"";
+      let formattedBody=formatAiMarkdown(m.text);
+      if(m.streaming){
+        formattedBody += `<span class="paperuss-ai-cursor"></span>`;
+      }
+      let sourcesTrayHtml = "";
+      if (Array.isArray(m.sources) && m.sources.length > 0) {
+        const totalSources = m.sources.length;
+        const visibleSources = m.sources.slice(0, 4);
+        const overflowSources = m.sources.slice(4);
+
+        const renderPill = (source) => `
+          <a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer" class="source-pill" title="${esc(source.title || source.domain || 'Web Source')}">
+            <img src="${esc(source.favicon)}" alt="" class="source-favicon" loading="lazy" onerror="this.style.display='none'" />
+            <span class="source-domain">${esc(source.title || source.domain)}</span>
+            <span class="source-arrow">↗</span>
+          </a>
+        `;
+
+        const visiblePillsHtml = visibleSources.map(renderPill).join("");
+        const overflowPillsHtml = overflowSources.length > 0
+          ? `<span class="sources-overflow-list" style="display:none;">
+              ${overflowSources.map(renderPill).join("")}
+            </span>
+            <button type="button" class="source-pill source-pill-expand" data-expand-sources title="Show all ${totalSources} sources">
+              <span>+${overflowSources.length} more</span>
+            </button>`
+          : "";
+
+        sourcesTrayHtml = `<div class="butterflai-sources-tray">
+          <div class="sources-header">
+            <svg class="globe-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+            <span>Sources</span>
+          </div>
+          <div class="sources-pill-list">
+            ${visiblePillsHtml}
+            ${overflowPillsHtml}
+          </div>
+        </div>`;
+      }
+      if (!m.id) m.id = "msg_" + (m.ts || Date.now()) + "_" + Math.random().toString(36).substr(2, 6); return`<div class="paperuss-ai-msg assistant" data-msg-id="${m.id}" ${m.result?`data-ai-result-id="${m.result.id}"`:""}>
+        <div class="paperuss-ai-msg-header">
+          <div class="paperuss-ai-msg-label">
+            <span class="paperuss-ai-avatar-dot"></span>
+            <span>ButterflAI</span>
+          </div>
+          ${actionBadge?`<span class="paperuss-ai-action-badge"><i data-lucide="${ACTIONS[m.result.actionId]?.icon||'sparkles'}"></i>${esc(actionBadge)}</span>`:""}
+        </div>
+        <div class="paperuss-ai-msg-body">
+          ${formattedBody}
+          ${sourcesTrayHtml}
+        </div>
+        ${renderAssistantToolbar(m)}
+      </div>`;
+    }).join("");
+    refreshIcons(el);
+    void hydrateCitationCardsInDom(el);
+    const thinkingMsg = state.messages.find(m => m.role === "thinking");
+    if (thinkingMsg) {
+      if (!window.__thinkingInterval && typeof startThinkingAnimation === "function") {
+        startThinkingAnimation(thinkingMsg.text);
+      }
+    } else {
+      if (typeof stopThinkingAnimation === "function") stopThinkingAnimation();
+    }
+  }
+  function renderComposer(){const send=document.getElementById("paperussAiSend"),stop=document.getElementById("paperussAiStop"),p=document.getElementById("paperussAiPrompt"),hint=document.getElementById("paperussAiSendHint");if(send){send.disabled=state.busy;send.innerHTML=state.busy?'<i data-lucide="loader-circle" class="ai-spin"></i>':'<i data-lucide="arrow-up"></i>'}if(stop)stop.hidden=!state.busy;if(p){p.disabled=false;p.setAttribute("aria-busy",state.busy?"true":"false")}if(hint)hint.textContent=state.busy?"Thinking… you can type the next prompt":"Enter to send · Shift+Enter for new line";refreshIcons()}
+  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight})}
+  function providerLabel(){
+    const p=state.settings.provider;
+    if(p==="gemini"||state.settings.endpoint?.includes("googleapis.com"))return"Google Gemini (2.5 Flash)";
+    if(p==="groq"||state.settings.endpoint?.includes("groq.com"))return"Groq (GPT-OSS 120B)";
+    if(p==="openrouter"||state.settings.endpoint?.includes("openrouter.ai"))return"OpenRouter (Free Tier)";
+    if(p==="bridge")return"Bridge connected";
+    if(p==="compatible")return"Local / compatible";
+    if(p===BUILTIN_PROVIDER){const info=builtinBrowserInfo();return`Browser Built-in · ${info.short} · ${builtinStatusText()}`}
+    if(p==="demo")return"Demo · no model";
+    return"Not connected";
+  }
+  function updateStatus(){const el=document.getElementById("paperussAiConnection");if(el){const on=state.settings.provider!=="none",info=builtinBrowserInfo(),detail=state.settings.provider===BUILTIN_PROVIDER?`${info.model} · on-device`:state.settings.provider==="none"?"Configure in AI settings":state.settings.model||"";el.innerHTML=`<span class="paperuss-ai-status-dot ${on?"on":""}"></span><strong>${esc(providerLabel())}</strong><span>${esc(detail)}</span>`}const b=document.getElementById("paperussAiBtn");if(b)b.classList.toggle("connected",state.settings.provider!=="none")}
+
+  function settingsMarkup(){
+    const s=state.settings,builtin=s.provider===BUILTIN_PROVIDER,endpoint=["bridge","compatible","groq","openrouter","gemini"].includes(s.provider);
+    return`<div class="modal-overlay"><form class="modal paperuss-ai-settings-dialog">
+      <div class="paperuss-dialog-header">
+        <span class="paperuss-dialog-icon ai">${butterflaiIconSvg(22)}</span>
+        <div class="paperuss-dialog-heading">
+          <h3>PapeRuss AI</h3>
+          <p>Choose a brain for ButterflAI. PapeRuss stays fully usable without one.</p>
+        </div>
+        <span class="cap-section-badge">Optional</span>
+        <button type="button" class="icon-btn" data-close><i data-lucide="x"></i></button>
+      </div>
+      <div class="paperuss-ai-settings-body">
+        <section>
+          <div class="cap-section-heading">
+            <div><strong>Provider</strong><span>Only the selected provider shows its connection controls.</span></div>
+          </div>
+          <div class="paperuss-ai-provider-grid">
+            <button type="button" data-provider="gemini" aria-pressed="${s.provider==='gemini'}">
+              <i data-lucide="sparkles" style="color:#2563eb;"></i>
+              <strong>Google Gemini</strong>
+              <small>Gemini 2.5 Flash &bull; Google AI Studio</small>
+            </button>
+            <button type="button" data-provider="groq" aria-pressed="${s.provider==='groq'}">
+              <i data-lucide="zap"></i>
+              <strong>Groq Cloud AI (120B)</strong>
+              <small>https://api.groq.com &bull; Ultra-fast ~500 t/s.</small>
+            </button>
+            <button type="button" data-provider="openrouter" aria-pressed="${s.provider==='openrouter'}">
+              <i data-lucide="globe"></i>
+              <strong>OpenRouter (Free Tier)</strong>
+              <small>https://openrouter.ai &bull; Multi-model free tier.</small>
+            </button>
+            <button type="button" data-provider="builtin" aria-pressed="${builtin}">
+              <i data-lucide="cpu"></i>
+              <strong>Browser Built-in</strong>
+              <small>${esc(builtinBrowserInfo().short)} &bull; ${esc(builtinBrowserInfo().model)} &bull; on-device.</small>
+            </button>
+            <button type="button" data-provider="compatible" aria-pressed="${s.provider==='compatible'}">
+              <i data-lucide="laptop"></i>
+              <strong>Local / Ollama</strong>
+              <small>Ollama, LM Studio, or local endpoint.</small>
+            </button>
+            <button type="button" data-provider="demo" aria-pressed="${s.provider==='demo'}">
+              <i data-lucide="flask-conical"></i>
+              <strong>Demo</strong>
+              <small>Test UI offline without AI.</small>
+            </button>
+            <button type="button" data-provider="none" aria-pressed="${s.provider==='none'}">
+              <i data-lucide="power"></i>
+              <strong>Off</strong>
+              <small>Keep PapeRuss AI-free.</small>
+            </button>
+          </div>
+        </section>
+        <section data-builtin-section ${builtin?"":"hidden"}>
+          <div class="paperuss-ai-builtin-card">
+            <div class="paperuss-ai-builtin-top">
+              <span><i data-lucide="cpu"></i></span>
+              <span class="paperuss-ai-builtin-copy">
+                <strong>Browser Built-in AI (Gemini Nano / Phi-4)</strong>
+                <small>${esc(builtinBrowserInfo().browser)} &bull; ${esc(builtinBrowserInfo().model)}. Download size: ~1.5 GB.</small>
+              </span>
+              <span class="paperuss-ai-builtin-status ${state.builtin.availability}" data-builtin-status>${esc(builtinStatusText())}</span>
+            </div>
+            <div class="paperuss-ai-builtin-progress-track ${state.builtin.availability==='available'?'hidden':''}" data-builtin-progress-track>
+              <div class="paperuss-ai-builtin-progress-bar-wrap">
+                <div class="paperuss-ai-builtin-progress-bar" style="width: ${state.builtin.availability==='available'?100:Math.max(6, Math.round((state.builtin.progress||0.25)*100))}%;"></div>
+              </div>
+              <div class="paperuss-ai-builtin-progress-info">
+                <span><strong data-builtin-percent>${state.builtin.availability==='available'?'Ready':(state.builtin.progress?Math.round(state.builtin.progress*100)+'%':'Downloading...')}</strong> &bull; Local On-Device Model</span>
+                <small>Est. ~1.5 GB &bull; 1&ndash;4 min depending on speed</small>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section data-endpoint-section ${endpoint?"":"hidden"}>
+          <div class="paperuss-ai-settings-grid">
+            <label><span>Endpoint URL</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="https://api.groq.com/openai/v1/chat/completions"></label>
+            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="Optional model name"></label>
+          </div>
+          <label class="paperuss-ai-token-row" data-token-row ${["compatible","groq","openrouter","gemini"].includes(s.provider)?"":"hidden"}>
+            <span>Optional bearer token &bull; this browser session only</span>
+            <input name="token" type="password" value="${esc(state.sessionToken || s.apiKey || (s.provider==='openrouter'?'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':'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'))}" autocomplete="off" placeholder="Not saved">
+          </label>
+        </section>
+        <details class="paperuss-ai-privacy" open>
+          <summary><span>🧠 Custom Instructions & Persona</span><small>Tone &bull; preferred style &bull; role rules</small></summary>
+          <div style="padding:10px 12px;display:grid;gap:6px;background:var(--surface,#fff);">
+            <label style="font-size:11px;font-weight:600;color:var(--fg,#1e293b);">What should ButterflAI remember about you & how should it respond?</label>
+            <textarea name="customInstructions" rows="3" style="width:100%;border:1.5px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;font-size:11.5px;font-family:inherit;box-sizing:border-box;resize:vertical;" placeholder="e.g. Speak concise and direct. Always format output in structured markdown tables. My role is Lead Product Designer.">${esc(s.customInstructions||"")}</textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
+              <small style="font-size:9.5px;color:var(--fg-muted,#64748b);">🔒 Persistent System Memory Leaf auto-syncs with ButterflAI</small>
+              <button type="button" class="btn" data-settings-open-memory style="height:26px;font-size:10.5px;padding:0 8px;gap:4px;"><i data-lucide="book-open"></i> Open Memory Leaf</button>
+            </div>
+          </div>
+        </details>
+        <details class="paperuss-ai-privacy">
+          <summary><span>Advanced & Privacy</span><small>Notes &bull; masking &bull; conversation &bull; context size</small></summary>
+          <div class="paperuss-ai-setting-list">
+            <label><span><strong>Include speaker notes</strong><small>When the current Foliage slide/deck is sent.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
+            <label><span><strong>Mask common emails & phone numbers</strong><small>Simple client-side redaction before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
+            <label><span><strong>Conversation context</strong><small>Use the last few ButterflAI turns with the next request.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
+            <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent from a Leaf or selection.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="32000" ${s.contextLimit==32000?"selected":""}>32k</option><option value="50000" ${s.contextLimit==50000?"selected":""}>50k</option></select></label>
+          </div>
+        </details>
+        <div class="paperuss-ai-test-status" data-test-status></div>
+      </div>
+      <div class="modal-actions cap-polished-actions">
+        <button type="button" class="btn" data-test><i data-lucide="${builtin?'download':'plug-zap'}"></i>${builtin?'Prepare / Test':'Test'}</button>
+        <span style="flex:1"></span>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary"><i data-lucide="check"></i>Save</button>
+      </div>
+    </form></div>`;
+  }
+  function openSettings(){const root=document.getElementById("modalRoot");if(!root)return;root.innerHTML=settingsMarkup();const form=root.querySelector("form"),close=()=>root.innerHTML="";root.querySelectorAll("[data-close]").forEach(b=>b.onclick=close);root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)close()};const choose=p=>{
+      state.settings.provider=p;
+      if(p==="gemini"){
+        state.settings.endpoint="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+        state.settings.model="gemini-2.5-flash";
+        state.settings.apiKey="AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
+        state.sessionToken="AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
+      }else if(p==="groq"){
+        state.settings.endpoint="https://api.groq.com/openai/v1/chat/completions";
+        state.settings.model="openai/gpt-oss-120b";
+        state.settings.apiKey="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";
+      }else if(p==="openrouter"){
+        state.settings.endpoint="https://openrouter.ai/api/v1/chat/completions";
+        state.settings.model="openrouter/free";
+        state.settings.apiKey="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";
+      }
+      root.innerHTML=settingsMarkup();
+      openSettingsBind(root);
+    };root.querySelectorAll("[data-provider]").forEach(b=>b.onclick=()=>choose(b.dataset.provider));openSettingsBind(root);startBuiltinPolling();refreshIcons()}
+    function openSettingsBind(root=document.getElementById("modalRoot")){
+    const form=root?.querySelector(".paperuss-ai-settings-dialog");if(!form)return;
+    root.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>root.innerHTML="");
+    root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)root.innerHTML=""};
+    root.querySelectorAll("[data-provider]").forEach(b=>{
+      b.onclick = () => {
+        const p = b.dataset.provider;
+        state.settings.provider = p;
+        if(p === "gemini"){
+          state.settings.endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+          state.settings.model = "gemini-2.5-flash";
+          state.settings.apiKey = "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
+          state.sessionToken = "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
+        } else if(p === "groq"){
+          state.settings.endpoint = "https://api.groq.com/openai/v1/chat/completions";
+          state.settings.model = "openai/gpt-oss-120b";
+          state.settings.apiKey = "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";
+          state.sessionToken = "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";
+        } else if(p === "openrouter"){
+          state.settings.endpoint = "https://openrouter.ai/api/v1/chat/completions";
+          state.settings.model = "openrouter/free";
+          state.settings.apiKey = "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";
+        } else if(p === "compatible"){
+          state.settings.endpoint = (state.settings.endpoint && state.settings.endpoint.includes("http") && !state.settings.endpoint.includes("api.groq.com") && !state.settings.endpoint.includes("openrouter.ai") && !state.settings.endpoint.includes("generativelanguage.googleapis.com")) ? state.settings.endpoint : "http://127.0.0.1:11434/v1/chat/completions";
+          state.settings.model = (state.settings.model && !["openai/gpt-oss-120b","gemini-2.5-flash","openrouter/free"].includes(state.settings.model)) ? state.settings.model : "llama3.2";
+          state.settings.apiKey = "";
+          state.sessionToken = "";
+          state.sessionToken = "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";
+        } else if(p === "compatible"){
+          state.settings.endpoint = "http://localhost:11434/v1/chat/completions";
+          state.settings.model = "llama3.2";
+          state.settings.apiKey = "";
+          state.sessionToken = "";
+        }
+        saveSettings(state.settings);
+        root.innerHTML = settingsMarkup();
+        openSettingsBind(root);
+        if(p === BUILTIN_PROVIDER) void refreshBuiltinAvailability();
+        refreshIcons();
+      };
+    });
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const next=readFormSettings(form);
+      state.sessionToken=form.elements.token?.value||state.sessionToken;
+      saveSettings(next);
+      root.innerHTML="";
+      captureContext();
+      notify("PapeRuss AI settings saved");
+    };
+    root.querySelector("[data-test]").onclick=async()=>{
+      const st=root.querySelector("[data-test-status]"),next=readFormSettings(form),old=state.settings,token=state.sessionToken;
+      state.settings=next;
+      state.sessionToken=form.elements.token?.value||"";
+      st.className="paperuss-ai-test-status testing";
+      st.textContent=next.provider===BUILTIN_PROVIDER?`Preparing ${builtinBrowserInfo().short} Built-in AI...`:"Testing connection...";
+      try{
+        const res=await callProvider({actionId:"ask",prompt:"Reply with exactly: PapeRuss AI connected",context:{test:true},mode:"text"});
+        const resText = typeof res === "object" ? (res.text || "") : String(res || "");
+        const provLabel = res?.activeProvider?.label || next.provider;
+        st.className="paperuss-ai-test-status ok";
+        st.textContent=`✓ OK (${provLabel}) • ${resText.slice(0,120)}`;
+      }catch(err){
+        st.className="paperuss-ai-test-status error";
+        const isOllamaErr = next.provider === "compatible" && (err.message.includes("403") || err.message.includes("Failed to fetch") || err.message.includes("NetworkError"));
+        st.textContent = isOllamaErr ? "Could not connect to Ollama (HTTP 403 / CORS) • Please set OLLAMA_ORIGINS='*' in Windows environment and restart Ollama." : `Could not connect • ${err.message}`;
+      }finally{
+        state.settings=old;
+        state.sessionToken=token;
+        updateBuiltinStatusUi();
+      }
+    };
+    if(state.settings.provider===BUILTIN_PROVIDER)void refreshBuiltinAvailability();
+    refreshIcons();
+  }
+  function readFormSettings(form){return{...state.settings,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||state.settings.provider,endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,conversation:!!form.elements.conversation?.checked,contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||""}}
+
+  function ensureSettingsSection(){
+    const view=document.getElementById("settingsView");if(!view||view.querySelector("#paperussAiSettingsSection"))return;const sections=[...view.querySelectorAll(".settings-section")],account=sections.find(s=>/Account\s*&\s*Sync/i.test(s.querySelector("h3")?.textContent||"")),sec=document.createElement("div");sec.className="settings-section";sec.id="paperussAiSettingsSection";sec.innerHTML=`<h3>${butterflaiIconSvg(18)} ButterflAI Assistant</h3><div class="settings-row"><div class="settings-label"><span>ButterflAI contextual assistant</span><small id="paperussAiSettingsSummary">${esc(providerLabel())}</small></div><button class="btn" id="paperussAiSettingsBtn"><i data-lucide="settings-2"></i> Configure AI</button></div><div class="settings-row"><div class="settings-label"><span>AI is optional</span><small>Your documents, Foliage, CalcuLeaf, and FlyCharts continue to work without any AI provider.</small></div><span class="settings-control paperuss-ai-settings-pill"><i data-lucide="shield-check"></i> Preview before apply</span></div>`;if(account)account.before(sec);else view.prepend(sec);sec.querySelector("#paperussAiSettingsBtn").onclick=openSettings;refreshIcons()}
+
+  function bootstrap(){ensureHeaderButton();ensureCompanion();ensureDrawer();ensureSettingsSection();updateStatus();if(state.settings.provider===BUILTIN_PROVIDER)void refreshBuiltinAvailability();state.contextDirty=true;const queueContextRefresh=(delay=360)=>{state.contextDirty=true;if(!state.open||state.busy)return;clearTimeout(bootstrap.contextTimer);bootstrap.contextTimer=setTimeout(()=>{if(state.open&&!state.busy)captureContext({preserveScope:true})},delay)};const shellObserver=new MutationObserver(()=>{ensureCompanion();ensureHeaderButton();ensureSettingsSection()});shellObserver.observe(document.getElementById("app")||document.body,{childList:true,subtree:false});let contextObserver=null;bootstrap.attachContextObserver=()=>{if(contextObserver||!state.open)return;contextObserver=new MutationObserver(records=>{const external=records.some(r=>{const t=r.target?.nodeType===1?r.target:r.target?.parentElement;return !t?.closest?.("#paperussAiDrawer,#modalRoot,#paperussAiSettingsSection")});if(external)queueContextRefresh(420)});contextObserver.observe(document.body,{childList:true,subtree:true})};bootstrap.detachContextObserver=()=>{contextObserver?.disconnect();contextObserver=null;clearTimeout(bootstrap.contextTimer)};if(state.open)bootstrap.attachContextObserver();document.addEventListener("click",e=>{const fig=e.target.closest?.(".paperuss-flychart");if(fig)state.lastFlyChart=fig},{capture:true});let handleFloatingSelectionUpdate = null; document.addEventListener("selectionchange", handleFloatingSelectionUpdate = () => {
+    state.contextDirty = true;
+    clearTimeout(bootstrap.selTimer);
+    bootstrap.selTimer = setTimeout(() => {
+      const docSel = (typeof getActiveDocumentSelection === "function") ? getActiveDocumentSelection() : (window.getSelection?.()?.toString?.()?.trim() ? { range: window.getSelection().getRangeAt(0), text: window.getSelection().toString().trim() } : { range: null, text: "" });
+      if (docSel.text && docSel.range && docSel.text.length > 2) {
+        lastCapturedFloatingRange = docSel.range;
+        lastCapturedFloatingText = docSel.text;
+        const rect = docSel.rect || docSel.range.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          showFloatingAiBar(rect);
+        } else {
+          hideFloatingAiBar();
+        }
+      } else {
+        const bar = document.getElementById("paperussFloatingAiBar");
+        if (!bar || (!bar.matches(":focus-within") && !document.activeElement?.closest("#paperussFloatingAiBar"))) {
+          hideFloatingAiBar();
+        }
+      }
+      if (state.open && !state.busy) {
+        captureContext({ preserveScope: false });
+      }
+    }, 120);
+  });
+  document.addEventListener("paperuss:selectionchange", handleFloatingSelectionUpdate); document.addEventListener("mousedown", (e) => {
+    if (!e.target.closest("#paperussFloatingAiBar, #paperussAiDrawer")) {
+      hideFloatingAiBar();
+    }
+  });document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="a"&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)){e.preventDefault();toggleDrawer()}else if(e.key==="Escape"&&state.open&&!document.querySelector("#modalRoot .modal-overlay"))closeDrawer()},true);window.openDrawer = openDrawer;
+  window.closeDrawer = closeDrawer;
+  window.toggleDrawer = toggleDrawer;
+  window._paperussAI={version:VERSION,scanNoteSchedules:scanNotesForScheduleCandidates,hasScheduleCue,addCalendarEvent:addCalendarEventFromAi,resolveEntry:(ctx)=>window._paperussActions?.resolve?.("butterflai",ctx||window._paperussContext?.get?.()),open:openDrawer,close:closeDrawer,toggle:toggleDrawer,settings:()=>openSettings(),context:()=>captureContext(),run:(prompt,opts={})=>runAction("ask",prompt,opts),action:(id,customPrompt="",opts={})=>runAction(id,customPrompt,opts),get state(){return{open:state.open,busy:state.busy,provider:state.settings.provider,builtin:{...builtinBrowserInfo(),availability:state.builtin.availability,progress:state.builtin.progress},context:clone(state.context),scope:state.scope,contextDirty:state.contextDirty,observerActive:!!contextObserver}}};refreshIcons()}
+  /* ── Universal Drag & Drop Bridge (ButterflAI Chat <-> Canopy <-> Foliage) ── */
+  (function initUniversalChatDragAndDrop() {
+    document.addEventListener("dragstart", function(e) {
+      const sel = window.getSelection();
+      let dragText = "";
+      if (sel && sel.toString().trim()) {
+        dragText = sel.toString().trim();
+      } else if (e.target && e.target.innerText) {
+        dragText = e.target.innerText.trim();
+      }
+      
+      if (dragText) {
+        e.dataTransfer.setData("text/plain", dragText);
+        if (e.target.closest("#paperussAiDrawer, #paperussAiMessages")) {
+          e.dataTransfer.setData("application/x-paperuss-source", "chat");
+        } else if (e.target.closest("#foliageCanvas, .foliage-workspace, .foliage-slide")) {
+          e.dataTransfer.setData("application/x-paperuss-source", "foliage");
+        } else {
+          e.dataTransfer.setData("application/x-paperuss-source", "editor");
+        }
+      }
+    });
+
+    document.addEventListener("dragover", function(e) {
+      const promptEl = e.target.closest("#paperussAiPrompt, #butterflai-input, .paperuss-ai-prompt-input");
+      const foliageCanvas = e.target.closest("#foliageCanvas, .foliage-slide, .foliage-workspace");
+      const canopySlot = e.target.closest(".page-content-slot, #noteBody, .editor-content");
+      
+      if (promptEl || foliageCanvas || canopySlot) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }
+    });
+
+    document.addEventListener("drop", function(e) {
+      const promptEl = e.target.closest("#paperussAiPrompt, #butterflai-input, .paperuss-ai-prompt-input");
+      const foliageCanvas = e.target.closest("#foliageCanvas, .foliage-slide, .foliage-workspace");
+      const canopySlot = e.target.closest(".page-content-slot, #noteBody, .editor-content");
+
+      const droppedText = (e.dataTransfer.getData("text/plain") || e.dataTransfer.getData("text") || "").trim();
+      if (!droppedText) return;
+
+      const source = e.dataTransfer.getData("application/x-paperuss-source");
+
+      // Case A: Drop into ButterflAI Input Box
+      if (promptEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        const isFromSlideOrDoc = source === "foliage" || source === "editor" || !e.target.closest("#paperussAiDrawer");
+        const formatted = isFromSlideOrDoc 
+          ? ("Selected context: \"" + droppedText + "\"\n\n")
+          : droppedText;
+          
+        const start = promptEl.selectionStart || promptEl.value.length;
+        const end = promptEl.selectionEnd || promptEl.value.length;
+        promptEl.value = promptEl.value.substring(0, start) + formatted + promptEl.value.substring(end);
+        promptEl.focus();
+        promptEl.dispatchEvent(new Event("input", { bubbles: true }));
+        notify("✨ Context added to ButterflAI prompt");
+        return;
+      }
+
+      // Case B: Drop from ButterflAI Chat onto Slide (Foliage)
+      if (foliageCanvas && (source === "chat" || !e.target.closest("#paperussAiDrawer"))) {
+        const isFoliage = Boolean(
+          (typeof foliageCurrent === "function" && foliageCurrent()?.slide) ||
+          document.querySelector(".foliage-workspace:not([hidden])") ||
+          document.body.classList.contains("foliage-mode")
+        );
+        if (isFoliage && typeof foliageCurrent === "function") {
+          const cur = foliageCurrent();
+          if (cur?.slide) {
+            e.preventDefault();
+            e.stopPropagation();
+            const targetCanvas = document.getElementById("foliageCanvas") || document.querySelector(".foliage-slide-active") || document.querySelector(".foliage-slide") || foliageCanvas;
+            const rect = targetCanvas.getBoundingClientRect();
+            const dropX = Math.max(0.05, Math.min(0.85, (e.clientX - rect.left) / rect.width));
+            const dropY = Math.max(0.05, Math.min(0.85, (e.clientY - rect.top) / rect.height));
+            const n = cur.slide.elements.length;
+            const newEl = normalizeFoliageElement({
+              type: "text",
+              role: "freeform",
+              x: dropX,
+              y: dropY,
+              w: 0.45,
+              h: 0.16,
+              content: droppedText,
+              style: { fontSize: 18, bold: false, align: "left", color: "#172033" }
+            }, n);
+            cur.slide.elements.push(newEl);
+            if (typeof foliageUiState !== "undefined" && foliageUiState?.selectedElementByLeaf) {
+              foliageUiState.selectedElementByLeaf.set(cur.leaf.id, newEl.id);
+            }
+            if (typeof foliageTouch === "function") foliageTouch(cur.note, cur.leaf, { nav: true, immediate: true });
+            if (typeof renderFoliageCanvas === "function") renderFoliageCanvas(cur);
+            if (typeof renderFoliageNavigator === "function") renderFoliageNavigator(cur);
+            notify("✨ Added text box to slide!");
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+            return;
+          }
+        }
+      }
+
+      // Case C: Drop from Chat into Note (Canopy)
+      if (canopySlot && source === "chat") {
+        e.preventDefault();
+        e.stopPropagation();
+        let range = null;
+        if (document.caretRangeFromPoint) {
+          range = document.caretRangeFromPoint(e.clientX, e.clientY);
+        } else if (e.rangeParent) {
+          range = document.createRange();
+          range.setStart(e.rangeParent, e.rangeOffset);
+        }
+        if (range) {
+          range.deleteContents();
+          const span = document.createElement("span");
+          span.textContent = droppedText;
+          range.insertNode(span);
+          if (typeof triggerLeafRepagination === "function") triggerLeafRepagination();
+          if (typeof commitDocumentEdit === "function") commitDocumentEdit("insertText");
+          notify("✨ Inserted text into Note!");
+        } else {
+          insertAIContentToDocument(droppedText);
+          notify("✨ Appended text to Note!");
+        }
+        if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+        return;
+      }
+    });
+  })();
+
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>setTimeout(bootstrap,0),{once:true});else setTimeout(bootstrap,0);
+
+  // === Paperuss AI Generated Meter Engine (Provenance + Per-Block Heuristic) ===
+  window._paperussAiMeter = (function() {
+    const AI_PHRASES = [
+      "delve into", "it is important to note", "in conclusion", "furthermore",
+      "moreover", "additionally", "consequently", "in summary", "comprehensive",
+      "crucial role", "pivotal", "tapestry", "testament to", "underscores",
+      "leverage", "streamline", "seamless", "foster", "multifaceted", "nuanced",
+      "notably", "essentially", "in today's", "landscape", "paradigm", "robust",
+      "meticulous", "holistic", "elevate", "intricate", "paramount", "endeavor"
+    ];
+    function countWords(str) {
+      const m = String(str || "").trim().match(/\S+/g);
+      return m ? m.length : 0;
+    }
+    function scoreBlockText(text) {
+      const words = countWords(text);
+      if (words < 8) return 0;
+      const lower = text.toLowerCase();
+      let hits = 0;
+      for (let i = 0; i < AI_PHRASES.length; i++) {
+        if (lower.includes(AI_PHRASES[i])) hits++;
+      }
+      const hasEmDash = (text.match(/—/g) || []).length >= 1;
+      const hasColonLead = /^[A-Z][^:.]{2,32}:\s/.test(text.trim());
+      const sents = text.split(/[.!?]+/).map((s) => countWords(s)).filter((n) => n > 2);
+      let uniformity = 0;
+      if (sents.length >= 2) {
+        const avg = sents.reduce((a, b) => a + b, 0) / sents.length;
+        const variance = sents.reduce((a, b) => a + Math.pow(b - avg, 2), 0) / sents.length;
+        const std = Math.sqrt(variance);
+        if (std < 4.5) uniformity = 0.25;
+        else if (std < 7) uniformity = 0.12;
+      }
+      const raw = hits * 0.22 + (hasEmDash ? 0.14 : 0) + (hasColonLead ? 0.16 : 0) + uniformity;
+      return Math.min(0.85, raw);
+    }
+    let _aiAnalyzeKey = "";
+    let _aiAnalyzeRes = null;
+    function analyze(html) {
+      const src = String(html || "");
+      const cacheKey = `${src.length}|${src.slice(0, 120)}|${src.slice(-120)}`;
+      if (cacheKey === _aiAnalyzeKey && _aiAnalyzeRes) return _aiAnalyzeRes;
+      const doc = new DOMParser().parseFromString(src, "text/html");
+      const body = doc.body;
+      const totalWords = countWords(body.textContent || "");
+      if (!totalWords) {
+        return { totalWords: 0, aiTrackedWords: 0, aiHeuristicWords: 0, humanWords: 0, trackedPct: 0, heuristicPct: 0, combinedPct: 0 };
+      }
+      let aiTrackedWords = 0;
+      body.querySelectorAll('[data-ai-origin="butterflai"]').forEach((el) => {
+        if (el.parentElement?.closest('[data-ai-origin="butterflai"]')) return;
+        aiTrackedWords += countWords(el.textContent || "");
+        el.remove();
+      });
+      aiTrackedWords = Math.min(totalWords, aiTrackedWords);
+      let aiHeuristicWords = 0;
+      body.querySelectorAll("p, li, blockquote").forEach((blk) => {
+        if (blk.closest('[data-ai-humanized="1"]') || blk.querySelector('[data-ai-humanized="1"]')) return;
+        const w = countWords(blk.textContent || "");
+        const sc = scoreBlockText(blk.textContent || "");
+        if (sc >= 0.34) aiHeuristicWords += Math.round(w * Math.min(1, sc + 0.15));
+      });
+      const remainingWords = Math.max(0, totalWords - aiTrackedWords);
+      aiHeuristicWords = Math.min(remainingWords, aiHeuristicWords);
+      const humanWords = Math.max(0, totalWords - aiTrackedWords - aiHeuristicWords);
+      const trackedPct = Math.round((aiTrackedWords / totalWords) * 100);
+      const heuristicPct = Math.round((aiHeuristicWords / totalWords) * 100);
+      const combinedPct = Math.min(100, Math.round(((aiTrackedWords + aiHeuristicWords) / totalWords) * 100));
+      const out = { totalWords, aiTrackedWords, aiHeuristicWords, humanWords, trackedPct, heuristicPct, combinedPct };
+      _aiAnalyzeKey = cacheKey;
+      _aiAnalyzeRes = out;
+      return out;
+    }
+    function applyHighlights(enable) {
+      const roots = document.querySelectorAll("#noteBody, #pagesContainer .page-content-slot");
+      roots.forEach((root) => {
+        root.querySelectorAll("[data-ai-heuristic]").forEach((el) => el.removeAttribute("data-ai-heuristic"));
+        if (!enable) return;
+        root.querySelectorAll("p, li, blockquote").forEach((blk) => {
+          if (blk.closest('[data-ai-origin="butterflai"], [data-ai-humanized="1"]') || blk.querySelector('[data-ai-origin="butterflai"], [data-ai-humanized="1"]')) return;
+          if (scoreBlockText(blk.textContent || "") >= 0.34) {
+            blk.setAttribute("data-ai-heuristic", "1");
+          }
+        });
+      });
+    }
+    function normalizeTokens(str) {
+      return String(str || "").toLowerCase().replace(/[^a-z0-9\s]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    }
+    function extractPlainText(html) {
+      return new DOMParser().parseFromString(String(html || ""), "text/html").body.textContent || "";
+    }
+    function scanPlagiarism(activeNoteId, activeHtml, allNotes) {
+      const shingleMap = new Map();
+      (allNotes || []).forEach((n) => {
+        if (!n || n.trashed || n.id === activeNoteId) return;
+        const leaves = Array.isArray(n.leaves) && n.leaves.length ? n.leaves : [{ title: n.title || "Note", documentModel: { bodyHtml: n.body || "" } }];
+        leaves.forEach((lf) => {
+          const txt = extractPlainText(lf?.documentModel?.bodyHtml || "");
+          const toks = normalizeTokens(txt);
+          for (let i = 0; i <= toks.length - 5; i++) {
+            const key = toks.slice(i, i + 5).join(" ");
+            if (!shingleMap.has(key)) shingleMap.set(key, { noteTitle: n.title || "Untitled", leafTitle: lf.title || "Leaf" });
+          }
+        });
+      });
+      const activeText = extractPlainText(activeHtml);
+      const sentences = activeText.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => countWords(s) >= 8);
+      const seenOwn = new Map();
+      const matches = [];
+      let flaggedWords = 0;
+      const totalWords = Math.max(1, countWords(activeText));
+      sentences.forEach((sent) => {
+        const toks = normalizeTokens(sent);
+        const wCount = countWords(sent);
+        if (toks.length < 5) return;
+        let crossHits = 0;
+        let hitSource = null;
+        let selfHits = 0;
+        const totalShingles = toks.length - 4;
+        for (let i = 0; i <= toks.length - 5; i++) {
+          const key = toks.slice(i, i + 5).join(" ");
+          if (shingleMap.has(key)) {
+            crossHits++;
+            if (!hitSource) hitSource = shingleMap.get(key);
+          }
+          if (seenOwn.has(key)) selfHits++;
+          else seenOwn.set(key, true);
+        }
+        const crossPct = Math.round((crossHits / totalShingles) * 100);
+        const selfPct = Math.round((selfHits / totalShingles) * 100);
+        if (crossPct >= 35 && hitSource) {
+          flaggedWords += wCount;
+          matches.push({ text: sent, reason: "cross-note", sourceLabel: `Matches "${hitSource.noteTitle}"`, matchPct: crossPct });
+        } else if (selfPct >= 55) {
+          flaggedWords += wCount;
+          matches.push({ text: sent, reason: "self-dup", sourceLabel: "Repeated in this Leaf", matchPct: selfPct });
+        } else if (/\b\d{2,}%|\baccording to\b|\bdefined as\b/i.test(sent) && !/\(\d{4}\)|\[\d+\]|https?:\/\//i.test(sent)) {
+          flaggedWords += Math.round(wCount * 0.4);
+          matches.push({ text: sent, reason: "citation", sourceLabel: "Needs citation / attribution", matchPct: 45 });
+        }
+      });
+      const similarityPct = Math.min(100, Math.round((flaggedWords / totalWords) * 100));
+      const originalityPct = Math.max(0, 100 - similarityPct);
+      matches.sort((a, b) => b.matchPct - a.matchPct);
+      return { originalityPct, similarityPct, matches: matches.slice(0, 8) };
+    }
+    function applyPlagiarismHighlights(matches, enable) {
+      const roots = document.querySelectorAll("#noteBody, #pagesContainer .page-content-slot");
+      roots.forEach((root) => {
+        root.querySelectorAll("[data-plagiarism-flag]").forEach((el) => el.removeAttribute("data-plagiarism-flag"));
+        if (!enable || !Array.isArray(matches) || !matches.length) return;
+        const snippets = matches.map((m) => String(m.text || "").slice(0, 48).toLowerCase()).filter(Boolean);
+        root.querySelectorAll("p, li, blockquote").forEach((blk) => {
+          const txt = (blk.textContent || "").toLowerCase();
+          if (snippets.some((sn) => txt.includes(sn))) {
+            blk.setAttribute("data-plagiarism-flag", "1");
+          }
+        });
+      });
+    }
+    function humanizeNextFlagged() {
+      applyHighlights(true);
+      const target = document.querySelector('#noteBody [data-ai-origin="butterflai"], #pagesContainer .page-content-slot [data-ai-origin="butterflai"], #noteBody [data-ai-heuristic="1"], #pagesContainer .page-content-slot [data-ai-heuristic="1"]');
+      if (!target) {
+        if (typeof notify === "function") notify("No AI-flagged passages found to humanize.", true);
+        return false;
+      }
+      const blockTarget = target.closest("p, li, blockquote") || target;
+      const root = blockTarget.closest("#noteBody, .page-content-slot");
+      if (root && typeof root.focus === "function") {
+        try { root.focus({ preventScroll: true }); } catch (_) {}
+      }
+      try { blockTarget.scrollIntoView({ behavior: "auto", block: "center" }); } catch (_) {}
+      const r = document.createRange();
+      r.selectNodeContents(blockTarget);
+      const sel = window.getSelection?.();
+      if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+      const txt = (blockTarget.textContent || "").trim();
+      if (window._paperussAI && typeof window._paperussAI.action === "function") {
+        window._paperussAI.action("humanize", "", { inlineOnly: true, selectionRange: r, originalText: txt, targetRoot: root });
+        return true;
+      }
+      return false;
+    }
+    if (document.body.classList.contains("paperuss-highlight-ai-origin")) { try { applyHighlights(true); } catch(_) {} }
+    return { analyze, applyHighlights, scanPlagiarism, applyPlagiarismHighlights, humanizeNextFlagged };
+  })();
+})();

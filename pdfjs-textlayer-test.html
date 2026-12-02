@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PDF.js TextLayer Diagnostic</title>
+<style>
+body{font-family:sans-serif;margin:20px;background:#f0f0f0}
+#drop{border:3px dashed #999;padding:40px;text-align:center;margin:20px 0;background:white;cursor:pointer;border-radius:12px}
+#drop.dragover{border-color:blue;background:#e8f0ff}
+#log{background:#1e1e1e;color:#d4d4d4;font-family:monospace;font-size:12px;padding:12px;border-radius:8px;max-height:300px;overflow-y:auto;white-space:pre-wrap;margin:10px 0}
+:root{--scale-factor:1;--total-scale-factor:1;--scale-round-x:1px;--scale-round-y:1px;--user-unit:1}
+.surface{position:relative;overflow:hidden;display:inline-block;margin:10px;box-shadow:0 4px 20px rgba(0,0,0,.3)}
+.surface canvas{display:block;pointer-events:none}
+.textLayer{position:absolute;text-align:initial;inset:0;overflow:visible;opacity:1;line-height:1;text-size-adjust:none;-webkit-text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;caret-color:CanvasText;z-index:2;user-select:text !important;-webkit-user-select:text !important;pointer-events:auto !important;touch-action:auto !important;--min-font-size:1;--scale-factor:1;--user-unit:1;--total-scale-factor:calc(var(--scale-factor,1)*var(--user-unit,1));--scale-round-x:1px;--scale-round-y:1px;--text-scale-factor:calc(var(--total-scale-factor,1)*var(--min-font-size,1));--min-font-size-inv:calc(1/var(--min-font-size,1))}
+.textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text !important;transform-origin:0% 0%;user-select:text !important;-webkit-user-select:text !important;pointer-events:auto !important}
+.textLayer>:not(.markedContent),.textLayer .markedContent span:not(.markedContent){z-index:1;--font-height:12px;font-size:calc(var(--text-scale-factor,var(--total-scale-factor,1))*var(--font-height,12px));--scale-x:1;--rotate:0deg;transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(var(--min-font-size-inv,1));min-height:1em}
+.textLayer .markedContent{display:contents}
+.textLayer span::selection{background:rgba(0,102,255,.35) !important;color:transparent !important}
+.textLayer span{background:rgba(255,0,0,.12);outline:1px solid rgba(255,0,0,.25)}
+table{border-collapse:collapse;width:100%;font-size:13px;background:white;border-radius:8px;margin:10px 0;overflow:hidden}
+td{padding:4px 8px;border:1px solid #eee}
+td:first-child{font-weight:bold;width:220px}
+.pass{color:green;font-weight:bold}
+.fail{color:red;font-weight:bold}
+</style>
+</head>
+<body>
+<h2>PDF.js TextLayer Diagnostic</h2>
+<p>Drop a PDF. <b>Red tinted areas</b> = text spans. Try to <b>drag-select text</b> directly on the rendered page.</p>
+<div id="drop"><b>Drop a PDF here</b> or click to choose<br><small>Use a PDF with actual text (not a scanned image)</small></div>
+<input type="file" id="fi" accept=".pdf" style="display:none">
+<table id="st" style="display:none"></table>
+<div id="log">(diagnostic output appears here)</div>
+<div id="pages"></div>
+<script type="module">
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.min.mjs';
+const WORKER='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.worker.min.mjs';
+const logEl=document.getElementById('log');
+const pagesEl=document.getElementById('pages');
+const stEl=document.getElementById('st');
+let lib=null;
+function log(...a){logEl.textContent+=a.join(' ')+'\n';logEl.scrollTop=9999;console.log(...a)}
+function row(label,val,cls=''){stEl.style.display='';const tr=document.createElement('tr');tr.innerHTML='<td>'+label+'</td><td class="'+cls+'">'+val+'</td>';stEl.appendChild(tr)}
+const drop=document.getElementById('drop');
+drop.onclick=()=>document.getElementById('fi').click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('dragover')};
+drop.ondragleave=()=>drop.classList.remove('dragover');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('dragover');go(e.dataTransfer.files[0])};
+document.getElementById('fi').onchange=e=>go(e.target.files[0]);
+async function go(file){
+  pagesEl.innerHTML='';stEl.innerHTML='';logEl.textContent='';
+  log('File:',file.name,file.size+'B');
+  try{
+    if(!lib){log('Loading PDF.js from CDN...');lib=await import(PDFJS);lib.GlobalWorkerOptions.workerSrc=WORKER;log('Loaded. Version:',lib.version)}
+    row('PDF.js version',lib.version,'pass');
+    row('TextLayer API',lib.TextLayer?'YES (v5+)':'MISSING',lib.TextLayer?'pass':'fail');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const doc=await lib.getDocument({data:bytes,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/cmaps/',cMapPacked:true,standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/standard_fonts/'}).promise;
+    log('PDF loaded. Pages:',doc.numPages);
+    row('PDF pages',doc.numPages,'pass');
+    const page=await doc.getPage(1);
+    const scale=(96/72)*1.0;
+    const vp=page.getViewport({scale});
+    const dpr=Math.min(2,devicePixelRatio||1);
+    log('Viewport:',vp.width.toFixed(1)+'x'+vp.height.toFixed(1),'  scale:',scale.toFixed(3),'  dpr:',dpr);
+    row('Viewport (px)',vp.width.toFixed(1)+' x '+vp.height.toFixed(1),'');
+    const surface=document.createElement('div');surface.className='surface';
+    surface.style.cssText='width:'+vp.width+'px;height:'+vp.height+'px';
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.floor(vp.width*dpr);canvas.height=Math.floor(vp.height*dpr);
+    canvas.style.cssText='width:'+vp.width+'px;height:'+vp.height+'px';
+    const tld=document.createElement('div');tld.className='textLayer';
+    ['--scale-factor','--total-scale-factor'].forEach(p=>tld.style.setProperty(p,String(scale)));
+    tld.style.setProperty('--scale-round-x','1px');tld.style.setProperty('--scale-round-y','1px');tld.style.setProperty('--user-unit','1');
+    surface.appendChild(canvas);surface.appendChild(tld);pagesEl.appendChild(surface);
+    const ctx=canvas.getContext('2d',{alpha:false});
+    if(dpr!==1)ctx.setTransform(dpr,0,0,dpr,0,0);
+    await page.render({canvasContext:ctx,viewport:vp}).promise;
+    log('Canvas rendered OK');
+    let spans=0;
+    try{
+      const tc=await page.getTextContent({includeMarkedContent:false,disableNormalization:false});
+      const frag=document.createDocumentFragment();
+      for(const item of tc.items||[]){
+        if(!item.str){
+          if(item.hasEOL)frag.appendChild(document.createElement('br'));
+          continue;
+        }
+        const tx=item.transform;
+        if(!tx||tx.length<6)continue;
+        const [vx,vy]=vp.convertToViewportPoint(tx[4],tx[5]);
+        const fontHeight=(Math.hypot(tx[2],tx[3])||Math.abs(tx[3])||12)*scale;
+        const topPx=vy-fontHeight;
+        const leftPx=vx;
+
+        const sp=document.createElement('span');
+        sp.textContent=item.str;
+        sp.setAttribute('role','presentation');
+        sp.style.position='absolute';
+        sp.style.left=leftPx.toFixed(2)+'px';
+        sp.style.top=topPx.toFixed(2)+'px';
+        sp.style.fontSize=fontHeight.toFixed(2)+'px';
+        sp.style.fontFamily='sans-serif';
+        sp.style.lineHeight='1';
+        sp.style.whiteSpace='pre';
+        sp.style.color='transparent';
+        sp.style.cursor='text';
+        sp.style.userSelect='text';
+        sp.style.webkitUserSelect='text';
+        sp.style.pointerEvents='auto';
+        sp.style.transformOrigin='0% 0%';
+
+        const angle=Math.atan2(tx[1],tx[0]);
+        if(Math.abs(angle)>0.001){
+          sp.style.transform='rotate('+(angle*180/Math.PI).toFixed(2)+'deg)';
+        }
+
+        frag.appendChild(sp);
+        if(item.hasEOL)frag.appendChild(document.createElement('br'));
+        spans++;
+      }
+      tld.appendChild(frag);
+      log('Direct DOM synthesis done. Spans created:',spans);
+      const s0=tld.querySelector('span');
+      if(s0){
+        const cs=getComputedStyle(s0);
+        log('  computed font-size:',cs.fontSize);
+        log('  computed pointer-events:',cs.pointerEvents);
+        log('  computed user-select:',cs.userSelect);
+        log('  left:',s0.style.left,'  top:',s0.style.top);
+        log('  text preview:',JSON.stringify(s0.textContent.slice(0,60)));
+        row('font-size computed',cs.fontSize,parseFloat(cs.fontSize)>0?'pass':'fail');
+        row('pointer-events',cs.pointerEvents,cs.pointerEvents!=='none'?'pass':'fail');
+        row('user-select',cs.userSelect,cs.userSelect==='text'?'pass':'fail');
+      }
+    }catch(e){
+      log('Synthesis error:',e.message);
+    }
+    row('Method used','Direct DOM Synthesis (Rebuilt)','pass');
+    row('Spans created',spans,spans>0?'pass':'fail');
+    const tcs=getComputedStyle(tld);
+    row('TextLayer pointer-events',tcs.pointerEvents,tcs.pointerEvents!=='none'?'pass':'fail');
+    row('TextLayer user-select',tcs.userSelect,tcs.userSelect==='text'?'pass':'fail');
+    row('TextLayer dimensions',tcs.width+' x '+tcs.height,'');
+    if(spans===0){
+      log('');
+      log('ZERO SPANS — PDF has no embedded text (it is a scanned image).');
+      log('Try a different PDF to confirm the viewer works.');
+      row('RESULT','PDF is image-only (no selectable text)','fail');
+    }else{
+      log('');
+      log('Text layer is ready! Try drag-selecting text on the page above.');
+      log('If selection works here but NOT in PapeRuss: the bug is in the main app.');
+      log('If selection ALSO fails here: CSS or browser issue (should not happen).');
+      row('RESULT','Text layer rendered — try selecting above!','pass');
+    }
+  }catch(err){
+    log('FATAL ERROR:',err.message);
+    log(err.stack||'');
+    row('FATAL',err.message,'fail');
+  }
+}
+</script>
+</body>
+</html>
