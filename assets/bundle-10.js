@@ -4225,7 +4225,6 @@
           
           
           
-          <option value="catppuccin-mocha">\u{1F431} Catppuccin Mocha</option>
         </select>
       </div>
       <div class="settings-row">
@@ -12121,38 +12120,16 @@
     document.body?.classList.toggle("dark", theme === "dark");
     localStorage.setItem(THEME_KEY, theme);
 
-    const themeAccentMap = {
-      "ember": "ember",
-      "blueprint": "blueprint",
-      "solarized-light": "solarized",
-      "nord": "nord",
-      "rose-pine": "rosepine",
-      "monokai": "monokai",
-      "dracula": "dracula",
-      "catppuccin-latte": "catppuccin",
-      "catppuccin-mocha": "catppuccin"
-    };
 
-    if (themeAccentMap[theme]) {
-      applyAccent(themeAccentMap[theme]);
-    } else {
-      applyAccent(appSettings.accent || "paperuss");
-    }
+    // Only the light and dark palettes exist, so the accent always comes from
+    // the user's own accent choice.
+    applyAccent(appSettings.accent || "paperuss");
 
     const themeMeta = document.getElementById("paperussThemeColor");
     if (themeMeta) {
       const metaColorMap = {
         "dark": "#101712",
         "light": "#f7f7f1",
-        "ember": "#1C1917",
-        "blueprint": "#FFFFFF",
-        "solarized-light": "#FDF6E3",
-        "nord": "#2E3440",
-        "rose-pine": "#191724",
-        "monokai": "#1E1F1C",
-        "dracula": "#21222C",
-        "catppuccin-latte": "#EFF1F5",
-        "catppuccin-mocha": "#181825"
       };
       themeMeta.setAttribute("content", metaColorMap[theme] || "#101712");
     }
@@ -12162,15 +12139,6 @@
       const iconMap = {
         "dark": "moon",
         "light": "sun",
-        "ember": "flame",
-        "blueprint": "compass",
-        "solarized-light": "sun-medium",
-        "nord": "snowflake",
-        "rose-pine": "sparkles",
-        "monokai": "palette",
-        "dracula": "skull",
-        "catppuccin-latte": "coffee",
-        "catppuccin-mocha": "coffee"
       };
       icon.setAttribute("data-lucide", iconMap[theme] || "sun");
       icon.innerHTML = "";
@@ -12182,15 +12150,6 @@
       const nameMap = {
         "dark": "PapeRuss Dark",
         "light": "PapeRuss Light",
-        "ember": "Ember Theme",
-        "blueprint": "Blueprint",
-        "solarized-light": "Solarized Light",
-        "nord": "Nord",
-        "rose-pine": "Rose Pine",
-        "monokai": "Monokai",
-        "dracula": "Dracula",
-        "catppuccin-latte": "Catppuccin Latte",
-        "catppuccin-mocha": "Catppuccin Mocha"
       };
       toggleBtn.title = `Theme: ${nameMap[theme] || theme} (click to cycle)`;
     }
@@ -23806,9 +23765,6 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
 }
 
 [data-theme="dark"].butterflai-clean-ui,
-[data-theme="ember"].butterflai-clean-ui,
-[data-theme="dracula"].butterflai-clean-ui,
-[data-theme="monokai"].butterflai-clean-ui {
   --bf-glow: rgba(124, 92, 230, 0.35);
   --bf-ambient-shadow: 0 16px 44px -10px rgba(0, 0, 0, 0.6), 0 0 24px rgba(124, 92, 230, 0.12);
   --bf-hover-shadow: 0 22px 55px -8px rgba(0, 0, 0, 0.7), 0 0 32px rgba(124, 92, 230, 0.22);
@@ -24426,11 +24382,8 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
 
 .dark .pdf-text-layer ::selection,
 [data-theme="dark"] .pdf-text-layer ::selection,
-[data-theme="monokai"] .pdf-text-layer ::selection,
-[data-theme="dracula"] .pdf-text-layer ::selection,
 .dark .textLayer ::selection,
 [data-theme="dark"] .textLayer ::selection,
-[data-theme="monokai"] .textLayer ::selection,
 [data-theme="dracula"] .textLayer ::selection {
   background: rgba(59, 130, 246, 0.45) !important;
   color: transparent !important;
@@ -24900,7 +24853,6 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
 /* Dark Theme Support */
 .dark .socratic-card-container,
 [data-theme="dark"] .socratic-card-container,
-[data-theme="midnight"] .socratic-card-container,
 [data-theme="dracula"] .socratic-card-container {
   background: rgba(15, 23, 42, 0.95) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
@@ -25407,12 +25359,7 @@ ${bodyText}
         setTheme(next);
         const nameMap = {
           "dark": "🌙 PapeRuss Dark",
-          "light": "☀️ PapeRuss Light",
-          "ember": "🔥 Ember Theme",
-          "blueprint": "📐 Blueprint",
-          "solarized-light": "🌅 Solarized Light",
-          "nord": "❄️ Nord",
-          "rose-pine": "🌸 Rose Pine"
+          "light": "☀️ PapeRuss Light"
         };
         toast?.(`Theme: ${nameMap[next] || next}`);
       };
@@ -73730,12 +73677,7 @@ body[data-grove-starter="midnight-dispatch"] .grove-blog-card{background:#151a2d
           "canopy": "forest canopy green nature organic",
           "paper": "soft off-white paper texture warm cream",
           "ink": "deep navy blue ink wash editorial",
-          "ember": "warm amber rust fire glow embers",
-          "blueprint": "technical blueprint dark navy grid lines",
-          "nord": "arctic snowy tundra cool blues",
-          "rose-pine": "dusky rose mauve twilight floral",
-          "solarized-light": "warm amber parchment desert sand",
-          "minimal": "clean white minimal scandinavian"
+                                                            "minimal": "clean white minimal scandinavian"
         };
         themeHint = themeHints[themeId] || themeHints["canopy"];
       } catch(e){}
