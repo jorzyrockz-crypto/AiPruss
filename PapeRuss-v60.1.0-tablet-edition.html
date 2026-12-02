@@ -24,7 +24,12 @@
   <!-- UI Font Optimization: Non-blocking Inter with system fallback -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <!-- Non-blocking: a render-blocking font stylesheet leaves the app blank
+       until it resolves, which it never does when Google Fonts is
+       unreachable. The app already ships font fallbacks, so paint first
+       and upgrade the typeface when it arrives. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+        media="print" onload="this.media='all';this.onload=null">
 
   <!-- Embedded Screen Stylesheet -->
   
