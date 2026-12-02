@@ -41488,3 +41488,109 @@ body.dark .butterflai-header-avatar .butterflai-avatar-icon,
   background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 10%, transparent) !important;
   color: inherit !important;
 }
+/* ==========================================================================
+   v61.5.0 · COMPANION FLIGHT — fly to the butterfly you're typing at
+   The living companion leaves its parked corner while you type, hovers beside
+   the nearest ButterflAI static mascot, and glides home after you pause.
+   Everything here is additive: the parked companion keeps its original
+   resting transition and the rules only apply while .is-flying is present, so
+   dragging, the radial wheel and the notification hub are unaffected.
+   ========================================================================== */
+
+:root {
+  /* Keep in sync with ButterflaiFlight.travelMs in bundle-13.js. */
+  --bf-flight-travel-ms: 560ms;
+  --bf-flight-ease: cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+
+/* The in-transit sprite: a bare butterfly that follows the flight arc. */
+#paperussButterflaiFlight {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 58px !important;
+  height: 58px !important;
+  z-index: 2147483639 !important;
+  pointer-events: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  will-change: transform;
+  filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--bf-accent, #7c5ce6) 38%, transparent)) !important;
+}
+#paperussButterflaiFlight svg.butterflai-icon {
+  width: 30px !important;
+  height: 30px !important;
+  stroke: none !important;
+  animation: butterflaiFlightFlap 0.22s ease-in-out infinite alternate;
+}
+/* In transit the wings beat fast; on arrival they settle into the idle bob. */
+@keyframes butterflaiFlightFlap {
+  from { transform: scaleX(1) translateY(0); }
+  to   { transform: scaleX(0.76) translateY(-2px); }
+}
+
+/* The companion itself: transition only while travelling, so a drag stays 1:1. */
+#paperussButterflaiCompanion.is-flying {
+  transition:
+    left var(--bf-flight-travel-ms) var(--bf-flight-ease),
+    top var(--bf-flight-travel-ms) var(--bf-flight-ease),
+    filter 0.2s ease !important;
+}
+
+/* Hovering beside the mascot: leaning in, breathing, wings slowed. */
+#paperussButterflaiCompanion.is-flying.is-hovering .butterflai-flight-body {
+  animation: butterflaiHoverBob 2.2s ease-in-out infinite alternate !important;
+  border-color: color-mix(in srgb, var(--bf-accent, #7c5ce6) 62%, transparent) !important;
+  box-shadow:
+    0 6px 18px color-mix(in srgb, var(--bf-accent, #7c5ce6) 30%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--bf-accent, #7c5ce6) 10%, transparent) !important;
+}
+#paperussButterflaiCompanion.is-flying.is-hovering .b-wing-left {
+  transform-origin: 60% 55% !important;
+  animation: butterflaiWingLeanL 1.1s ease-in-out infinite alternate !important;
+}
+#paperussButterflaiCompanion.is-flying.is-hovering .b-wing-right {
+  transform-origin: 40% 55% !important;
+  animation: butterflaiWingLeanR 1.1s ease-in-out infinite alternate !important;
+}
+@keyframes butterflaiHoverBob {
+  from { transform: translateY(0) rotate(-2deg); }
+  to   { transform: translateY(-5px) rotate(2deg); }
+}
+@keyframes butterflaiWingLeanL {
+  from { transform: rotate(0deg) scaleY(1); }
+  to   { transform: rotate(-7deg) scaleY(0.86); }
+}
+@keyframes butterflaiWingLeanR {
+  from { transform: rotate(0deg) scaleY(1); }
+  to   { transform: rotate(7deg) scaleY(0.86); }
+}
+
+/* The mascot being visited leans back toward the companion. */
+.paperuss-ai-drawer .butterflai-header-avatar svg.butterflai-icon,
+.paperuss-ai-empty-mascot svg.butterflai-icon {
+  transition: transform 0.3s var(--bf-flight-ease);
+}
+body.butterflai-companion-near .paperuss-ai-drawer .butterflai-header-avatar {
+  transform: scale(1.06) !important;
+}
+
+/* Reduced motion: never travel, never animate. The mood still changes. */
+@media (prefers-reduced-motion: reduce) {
+  #paperussButterflaiFlight { display: none !important; }
+  #paperussButterflaiCompanion.is-flying,
+  #paperussButterflaiCompanion.is-flying.is-hovering .butterflai-flight-body,
+  #paperussButterflaiCompanion.is-flying.is-hovering .b-wing-left,
+  #paperussButterflaiCompanion.is-flying.is-hovering .b-wing-right {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Zen mode parks the companion deliberately — never let it fly there. */
+body.paperuss-zen-mode #paperussButterflaiCompanion.is-flying,
+body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
+  transition: none !important;
+  animation: none !important;
+}

@@ -5411,6 +5411,342 @@
     }
   }
 
+  // ========================================================================
+  // BUTTERFLAI COMPANION FLIGHT (v61.5.0)
+  // While you type, the living companion flies from its parked corner to the
+  // ButterflAI butterfly nearest your attention, hovers there while you keep
+  // typing, then glides home once you pause.
+  //
+  // Non-destructive by design: flight is a class + transform on the existing
+  // companion node, never a re-parent or re-create, so dragging, the radial
+  // wheel, the notification hub and drag-to-canvas all keep working. Any user
+  // interaction cancels the flight immediately.
+  // ========================================================================
+  const ButterflaiFlight = (() => {
+    const FLIGHT_CLASS = "is-flying";
+    const CRAFT_ID = "paperussButterflaiFlight";
+    const DEFAULTS = {
+      typingIdleMs: 350,   // treat a pause this long as "typed something"
+      stayMs: 2000,        // hover this long after the last keystroke, then go home
+      travelMs: 560,       // must match --bf-flight-travel-ms in CSS
+      sayCooldownMs: 9000, // don't natter on every single pause
+    };
+    let settings = { ...DEFAULTS };
+    let parked = null;        // { left, top } the companion should return to
+    let target = null;        // element we are currently hovering by
+    let phase = "idle";       // idle | outbound | hovering | returning
+    let typeTimer = null;
+    let stayTimer = null;
+    let rafId = null;
+    let lastSay = 0;
+    let reduced = false;
+
+    const comp = () => document.getElementById("paperussButterflaiCompanion");
+    const now = () => (window.performance?.now?.() ?? Date.now());
+
+    function prefersReduced() {
+      try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+      catch (_) { return false; }
+    }
+
+    function companionParked() {
+      const el = comp();
+      if (!el) return false;
+      return !el.classList.contains("dragging") && !el.classList.contains(FLIGHT_CLASS);
+    }
+
+    // Remember the corner without touching inline styles: measure on the way out.
+    function park() {
+      const el = comp();
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      parked = { left: r.left, top: r.top };
+    }
+
+    // The mascot art is decorative, so the <svg> itself carries aria-hidden.
+    // Only *ancestors* can tell us the surface is closed, hence parentElement.
+    function hiddenByAncestor(el) {
+      let n = el?.parentElement;
+      while (n && n !== document.documentElement) {
+        if (n.getAttribute?.("aria-hidden") === "true") return true;
+        if (n.hasAttribute?.("inert")) return true;
+        n = n.parentElement;
+      }
+      return false;
+    }
+
+    function visible(el) {
+      if (!el || !el.isConnected) return false;
+      if (hiddenByAncestor(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+
+    // The butterfly the user is most plausibly attending to right now.
+    function resolveTarget() {
+      const drawer = document.getElementById("paperussAiDrawer");
+      const drawerOpen = !!drawer && drawer.classList.contains("open") &&
+        drawer.getAttribute("aria-hidden") !== "true" && !drawer.hasAttribute("inert");
+
+      // 1. The inline edit bar's own mascot, when editing text in place.
+      const bar = document.getElementById("paperussFloatingAiBar");
+      if (visible(bar)) {
+        const mark = bar.querySelector(".floating-ai-composer-mode .butterflai-icon, .butterflai-icon");
+        if (visible(mark)) return mark;
+      }
+
+      if (!drawerOpen) return null;
+
+      // 2. The drawer hero, but only while the empty state is actually showing.
+      const hero = drawer.querySelector(".paperuss-ai-empty-mascot svg.butterflai-icon");
+      if (visible(hero)) return hero;
+
+      // 3. Otherwise the header chip — always on screen while the drawer is open.
+      const head = drawer.querySelector(".butterflai-header-avatar svg.butterflai-icon");
+      if (visible(head)) return head;
+      return null;
+    }
+
+    // Where the companion should sit relative to the target: above and beside,
+    // clamped to the viewport so it never flies off a tablet edge.
+    function slotFor(el) {
+      const r = el.getBoundingClientRect();
+      const size = comp()?.getBoundingClientRect().width || 58;
+      const pad = 10;
+      const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 768;
+      let left = r.right - size * 0.34;
+      let top = r.top - size * 0.82;
+      if (left + size > vw - pad) left = r.left - size * 0.72;
+      left = Math.max(pad, Math.min(vw - size - pad, left));
+      top = Math.max(pad, Math.min(vh - size - pad, top));
+      return { left, top };
+    }
+
+    function sprite() {
+      const el = document.createElement("div");
+      el.id = CRAFT_ID;
+      el.setAttribute("aria-hidden", "true");
+      el.innerHTML = (typeof window.butterflaiMascotSvg === "function")
+        ? window.butterflaiMascotSvg(28)
+        : "";
+      document.body.appendChild(el);
+      return el;
+    }
+
+    // Bezier-ish arc: control point lifted above the midpoint so it banks in.
+    function bezier(from, to, t) {
+      const lift = Math.min(140, Math.max(40, Math.abs(to.left - from.left) * 0.28));
+      const cx = (from.left + to.left) / 2;
+      const cy = Math.min(from.top, to.top) - lift;
+      const u = 1 - t;
+      return {
+        left: u * u * from.left + 2 * u * t * cx + t * t * to.left,
+        top: u * u * from.top + 2 * u * t * cy + t * t * to.top,
+      };
+    }
+
+    function clearTimers() {
+      if (typeTimer) { clearTimeout(typeTimer); typeTimer = null; }
+      if (stayTimer) { clearTimeout(stayTimer); stayTimer = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      document.getElementById(CRAFT_ID)?.remove();
+    }
+
+    // Flight hides the real node and lets the sprite carry the silhouette, so
+    // every exit path has to put it back.
+    function reveal(el) {
+      if (!el) return;
+      el.style.opacity = "";
+      el.style.pointerEvents = "";
+    }
+
+    function goHome() {
+      const el = comp();
+      clearTimers();
+      if (!el) { phase = "idle"; target = null; return; }
+      phase = "returning";
+      el.classList.remove(FLIGHT_CLASS, "is-hovering");
+      el.style.transition = "";
+      el.style.transform = "";
+      reveal(el);
+      target = null;
+      if (typeof ButterflaiEmotion !== "undefined" && ButterflaiEmotion.current === "inspired") {
+        ButterflaiEmotion.set("peaceful", 600);
+      }
+      const settle = () => {
+        el.style.transition = "";
+        phase = "idle";
+        parked = null;
+      };
+      if (prefersReduced()) settle();
+      else setTimeout(settle, settings.travelMs + 60);
+    }
+
+    function cancel() {
+      clearTimers();
+      const el = comp();
+      if (el) {
+        el.classList.remove(FLIGHT_CLASS, "is-hovering");
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.left = "";
+        el.style.top = "";
+        reveal(el);
+      }
+      phase = "idle";
+      target = null;
+      parked = null;
+    }
+
+    // Fly to the current target. Returns true if a flight started.
+    function dispatch(el) {
+      if (!el) return false;
+      if (phase === "outbound" || phase === "hovering") {
+        // Already visiting: just extend the stay and keep following the target
+        // if the hero gave way to the header chip.
+        if (target !== el && phase === "hovering") { return start(el); }
+        return true;
+      }
+      return start(el);
+    }
+
+    function start(el) {
+      const c = comp();
+      if (!c || !visible(el)) return false;
+      if (prefersReduced()) {
+        // No travel: acknowledge with mood only.
+        phase = "hovering";
+        target = el;
+        if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion.set("inspired", 2600);
+        scheduleHome();
+        return true;
+      }
+      park();
+      const from = parked;
+      const to = slotFor(el);
+      clearTimers();
+      const craft = sprite();
+      phase = "outbound";
+      target = el;
+      c.style.transition = "none";
+      c.style.opacity = "0";     // the sprite carries the silhouette in transit
+      c.style.pointerEvents = "none";
+
+      const finish = () => {
+        if (phase !== "outbound") return;
+        // Land the real companion exactly where the sprite ended.
+        c.style.transition = "none";
+        c.style.left = Math.round(to.left) + "px";
+        c.style.top = Math.round(to.top) + "px";
+        c.style.right = "auto";
+        c.style.bottom = "auto";
+        c.style.transform = "";
+        c.style.opacity = "";
+        c.style.pointerEvents = "";
+        c.classList.add(FLIGHT_CLASS, "is-hovering");
+        void c.offsetWidth;         // commit before re-enabling transitions
+        c.style.transition = "";
+        phase = "hovering";
+        spawnCompanionSparkles(to.left + 20, to.top + 20);
+        if (typeof ButterflaiEmotion !== "undefined") ButterflaiEmotion.set("inspired", settings.stayMs + 400);
+        maybeSay();
+        scheduleHome();
+      };
+
+      // Sprite flies the arc; the real node is revealed on arrival.
+      if (craft) {
+        const startAt = { left: from.left, top: from.top };
+        craft.style.transform = `translate3d(${startAt.left}px, ${startAt.top}px, 0)`;
+        const t0 = now();
+        const dur = Math.max(220, settings.travelMs);
+        const step = () => {
+          const t = Math.min(1, (now() - t0) / dur);
+          const e = 1 - Math.pow(1 - t, 3);
+          const p = bezier(startAt, to, e);
+          craft.style.transform = `translate3d(${p.left}px, ${p.top}px, 0)`;
+          if (t < 1) { rafId = requestAnimationFrame(step); }
+          else { craft.remove(); rafId = null; finish(); }
+        };
+        // The real node must stay hidden until the sprite lands.
+        rafId = requestAnimationFrame(step);
+      } else {
+        finish();
+      }
+      return true;
+    }
+
+    function maybeSay() {
+      if (typeof ButterflaiEmotion === "undefined" || typeof ButterflaiEmotion.say !== "function") return;
+      if (now() - lastSay < settings.sayCooldownMs) return;
+      lastSay = now();
+      ButterflaiEmotion.say("Right here with you ✍️", 1800);
+    }
+
+    function scheduleHome() {
+      if (stayTimer) clearTimeout(stayTimer);
+      stayTimer = setTimeout(() => { stayTimer = null; goHome(); }, settings.stayMs);
+    }
+
+    // Called on every keystroke in a ButterflAI typing surface.
+    function noteTyping() {
+      if (phase === "outbound" || phase === "returning") return;
+      const el = resolveTarget();
+      if (!el) { if (phase === "hovering") goHome(); return; }
+      dispatch(el);
+      // While hovering, each keystroke pushes the departure back.
+      if (phase === "hovering") scheduleHome();
+    }
+
+    function onInput(e) {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const isDrawerPrompt = !!t.closest("#paperussAiPrompt");
+      const isInlineInput = !!t.closest("#paperussFloatingAiInput, #paperussFloatingAiBar input, #paperussFloatingAiBar textarea");
+      if (!isDrawerPrompt && !isInlineInput) return;
+      if (prefersReduced()) return;
+      if (typeTimer) clearTimeout(typeTimer);
+      typeTimer = setTimeout(() => { typeTimer = null; noteTyping(); }, settings.typingIdleMs);
+    }
+
+    // Any deliberate interaction wins outright.
+    function onInteract(e) {
+      const c = comp();
+      if (!c) return;
+      if (e.target === c || c.contains(e.target)) cancel();
+    }
+
+    function attach() {
+      if (attach.done) return;
+      attach.done = true;
+      document.addEventListener("input", onInput, true);
+      document.addEventListener("pointerdown", onInteract, true);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && phase !== "idle") cancel();
+      }, true);
+    }
+
+    return {
+      attach,
+      noteTyping,
+      cancel,
+      goHome,
+      // exposed for tests + settings
+      get phase() { return phase; },
+      get target() { return target; },
+      get parked() { return parked ? { ...parked } : null; },
+      resolveTarget,
+      slotFor,
+      configure(opts = {}) {
+        if (typeof opts.stayMs === "number") settings.stayMs = opts.stayMs;
+        if (typeof opts.travelMs === "number") settings.travelMs = opts.travelMs;
+        if (typeof opts.typingIdleMs === "number") settings.typingIdleMs = opts.typingIdleMs;
+      },
+      get settings() { return { ...settings }; },
+    };
+  })();
+  window.butterflaiFlight = ButterflaiFlight;
+
   function ensureCompanion(){
     let comp=document.getElementById("paperussButterflaiCompanion");
     if(comp)return comp;
@@ -5456,6 +5792,8 @@
     document.body.appendChild(comp);
     refreshIcons(comp);
 
+    try { ButterflaiFlight.attach(); } catch(_) {}
+
     // Micro-Petting & Playful Flutter on Hover
     const flightBody = comp.querySelector(".butterflai-flight-body");
     if (flightBody) {
@@ -5468,6 +5806,7 @@
     let isDragging=false,startX=0,startY=0,initialLeft=0,initialTop=0,hasMoved=false;
     comp.addEventListener("pointerdown",e=>{
       if(e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, .butterflai-radial-wheel, button, a")) return;
+      try { ButterflaiFlight.cancel(); } catch(_) {}
       isDragging=true;hasMoved=false;
       startX=e.clientX;startY=e.clientY;
       const rect=comp.getBoundingClientRect();
@@ -9623,6 +9962,7 @@
       d._butterflaiSplitLayout?.stopResize();
       while (d._butterflaiDismissTransient?.(false)) {}
       closeButterflaiMessageMenus(d);
+      try { window.butterflaiFlight?.goHome?.(); } catch(_) {}
       d.classList.remove("open", "expanded");
       d.setAttribute("aria-hidden", "true");
       d.setAttribute("inert", "");
