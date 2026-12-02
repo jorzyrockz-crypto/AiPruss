@@ -1,0 +1,84 @@
+<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8">
+<style>
+:root{--surface:#FFFFFF;--fg:#0F172A;--fg-muted:#64748b;--line:;--accent:#2D6A4F;--border:#E2E8F0;--canvas:#F8FAFC; --bf-accent:#2D6A4F; --bf-surface:#FFFFFF; --bf-fg:#0F172A;
+ --bf-fg-muted:#64748b; --bf-line:#E2E8F0;
+ --bf-hover:color-mix(in srgb,var(--fg) 6%,var(--surface));
+ --bf-primary-bg:color-mix(in srgb,var(--accent) 58%,var(--fg));
+ --bf-primary-bg-hover:color-mix(in srgb,var(--accent) 44%,var(--fg));
+ --bf-primary-fg:#fff; --bf-ink:color-mix(in srgb,var(--accent) 52%,var(--fg));}
+body{margin:0;padding:28px;background:#eef1ee;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:#6b7280;margin:0 0 10px}
+.wrap{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.col{width:430px}
+.card{border:1px solid rgba(0,0,0,.12);border-radius:15px;background:var(--surface);box-shadow:0 8px 22px rgba(45,40,61,.07)}
+textarea{display:block;width:100%;border:0;outline:0;background:transparent;resize:none;font:13px/1.5 inherit;box-sizing:border-box}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tools{display:flex;align-items:center;gap:2px;flex:1 1 auto;min-width:0}
+.btns{display:flex;align-items:center;gap:2px}
+button{font:inherit;cursor:pointer}
+/* BEFORE */
+.before textarea{padding:11px 12px 6px;min-height:52px}
+.before .meta{padding:4px 7px 7px 11px;margin-top:4px;padding-top:4px}
+.before .pill{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;color:#64748b;
+  background:#f8fafc;padding:3px 7px;border-radius:999px;border:1px solid #e2e8f0}
+.before .cmd{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;
+  padding:5px 8px;font-size:11px;color:#475569}
+.before .cmd kbd{font-size:9px;border:1px solid #e2e8f0;border-radius:4px;padding:0 3px;color:#94a3b8}
+.before .icon{width:26px;height:26px;border:0;background:transparent;color:#94a3b8;display:grid;place-items:center;border-radius:6px}
+.before .send{width:28px;height:28px;border:0;border-radius:10px;background:linear-gradient(135deg,#7658df,#8b63dc);color:#fff;display:grid;place-items:center}
+/* AFTER */
+.after textarea{padding:10px 12px 4px;min-height:23px}
+.after .meta{padding:0 8px 8px 8px;min-height:34px}
+.after .tool{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid transparent;
+  border-radius:9px;background:transparent;color:var(--bf-fg-muted)}
+.after .pill{display:inline-flex;align-items:center;gap:5px;max-width:132px;min-width:0;margin-left:2px;padding:4px 7px;
+  border:1px solid transparent;border-radius:999px;background:transparent;color:var(--bf-fg-muted);font-size:10.5px;font-weight:600}
+.after .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.after .dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bf-ink);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--bf-accent) 16%,transparent)}
+.after .icon{width:26px;height:26px;border:1px solid transparent;background:transparent;color:var(--bf-fg-muted);
+  display:grid;place-items:center;border-radius:8px}
+.after .send{width:30px;height:30px;margin-left:2px;border:0;border-radius:10px;background:var(--bf-primary-bg);
+  color:var(--bf-primary-fg);display:grid;place-items:center;box-shadow:0 2px 8px -2px rgba(0,0,0,.25)}
+svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.meta-foot{margin-top:8px;font-size:11px;color:#6b7280}
+</style></head><body>
+<div class="wrap">
+ <div class="col"><h2>Before — 2 rows of chrome</h2>
+  <div class="card before">
+   <textarea placeholder="Ask ButterflAI, paste screenshot (Ctrl+V), or / for actions..."></textarea>
+   <div class="meta">
+     <div style="display:flex;align-items:center;gap:6px">
+       <div class="pill"><span style="width:6px;height:6px;border-radius:50%;background:#10b981"></span><span>Groq (120B)</span></div>
+       <button class="icon"><svg><path d="M21.4 11.05 12.25 20.2a6 6 0 0 1-8.49-8.49l8.57-8.57a4 4 0 1 1 5.66 5.66l-8.58 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+       <button class="cmd"><svg><path d="m12 3 1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/></svg><span>Actions</span><kbd>/</kbd></button>
+     </div>
+     <div class="btns">
+       <button class="icon"><svg><path d="M12 5v14M5 12h14"/></svg></button>
+       <button class="icon"><svg><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4L13 5l6 6-10.3 10.3a1 1 0 0 1-1.4 0Z"/></svg></button>
+       <button class="send"><svg><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+     </div>
+   </div>
+   <div class="meta-foot">meta row ≈ 42px tall · tool row ≈ 160px wide</div>
+  </div>
+ </div>
+ <div class="col"><h2>After — one tool row, one send</h2>
+  <div class="card after">
+   <textarea placeholder="Ask anything, or type / for actions"></textarea>
+   <div class="meta">
+     <div class="tools">
+       <button class="tool"><svg><path d="M21.4 11.05 12.25 20.2a6 6 0 0 1-8.49-8.49l8.57-8.57a4 4 0 1 1 5.66 5.66l-8.58 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+       <button class="tool"><svg><path d="m12 3 1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/></svg></button>
+       <div class="pill"><span class="dot"></span><span class="name">Groq (120B)</span></div>
+     </div>
+     <div class="btns">
+       <button class="icon"><svg><path d="M12 5v14M5 12h14"/></svg></button>
+       <button class="icon"><svg><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4L13 5l6 6-10.3 10.3a1 1 0 0 1-1.4 0Z"/></svg></button>
+       <button class="send"><svg><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+     </div>
+   </div>
+   <div class="meta-foot">meta row ≈ 38px tall · tool row ≈ 84px wide · Send is the only fill</div>
+  </div>
+ </div>
+</div>
+</body></html>
