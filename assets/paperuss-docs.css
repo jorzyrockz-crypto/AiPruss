@@ -21269,7 +21269,6 @@ body.paperuss-ai-split-view #app {
   margin-right: 0 !important;
   transition: none !important;
 }
-body.paperuss-ai-open #app,
 body.paperuss-ai-split-view #app {
   width: calc(100vw - var(--paperuss-ai-split-width, 420px)) !important;
   max-width: calc(100vw - var(--paperuss-ai-split-width, 420px)) !important;
@@ -26418,12 +26417,12 @@ body.paperuss-ai-open .zen-floating-hud,
 body:has(#paperussAiDrawer.open) .zen-floating-hud,
 body:has(.paperuss-ai-drawer.open) .zen-floating-hud,
 body.paperuss-ai-split-view .zen-floating-hud {
-  right: calc(var(--paperuss-ai-split-width, 420px) + 20px) !important;
+  right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
 }
 body.paperuss-ai-open .cw-ribbon-third-row.show,
 body:has(#paperussAiDrawer.open) .cw-ribbon-third-row.show,
 body.paperuss-ai-split-view .cw-ribbon-third-row.show {
-  right: calc(var(--paperuss-ai-split-width, 420px) + 20px) !important;
+  right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
 }
 /* 3. Document Title & Navigation Button (Never Wraps Chevron) */
 .zen-hud-title-btn,
@@ -29201,7 +29200,7 @@ body.paperuss-ai-split-view .zen-note-preview-popover,
 body.paperuss-zen-mode.paperuss-ai-open .butterflai-notification-hub,
 body.paperuss-zen-mode:has(#paperussAiDrawer.open) .butterflai-notification-hub,
 body.paperuss-zen-mode.paperuss-ai-split-view .butterflai-notification-hub {
-  right: calc(var(--paperuss-ai-split-width, 420px) + 20px) !important;
+  right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
 }
 /* 5. Smooth Dropdown Slide Animation */
 @keyframes zenDropdownSlide {
@@ -31868,7 +31867,6 @@ body.dark .butterflai-action-dropdown {
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
 }
-.butterflai-action-more-wrap:hover .butterflai-action-dropdown,
 .butterflai-action-more-wrap.open .butterflai-action-dropdown {
   display: flex !important;
 }
@@ -38530,26 +38528,16 @@ html:not([data-theme="dark"]):is([data-workspace-theme="redwood"],[data-workspac
   #editorFooter {
     transition: padding-right 220ms cubic-bezier(.22, 1, .36, 1) !important;
   }
-  body.paperuss-ai-open #editorScrollContainer,
-  body:has(#paperussAiDrawer.open) #editorScrollContainer,
-  body.paperuss-ai-split-view #editorScrollContainer {
-    padding-right: var(--paperuss-ai-split-width, 420px) !important;
-  }
-  body.paperuss-ai-open #editorFooter,
-  body:has(#paperussAiDrawer.open) #editorFooter,
-  body.paperuss-ai-split-view #editorFooter {
-    padding-right: calc(var(--paperuss-ai-split-width, 420px) + 14px) !important;
-  }
   body:has(#paperussAiDrawer.open) #paperussMiniPlayer,
   body:has(#paperussAiDrawer.open) #zenAudioSubMenu.show,
   body:has(#paperussAiDrawer.open) #zenSanctuarySubMenu.show,
   body:has(#paperussAiDrawer.open) #zenStyleSubMenu.show {
-    right: calc(var(--paperuss-ai-split-width, 420px) + 20px) !important;
+    right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
     transition: right 220ms cubic-bezier(.22, 1, .36, 1) !important;
   }
   body:has(#paperussAiDrawer.open) #paperussPageSetupOverlay,
   body:has(#paperussAiDrawer.open) #paperussZenControlsOverlay {
-    padding-right: calc(var(--paperuss-ai-split-width, 420px) + 20px) !important;
+    padding-right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
   }
 }
 
@@ -39133,19 +39121,6 @@ body.paperuss-tablet-mode.tablet-portrait .note-list.tablet-open {
   transform: translateX(0) !important;
 }
 
-/* Portrait ButterflAI Drawer as Non-Squishing Overlay */
-@media (max-width: 960px) {
-  body.paperuss-ai-open #editorScrollContainer,
-  body:has(#paperussAiDrawer.open) #editorScrollContainer,
-  body.paperuss-ai-split-view #editorScrollContainer {
-    padding-right: 0 !important;
-  }
-  #paperussAiDrawer.open {
-    width: min(420px, 94vw) !important;
-    max-width: 94vw !important;
-  }
-}
-
 /* Status Bar (#editorFooter) */
 body.paperuss-tablet-mode #editorFooter {
   min-height: var(--tablet-footer-h) !important;
@@ -39407,4 +39382,312 @@ html[data-theme="dark"] .page-content-slot ::selection {
   .paperuss-floating-ai-bar .floating-ai-toolbar-strip {
     flex-wrap: wrap !important;
   }
+}
+
+
+/* ButterflAI conversation action bar: visible tooltips and usable menus. */
+body.paperuss-ai-open #paperussTooltip {
+  z-index: 100000 !important;
+}
+/* Don't let temporary toast overlays cover or intercept an open response menu. */
+body.paperuss-ai-open:has(#paperussAiDrawer .butterflai-action-more-wrap.open) #toast-container {
+  z-index: 99998 !important;
+}
+.butterflai-action-bar {
+  gap: 3px !important;
+  flex-wrap: wrap !important;
+}
+@media (max-width: 360px) {
+  #paperussAiDrawer.open {
+    min-width: 0 !important;
+    /* The message list scrolls; the drawer itself must not pan sideways. */
+    overflow: clip !important;
+  }
+}
+#paperussAiMessages .paperuss-ai-msg.butterflai-menu-open {
+  content-visibility: visible !important;
+  position: relative !important;
+  z-index: 5 !important;
+}
+.butterflai-action-bar.butterflai-menu-open {
+  position: relative !important;
+  z-index: 5 !important;
+  opacity: 1 !important;
+}
+.butterflai-action-btn {
+  width: 30px !important;
+  height: 30px !important;
+  flex: 0 0 30px !important;
+}
+.butterflai-action-btn:focus-visible,
+.butterflai-dropdown-item:focus-visible {
+  outline: 2px solid var(--accent, #7c5ce6) !important;
+  outline-offset: 2px !important;
+}
+.butterflai-action-btn.copied {
+  color: #15803d !important;
+  background: rgba(22, 163, 74, 0.1) !important;
+}
+[data-theme="dark"] .butterflai-action-btn.copied,
+body.dark .butterflai-action-btn.copied {
+  color: #4ade80 !important;
+  background: rgba(74, 222, 128, 0.14) !important;
+}
+.butterflai-action-dropdown {
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+.butterflai-action-more-wrap.opens-up .butterflai-action-dropdown {
+  top: auto !important;
+  bottom: calc(100% + 4px) !important;
+}
+.butterflai-action-more-wrap.align-right .butterflai-action-dropdown {
+  left: auto !important;
+  right: 0 !important;
+}
+@media (pointer: coarse) {
+  .butterflai-action-btn {
+    width: 44px !important;
+    height: 44px !important;
+    flex-basis: 44px !important;
+  }
+  .butterflai-action-btn svg,
+  .butterflai-action-btn i {
+    width: 16px !important;
+    height: 16px !important;
+  }
+  .butterflai-dropdown-item {
+    min-height: 44px !important;
+  }
+}
+
+
+/* ButterflAI drawer layout: floating by default, docked only in split view. */
+body.paperuss-ai-open {
+  --paperuss-ai-occupied-width: min(436px, calc(100vw - 16px));
+}
+body.paperuss-ai-open #app {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-right: 0 !important;
+}
+body.paperuss-ai-open.paperuss-ai-split-view {
+  /* CSS also clamps immediately while the window resize event is pending. */
+  --paperuss-ai-effective-width: clamp(320px, var(--paperuss-ai-split-width, 420px), min(850px, calc(100vw - 520px)));
+  --paperuss-ai-occupied-width: var(--paperuss-ai-effective-width);
+}
+body.paperuss-ai-open.paperuss-ai-split-view #app {
+  width: calc(100% - var(--paperuss-ai-effective-width)) !important;
+  max-width: calc(100% - var(--paperuss-ai-effective-width)) !important;
+  margin-right: var(--paperuss-ai-effective-width) !important;
+}
+#paperussAiDrawer,
+#paperussAiDrawer.open {
+  left: auto !important;
+  right: 16px !important;
+  top: auto !important;
+  bottom: 16px !important;
+  width: min(420px, calc(100vw - 32px)) !important;
+  min-width: 0 !important;
+  max-width: calc(100vw - 32px) !important;
+  height: min(680px, calc(100vh - 32px)) !important;
+  height: min(680px, calc(100dvh - 32px)) !important;
+  min-height: 0 !important;
+  max-height: calc(100vh - 32px) !important;
+  max-height: calc(100dvh - 32px) !important;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.10) !important;
+  overflow: hidden !important;
+  /* Unlike hidden, clip cannot be panned when an offscreen control receives focus. */
+  overflow: clip !important;
+}
+#paperussAiDrawer.open.expanded {
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: min(720px, 100vw) !important;
+  max-width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  border: 0 !important;
+  border-left: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.22)) !important;
+  border-radius: 0 !important;
+  box-shadow: -4px 0 28px rgba(0, 0, 0, 0.10) !important;
+}
+@media (min-width: 961px) {
+  #paperussAiDrawer.open.expanded {
+    width: var(--paperuss-ai-effective-width, 420px) !important;
+  }
+}
+/* Avoid a transient squeezed workspace during an orientation/breakpoint change. */
+@media (max-width: 960px) {
+  body.paperuss-ai-open.paperuss-ai-split-view #app {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-right: 0 !important;
+  }
+}
+@media (max-width: 600px) {
+  body.paperuss-ai-open {
+    --paperuss-ai-occupied-width: min(428px, calc(100vw - 8px));
+  }
+  #paperussAiDrawer,
+  #paperussAiDrawer.open {
+    right: 8px !important;
+    bottom: 8px !important;
+    width: min(420px, calc(100vw - 16px)) !important;
+    max-width: calc(100vw - 16px) !important;
+    height: min(640px, calc(100vh - 16px)) !important;
+    height: min(640px, calc(100dvh - 16px)) !important;
+    max-height: calc(100vh - 16px) !important;
+    max-height: calc(100dvh - 16px) !important;
+  }
+  #paperussAiDrawer.open.expanded {
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100vh !important;
+    max-height: 100dvh !important;
+  }
+  body.paperuss-ai-open #paperussButterflaiCompanion {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+/* A physical Print sheet must retain its page geometry. Allow horizontal
+   panning instead of clipping it when the split workspace is narrower. */
+body.paperuss-ai-open.paperuss-ai-split-view #editor.layout-print #editorScrollContainer {
+  overflow-x: auto !important;
+  touch-action: pan-x pan-y pinch-zoom !important;
+  scrollbar-width: thin;
+}
+/* Some mobile browsers resize only the visual viewport for the keyboard. */
+body.virtual-keyboard-open #paperussAiDrawer.open:not(.expanded) {
+  bottom: calc(var(--tablet-kb-offset, 0px) + 16px) !important;
+  height: min(680px, max(0px, calc(100vh - var(--tablet-kb-offset, 0px) - 32px))) !important;
+  height: min(680px, max(0px, calc(100dvh - var(--tablet-kb-offset, 0px) - 32px))) !important;
+  max-height: max(0px, calc(100vh - var(--tablet-kb-offset, 0px) - 32px)) !important;
+  max-height: max(0px, calc(100dvh - var(--tablet-kb-offset, 0px) - 32px)) !important;
+}
+body.virtual-keyboard-open #paperussAiDrawer.open.expanded {
+  bottom: var(--tablet-kb-offset, 0px) !important;
+  height: max(0px, calc(100vh - var(--tablet-kb-offset, 0px))) !important;
+  height: max(0px, calc(100dvh - var(--tablet-kb-offset, 0px))) !important;
+  max-height: max(0px, calc(100vh - var(--tablet-kb-offset, 0px))) !important;
+  max-height: max(0px, calc(100dvh - var(--tablet-kb-offset, 0px))) !important;
+}
+@media (max-width: 600px) {
+  body.virtual-keyboard-open #paperussAiDrawer.open:not(.expanded) {
+    bottom: calc(var(--tablet-kb-offset, 0px) + 8px) !important;
+    height: min(640px, max(0px, calc(100vh - var(--tablet-kb-offset, 0px) - 16px))) !important;
+    height: min(640px, max(0px, calc(100dvh - var(--tablet-kb-offset, 0px) - 16px))) !important;
+    max-height: max(0px, calc(100vh - var(--tablet-kb-offset, 0px) - 16px)) !important;
+    max-height: max(0px, calc(100dvh - var(--tablet-kb-offset, 0px) - 16px)) !important;
+  }
+  #paperussAiDrawer.open.expanded .paperuss-ai-composer {
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+#paperussAiDrawer .paperuss-ai-history-popover {
+  box-sizing: border-box !important;
+  width: min(320px, calc(100% - 16px)) !important;
+  right: 8px !important;
+  max-height: min(380px, calc(100vh - 80px)) !important;
+  max-height: min(380px, calc(100dvh - 80px)) !important;
+}
+#paperussAiDrawer .paperuss-ai-messages {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+}
+#paperussAiDrawer .paperuss-ai-head {
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+#paperussAiDrawer .paperuss-ai-brand {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+#paperussAiDrawer .paperuss-ai-title-wrap,
+#paperussAiDrawer .paperuss-ai-context-badge {
+  min-width: 0 !important;
+}
+#paperussAiDrawer .paperuss-ai-head-actions {
+  flex: 0 0 auto !important;
+  gap: 2px !important;
+}
+#paperussAiDrawer [data-ai-expand][aria-pressed="true"] {
+  color: #7c5ce6 !important;
+  background: rgba(124, 92, 230, 0.10) !important;
+}
+#paperussAiDrawer .paperuss-ai-head-btn:focus-visible {
+  outline: 2px solid #7c5ce6 !important;
+  outline-offset: 2px !important;
+}
+@media (max-width: 360px) {
+  #paperussAiDrawer .paperuss-ai-head { padding: 0 8px !important; }
+  #paperussAiDrawer .paperuss-ai-brand { gap: 5px !important; }
+}
+@media (pointer: coarse) and (min-width: 361px) {
+  #paperussAiDrawer .paperuss-ai-head-actions button {
+    width: 40px !important;
+    height: 44px !important;
+  }
+}
+body.paperuss-ai-open #paperussButterflaiCompanion,
+body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+  left: auto !important;
+  right: calc(var(--paperuss-ai-occupied-width, 420px) + 14px) !important;
+}
+#paperussAiSplitResizer {
+  display: none !important;
+  left: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 16px !important;
+  height: auto !important;
+  touch-action: none !important;
+  cursor: col-resize !important;
+  background: transparent !important;
+}
+body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
+  display: block !important;
+}
+@media (max-width: 960px) {
+  body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer { display: none !important; }
+}
+#paperussAiSplitResizer::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 4px;
+  height: 44px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #7c5ce6 42%, var(--border, #cbd5e1));
+  transform: translateY(-50%);
+  transition: background 0.15s ease;
+}
+#paperussAiSplitResizer:hover::after,
+#paperussAiSplitResizer.active::after,
+#paperussAiSplitResizer:focus-visible::after {
+  background: #7c5ce6;
+}
+#paperussAiSplitResizer:focus-visible {
+  outline: 2px solid #7c5ce6 !important;
+  outline-offset: -3px !important;
+}
+@media (pointer: coarse) {
+  #paperussAiSplitResizer { width: 24px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #paperussAiDrawer, #paperussAiSplitResizer::after { transition: none !important; }
 }
