@@ -1736,8 +1736,67 @@
     }
   }
 
-  const defaults={provider:"groq",endpoint:"https://api.groq.com/openai/v1/chat/completions",protocol:"openai-compatible",model:"openai/gpt-oss-120b",apiKey:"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",contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
-  const state={open:false,settings:loadSettings(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
+  // Public provider presets; the owner also intentionally supplies bundled keys below.
+  const PROVIDER_PRESETS = {
+    groq: {label:"Groq", endpoint:"https://api.groq.com/openai/v1/chat/completions", model:"openai/gpt-oss-120b", key:"required"},
+    gemini: {label:"Google Gemini", endpoint:"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", model:"gemini-2.5-flash", key:"required"},
+    openrouter: {label:"OpenRouter", endpoint:"https://openrouter.ai/api/v1/chat/completions", model:"openrouter/free", key:"required"},
+    ovhcloud: {label:"OVHcloud", endpoint:"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model:"Olala-v1.0-mini-7A1B", key:"none"},
+    requesty: {label:"Requesty", endpoint:"https://router.requesty.ai/v1/chat/completions", model:"google/gemma-4-31b-it", key:"required"},
+    cohere: {label:"Cohere", endpoint:"https://api.cohere.ai/compatibility/v1/chat/completions", model:"command-a-03-2025", key:"required"},
+    compatible: {label:"Local / compatible", endpoint:"", model:"llama3.2", key:"optional"},
+    bridge: {label:"Bridge", endpoint:"", model:"", key:"optional"},
+    builtin: {label:"Browser Built-in", endpoint:"", model:"", key:"none"},
+    demo: {label:"Offline Demo", endpoint:"", model:"offline-preview", key:"none"},
+    none: {label:"Off", endpoint:"", model:"", key:"none"}
+  };
+  // These existing keys are intentionally included by the project owner. They
+  // are public in the application source and are only sent to their own hosts.
+  const BUNDLED_PROVIDER_KEYS={
+    groq: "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",
+    openrouter: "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",
+    gemini: "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8",
+  };
+  const BUNDLED_PROVIDER_HOSTS={groq:"api.groq.com",openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com"};
+  const PROVIDER_ENDPOINT_OWNERS={"api.groq.com":"groq","openrouter.ai":"openrouter","generativelanguage.googleapis.com":"gemini",
+    "router.requesty.ai":"requesty","api.cohere.ai":"cohere","oai.endpoints.kepler.ai.cloud.ovh.net":"ovhcloud"};
+  function providerOfEndpoint(endpoint){try{return PROVIDER_ENDPOINT_OWNERS[new URL(endpoint).hostname]||""}catch{return ""}}
+  function bundledProviderKey(settings){
+    const key=BUNDLED_PROVIDER_KEYS[settings.provider],host=BUNDLED_PROVIDER_HOSTS[settings.provider];
+    if(!key||!host)return "";
+    try{
+      const endpoint=new URL(settings.endpoint);
+      return endpoint.protocol==="https:"&&endpoint.hostname===host&&!endpoint.port?key:"";
+    }catch{return ""}
+  }
+  function resolveProviderToken(settings,token){return String(token||"").trim()||bundledProviderKey(settings)}
+  function legacyProviderForKey(saved){
+    const isKeyProvider=id=>!!PROVIDER_PRESETS[id]&&PROVIDER_PRESETS[id].key!=="none";
+    if(isKeyProvider(saved.legacyApiKeyProvider))return saved.legacyApiKeyProvider;
+    if(["compatible","bridge"].includes(saved.provider))return saved.provider;
+    const value=typeof saved.apiKey==="string"?saved.apiKey.trim():"";
+    const bundled=Object.keys(BUNDLED_PROVIDER_KEYS).find(id=>BUNDLED_PROVIDER_KEYS[id]===value);
+    if(bundled)return bundled;
+    if(value.startsWith("gsk_"))return "groq";
+    if(value.startsWith("sk-or-v1-"))return "openrouter";
+    if(value.startsWith("AIzaSy"))return "gemini";
+    const endpointOwner=providerOfEndpoint(saved.endpoint);
+    if(endpointOwner&&endpointOwner!==saved.provider)return "";
+    return isKeyProvider(saved.provider)?saved.provider:"";
+  }
+  const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
+  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
+  let legacyAiEndpointReset=false;
+  const state={open:false,settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
+  // Preserve older shared settings. Map a recognizable key to its own provider
+  // instead of guessing again after the user switches providers.
+  if(state.settings.apiKey&&state.settings.legacyApiKeyProvider){
+    const owner=state.settings.legacyApiKeyProvider,key=state.settings.apiKey;
+    if(key!==BUNDLED_PROVIDER_KEYS[owner]&&!state.sessionTokens[owner]){
+      state.sessionTokens[owner]=key;saveSessionTokens(state.sessionTokens);
+    }
+  }
+  state.sessionToken=resolveProviderToken(state.settings,state.sessionTokens[state.settings.provider]);
   const BUILTIN_PROVIDER="builtin";
 
   const ACTIONS={
@@ -1792,20 +1851,66 @@
     calc_formula:{label:"Explain formula",icon:"sigma",mode:"text",prompt:"Explain the active CalcuLeaf formula step by step in plain language, including what each referenced cell/range contributes. If no formula is supplied, explain the active cell/table context instead."}
   };
 
-    function loadSettings(){
-    try{
-      const saved = JSON.parse(localStorage.getItem(STORE)||"{}");
-      if(!saved.provider || saved.provider==="inferera" || saved.endpoint?.includes("inferera.com") || saved.apiKey?.includes("sk-czlu") || saved.provider==="builtin" || (saved.provider==="gemini" && !saved.apiKey)){
-        const migrated = {...defaults};
-        try{localStorage.setItem(STORE, JSON.stringify(migrated))}catch(e){};
-        return migrated;
-      }
-      return {...defaults, ...saved};
-    }catch(e){
-      return {...defaults};
-    }
-  }
-  function saveSettings(next){state.settings={...defaults,...next};try{localStorage.setItem(STORE,JSON.stringify(state.settings))}catch{};updateStatus();ensureSettingsSection()}
+  function loadSessionTokens(){
+    try{
+      const value=JSON.parse(sessionStorage.getItem(AI_SESSION_KEYS)||"{}");
+      if(!value||typeof value!=="object"||Array.isArray(value))return {};
+      return Object.fromEntries(Object.entries(value).filter(([key,token])=>PROVIDER_PRESETS[key]&&PROVIDER_PRESETS[key].key!=="none"&&typeof token==="string"&&token));
+    }catch{return {}}
+  }
+  function saveSessionTokens(tokens){
+    try{sessionStorage.setItem(AI_SESSION_KEYS,JSON.stringify(tokens))}catch{}
+  }
+  function loadSettings(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(STORE)||"{}");
+      if(!saved||typeof saved!=="object"||Array.isArray(saved))return {...defaults,providerConfigs:{}};
+      let migrate=false;
+      // Keep old saved keys instead of deleting them. Record a stable owner so
+      // changing the selected provider cannot route that key elsewhere.
+      if(typeof saved.apiKey==="string"&&saved.apiKey){
+        const owner=legacyProviderForKey(saved);
+        if(owner&&saved.legacyApiKeyProvider!==owner){saved.legacyApiKeyProvider=owner;migrate=true}
+      }
+      if(!saved.provider||saved.provider==="inferera"||saved.endpoint?.includes("inferera.com")){
+        saved.provider=defaults.provider;
+        saved.endpoint=defaults.endpoint;
+        saved.model=defaults.model;
+        migrate=true;
+      }
+      const preset=PROVIDER_PRESETS[saved.provider];
+      if(preset){
+        if(typeof saved.endpoint!=="string")saved.endpoint=preset.endpoint;
+        if(typeof saved.model!=="string")saved.model=preset.model;
+      }
+      // Previous provider switching could persist a different provider's known
+      // endpoint. Fix that legacy ambiguity before accepting any new key.
+      if(!saved.providerConfigs&&preset){
+        const owner=providerOfEndpoint(saved.endpoint);
+        if(owner&&owner!==saved.provider&&["groq","gemini","openrouter","ovhcloud","requesty","cohere"].includes(saved.provider)){
+          saved.endpoint=preset.endpoint;saved.model=preset.model;legacyAiEndpointReset=true;migrate=true;
+        }else if(saved.provider==="gemini"&&saved.endpoint==="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"){
+          // That was the old UI default even though it always used native Gemini.
+          saved.endpoint=preset.endpoint;migrate=true;
+        }
+      }
+      const configs={};
+      if(saved.providerConfigs&&typeof saved.providerConfigs==="object"){
+        for(const [provider,cfg] of Object.entries(saved.providerConfigs)){
+          if(PROVIDER_PRESETS[provider]&&cfg&&typeof cfg==="object")configs[provider]={endpoint:String(cfg.endpoint||""),model:String(cfg.model||"")};
+        }
+      }
+      saved.providerConfigs=configs;
+      if(migrate)try{localStorage.setItem(STORE,JSON.stringify(saved))}catch{}
+      return {...defaults,...saved,allowFreeFallback:saved.allowFreeFallback===true,providerConfigs:configs};
+    }catch{return {...defaults,providerConfigs:{}}}
+  }
+  function saveSettings(next){
+    state.settings={...defaults,...next};
+    state.sessionToken=resolveProviderToken(state.settings,state.sessionTokens[state.settings.provider]);
+    try{localStorage.setItem(STORE,JSON.stringify(state.settings))}catch{}
+    updateStatus();ensureSettingsSection();
+  }
   function notify(msg,error=false){
     try{
       if(typeof window.toast==="function"){
@@ -2471,189 +2576,60 @@
     }
   }
 
-        async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, onStream, basePromise, inlineOnly}){
-    const { provider, endpoint, model, token } = providerCfg;
-    if (provider === "builtin") {
-      return callBuiltin({ prompt, context, mode, onStream, basePromise });
-    }
-    if (provider === "demo") {
-      return demoResponse(actionId, context);
-    }
-    
-    const controller = new AbortController();
-    state.abort = controller;
-    const history = (state.settings.conversation && !inlineOnly)
-      ? state.messages.slice(-6).filter(m => m.role !== "thinking").map(m => ({ role: m.role, content: m.text }))
-      : [];
-    
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    if (endpoint.includes("openrouter.ai")) {
-      headers["HTTP-Referer"] = "https://paperuss.app";
-      headers["X-Title"] = "PapeRuss AI";
-    }
-    
-    const contextBlock = JSON.stringify(context, null, 2);
-    const body = {
-      model,
-      messages: [
-        { role: "system", content: `${actionSystem(mode)}\n\nPapeRuss context (JSON):\n${contextBlock}` },
-        ...history,
-        { role: "user", content: prompt }
-      ],
-      stream: typeof onStream === "function"
-    };
-
-    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
-    if (!res.ok) {
-      const t = await res.text().catch(() => "");
-      throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
-    }
-
-    const contentType = res.headers.get("content-type") || "";
-    
-    // If it's an SSE stream
-    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let buffer = "";
-      let fullText = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith("data:")) continue;
-          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") break;
-          try {
-            const json = JSON.parse(trimmed.slice(5).trim());
-            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
-            if (chunk) {
-              fullText += chunk;
-              onStream(fullText);
-            }
-          } catch (e) {}
-        }
-      }
-      if (fullText.trim()) return fullText.trim();
-    }
-
-    // Non-stream or regular JSON response
-    const rawData = contentType.includes("json") ? await res.json() : await res.text();
-    const text = extractProviderText(rawData);
-    if (!String(text).trim()) throw new Error("Empty response from AI provider.");
-    return String(text).trim();
-  }
-
-  /* ── ButterflAI Smart Multi-Provider Auto-Switch & Failover Engine (v58.173.0) ── */
-  function getKnownProviders() {
-    return {
-      gemini: {
-        provider: "gemini",
-        label: "Google Gemini (2.5 Flash)",
-        endpoint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-        model: "gemini-2.5-flash",
-        token: (state.settings.apiKey && state.settings.apiKey.startsWith("AIzaSy")) ? state.settings.apiKey : "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8"
-      },
-      groq: {
-        provider: "groq",
-        label: "Groq Cloud (120B)",
-        endpoint: "https://api.groq.com/openai/v1/chat/completions",
-        model: "openai/gpt-oss-120b",
-        token: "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"
-      },
-      openrouter: {
-        provider: "openrouter",
-        label: "OpenRouter (Free Tier)",
-        endpoint: "https://openrouter.ai/api/v1/chat/completions",
-        model: "openrouter/free",
-        token: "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"
-      },
-      compatible: {
-        provider: "compatible",
-        label: "Custom API Endpoint",
-        endpoint: state.settings.endpoint || "http://localhost:11434/v1/chat/completions",
-        model: state.settings.model || "llama3",
-        token: state.settings.apiKey || ""
-      },
-      builtin: {
-        provider: "builtin",
-        label: "Browser Built-in (On-Device)"
-      },
-      demo: {
-        provider: "demo",
-        label: "Demo Offline Generator",
-        endpoint: "",
-        model: "offline-preview",
-        token: ""
-      }
-    };
-  }
-
-  function buildProviderChain() {
-    const known = getKnownProviders();
-    const primary = state.settings.provider || "gemini";
-    const chain = [];
-    const added = new Set();
-
-    function add(key) {
-      if (!added.has(key) && known[key]) {
-        chain.push(known[key]);
-        added.add(key);
-      }
-    }
-
-    if (primary === "groq") {
-      add("groq");
-      add("openrouter");
-      add("gemini");
-      add("compatible");
-      add("demo");
-    } else if (primary === "gemini") {
-      add("groq");
-      add("gemini");
-      add("openrouter");
-      add("compatible");
-      add("demo");
-    } else if (primary === "openrouter") {
-      add("openrouter");
-      add("gemini");
-      add("groq");
-      add("compatible");
-      add("demo");
-    } else if (primary === "builtin") {
-      add("builtin");
-      add("gemini");
-      add("groq");
-      add("openrouter");
-      add("demo");
-    } else if (primary === "compatible") {
-      add("compatible");
-      add("gemini");
-      add("groq");
-      add("openrouter");
-      add("demo");
-    } else if (primary === "demo") {
-      add("demo");
-    } else {
-      chain.push({
-        provider: state.settings.provider,
-        label: state.settings.provider,
-        endpoint: state.settings.endpoint,
-        model: state.settings.model,
-        token: state.sessionToken || state.settings.apiKey
-      });
-      add("gemini");
-      add("groq");
-      add("demo");
-    }
-
-    return chain;
-  }
-
+  /* Only the chosen provider receives its own token. An explicitly opted-in
+     fallback uses OVHcloud anonymously, never another provider's credentials. */
+  function getKnownProviders(settings=state.settings,token=state.sessionToken){
+    const result={};
+    for(const [id,preset] of Object.entries(PROVIDER_PRESETS)){
+      const selected=id===settings.provider;
+      result[id]={provider:id,label:preset.label,endpoint:selected?settings.endpoint:preset.endpoint,model:selected?settings.model:preset.model,
+        token:selected&&preset.key!=="none"?String(token||"").trim():"",requiresKey:preset.key==="required"};
+    }
+    return result;
+  }
+  function buildProviderChain(settings=state.settings,token=state.sessionToken,{singleOnly=false,image=null}={}){
+    const known=getKnownProviders(settings,token);
+    const primary=settings.provider;
+    if(primary==="none"||!primary)return [];
+    const chosen=known[primary]||{provider:primary,label:primary,endpoint:settings.endpoint,model:settings.model,token:String(token||"").trim(),requiresKey:false};
+    const chain=[chosen];
+    if(settings.allowFreeFallback&&!singleOnly&&!image&&!['ovhcloud','demo','none'].includes(primary)){
+      // Fixed anonymous endpoint/model: never reuse custom endpoints or keys here.
+      chain.push({...known.ovhcloud,endpoint:PROVIDER_PRESETS.ovhcloud.endpoint,model:PROVIDER_PRESETS.ovhcloud.model,token:""});
+    }
+    return chain;
+  }
+  async function fetchAiEndpoint(url,options){
+    try{return await fetch(url,options)}catch(err){
+      if(err?.name==="AbortError")throw err;
+      throw new Error("Could not reach this endpoint. Check the network, URL and browser CORS settings.");
+    }
+  }
+
+  async function consumeAiEvents(response,onEvent){
+    const reader=response.body.getReader(),decoder=new TextDecoder("utf-8");
+    let buffer="",finished=false;
+    function processLine(line){
+      const trimmed=line.trim();
+      if(!trimmed.startsWith("data:"))return;
+      const data=trimmed.slice(5).trim();
+      if(data==="[DONE]"){finished=true;return}
+      if(!data)return;
+      let event;try{event=JSON.parse(data)}catch{return}
+      if(event?.error)throw new Error(`AI stream error: ${String(event.error.message||event.error).slice(0,180)}`);
+      onEvent(event);
+    }
+    while(!finished){
+      const {done,value}=await reader.read();
+      if(done)break;
+      buffer+=decoder.decode(value,{stream:true});
+      const lines=buffer.split("\n");buffer=lines.pop()||"";
+      for(const line of lines){processLine(line);if(finished)break}
+    }
+    if(!finished){buffer+=decoder.decode();if(buffer.trim())processLine(buffer)}
+    else try{await reader.cancel()}catch{}
+  }
+
   function extractGroundingSources(candidate) {
     const metadata = candidate?.groundingMetadata;
     if (!metadata || !metadata.groundingChunks) return [];
@@ -2708,7 +2684,7 @@
     return sources;
   }
 
-  async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, image, attachments, onStream, basePromise, inlineOnly, historyMessages, retrySignal}){
+  async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, image, attachments, onStream, basePromise, inlineOnly, historyMessages, retrySignal, requestSettings=state.settings, testMode=false}){
     if (retrySignal?.aborted) throw butterflaiAbortError();
     const { provider, endpoint, model, token } = providerCfg;
     if (provider === "builtin") {
@@ -2718,25 +2694,39 @@
       return demoResponse(actionId, context);
     }
     
-    const controller = new AbortController();
-    state.abort = controller;
+    if (!endpoint) throw new Error("Enter an endpoint URL in AI settings.");
+    if (!model) throw new Error("Enter a model name in AI settings.");
+    if (providerCfg.requiresKey && !token) throw new Error(`Enter your ${providerCfg.label} API key in AI settings.`);
+    const controller = new AbortController();
+    if (!testMode) state.abort = controller;
+    const abortFromRetry=()=>controller.abort();
+    retrySignal?.addEventListener("abort",abortFromRetry,{once:true});
+    try {
 
     // Filter prior messages strictly to "user" and "assistant" roles
     const prior = Array.isArray(historyMessages) ? historyMessages : state.messages.slice(0, -2);
     const contextBlock = JSON.stringify(context, null, 2);
-    const butterflaiSystemPrompt = `${actionSystem(mode, context)}\n\nPapeRuss context (JSON):\n${contextBlock}`;
+    const butterflaiSystemPrompt = testMode ? "You are ButterflAI. Respond briefly." : `${actionSystem(mode, context)}\n\nPapeRuss context (JSON):\n${contextBlock}`;
 
-    // ── Native Google Gemini API with Dynamic Google Search Grounding ─────────
-    if (provider === "gemini" || (endpoint && endpoint.includes("generativelanguage.googleapis.com"))) {
-      const apiKey = token || state.settings.apiKey || "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
-      const modelName = model || "gemini-2.5-flash";
-      const isStream = typeof onStream === "function";
-      const url = isStream
-        ? `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${apiKey}`
-        : `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-
+    // Keep native Google grounding for Google's endpoint while honoring custom
+    // OpenAI-compatible endpoints instead of silently redirecting their keys.
+    let nativeGemini=false;
+    try{
+      const u=new URL(endpoint);
+      nativeGemini=provider==="gemini"&&u.hostname==="generativelanguage.googleapis.com"&&
+        /\/models\/[^/]+:(?:generateContent|streamGenerateContent)$/.test(u.pathname);
+    }catch{}
+    if (nativeGemini) {
+      const modelName = model || "gemini-2.5-flash";
+      const isStream = typeof onStream === "function";
+      const url = new URL(endpoint);
+      const operation=isStream?"streamGenerateContent":"generateContent";
+      url.pathname=url.pathname.replace(/\/models\/[^/]+:(?:generateContent|streamGenerateContent)$/,`/models/${encodeURIComponent(modelName)}:${operation}`);
+      url.searchParams.delete("key");
+      if(isStream)url.searchParams.set("alt","sse");else url.searchParams.delete("alt");
+
       const geminiContents = [];
-      if (state.settings.conversation && !inlineOnly) {
+      if (requestSettings.conversation && !inlineOnly) {
         prior.filter(m => (m.role === "user" || m.role === "assistant") && m.text && m.text.trim()).slice(-8).forEach(m => {
           const parts = [];
           if (m.role === "user" && m.image) {
@@ -2764,16 +2754,12 @@
         systemInstruction: {
           parts: [{ text: butterflaiSystemPrompt }]
         },
-        tools: [
-          {
-            googleSearch: {} // Enables Google Search grounding
-          }
-        ]
+        ...(!testMode ? { tools: [{ googleSearch: {} }] } : {})
       };
 
-      const res = await fetch(url, {
+      const res = await fetchAiEndpoint(url.toString(), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": token },
         body: JSON.stringify(geminiPayload),
         signal: controller.signal
       });
@@ -2783,37 +2769,20 @@
         throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 180)}`);
       }
 
-      if (isStream && res.body && typeof res.body.getReader === "function") {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder("utf-8");
-        let buffer = "";
-        let fullText = "";
-        let streamSources = [];
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || !trimmed.startsWith("data:")) continue;
-            try {
-              const json = JSON.parse(trimmed.slice(5).trim());
-              const cand = json.candidates?.[0];
-              const candSources = extractGroundingSources(cand);
-              if (candSources && candSources.length) streamSources = candSources;
-              const partText = cand?.content?.parts?.map(p => p.text).filter(Boolean).join("") || "";
-              if (partText) {
-                fullText += partText;
-                onStream(fullText);
-              }
-            } catch (_) {}
-          }
-        }
-        if (fullText.trim()) return { text: fullText.trim(), sources: streamSources };
-      }
-
+      const contentType=res.headers.get("content-type")||"";
+      if (isStream && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
+        let fullText="",streamSources=[];
+        await consumeAiEvents(res,event=>{
+          const candidate=event.candidates?.[0];
+          const sources=extractGroundingSources(candidate);
+          if(sources.length)streamSources=sources;
+          const part=candidate?.content?.parts?.map(p=>p.text).filter(Boolean).join("")||"";
+          if(part){fullText+=part;onStream(fullText)}
+        });
+        if(fullText.trim())return {text:fullText.trim(),sources:streamSources};
+        throw new Error("Empty response received from Gemini.");
+      }
+
       const rawJson = await res.json();
       const sources = extractGroundingSources(rawJson.candidates?.[0]);
       const answer = rawJson.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join("\n") || "";
@@ -2822,7 +2791,7 @@
     }
 
     // ── Standard OpenAI-compatible format for Groq, OpenRouter, etc. ────────
-    const history = (state.settings.conversation && !inlineOnly)
+    const history = (requestSettings.conversation && !inlineOnly)
       ? prior.filter(m => (m.role === "user" || m.role === "assistant") && m.text && m.text.trim()).slice(-6).map(m => {
           if (m.role === "user" && m.image) {
             return {
@@ -2849,19 +2818,19 @@
       { type: "image_url", image_url: { url: image } }
     ] : prompt;
 
-    const activeModel = (image && provider === "groq") ? "llama-3.2-11b-vision-preview" : model;
+    const activeModel = model;
 
     const body = {
       model: activeModel,
       messages: [
-        { role: "system", content: butterflaiSystemPrompt },
+        { role: provider === "cohere" ? "developer" : "system", content: butterflaiSystemPrompt },
         ...history,
         { role: "user", content: userMessageContent }
       ],
       stream: typeof onStream === "function"
     };
 
-    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+    const res = await fetchAiEndpoint(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
     if (!res.ok) {
       const t = await res.text().catch(() => "");
       throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
@@ -2869,89 +2838,65 @@
 
     const contentType = res.headers.get("content-type") || "";
     
-    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let buffer = "";
-      let fullText = "";
-      let isDone = false;
-      while (!isDone) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith("data:")) continue;
-          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") {
-            isDone = true;
-            break;
-          }
-          try {
-            const json = JSON.parse(trimmed.slice(5).trim());
-            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
-            if (chunk) {
-              fullText += chunk;
-              onStream(fullText);
-            }
-          } catch (e) {}
-        }
-      }
-      if (fullText.trim()) return fullText.trim();
-    }
-
+    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
+      let fullText="";
+      await consumeAiEvents(res,event=>{
+        const chunk=event.choices?.[0]?.delta?.content||event.choices?.[0]?.text||"";
+        if(typeof chunk==="string"&&chunk){fullText+=chunk;onStream(fullText)}
+      });
+      if(fullText.trim())return fullText.trim();
+      throw new Error("Empty response from AI provider.");
+    }
+
     const rawData = contentType.includes("json") ? await res.json() : await res.text();
     const text = extractProviderText(rawData);
     if (!String(text).trim()) throw new Error("Empty response from AI provider.");
-    return String(text).trim();
-  }
-
-    async function callProvider(args) {
-    const chain = buildProviderChain();
-    let lastError = null;
-    let failoverOccurred = false;
-
-    for (let i = 0; i < chain.length; i++) {
-      if (args.retrySignal?.aborted) throw butterflaiAbortError();
-      const prov = chain[i];
-      try {
-        if (prov.provider === "demo" && chain.length > 1 && !lastError) {
-          continue; // Don't use demo unless all real providers failed
-        }
-        const resObj = await callSingleProvider(prov, args);
-        if (args.retrySignal?.aborted) throw butterflaiAbortError();
-        const text = typeof resObj === "object" && resObj !== null ? resObj.text : String(resObj || "");
-        const sources = typeof resObj === "object" && resObj !== null && Array.isArray(resObj.sources) ? resObj.sources : [];
-        if (text && String(text).trim()) {
-          if (failoverOccurred) {
-            notify(`⚡ Auto-switched to ${prov.label}`, false);
-            console.log(`[ButterflAI Auto-Switch] Seamlessly recovered using ${prov.label}`);
-          }
-          callProvider.lastActiveProvider = prov;
-          return { text: String(text).trim(), sources };
-        }
-      } catch (err) {
-        if (args.retrySignal?.aborted) throw butterflaiAbortError();
-        if (err?.name === "AbortError") throw err;
-        failoverOccurred = true;
-        lastError = err;
-        console.warn(`[ButterflAI Failover] Provider '${prov.label}' failed: ${err.message}. Trying next provider in cycle...`);
-      }
-    }
-
-    // Emergency graceful demo response if all failed
-    if (args.retrySignal?.aborted) throw butterflaiAbortError();
-    if (args.actionId && args.context) {
-      console.warn("[ButterflAI Failover] All remote providers unavailable. Falling back to Demo generator.");
-      notify("⚠️ Cloud AI unavailable • generating offline suggestion", true);
-      const text = demoResponse(args.actionId, args.context);
-      callProvider.lastActiveProvider = { label: "Offline Demo" };
-      return text;
-    }
-
-    throw lastError || new Error("All AI providers were temporarily unavailable. Please verify your connection.");
-  }
+    return String(text).trim();
+    } finally {
+      retrySignal?.removeEventListener("abort",abortFromRetry);
+    }
+  }
+
+  async function callProvider(args){
+    const requestSettings=args.requestSettings||state.settings;
+    const enteredToken=args.requestToken===undefined?state.sessionTokens[requestSettings.provider]:args.requestToken;
+    const token=resolveProviderToken(requestSettings,enteredToken);
+    const history=Array.isArray(args.historyMessages)?args.historyMessages:state.messages.slice(0,-2);
+    const historyHasImages=requestSettings.conversation&&!args.inlineOnly&&history.some(m=>m?.image);
+    const chain=buildProviderChain(requestSettings,token,{singleOnly:!!args.testMode,image:args.image||historyHasImages});
+    if(!chain.length)throw new Error("ButterflAI is off. Choose a provider in AI settings.");
+    let lastError=null;
+    for(let i=0;i<chain.length;i++){
+      if(args.retrySignal?.aborted)throw butterflaiAbortError();
+      const prov=chain[i];
+      let streamed=false;
+      const onStream=typeof args.onStream==="function"?text=>{streamed=true;args.onStream(text)}:undefined;
+      try{
+        const response=await callSingleProvider(prov,{...args,onStream,requestSettings});
+        if(args.retrySignal?.aborted)throw butterflaiAbortError();
+        const text=typeof response==="object"&&response!==null?response.text:String(response||"");
+        const sources=typeof response==="object"&&response!==null&&Array.isArray(response.sources)?response.sources:[];
+        if(!text||!String(text).trim())throw new Error("Empty response from AI provider.");
+        const activeProvider={provider:prov.provider,label:prov.label};
+        callProvider.lastActiveProvider=activeProvider;
+        if(i>0)notify(`Switched to ${prov.label} anonymous fallback`,false);
+        return {text:String(text).trim(),sources,activeProvider};
+      }catch(err){
+        if(args.retrySignal?.aborted)throw butterflaiAbortError();
+        if(err?.name==="AbortError")throw err;
+        // Provider error bodies can echo headers or credentials; do not persist
+        // them in a chat transcript or reveal them in the settings dialog.
+        if(prov.token&&typeof err?.message==="string"&&err.message.includes(prov.token)){
+          const safe=new Error(err.message.split(prov.token).join("[redacted]"));
+          safe.name=err.name||"Error";err=safe;
+        }
+        if(streamed)throw err;
+        lastError=err;
+        if(i+1<chain.length)console.warn(`[ButterflAI] ${prov.label} failed; trying the enabled anonymous fallback.`);
+      }
+    }
+    throw lastError||new Error("AI provider unavailable. Check your connection and settings.");
+  }
   const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
   function startThinkingAnimation(customInitialText) {
     if (window.__thinkingInterval) clearInterval(window.__thinkingInterval);
@@ -3832,6 +3777,7 @@
         mode,
         text,
         structured,
+        provider: rawRes?.activeProvider || null,
         context: clone(state.context),
         scope: state.scope,
         range: activeRange?.cloneRange?.() || null,
@@ -3912,8 +3858,7 @@
       }
     } finally {
       cleanupInlineStreamListeners();
-      if (state._activeRunToken === runToken) state.busy = false;
-      state.abort = null;
+      if (state._activeRunToken === runToken) { state.busy = false; state.abort = null; }
       if (!isInline) {
         renderComposer();
         scrollMessages();
@@ -6214,8 +6159,8 @@
   async function paperussGenerateAiImage(prompt, { aspectRatio = "1:1", width = 1024, height = 1024, style = "" } = {}) {
     let googleKey = "";
     try {
-      if (typeof state !== "undefined" && state.settings?.apiKey && state.settings.apiKey.startsWith("AIzaSy")) {
-        googleKey = state.settings.apiKey;
+      if (typeof state !== "undefined" && state.settings?.provider === "gemini" && state.sessionToken && state.sessionToken.startsWith("AIzaSy")) {
+        googleKey = state.sessionToken;
       } else if (typeof localStorage !== "undefined") {
         const stored = localStorage.getItem("paperuss_ai_apikey");
         if (stored && stored.startsWith("AIzaSy")) googleKey = stored;
@@ -8790,11 +8735,7 @@
     // Update Model Pill in Composer
     const modelPill = document.getElementById("paperussAiModelPill");
     if (modelPill) {
-      const pName = state.settings.provider === "groq" ? "Groq (120B)" :
-                    state.settings.provider === "compatible" ? "Local (Llama)" :
-                    state.settings.provider === "openrouter" ? "OpenRouter" :
-                    state.settings.provider === "gemini" ? "Gemini Flash" :
-                    state.settings.provider === "builtin" ? "On-Device" : "AI Ready";
+      const pName = PROVIDER_PRESETS[state.settings.provider]?.label || "Not connected";
       const nameSpan = modelPill.querySelector(".model-name");
       if (nameSpan) nameSpan.textContent = pName;
     }
@@ -9930,6 +9871,7 @@ ${optionsHtml}
             <span class="paperuss-ai-avatar-dot"></span>
             <span>ButterflAI</span>
           </div>
+          ${m.result?.provider?.label?`<span class="paperuss-ai-provider-badge">via ${esc(m.result.provider.label)}</span>`:""}
           ${actionBadge?`<span class="paperuss-ai-action-badge"><i data-lucide="${ACTIONS[m.result.actionId]?.icon||'sparkles'}"></i>${esc(actionBadge)}</span>`:""}
         </div>
         <div class="paperuss-ai-msg-body">
@@ -9952,21 +9894,27 @@ ${optionsHtml}
   }
   function renderComposer(){const send=document.getElementById("paperussAiSend"),stop=document.getElementById("paperussAiStop"),p=document.getElementById("paperussAiPrompt"),hint=document.getElementById("paperussAiSendHint");if(send){send.disabled=state.busy;send.innerHTML=state.busy?'<i data-lucide="loader-circle" class="ai-spin"></i>':'<i data-lucide="arrow-up"></i>'}if(stop)stop.hidden=!state.busy;if(p){p.disabled=false;p.setAttribute("aria-busy",state.busy?"true":"false")}if(hint)hint.textContent=state.busy?"Thinking… you can type the next prompt":"Enter to send · Shift+Enter for new line";refreshIcons()}
   function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight})}
-  function providerLabel(){
-    const p=state.settings.provider;
-    if(p==="gemini"||state.settings.endpoint?.includes("googleapis.com"))return"Google Gemini (2.5 Flash)";
-    if(p==="groq"||state.settings.endpoint?.includes("groq.com"))return"Groq (GPT-OSS 120B)";
-    if(p==="openrouter"||state.settings.endpoint?.includes("openrouter.ai"))return"OpenRouter (Free Tier)";
-    if(p==="bridge")return"Bridge connected";
-    if(p==="compatible")return"Local / compatible";
-    if(p===BUILTIN_PROVIDER){const info=builtinBrowserInfo();return`Browser Built-in · ${info.short} · ${builtinStatusText()}`}
-    if(p==="demo")return"Demo · no model";
-    return"Not connected";
-  }
-  function updateStatus(){const el=document.getElementById("paperussAiConnection");if(el){const on=state.settings.provider!=="none",info=builtinBrowserInfo(),detail=state.settings.provider===BUILTIN_PROVIDER?`${info.model} · on-device`:state.settings.provider==="none"?"Configure in AI settings":state.settings.model||"";el.innerHTML=`<span class="paperuss-ai-status-dot ${on?"on":""}"></span><strong>${esc(providerLabel())}</strong><span>${esc(detail)}</span>`}const b=document.getElementById("paperussAiBtn");if(b)b.classList.toggle("connected",state.settings.provider!=="none")}
+  function providerLabel(){
+    const p=state.settings.provider;
+    if(p===BUILTIN_PROVIDER){const info=builtinBrowserInfo();return`Browser Built-in · ${info.short} · ${builtinStatusText()}`}
+    if(p==="demo")return"Demo · no model";
+    return PROVIDER_PRESETS[p]?.label||"Not connected";
+  }
+  function updateStatus(){
+    const provider=state.settings.provider,preset=PROVIDER_PRESETS[provider];
+    const needsKey=preset?.key==="required"&&!state.sessionToken;
+    const on=provider!=="none"&&!needsKey;
+    const el=document.getElementById("paperussAiConnection");
+    if(el){
+      const info=builtinBrowserInfo(),detail=needsKey?"API key required":provider===BUILTIN_PROVIDER?`${info.model} · on-device`:provider==="none"?"Configure in AI settings":state.settings.model||"";
+      el.innerHTML=`<span class="paperuss-ai-status-dot ${on?"on":""}"></span><strong>${esc(providerLabel())}</strong><span>${esc(detail)}</span>`;
+    }
+    const b=document.getElementById("paperussAiBtn");if(b)b.classList.toggle("connected",on);
+  }
 
-  function settingsMarkup(){
-    const s=state.settings,builtin=s.provider===BUILTIN_PROVIDER,endpoint=["bridge","compatible","groq","openrouter","gemini"].includes(s.provider);
+  function settingsMarkup(s=state.settings,sessionToken=state.sessionTokens[s.provider]||""){
+    const builtin=s.provider===BUILTIN_PROVIDER,endpoint=!!PROVIDER_PRESETS[s.provider]?.endpoint||["bridge","compatible"].includes(s.provider);
+    const bundled=!!BUNDLED_PROVIDER_KEYS[s.provider];
     return`<div class="modal-overlay"><form class="modal paperuss-ai-settings-dialog">
       <div class="paperuss-dialog-header">
         <span class="paperuss-dialog-icon ai">${butterflaiIconSvg(22)}</span>
@@ -9998,6 +9946,21 @@ ${optionsHtml}
               <strong>OpenRouter (Free Tier)</strong>
               <small>https://openrouter.ai &bull; Multi-model free tier.</small>
             </button>
+            <button type="button" data-provider="ovhcloud" aria-pressed="${s.provider==='ovhcloud'}">
+              <i data-lucide="cloud"></i>
+              <strong>OVHcloud</strong>
+              <small>Free anonymous text &bull; no key needed</small>
+            </button>
+            <button type="button" data-provider="requesty" aria-pressed="${s.provider==='requesty'}">
+              <i data-lucide="route"></i>
+              <strong>Requesty</strong>
+              <small>Free models &bull; key required</small>
+            </button>
+            <button type="button" data-provider="cohere" aria-pressed="${s.provider==='cohere'}">
+              <i data-lucide="message-circle"></i>
+              <strong>Cohere</strong>
+              <small>Free evaluation key &bull; limited trial</small>
+            </button>
             <button type="button" data-provider="builtin" aria-pressed="${builtin}">
               <i data-lucide="cpu"></i>
               <strong>Browser Built-in</strong>
@@ -10044,13 +10007,30 @@ ${optionsHtml}
         <section data-endpoint-section ${endpoint?"":"hidden"}>
           <div class="paperuss-ai-settings-grid">
             <label><span>Endpoint URL</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="https://api.groq.com/openai/v1/chat/completions"></label>
-            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="Optional model name"></label>
+            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="Model name"></label>
           </div>
-          <label class="paperuss-ai-token-row" data-token-row ${["compatible","groq","openrouter","gemini"].includes(s.provider)?"":"hidden"}>
-            <span>Optional bearer token &bull; this browser session only</span>
-            <input name="token" type="password" value="${esc(state.sessionToken || s.apiKey || (s.provider==='openrouter'?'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':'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'))}" autocomplete="off" placeholder="Not saved">
+          <label class="paperuss-ai-token-row" data-token-row ${endpoint&&PROVIDER_PRESETS[s.provider]?.key!=="none"?"":"hidden"}>
+            <span>${bundled?"Included key on official endpoint; your own key is optional":PROVIDER_PRESETS[s.provider]?.key==="required"?"API key required":"API key (optional)"} &bull; personal keys stay in this browser tab</span>
+            <input name="token" type="password" value="${esc(sessionToken||"")}" autocomplete="off" placeholder="${bundled?'Leave blank to use the included key on the official endpoint':'Enter your own API key'}">
           </label>
         </section>
+        <div class="paperuss-ai-provider-note" data-provider-note>
+          ${s.provider==='ovhcloud'?'Anonymous, no key: about 2 requests/minute per IP and model. Service availability may change.':
+            s.provider==='requesty'?'A key is required. New organizations currently get 200 free-model requests/day and 20/minute shared across free models. Other models can be paid; pricing may change.':
+            s.provider==='cohere'?'Free Cohere evaluation keys are limited to 1,000 calls/month and are not for production. Production keys are paid.':
+            s.provider==='openrouter'?'Use openrouter/free or a currently free model. Other models may be paid.':
+            s.provider==='groq'?'A Groq key is required. Free-plan model limits vary; paid accounts may be billed.':
+            s.provider==='gemini'?'A Google AI Studio key is required. Native endpoints use Search grounding; other endpoints use compatible chat. Free limits vary and billed accounts may be charged.':
+            s.provider==='compatible'?'Enter an endpoint reachable from your browser. It receives your key and context; local servers such as Ollama need CORS enabled.':
+            s.provider==='builtin'?'Runs on-device when the browser supports it.':s.provider==='demo'?'Offline preview only; no AI model is called.':s.provider==='none'?'AI is off.':'Your prompts and document context go to the selected endpoint.'}
+          ${s.provider==='ovhcloud'?'<a href="https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/olala-v1-0-mini-7a1b/" target="_blank" rel="noopener noreferrer">OVHcloud terms and model</a>':
+            s.provider==='requesty'?'<a href="https://app.requesty.ai/api-keys" target="_blank" rel="noopener noreferrer">Get a key</a><a href="https://docs.requesty.ai/features/free-models" target="_blank" rel="noopener noreferrer">Free models</a>':
+            s.provider==='cohere'?'<a href="https://dashboard.cohere.com/api-keys" target="_blank" rel="noopener noreferrer">Get a key</a><a href="https://docs.cohere.com/docs/rate-limits" target="_blank" rel="noopener noreferrer">Key limits</a>':''}
+          ${bundled?'The included key is used only with this provider’s official HTTPS endpoint; a personal key overrides it.':''}
+        </div>
+        <div class="paperuss-ai-provider-note">Personal keys entered here are stored in this tab's session storage. Included keys are public in the app code. Scripts on this page can access keys, and edited endpoints or models may have different terms or costs. ${s.apiKey?(s.legacyApiKeyProvider?`An older saved key is retained for ${esc(PROVIDER_PRESETS[s.legacyApiKeyProvider]?.label||s.legacyApiKeyProvider)}.`:'An older saved key is retained but has not been assigned to a provider.'):''} ${legacyAiEndpointReset?'A mismatched legacy endpoint was reset to the selected provider default; please review it.':''}
+          ${s.apiKey&&!s.legacyApiKeyProvider&&endpoint&&PROVIDER_PRESETS[s.provider]?.key!=="none"?'<button type="button" class="btn" data-assign-legacy-key>Use the saved key for this provider</button>':''}
+        </div>
         <details class="paperuss-ai-privacy" open>
           <summary><span>🧠 Custom Instructions & Persona</span><small>Tone &bull; preferred style &bull; role rules</small></summary>
           <div style="padding:10px 12px;display:grid;gap:6px;background:var(--surface,#fff);">
@@ -10068,6 +10048,7 @@ ${optionsHtml}
             <label><span><strong>Include speaker notes</strong><small>When the current Foliage slide/deck is sent.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
             <label><span><strong>Mask common emails & phone numbers</strong><small>Simple client-side redaction before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
             <label><span><strong>Conversation context</strong><small>Use the last few ButterflAI turns with the next request.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
+            <label><span><strong>Allow anonymous OVHcloud fallback</strong><small>If the selected provider fails, send the prompt, context and conversation history to OVHcloud's anonymous text model. No fallback if the request or included history has an image, or for connection tests.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
             <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent from a Leaf or selection.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="32000" ${s.contextLimit==32000?"selected":""}>32k</option><option value="50000" ${s.contextLimit==50000?"selected":""}>50k</option></select></label>
           </div>
         </details>
@@ -10081,102 +10062,79 @@ ${optionsHtml}
       </div>
     </form></div>`;
   }
-  function openSettings(){const root=document.getElementById("modalRoot");if(!root)return;root.innerHTML=settingsMarkup();const form=root.querySelector("form"),close=()=>root.innerHTML="";root.querySelectorAll("[data-close]").forEach(b=>b.onclick=close);root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)close()};const choose=p=>{
-      state.settings.provider=p;
-      if(p==="gemini"){
-        state.settings.endpoint="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-        state.settings.model="gemini-2.5-flash";
-        state.settings.apiKey="AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
-        state.sessionToken="AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
-      }else if(p==="groq"){
-        state.settings.endpoint="https://api.groq.com/openai/v1/chat/completions";
-        state.settings.model="openai/gpt-oss-120b";
-        state.settings.apiKey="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";
-      }else if(p==="openrouter"){
-        state.settings.endpoint="https://openrouter.ai/api/v1/chat/completions";
-        state.settings.model="openrouter/free";
-        state.settings.apiKey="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";
-      }
-      root.innerHTML=settingsMarkup();
-      openSettingsBind(root);
-    };root.querySelectorAll("[data-provider]").forEach(b=>b.onclick=()=>choose(b.dataset.provider));openSettingsBind(root);startBuiltinPolling();refreshIcons()}
-    function openSettingsBind(root=document.getElementById("modalRoot")){
-    const form=root?.querySelector(".paperuss-ai-settings-dialog");if(!form)return;
-    root.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>root.innerHTML="");
-    root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)root.innerHTML=""};
-    root.querySelectorAll("[data-provider]").forEach(b=>{
-      b.onclick = () => {
-        const p = b.dataset.provider;
-        state.settings.provider = p;
-        if(p === "gemini"){
-          state.settings.endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-          state.settings.model = "gemini-2.5-flash";
-          state.settings.apiKey = "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
-          state.sessionToken = "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8";
-        } else if(p === "groq"){
-          state.settings.endpoint = "https://api.groq.com/openai/v1/chat/completions";
-          state.settings.model = "openai/gpt-oss-120b";
-          state.settings.apiKey = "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";
-          state.sessionToken = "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";
-        } else if(p === "openrouter"){
-          state.settings.endpoint = "https://openrouter.ai/api/v1/chat/completions";
-          state.settings.model = "openrouter/free";
-          state.settings.apiKey = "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";
-        } else if(p === "compatible"){
-          state.settings.endpoint = (state.settings.endpoint && state.settings.endpoint.includes("http") && !state.settings.endpoint.includes("api.groq.com") && !state.settings.endpoint.includes("openrouter.ai") && !state.settings.endpoint.includes("generativelanguage.googleapis.com")) ? state.settings.endpoint : "http://127.0.0.1:11434/v1/chat/completions";
-          state.settings.model = (state.settings.model && !["openai/gpt-oss-120b","gemini-2.5-flash","openrouter/free"].includes(state.settings.model)) ? state.settings.model : "llama3.2";
-          state.settings.apiKey = "";
-          state.sessionToken = "";
-          state.sessionToken = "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";
-        } else if(p === "compatible"){
-          state.settings.endpoint = "http://localhost:11434/v1/chat/completions";
-          state.settings.model = "llama3.2";
-          state.settings.apiKey = "";
-          state.sessionToken = "";
-        }
-        saveSettings(state.settings);
-        root.innerHTML = settingsMarkup();
-        openSettingsBind(root);
-        if(p === BUILTIN_PROVIDER) void refreshBuiltinAvailability();
-        refreshIcons();
-      };
-    });
-    form.onsubmit=e=>{
-      e.preventDefault();
-      const next=readFormSettings(form);
-      state.sessionToken=form.elements.token?.value||state.sessionToken;
-      saveSettings(next);
-      root.innerHTML="";
-      captureContext();
-      notify("PapeRuss AI settings saved");
-    };
-    root.querySelector("[data-test]").onclick=async()=>{
-      const st=root.querySelector("[data-test-status]"),next=readFormSettings(form),old=state.settings,token=state.sessionToken;
-      state.settings=next;
-      state.sessionToken=form.elements.token?.value||"";
-      st.className="paperuss-ai-test-status testing";
-      st.textContent=next.provider===BUILTIN_PROVIDER?`Preparing ${builtinBrowserInfo().short} Built-in AI...`:"Testing connection...";
-      try{
-        const res=await callProvider({actionId:"ask",prompt:"Reply with exactly: PapeRuss AI connected",context:{test:true},mode:"text"});
-        const resText = typeof res === "object" ? (res.text || "") : String(res || "");
-        const provLabel = res?.activeProvider?.label || next.provider;
-        st.className="paperuss-ai-test-status ok";
-        st.textContent=`✓ OK (${provLabel}) • ${resText.slice(0,120)}`;
-      }catch(err){
-        st.className="paperuss-ai-test-status error";
-        const isOllamaErr = next.provider === "compatible" && (err.message.includes("403") || err.message.includes("Failed to fetch") || err.message.includes("NetworkError"));
-        st.textContent = isOllamaErr ? "Could not connect to Ollama (HTTP 403 / CORS) • Please set OLLAMA_ORIGINS='*' in Windows environment and restart Ollama." : `Could not connect • ${err.message}`;
-      }finally{
-        state.settings=old;
-        state.sessionToken=token;
-        updateBuiltinStatusUi();
-      }
-    };
-    if(state.settings.provider===BUILTIN_PROVIDER)void refreshBuiltinAvailability();
-    refreshIcons();
-  }
-  function readFormSettings(form){return{...state.settings,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||state.settings.provider,endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,conversation:!!form.elements.conversation?.checked,contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||""}}
-
+  function readFormSettings(form,base=state.settings){
+    return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
+      endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
+      includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,
+      conversation:!!form.elements.conversation?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,
+      contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||""};
+  }
+  function openSettings(){
+    const root=document.getElementById("modalRoot");if(!root)return;
+    let draft={...state.settings,providerConfigs:{...(state.settings.providerConfigs||{})}};
+    let draftTokens={...state.sessionTokens};
+    const touchedTokens=new Set();
+    const close=()=>{root.innerHTML=""};
+    function render(scrollTop=0){
+      root.innerHTML=settingsMarkup(draft,draftTokens[draft.provider]||"");
+      const form=root.querySelector(".paperuss-ai-settings-dialog");
+      const body=root.querySelector(".paperuss-ai-settings-body");
+      if(body)body.scrollTop=scrollTop;
+      const capture=()=>{
+        draft=readFormSettings(form,draft);
+        const preset=PROVIDER_PRESETS[draft.provider];
+        if(preset?.endpoint||["bridge","compatible"].includes(draft.provider))draft.providerConfigs={...draft.providerConfigs,[draft.provider]:{endpoint:draft.endpoint,model:draft.model}};
+        if(preset&&preset.key!=="none"){
+          const value=String(form.elements.token?.value||"").trim();
+          if(value)draftTokens[draft.provider]=value;else delete draftTokens[draft.provider];
+          if(touchedTokens.has(draft.provider)&&!value&&draft.legacyApiKeyProvider===draft.provider){
+            delete draft.apiKey;delete draft.legacyApiKeyProvider;
+          }
+        }
+      };
+      form.elements.token?.addEventListener("input",()=>touchedTokens.add(draft.provider));
+      root.querySelector("[data-assign-legacy-key]")?.addEventListener("click",()=>{
+        form.elements.token.value=draft.apiKey||"";
+        draft.legacyApiKeyProvider=draft.provider;touchedTokens.add(draft.provider);
+      });
+      root.querySelectorAll("[data-close]").forEach(b=>b.onclick=close);
+      root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)close()};
+      root.querySelectorAll("[data-provider]").forEach(b=>b.onclick=()=>{
+        const scroll=body?.scrollTop||0;
+        capture();
+        const p=b.dataset.provider,preset=PROVIDER_PRESETS[p];
+        if(!preset)return;
+        const config=draft.providerConfigs[p]||preset;
+        draft={...draft,provider:p,endpoint:config.endpoint||"",model:config.model||""};
+        render(scroll);
+        if(p===BUILTIN_PROVIDER)void refreshBuiltinAvailability();
+      });
+      form.onsubmit=e=>{
+        e.preventDefault();capture();
+        state.sessionTokens={...draftTokens};saveSessionTokens(state.sessionTokens);
+        saveSettings(draft);close();captureContext();notify("PapeRuss AI settings saved");
+      };
+      root.querySelector("[data-test]").onclick=async()=>{
+        capture();
+        const st=root.querySelector("[data-test-status]");
+        const next={...draft},token=draftTokens[next.provider]||"";
+        st.className="paperuss-ai-test-status testing";
+        st.textContent=next.provider===BUILTIN_PROVIDER?`Preparing ${builtinBrowserInfo().short} Built-in AI...`:"Testing selected provider...";
+        try{
+          const res=await callProvider({actionId:"ask",prompt:"Reply with exactly: PapeRuss AI connected",context:{test:true},mode:"text",inlineOnly:true,requestSettings:next,requestToken:token,testMode:true});
+          st.className="paperuss-ai-test-status ok";
+          st.textContent=`✓ OK (${res.activeProvider.label}) • ${res.text.slice(0,120)}`;
+        }catch(err){
+          st.className="paperuss-ai-test-status error";
+          const isOllamaErr=next.provider==="compatible"&&(/403|Could not reach|Failed to fetch|NetworkError/.test(err.message));
+          st.textContent=isOllamaErr?"Could not reach the compatible endpoint (network / CORS). For Ollama, set OLLAMA_ORIGINS for this site and restart it.":`Could not connect • ${err.message}`;
+        }finally{updateBuiltinStatusUi()}
+      };
+      refreshIcons();
+    }
+    render();startBuiltinPolling();
+  }
+
   function ensureSettingsSection(){
     const view=document.getElementById("settingsView");if(!view||view.querySelector("#paperussAiSettingsSection"))return;const sections=[...view.querySelectorAll(".settings-section")],account=sections.find(s=>/Account\s*&\s*Sync/i.test(s.querySelector("h3")?.textContent||"")),sec=document.createElement("div");sec.className="settings-section";sec.id="paperussAiSettingsSection";sec.innerHTML=`<h3>${butterflaiIconSvg(18)} ButterflAI Assistant</h3><div class="settings-row"><div class="settings-label"><span>ButterflAI contextual assistant</span><small id="paperussAiSettingsSummary">${esc(providerLabel())}</small></div><button class="btn" id="paperussAiSettingsBtn"><i data-lucide="settings-2"></i> Configure AI</button></div><div class="settings-row"><div class="settings-label"><span>AI is optional</span><small>Your documents, Foliage, CalcuLeaf, and FlyCharts continue to work without any AI provider.</small></div><span class="settings-control paperuss-ai-settings-pill"><i data-lucide="shield-check"></i> Preview before apply</span></div>`;if(account)account.before(sec);else view.prepend(sec);sec.querySelector("#paperussAiSettingsBtn").onclick=openSettings;refreshIcons()}
 

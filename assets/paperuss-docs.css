@@ -39691,3 +39691,17 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
 @media (prefers-reduced-motion: reduce) {
   #paperussAiDrawer, #paperussAiSplitResizer::after { transition: none !important; }
 }
+
+/* ButterflAI provider details and usable mobile selection. */
+.paperuss-ai-settings-dialog [hidden]{display:none!important}
+.paperuss-ai-provider-note{padding:10px 12px;border:1px solid var(--border,#e2e8f0);border-radius:10px;background:rgba(124,92,230,.05);color:var(--fg-muted,#64748b);font-size:11px;line-height:1.45}
+.paperuss-ai-provider-note a{display:inline-block;margin-left:5px;color:var(--paperuss-ai-accent,#7c5ce6);font-weight:700}
+@media(max-width:600px){
+  .paperuss-ai-provider-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .paperuss-ai-provider-grid button{min-height:70px!important;padding:8px!important;grid-template-columns:20px minmax(0,1fr)!important;column-gap:7px!important}
+  .paperuss-ai-settings-grid{grid-template-columns:1fr!important}
+}
+/* Prevent long provider lists from collapsing the Advanced & Privacy sections. */
+.paperuss-ai-settings-body > *{flex-shrink:0!important}
+.paperuss-ai-msg.assistant .paperuss-ai-msg-header{flex-wrap:wrap!important}
+.paperuss-ai-provider-badge{font-size:10px;font-weight:600;color:var(--fg-muted,#64748b)}
