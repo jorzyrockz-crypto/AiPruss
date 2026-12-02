@@ -41598,3 +41598,247 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   transition: none !important;
   animation: none !important;
 }
+/* ==========================================================================
+   v61.6.0 · AI SETTINGS DIALOG — COMPACT
+   The dialog had grown to eleven 82px cards, two stacked fine-print cards and
+   two collapsible blocks, which pushed the fields and the Save button off a
+   tablet screen. This tightens it: one dense provider grid carrying the same
+   availability dot as the drawer dropdown, one quiet info card, and no
+   duplicated warning text.
+   ========================================================================== */
+
+/* Tighter shell so the whole dialog fits without scrolling on a tablet. */
+.paperuss-ai-settings-dialog {
+  gap: 0 !important;
+}
+.paperuss-ai-settings-dialog .paperuss-dialog-header {
+  padding: 14px 16px 12px !important;
+  margin: 0 !important;
+}
+.paperuss-ai-settings-dialog .paperuss-dialog-heading h3 {
+  font-size: 15px !important;
+  margin: 0 !important;
+}
+.paperuss-ai-settings-dialog .paperuss-dialog-heading p {
+  font-size: 11px !important;
+  margin-top: 1px !important;
+  line-height: 1.35 !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-settings-body {
+  padding: 10px 16px 12px !important;
+  gap: 8px !important;
+}
+
+/* --- provider grid: dense, two-up, status dot inline with the name --- */
+.paperuss-ai-settings-dialog .paperuss-ai-provider-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-provider-grid button {
+  min-height: 0 !important;
+  display: grid !important;
+  gap: 1px !important;
+  align-content: start !important;
+  padding: 7px 9px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--paperuss-ai-line, var(--bf-line)) !important;
+  background: var(--surface, #fff) !important;
+  text-align: left !important;
+  transition: border-color .15s ease, background .15s ease !important;
+}
+.paperuss-ai-settings-dialog .pai-tile-top {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+.paperuss-ai-settings-dialog .pai-tile-top svg {
+  width: 13px !important;
+  height: 13px !important;
+  flex: none !important;
+  color: var(--bf-ink, var(--accent));
+}
+.paperuss-ai-settings-dialog .pai-tile-top strong {
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.paperuss-ai-settings-dialog .pai-tile-top .provider-status-dot {
+  flex: none !important;
+  width: 6px !important;
+  height: 6px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-provider-grid button small {
+  font-size: 9px !important;
+  line-height: 1.25 !important;
+  color: var(--fg-muted, #64748b) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  padding-left: 19px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-provider-grid button:hover {
+  border-color: color-mix(in srgb, var(--bf-accent) 40%, var(--bf-line)) !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-provider-grid button[aria-pressed="true"] {
+  border-color: var(--bf-accent) !important;
+  background: color-mix(in srgb, var(--bf-accent) 7%, var(--surface, #fff)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bf-accent) 26%, transparent) !important;
+}
+
+/* --- endpoint + key rows sit on one line each --- */
+.paperuss-ai-settings-dialog .paperuss-ai-settings-grid {
+  gap: 6px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-settings-grid input,
+.paperuss-ai-settings-dialog .paperuss-ai-token-row input {
+  height: 30px !important;
+  font-size: 11px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-settings-grid label > span,
+.paperuss-ai-settings-dialog .paperuss-ai-token-row > span {
+  font-size: 9.5px !important;
+  text-transform: uppercase !important;
+  letter-spacing: .04em !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+
+/* --- one quiet info card replaces the two stacked fine-print blocks --- */
+.paperuss-ai-note-card {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 7px !important;
+  padding: 7px 9px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--paperuss-ai-line, var(--bf-line)) !important;
+  background: color-mix(in srgb, var(--bf-accent) 4%, var(--surface, #fff)) !important;
+}
+.paperuss-ai-note-card > svg {
+  width: 12px !important;
+  height: 12px !important;
+  flex: none !important;
+  margin-top: 1px !important;
+  color: var(--bf-ink, var(--accent)) !important;
+}
+.paperuss-ai-note-card > div {
+  display: grid !important;
+  gap: 1px !important;
+  min-width: 0 !important;
+}
+.paperuss-ai-note-card span {
+  font-size: 10px !important;
+  line-height: 1.35 !important;
+  color: var(--fg, #0f172a) !important;
+}
+.paperuss-ai-note-card small {
+  font-size: 9px !important;
+  line-height: 1.35 !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+.paperuss-ai-note-card .pai-inline-btn {
+  border: 0 !important;
+  background: none !important;
+  padding: 0 !important;
+  font: inherit !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  color: var(--bf-ink, var(--accent)) !important;
+  text-decoration: underline !important;
+  cursor: pointer !important;
+}
+
+/* --- collapsibles: shorter summary, real body padding --- */
+.paperuss-ai-settings-dialog .paperuss-ai-privacy > summary {
+  padding: 7px 10px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-privacy > summary span {
+  font-size: 11px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-privacy > summary small {
+  font-size: 9px !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+.paperuss-ai-settings-dialog .pai-details-body {
+  display: grid !important;
+  gap: 6px !important;
+  padding: 8px 10px !important;
+  border-top: 1px solid var(--paperuss-ai-line, var(--bf-line)) !important;
+}
+.paperuss-ai-settings-dialog .pai-details-body textarea {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  resize: vertical !important;
+  border: 1px solid var(--paperuss-ai-line, var(--bf-line)) !important;
+  border-radius: 8px !important;
+  padding: 7px 9px !important;
+  font: inherit !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  background: var(--surface, #fff) !important;
+  color: var(--fg) !important;
+}
+.paperuss-ai-settings-dialog .pai-details-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+.paperuss-ai-settings-dialog .pai-details-foot small {
+  font-size: 9px !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+.paperuss-ai-settings-dialog .pai-mini-btn {
+  height: 24px !important;
+  font-size: 10px !important;
+  padding: 0 8px !important;
+  gap: 4px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-setting-list > label {
+  padding: 6px 10px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-setting-list strong {
+  font-size: 10.5px !important;
+}
+.paperuss-ai-settings-dialog .paperuss-ai-setting-list small {
+  font-size: 9px !important;
+  line-height: 1.3 !important;
+}
+
+/* Footer actions: tighter, and never pushed off-screen. */
+.paperuss-ai-settings-dialog > .modal-actions {
+  padding: 9px 16px !important;
+}
+.paperuss-ai-settings-dialog > .modal-actions .btn {
+  height: 30px !important;
+  font-size: 11.5px !important;
+}
+
+/* Icon placeholders must never render as empty boxes while SVG load. */
+.paperuss-ai-settings-dialog i[data-lucide] {
+  display: inline-flex !important;
+  width: 13px !important;
+  height: 13px !important;
+}
+
+/* Wider screens get three per row again, since space allows. */
+@media (min-width: 761px) {
+  .paperuss-ai-settings-dialog .paperuss-ai-provider-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 420px) {
+  .paperuss-ai-settings-dialog .paperuss-ai-settings-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paperuss-ai-settings-dialog .paperuss-ai-provider-grid button {
+    transition: none !important;
+  }
+}

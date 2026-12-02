@@ -11288,156 +11288,206 @@
     const b=document.getElementById("paperussAiBtn");if(b)b.classList.toggle("connected",on);
   }
 
+  // Compact provider catalogue for the settings dialog: one tap target per
+  // provider carrying the same availability dot the drawer dropdown shows, so
+  // both surfaces report the same state.
+  function providerTile(key, active){
+    const ui = providerUi(key);
+    const status = providerStatus(key);
+    return `<button type="button" data-provider="${key}" aria-pressed="${active ? "true" : "false"}" title="${esc(status.label)}">`
+      + `<span class="pai-tile-top"><i data-lucide="${ui.icon}"></i><strong>${esc(ui.short)}</strong>`
+      + `<span class="provider-status-dot" data-state="${status.state}" aria-label="${esc(status.label)}"></span></span>`
+      + `<small>${esc(ui.detail || "")}</small>`
+      + `</button>`;
+  }
+
   function settingsMarkup(s=state.settings,sessionToken=state.sessionTokens[s.provider]||""){
-    const builtin=s.provider===BUILTIN_PROVIDER,endpoint=!!PROVIDER_PRESETS[s.provider]?.endpoint||["bridge","compatible"].includes(s.provider);
+    const builtin=s.provider===BUILTIN_PROVIDER;
+    const preset=PROVIDER_PRESETS[s.provider]||null;
+    const endpoint=!!preset?.endpoint||["bridge","compatible"].includes(s.provider);
     const bundled=!!BUNDLED_PROVIDER_KEYS[s.provider];
+    const needsKey=preset&&preset.key!=="none"&&endpoint;
+    const info=builtinBrowserInfo();
+    const notes={
+      ovhcloud:"Anonymous and key-free: about 2 requests per minute per IP. Availability may change.",
+      requesty:"A key is required. Free models are rate-limited; paid models may bill.",
+      cohere:"Free evaluation keys are capped monthly and not for production.",
+      openrouter:"Use openrouter/free or a currently free model. Others may bill.",
+      groq:"A key is required. Free-plan limits vary; paid accounts may be billed.",
+      gemini:"A Google AI Studio key is required. Free limits vary; billed accounts may be charged.",
+      compatible:"The endpoint is called from your browser. Local servers such as Ollama need CORS enabled.",
+      bridge:"Runs through a local bridge you host.",
+      builtin:"Runs on-device when the browser supports it.",
+      demo:"Offline preview only; no model is called.",
+      none:"AI is off."
+    }[s.provider] || "";
     return`<div class="modal-overlay"><form class="modal paperuss-ai-settings-dialog">
+
       <div class="paperuss-dialog-header">
+
         <span class="paperuss-dialog-icon ai">${butterflaiIconSvg(22)}</span>
+
         <div class="paperuss-dialog-heading">
+
           <h3>PapeRuss AI</h3>
-          <p>Choose a brain for ButterflAI. PapeRuss stays fully usable without one.</p>
+
+          <p>Pick a provider. PapeRuss works without one.</p>
+
         </div>
+
         <span class="cap-section-badge">Optional</span>
-        <button type="button" class="icon-btn" data-close><i data-lucide="x"></i></button>
+
+        <button type="button" class="icon-btn" data-close aria-label="Close settings" title="Close"><i data-lucide="x"></i></button>
+
       </div>
+
       <div class="paperuss-ai-settings-body">
+
         <section>
-          <div class="cap-section-heading">
-            <div><strong>Provider</strong><span>Only the selected provider shows its connection controls.</span></div>
+
+          <div class="paperuss-ai-provider-grid" role="group" aria-label="AI provider">
+
+            ${PROVIDER_ORDER.map(k=>providerTile(k,k===s.provider)).join("")}
+
           </div>
-          <div class="paperuss-ai-provider-grid">
-            <button type="button" data-provider="gemini" aria-pressed="${s.provider==='gemini'}">
-              <i data-lucide="sparkles" style="color:#2563eb;"></i>
-              <strong>Google Gemini</strong>
-              <small>Gemini 2.5 Flash &bull; Google AI Studio</small>
-            </button>
-            <button type="button" data-provider="groq" aria-pressed="${s.provider==='groq'}">
-              <i data-lucide="zap"></i>
-              <strong>Groq Cloud AI (120B)</strong>
-              <small>https://api.groq.com &bull; Ultra-fast ~500 t/s.</small>
-            </button>
-            <button type="button" data-provider="openrouter" aria-pressed="${s.provider==='openrouter'}">
-              <i data-lucide="globe"></i>
-              <strong>OpenRouter (Free Tier)</strong>
-              <small>https://openrouter.ai &bull; Multi-model free tier.</small>
-            </button>
-            <button type="button" data-provider="ovhcloud" aria-pressed="${s.provider==='ovhcloud'}">
-              <i data-lucide="cloud"></i>
-              <strong>OVHcloud</strong>
-              <small>Free anonymous text &bull; no key needed</small>
-            </button>
-            <button type="button" data-provider="requesty" aria-pressed="${s.provider==='requesty'}">
-              <i data-lucide="route"></i>
-              <strong>Requesty</strong>
-              <small>Free models &bull; key required</small>
-            </button>
-            <button type="button" data-provider="cohere" aria-pressed="${s.provider==='cohere'}">
-              <i data-lucide="message-circle"></i>
-              <strong>Cohere</strong>
-              <small>Free evaluation key &bull; limited trial</small>
-            </button>
-            <button type="button" data-provider="builtin" aria-pressed="${builtin}">
-              <i data-lucide="cpu"></i>
-              <strong>Browser Built-in</strong>
-              <small>${esc(builtinBrowserInfo().short)} &bull; ${esc(builtinBrowserInfo().model)} &bull; on-device.</small>
-            </button>
-            <button type="button" data-provider="compatible" aria-pressed="${s.provider==='compatible'}">
-              <i data-lucide="laptop"></i>
-              <strong>Local / Ollama</strong>
-              <small>Ollama, LM Studio, or local endpoint.</small>
-            </button>
-            <button type="button" data-provider="demo" aria-pressed="${s.provider==='demo'}">
-              <i data-lucide="flask-conical"></i>
-              <strong>Demo</strong>
-              <small>Test UI offline without AI.</small>
-            </button>
-            <button type="button" data-provider="none" aria-pressed="${s.provider==='none'}">
-              <i data-lucide="power"></i>
-              <strong>Off</strong>
-              <small>Keep PapeRuss AI-free.</small>
-            </button>
-          </div>
+
         </section>
-        <section data-builtin-section ${builtin?"":"hidden"}>
+
+        ${builtin?`<section data-builtin-section>
+
           <div class="paperuss-ai-builtin-card">
+
             <div class="paperuss-ai-builtin-top">
+
               <span><i data-lucide="cpu"></i></span>
+
               <span class="paperuss-ai-builtin-copy">
-                <strong>Browser Built-in AI (Gemini Nano / Phi-4)</strong>
-                <small>${esc(builtinBrowserInfo().browser)} &bull; ${esc(builtinBrowserInfo().model)}. Download size: ~1.5 GB.</small>
+
+                <strong>${esc(info.browser)} • ${esc(info.model)}</strong>
+
+                <small>On-device • ~1.5 GB download</small>
+
               </span>
+
               <span class="paperuss-ai-builtin-status ${state.builtin.availability}" data-builtin-status>${esc(builtinStatusText())}</span>
+
             </div>
+
             <div class="paperuss-ai-builtin-progress-track ${state.builtin.availability==='available'?'hidden':''}" data-builtin-progress-track>
+
               <div class="paperuss-ai-builtin-progress-bar-wrap">
+
                 <div class="paperuss-ai-builtin-progress-bar" style="width: ${state.builtin.availability==='available'?100:Math.max(6, Math.round((state.builtin.progress||0.25)*100))}%;"></div>
+
               </div>
+
               <div class="paperuss-ai-builtin-progress-info">
-                <span><strong data-builtin-percent>${state.builtin.availability==='available'?'Ready':(state.builtin.progress?Math.round(state.builtin.progress*100)+'%':'Downloading...')}</strong> &bull; Local On-Device Model</span>
-                <small>Est. ~1.5 GB &bull; 1&ndash;4 min depending on speed</small>
+
+                <span><strong data-builtin-percent>${state.builtin.availability==='available'?'Ready':(state.builtin.progress?Math.round(state.builtin.progress*100)+'%':'Preparing')}</strong></span>
+
+                <small>~1.5 GB • 1–4 min</small>
+
               </div>
+
             </div>
+
           </div>
-        </section>
+
+        </section>`:""}
+
         <section data-endpoint-section ${endpoint?"":"hidden"}>
+
           <div class="paperuss-ai-settings-grid">
-            <label><span>Endpoint URL</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="https://api.groq.com/openai/v1/chat/completions"></label>
-            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="Model name"></label>
+
+            <label><span>Endpoint</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="${esc(preset?.endpoint||"https://host/v1/chat/completions")}"></label>
+
+            <label><span>Model</span><input name="model" value="${esc(s.model)}" placeholder="${esc(preset?.model||"model name")}"></label>
+
           </div>
-          <label class="paperuss-ai-token-row" data-token-row ${endpoint&&PROVIDER_PRESETS[s.provider]?.key!=="none"?"":"hidden"}>
-            <span>${bundled?"Included key on official endpoint; your own key is optional":PROVIDER_PRESETS[s.provider]?.key==="required"?"API key required":"API key (optional)"} &bull; personal keys stay in this browser tab</span>
-            <input name="token" type="password" value="${esc(sessionToken||"")}" autocomplete="off" placeholder="${bundled?'Leave blank to use the included key on the official endpoint':'Enter your own API key'}">
+
+          <label class="paperuss-ai-token-row" data-token-row ${needsKey?"":"hidden"}>
+
+            <span>${bundled?"API key — optional; the included key covers the official endpoint":preset?.key==="required"?"API key — required":"API key — optional"}</span>
+
+            <input name="token" type="password" value="${esc(sessionToken||"")}" autocomplete="off" placeholder="${bundled?'Included key in use':'Paste your key'}">
+
           </label>
+
         </section>
-        <div class="paperuss-ai-provider-note" data-provider-note>
-          ${s.provider==='ovhcloud'?'Anonymous, no key: about 2 requests/minute per IP and model. Service availability may change.':
-            s.provider==='requesty'?'A key is required. New organizations currently get 200 free-model requests/day and 20/minute shared across free models. Other models can be paid; pricing may change.':
-            s.provider==='cohere'?'Free Cohere evaluation keys are limited to 1,000 calls/month and are not for production. Production keys are paid.':
-            s.provider==='openrouter'?'Use openrouter/free or a currently free model. Other models may be paid.':
-            s.provider==='groq'?'A Groq key is required. Free-plan model limits vary; paid accounts may be billed.':
-            s.provider==='gemini'?'A Google AI Studio key is required. Native endpoints use Search grounding; other endpoints use compatible chat. Free limits vary and billed accounts may be charged.':
-            s.provider==='compatible'?'Enter an endpoint reachable from your browser. It receives your key and context; local servers such as Ollama need CORS enabled.':
-            s.provider==='builtin'?'Runs on-device when the browser supports it.':s.provider==='demo'?'Offline preview only; no AI model is called.':s.provider==='none'?'AI is off.':'Your prompts and document context go to the selected endpoint.'}
-          ${s.provider==='ovhcloud'?'<a href="https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/olala-v1-0-mini-7a1b/" target="_blank" rel="noopener noreferrer">OVHcloud terms and model</a>':
-            s.provider==='requesty'?'<a href="https://app.requesty.ai/api-keys" target="_blank" rel="noopener noreferrer">Get a key</a><a href="https://docs.requesty.ai/features/free-models" target="_blank" rel="noopener noreferrer">Free models</a>':
-            s.provider==='cohere'?'<a href="https://dashboard.cohere.com/api-keys" target="_blank" rel="noopener noreferrer">Get a key</a><a href="https://docs.cohere.com/docs/rate-limits" target="_blank" rel="noopener noreferrer">Key limits</a>':''}
-          ${bundled?'The included key is used only with this provider’s official HTTPS endpoint; a personal key overrides it.':''}
-        </div>
-        <div class="paperuss-ai-provider-note">Personal keys entered here are stored in this tab's session storage. Included keys are public in the app code. Scripts on this page can access keys, and edited endpoints or models may have different terms or costs. ${s.apiKey?(s.legacyApiKeyProvider?`An older saved key is retained for ${esc(PROVIDER_PRESETS[s.legacyApiKeyProvider]?.label||s.legacyApiKeyProvider)}.`:'An older saved key is retained but has not been assigned to a provider.'):''} ${legacyAiEndpointReset?'A mismatched legacy endpoint was reset to the selected provider default; please review it.':''}
-          ${s.apiKey&&!s.legacyApiKeyProvider&&endpoint&&PROVIDER_PRESETS[s.provider]?.key!=="none"?'<button type="button" class="btn" data-assign-legacy-key>Use the saved key for this provider</button>':''}
-        </div>
-        <details class="paperuss-ai-privacy" open>
-          <summary><span>🧠 Custom Instructions & Persona</span><small>Tone &bull; preferred style &bull; role rules</small></summary>
-          <div style="padding:10px 12px;display:grid;gap:6px;background:var(--surface,#fff);">
-            <label style="font-size:11px;font-weight:600;color:var(--fg,#1e293b);">What should ButterflAI remember about you & how should it respond?</label>
-            <textarea name="customInstructions" rows="3" style="width:100%;border:1.5px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;font-size:11.5px;font-family:inherit;box-sizing:border-box;resize:vertical;" placeholder="e.g. Speak concise and direct. Always format output in structured markdown tables. My role is Lead Product Designer.">${esc(s.customInstructions||"")}</textarea>
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
-              <small style="font-size:9.5px;color:var(--fg-muted,#64748b);">🔒 Persistent System Memory Leaf auto-syncs with ButterflAI</small>
-              <button type="button" class="btn" data-settings-open-memory style="height:26px;font-size:10.5px;padding:0 8px;gap:4px;"><i data-lucide="book-open"></i> Open Memory Leaf</button>
-            </div>
+
+        <div class="paperuss-ai-note-card" data-provider-note>
+
+          <i data-lucide="shield-check"></i>
+
+          <div>
+
+            <span>${esc(notes)}</span>
+
+            <small>Keys you paste stay in this tab’s session storage; included keys are public in the app source.${s.apiKey&&!s.legacyApiKeyProvider&&needsKey?` <button type="button" class="pai-inline-btn" data-assign-legacy-key>Use saved key</button>`:""}</small>
+
           </div>
-        </details>
+
+        </div>
+
         <details class="paperuss-ai-privacy">
-          <summary><span>Advanced & Privacy</span><small>Notes &bull; masking &bull; conversation &bull; context size</small></summary>
-          <div class="paperuss-ai-setting-list">
-            <label><span><strong>Include speaker notes</strong><small>When the current Foliage slide/deck is sent.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
-            <label><span><strong>Mask common emails & phone numbers</strong><small>Simple client-side redaction before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
-            <label><span><strong>Conversation context</strong><small>Use the last few ButterflAI turns with the next request.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
-            <label><span><strong>Allow anonymous OVHcloud fallback</strong><small>If the selected provider fails, send the prompt, context and conversation history to OVHcloud's anonymous text model. No fallback if the request or included history has an image, or for connection tests.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
-            <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent from a Leaf or selection.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="32000" ${s.contextLimit==32000?"selected":""}>32k</option><option value="50000" ${s.contextLimit==50000?"selected":""}>50k</option></select></label>
+
+          <summary><span>Persona &amp; Instructions</span><small>How ButterflAI writes for you</small></summary>
+
+          <div class="pai-details-body">
+
+            <textarea name="customInstructions" rows="3" placeholder="Tone, preferred style, role rules…">${esc(s.customInstructions||"")}</textarea>
+
+            <div class="pai-details-foot">
+
+              <small>Synced with the Memory Leaf</small>
+
+              <button type="button" class="btn pai-mini-btn" data-settings-open-memory><i data-lucide="book-open"></i> Memory Leaf</button>
+
+            </div>
+
           </div>
+
         </details>
+
+        <details class="paperuss-ai-privacy">
+
+          <summary><span>Advanced &amp; Privacy</span><small>Context, masking, fallback</small></summary>
+
+          <div class="paperuss-ai-setting-list">
+
+            <label><span><strong>Include speaker notes</strong><small>Send the current slide’s notes.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
+
+            <label><span><strong>Mask emails &amp; phones</strong><small>Redact before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
+
+            <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
+
+            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
+
+            <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
+
+          </div>
+
+        </details>
+
         <div class="paperuss-ai-test-status" data-test-status></div>
+
       </div>
+
       <div class="modal-actions cap-polished-actions">
+
         <button type="button" class="btn" data-test><i data-lucide="${builtin?'download':'plug-zap'}"></i>${builtin?'Prepare / Test':'Test'}</button>
+
         <span style="flex:1"></span>
+
         <button type="button" class="btn" data-close>Cancel</button>
+
         <button type="submit" class="btn btn-primary"><i data-lucide="check"></i>Save</button>
+
       </div>
+
     </form></div>`;
-  }
+
+  }
   function readFormSettings(form,base=state.settings){
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
       endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
@@ -11453,6 +11503,10 @@
     const close=()=>{root.innerHTML=""};
     function render(scrollTop=0){
       root.innerHTML=settingsMarkup(draft,draftTokens[draft.provider]||"");
+      // Icons are <i data-lucide> placeholders until they are swapped for SVG.
+      // Nothing converted them here, so every icon in this dialog rendered
+      // blank — including the header close button.
+      try { refreshIcons(root); } catch(_) {}
       const form=root.querySelector(".paperuss-ai-settings-dialog");
       const body=root.querySelector(".paperuss-ai-settings-body");
       if(body)body.scrollTop=scrollTop;
