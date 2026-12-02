@@ -40958,3 +40958,214 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
 .paperuss-ai-settings-body > *{flex-shrink:0!important}
 .paperuss-ai-msg.assistant .paperuss-ai-msg-header{flex-wrap:wrap!important}
 .paperuss-ai-provider-badge{font-size:10px;font-weight:600;color:var(--fg-muted,#64748b)}
+
+/* ==========================================================================
+   v61.2.0 · COMPACT COMPOSE DRAWER
+   The composer had drifted into two stacked rows of ornament: a labelled
+   "Actions /" button, a framed model pill, and four equally-loud circles the
+   same size as Send. This trims it to one quiet tool row opposite one clear
+   send action, so the textarea stays the focus.
+   Everything here is additive and themed from --bf-* tokens; the auto-grow
+   textarea, the scroll chevron and the send flow are untouched.
+   ========================================================================== */
+#paperussAiDrawer .paperuss-ai-composer,
+.paperuss-ai-composer{
+  margin:0 10px 8px;
+  border-radius:14px;
+}
+#paperussAiDrawer .paperuss-ai-composer-card,
+.paperuss-ai-composer-card{padding:0}
+
+/* Textarea: tighter padding, still grows to 6 rows via JS */
+#paperussAiDrawer #paperussAiPrompt{
+  padding:10px 12px 4px !important;
+  font-size:13px !important;
+  letter-spacing:-.005em;
+}
+#paperussAiDrawer #paperussAiPrompt::placeholder{
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+  opacity:.85;
+}
+
+/* One row, two clusters, minimal vertical cost */
+#paperussAiDrawer .paperuss-ai-compose-meta,
+.paperuss-ai-compose-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:0 8px 8px 8px;
+  margin-top:0;
+  min-height:34px;
+}
+#paperussAiDrawer .paperuss-ai-compose-tools{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  min-width:0;
+  flex:1 1 auto;
+}
+#paperussAiDrawer .paperuss-ai-compose-btns{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  flex:0 0 auto;
+}
+
+/* Flat icon buttons: same hit area, none of the chrome */
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:28px;
+  height:28px;
+  min-width:28px;
+  padding:0;
+  margin:0;
+  border:1px solid transparent;
+  border-radius:9px;
+  background:transparent;
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+  font-size:0;
+  line-height:1;
+  box-shadow:none;
+  cursor:pointer;
+  transition:background .14s ease,color .14s ease,border-color .14s ease;
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn svg,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn svg,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn i,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn i{
+  width:15px;
+  height:15px;
+  stroke-width:2;
+  color:currentColor;
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:hover,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn:hover{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.05)));
+  border-color:var(--bf-line,var(--line,rgba(0,0,0,.08)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn:focus-visible,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:1px;
+}
+/* The label and <kbd> were pure ornament — the tooltip already says it */
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn > span,
+#paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-cmd-btn > kbd{display:none !important}
+
+/* Model pill: a dot and a name, no frame, truncates instead of wrapping */
+#paperussAiDrawer .paperuss-ai-model-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  max-width:132px;
+  min-width:0;
+  margin-left:2px;
+  padding:4px 7px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:transparent;
+  color:var(--bf-fg-muted,var(--fg-muted,#8c8790));
+  font-size:10.5px;
+  font-weight:600;
+  line-height:1;
+  cursor:pointer;
+  user-select:none;
+  transition:background .14s ease,color .14s ease;
+}
+#paperussAiDrawer .paperuss-ai-model-pill:hover{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.05)));
+  color:var(--bf-ink-soft,var(--fg,#221b2e));
+}
+#paperussAiDrawer .paperuss-ai-model-pill:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:1px;
+}
+#paperussAiDrawer .paperuss-ai-model-pill .model-name{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  min-width:0;
+}
+#paperussAiDrawer .paperuss-ai-model-pill .model-dot{
+  flex:none;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  /* --bf-ink is the accent pulled toward the foreground, so a 6px dot keeps
+     its 3:1 edge even on pale accents in the light theme. */
+  background:var(--bf-ink,var(--accent,#517153));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--bf-accent,var(--accent,#517153)) 16%,transparent);
+}
+
+/* Secondary actions recede to 26px text-weight icons */
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-new-chat-btn,
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-clear-btn{
+  width:26px;
+  height:26px;
+  min-width:26px;
+  padding:0;
+  border:1px solid transparent;
+  border-radius:8px;
+  background:transparent;
+  color:var(--bf-fg-muted,var(--fg-muted,#94a3b8));
+  box-shadow:none;
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-new-chat-btn svg,
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-clear-btn svg{
+  width:14px;
+  height:14px;
+  stroke-width:2;
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-new-chat-btn:hover{
+  background:var(--bf-hover,var(--hover,rgba(0,0,0,.05)));
+  color:var(--bf-ink,var(--fg,#221b2e));
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-clear-btn:hover{
+  background:color-mix(in srgb,#ef4444 10%,transparent);
+  color:#ef4444;
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-new-chat-btn:focus-visible,
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-clear-btn:focus-visible{
+  outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
+  outline-offset:1px;
+}
+
+/* Send stays the single loud element */
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-send,
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-stop{
+  width:30px;
+  height:30px;
+  min-width:30px;
+  margin-left:2px;
+  border-radius:10px;
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-send{
+  background:var(--bf-primary-bg,var(--accent,#517153));
+  color:var(--bf-primary-fg,#fff);
+  box-shadow:0 2px 8px -2px var(--bf-shadow,rgba(0,0,0,.25));
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-send:hover:not(:disabled){
+  background:var(--bf-primary-bg-hover,var(--accent-emphasis,#385340));
+}
+#paperussAiDrawer .paperuss-ai-compose-btns .paperuss-ai-send svg{
+  width:15px;
+  height:15px;
+  stroke-width:2.4;
+}
+
+/* Narrow drawer: drop the provider name before anything else is lost */
+@media (max-width:400px){
+  #paperussAiDrawer .paperuss-ai-model-pill .model-name{max-width:74px}
+  #paperussAiDrawer .paperuss-ai-compose-meta{padding:0 6px 7px}
+}
+@media (max-width:340px){
+  #paperussAiDrawer .paperuss-ai-model-pill{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  #paperussAiDrawer .paperuss-ai-compose-meta *{transition:none !important}
+}

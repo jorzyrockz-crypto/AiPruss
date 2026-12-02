@@ -6066,26 +6066,22 @@
       </button>
       <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
         <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
-        <textarea id="paperussAiPrompt" rows="1" placeholder="Ask ButterflAI, paste screenshot (Ctrl+V), or / for actions..."></textarea>
+        <textarea id="paperussAiPrompt" rows="1" aria-label="Message ButterflAI" placeholder="Ask anything, or type / for actions"></textarea>
         <input type="file" id="paperussAiFileInput" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple style="display:none;" />
         <div class="paperuss-ai-compose-meta">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <div class="paperuss-ai-model-pill" id="paperussAiModelPill" title="Active AI Provider (Click to configure)" style="cursor:pointer;">
+          <div class="paperuss-ai-compose-tools">
+            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document" aria-label="Attach image or document"><i data-lucide="paperclip"></i></button>
+            <button type="button" class="paperuss-ai-cmd-btn" id="paperussAiCmdBtn" title="Actions and commands (/)" aria-label="Open actions and commands"><i data-lucide="sparkles"></i></button>
+            <div class="paperuss-ai-model-pill" id="paperussAiModelPill" role="button" tabindex="0" title="Active AI provider — click to configure">
               <span class="model-dot"></span>
               <span class="model-name">Groq (120B)</span>
             </div>
-            <button type="button" class="paperuss-ai-attach-btn" id="paperussAiAttachBtn" title="Attach image or document (PDF, TXT, CSV, Images)"><i data-lucide="paperclip"></i></button>
-            <button type="button" class="paperuss-ai-cmd-btn" id="paperussAiCmdBtn" title="Open Command Palette & Actions (/)">
-              <i data-lucide="sparkles"></i>
-              <span>Actions</span>
-              <kbd>/</kbd>
-            </button>
           </div>
           <div class="paperuss-ai-compose-btns">
-            <button type="button" class="paperuss-ai-new-chat-btn" id="paperussAiNewChat" title="Start New Chat (Ctrl+N / Cmd+N)"><i data-lucide="plus"></i></button>
-            <button type="button" class="paperuss-ai-clear-btn" data-ai-clear title="Clear conversation"><i data-lucide="eraser"></i></button>
-            <button type="button" class="paperuss-ai-stop" id="paperussAiStop" hidden title="Stop generating"><i data-lucide="square"></i></button>
-            <button type="button" class="paperuss-ai-send" id="paperussAiSend" title="Send message (Enter)"><i data-lucide="arrow-up"></i></button>
+            <button type="button" class="paperuss-ai-new-chat-btn" id="paperussAiNewChat" title="New chat (Ctrl+N)" aria-label="Start a new chat"><i data-lucide="plus"></i></button>
+            <button type="button" class="paperuss-ai-clear-btn" data-ai-clear title="Clear conversation" aria-label="Clear conversation"><i data-lucide="eraser"></i></button>
+            <button type="button" class="paperuss-ai-stop" id="paperussAiStop" hidden title="Stop generating" aria-label="Stop generating"><i data-lucide="square"></i></button>
+            <button type="button" class="paperuss-ai-send" id="paperussAiSend" title="Send (Enter)" aria-label="Send message"><i data-lucide="arrow-up"></i></button>
           </div>
         </div>
       </div>
