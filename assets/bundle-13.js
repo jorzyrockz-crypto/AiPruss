@@ -1746,6 +1746,7 @@
     takeaways:{label:"Key Takeaways",icon:"sparkles",mode:"text",prompt:"Extract the top 3 most critical executive takeaways and core insights from the provided content with clear bold highlights and concise rationale."},
     critique:{label:"Critique & Review",icon:"file-check",mode:"text",prompt:"Perform a thorough editorial critique of the provided content: analyze strengths, identify ambiguities or logical gaps, and provide 3 high-impact actionable suggestions for improvement."},
     schedule_plan:{label:"Organize Day",icon:"calendar-check",mode:"text",prompt:"Review my calendar schedule and active tasks from the workspace context and organize a prioritized, realistic agenda for today with clickable event and task cards."},
+    briefing:{label:"Daily Briefing",icon:"sun",mode:"text",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
     extract_schedules:{label:"Sync Schedules",icon:"calendar-plus",mode:"text",prompt:"Extract all concrete schedules, meetings, appointments, deadlines, and time-blocked events from the provided note context. Resolve relative dates (like tomorrow or next week) against today's date, summarize them in a clean markdown table (Event | Date & Time | Location/Source), and emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: card per event outside the table."},
     diagram_flow:{label:"Process Flowchart",icon:"workflow",mode:"text",prompt:"Create a clean, valid Mermaid.js flowchart or sequence diagram representing the process or architecture described in the context using ```mermaid code blocks."},
     foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text so it is punchy and concise for presentation slides while preserving its key takeaway."},
@@ -2265,6 +2266,25 @@
       "- When highlighting a specific field or directing the user's attention to an audit finding or missing input, emit the focus field card:\n" +
       "  :::herbarium{\"action\": \"focusField\", \"fieldName\": \"field_name_1\", \"reason\": \"Explanation of why this field needs review\"}:::\n" +
       "- Use exact field names matching the provided fields list in the context. Never invent imaginary field names.\n" +
+      "9. DAILY BRIEFING SKILL (/briefing, Daily Agenda, Morning Daily Briefing):\n" +
+      "A briefing is a working cockpit for today, not an essay. Never open with pleasantries, never restate the prompt, never pad with generic motivation. Ground every line in the supplied context (calendar, todos, projects, workspace notes) using Today's date (${todayStr}).\n" +
+      "- EXACT SKELETON (markdown, in this order, nothing before it):\n" +
+      "  **{timeOfDay} briefing · {Weekday, Month D}**\n" +
+      "  > {one-sentence orientation naming the single most important commitment today, with its time}\n" +
+      "  #### ⏱ Today at a glance\n" +
+      "  A 3-5 row markdown table: | Time | Commitment | Prep / context |. Use only events dated today. Write 'No scheduled events today' when the calendar is empty — never fake a meeting.\n" +
+      "  #### 🎯 Top three priorities\n" +
+      "  Exactly three numbered items, ranked by real urgency (due today > overdue > high priority > blocking someone else). Each line: **Action** — why it matters today and the concrete next step. Then emit a standalone :::task{\"title\":\"...\",\"dueDate\":\"YYYY-MM-DD\",\"priority\":\"high|normal|low\"}::: card for each so the user can add it in one tap.\n" +
+      "  #### ✅ Open loop\n" +
+      "  Overdue tasks, tasks due today, and anything blocked or waiting on someone else — as '- [ ]' checklist lines with the due date bolded. Cap at five; if there is nothing, write 'Nothing overdue — the queue is clear.'\n" +
+      "  #### 🍃 Workspace signal\n" +
+      "  At most two lines connecting today to the actual work: which project or note needs attention and why. Skip this section entirely rather than inventing one.\n" +
+      "  #### ➡️ Suggested next step\n" +
+      "  One line ending in a specific question or command the user can tap (e.g. 'Open the deck and tighten slide 4?' or '/schedule').\n" +
+      "- TIME-OF-DAY AWARENESS: Use 'Morning briefing' before 12:00, 'Afternoon briefing' 12:00-17:59, 'Evening briefing' after 18:00. In an evening briefing, 'Today at a glance' becomes a short recap of what completed and what rolled over, and Top three priorities become tomorrow's first moves.\n" +
+      "- EMPTY-DAY HONESTY: If there are no events, no due tasks and no projects, say so plainly in one line and pivot to deep work: propose two concrete focus blocks as :::task cards with today's dueDate.\n" +
+      "- LENGTH BUDGET: Under 220 words excluding cards. Terse, scannable, decision-first. No paragraph longer than two lines.\n" +
+      "- EXECUTABLE CARDS: Every event gets a standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: on its own line. Never place cards inside table cells.\n" +
       "Always format responses with clean, structured markdown and clickable action cards.";
 
     if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
@@ -2285,7 +2305,229 @@
     if(Array.isArray(data.output))return data.output.flatMap(o=>o?.content||[]).map(c=>c?.text||c?.output_text||"").join("");
     return"";
   }
-  function demoResponse(actionId,ctx){
+  /* ── Offline Daily Briefing composer (v61.1.0) ────────────────────────────
+     When no model is connected (Demo mode or provider failover) a briefing
+     must still be a real briefing. This builds the same skeleton the skill
+     asks for, straight from workspace data, so the cockpit never shows an
+     apologetic placeholder instead of the user's day.
+     ──────────────────────────────────────────────────────────────────────── */
+  function shortText(v, max = 70){
+    const str = String(v ?? "").replace(/\s+/g, " ").trim();
+    return str.length > max ? str.slice(0, Math.max(0, max - 1)).trimEnd() + "\u2026" : str;
+  }
+
+  function cleanText(v){
+    return String(v ?? "").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function briefingTimeOfDay(d = new Date()){
+    const h = d.getHours();
+    if(h < 12) return "Morning";
+    if(h < 18) return "Afternoon";
+    return "Evening";
+  }
+
+  function briefingStamp(d = new Date()){
+    try {
+      return d.toLocaleDateString([], { weekday:"long", month:"long", day:"numeric" });
+    } catch(_) {
+      return d.toISOString().slice(0,10);
+    }
+  }
+
+  function briefingEventStart(ev){
+    const raw = ev.start || ev.date || "";
+    if(!raw) return null;
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function briefingHHMM(d){
+    try { return d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }); }
+    catch(_) { return ""; }
+  }
+
+  // "Dec 1" reads better than "2026-12-01" inside prose
+  function briefingShortDate(iso){
+    if(!iso) return "";
+    const d = new Date(iso + (iso.length === 10 ? "T12:00:00" : ""));
+    if(isNaN(d.getTime())) return iso;
+    try { return d.toLocaleDateString([], { month:"short", day:"numeric" }); }
+    catch(_) { return iso; }
+  }
+
+  function buildOfflineBriefing(){
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0,10);
+    const part = briefingTimeOfDay(now);
+    const events = (typeof getCalendarEventsData === "function" ? getCalendarEventsData() : []) || [];
+    const todos  = (typeof getTasksAndTodosData === "function" ? getTasksAndTodosData() : []) || [];
+    const projects = (typeof getProjectsData === "function" ? getProjectsData() : []) || [];
+
+    const isDone = t => /^(completed|done|closed)$/i.test(String(t.status || ""));
+    const dayOf = t => String(t.dueDate || "").slice(0,10);
+
+    const todayEvents = events
+      .map(ev => ({ ev, at: briefingEventStart(ev) }))
+      .filter(x => x.at && x.at.toISOString().slice(0,10) === todayStr)
+      .sort((a,b) => a.at - b.at);
+
+    const overdue = todos.filter(t => !isDone(t) && dayOf(t) && dayOf(t) < todayStr);
+    const dueToday = todos.filter(t => !isDone(t) && dayOf(t) === todayStr);
+    const highOpen = todos.filter(t => !isDone(t) && t.priority === "high" && dayOf(t) !== todayStr);
+
+    // Rank: due today, then overdue (older first), then high priority
+    const ranked = [
+      ...dueToday,
+      ...overdue.slice().sort((a,b) => dayOf(a).localeCompare(dayOf(b))),
+      ...highOpen
+    ];
+    const top = [];
+    const seen = new Set();
+    ranked.forEach(t => {
+      const key = String(t.id || t.title || "");
+      if(top.length >= 3 || seen.has(key)) return;
+      seen.add(key); top.push(t);
+    });
+
+    const activeProjects = projects.filter(p => !/^(completed|archived|done)$/i.test(String(p.status || "active")));
+
+    // ── Header ──────────────────────────────────────────────────────────────
+    let out = `**${part} briefing · ${briefingStamp(now)}**\n\n`;
+
+    if(part === "Evening"){
+      const doneToday = todos.filter(t => isDone(t) && dayOf(t) === todayStr).length;
+      const rolled = dueToday.length + overdue.length;
+      out += `> ${doneToday
+        ? `${doneToday} task${doneToday === 1 ? "" : "s"} cleared today${rolled ? `, ${rolled} still open to carry over` : ", nothing carrying over"}.`
+        : (rolled ? `${rolled} item${rolled === 1 ? "" : "s"} still open — worth triaging before you close out.`
+                  : "Nothing open on the board. Good place to stop.")}\n\n`;
+    } else {
+      const upcoming = todayEvents.filter(x => x.at.getTime() > now.getTime());
+      const head = upcoming[0] || todayEvents[0];
+      const remaining = upcoming.length;
+      const stillToCome = remaining > 1 ? `, with ${remaining - 1} more still to come` : "";
+      out += `> ${head
+        ? (upcoming.length
+            ? `Next up is **${esc(cleanText(shortText(head.ev.title, 60)))}** at ${briefingHHMM(head.at)}${stillToCome}.`
+            : `Today's calendar is behind you — ${todayEvents.length} commitment${todayEvents.length === 1 ? "" : "s"} already done${todayEvents.length > 1 ? "" : ""}.`)
+        : (dueToday.length
+            ? `No events scheduled — the day belongs to your ${dueToday.length} due task${dueToday.length === 1 ? "" : "s"}.`
+            : "Calendar is clear today. Open runway for deep work.")}\n\n`;
+    }
+
+    // ── At a glance ─────────────────────────────────────────────────────────
+    out += `#### ⏱ ${part === "Evening" ? "What today held" : "Today at a glance"}\n\n`;
+    if(todayEvents.length){
+      out += `| Time | Commitment | Prep / context |\n| :--- | :--- | :--- |\n`;
+      todayEvents.slice(0,5).forEach(({ ev, at }) => {
+        const base = ev.location
+          ? shortText(ev.location, 40)
+          : (/deadline/i.test(String(ev.category || "")) ? "deadline" : "—");
+        const past = at.getTime() < now.getTime() ? " · done" : "";
+        out += `| ${briefingHHMM(at)} | **${esc(cleanText(shortText(ev.title, 70)))}** | ${esc(cleanText(base) + past)} |\n`;
+      });
+      out += `\n`;
+    } else {
+      out += `No scheduled events today.\n\n`;
+    }
+
+    // ── Priorities ──────────────────────────────────────────────────────────
+    out += `#### 🎯 ${part === "Evening" ? "First moves tomorrow" : "Top three priorities"}\n\n`;
+    if(top.length){
+      const evening = part === "Evening";
+      top.forEach((t, i) => {
+        const due = dayOf(t);
+        let why;
+        if(evening){
+          // Tomorrow's list: an overdue item is simply the first thing to hit.
+          why = !due ? "no date set — start it tomorrow"
+            : (due < todayStr ? `carried over from **${briefingShortDate(due)}**`
+            : "due tomorrow");
+        } else {
+          why = due === todayStr ? "due today"
+            : (due && due < todayStr ? `overdue since **${briefingShortDate(due)}**`
+            : (t.priority === "high" ? "high priority, no date set" : "open item"));
+        }
+        out += `${i + 1}. **${esc(cleanText(shortText(t.title, 70)))}** — ${why}.\n`;
+      });
+      out += `\n`;
+      top.forEach(t => {
+        const due = dayOf(t) || todayStr;
+        const pr = /^(high|normal|low)$/i.test(String(t.priority)) ? String(t.priority).toLowerCase() : "normal";
+        out += `:::task${JSON.stringify({ title: cleanText(shortText(t.title, 80)), dueDate: due, priority: pr })}:::\n\n`;
+      });
+    } else {
+      out += `No tasks carrying a due date. Pick two focus blocks and protect them:\n\n`;
+      out += `:::task${JSON.stringify({ title: "Focus block 1 — highest-leverage work", dueDate: todayStr, priority: "high" })}:::\n\n`;
+      out += `:::task${JSON.stringify({ title: "Focus block 2 — clear one small backlog item", dueDate: todayStr, priority: "normal" })}:::\n\n`;
+    }
+
+    // ── Open loop ───────────────────────────────────────────────────────────
+    const openLoop = [
+      ...overdue.map(t => ({ t, tag: `overdue — **${briefingShortDate(dayOf(t))}**` })),
+      ...dueToday.map(t => ({ t, tag: "due today" }))
+    ];
+    out += `#### ✅ Open loop\n\n`;
+    if(openLoop.length){
+      openLoop.slice(0,5).forEach(({ t, tag }) => {
+        out += `- [ ] ${esc(cleanText(shortText(t.title, 70)))} — ${tag}\n`;
+      });
+      if(openLoop.length > 5) out += `- [ ] _${openLoop.length - 5} more not shown_\n`;
+      out += `\n`;
+    } else {
+      out += `Nothing overdue — the queue is clear.\n\n`;
+    }
+
+    // ── Workspace signal ────────────────────────────────────────────────────
+    if(activeProjects.length){
+      const p = activeProjects[0];
+      const pct = Number(p.progress) || 0;
+      out += `#### 🍃 Workspace signal\n\n`;
+      out += `**${esc(cleanText(shortText(p.name, 60)))}** is the live project at ${pct}%${activeProjects.length > 1 ? `, one of ${activeProjects.length} active` : ""}. Worth a focused pass today.\n\n`;
+    }
+
+    // ── Next step ───────────────────────────────────────────────────────────
+    out += `#### ➡️ Suggested next step\n\n`;
+    if(overdue.length){
+      out += `Clear the oldest overdue item first — want me to re-plan the week around it (/schedule)?\n`;
+    } else if(todayEvents.length){
+      out += `Want prep notes for **${esc(cleanText(shortText(todayEvents[0].ev.title, 50)))}** before ${briefingHHMM(todayEvents[0].at)}?\n`;
+    } else if(top.length){
+      out += `Shall I break **${esc(cleanText(shortText(top[0].title, 50)))}** into a step-by-step plan?\n`;
+    } else {
+      out += `Want me to block two deep-work slots on your calendar for today?\n`;
+    }
+
+    // Events become one-tap cards, outside the table
+    if(todayEvents.length){
+      out += `\n`;
+      todayEvents.slice(0,5).forEach(({ ev, at }) => {
+        const end = new Date(at.getTime() + 60 * 60 * 1000);
+        const pad = n => String(n).padStart(2, "0");
+        const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+        out += `:::event${JSON.stringify({
+          title: cleanText(shortText(ev.title, 80)),
+          start: iso(at),
+          end: iso(end),
+          category: /deadline/i.test(String(ev.category || "")) ? "deadlines" : "meetings",
+          location: cleanText(shortText(ev.location || "", 60)),
+          description: "From your calendar · daily briefing"
+        })}:::\n\n`;
+      });
+    }
+
+    return out.trim();
+  }
+
+  function demoResponse(actionId,ctx,promptText){
+    // A briefing can arrive as actionId "briefing" (tile / action button) or as
+    // free text through the composer, so check both before falling back.
+    const looksBriefing = actionId === "briefing" ||
+      /run my daily briefing|^\s*\/briefing\b|\bdaily briefing\b/i.test(String(promptText || ""));
+    if(looksBriefing){
+      try { return buildOfflineBriefing(); } catch(_) {}
+    }
     const source=String(ctx.selectedText||ctx.leafText||ctx.slide?.body||ctx.slide?.title||ctx.flyChart?.title||ctx.calcuLeaf?.activeCell?.formula||"").trim();
     if(actionId==="foliage_deck")return JSON.stringify({deckTitle:"PapeRuss AI Demo Deck",slides:[{title:"Demo composition",body:["Connect a Bridge or local model endpoint","ButterflAI will compose real slides from your context"],notes:"This is a wiring preview; no AI model was called.",layout:"title-content"}]});
     if(actionId==="foliage_slide")return JSON.stringify({title:"Demo next slide",body:["Context captured successfully","Preview-before-apply is working"],notes:"No AI model was called in Demo mode.",layout:"title-content"});
@@ -2455,7 +2697,7 @@
       return callBuiltin({ prompt, context, mode, onStream, basePromise });
     }
     if (provider === "demo") {
-      return demoResponse(actionId, context);
+      return demoResponse(actionId, context, prompt);
     }
     
     const controller = new AbortController();
@@ -2692,7 +2934,7 @@
       return callBuiltin({ prompt, context, mode, onStream, basePromise });
     }
     if (provider === "demo") {
-      return demoResponse(actionId, context);
+      return demoResponse(actionId, context, prompt);
     }
     
     const controller = new AbortController();
@@ -2918,7 +3160,7 @@
     if (args.actionId && args.context) {
       console.warn("[ButterflAI Failover] All remote providers unavailable. Falling back to Demo generator.");
       notify("⚠️ Cloud AI unavailable • generating offline suggestion", true);
-      const text = demoResponse(args.actionId, args.context);
+      const text = demoResponse(args.actionId, args.context, args.prompt);
       callProvider.lastActiveProvider = { label: "Offline Demo" };
       return text;
     }
@@ -3423,6 +3665,17 @@
 
   async function runAction(actionId="ask", customPrompt="", options={}){
     const isInline = !!options.inlineOnly;
+
+    // Promote a briefing typed as free text into the real briefing action so
+    // results, badges and follow-up pills all agree on what just happened.
+    if(!isInline && actionId === "ask" && typeof customPrompt === "string" &&
+       /^\s*\/briefing\b|\brun my daily briefing\b|\bdaily briefing\b/i.test(customPrompt)){
+      // Keep what the user actually typed in the transcript; the canonical
+      // briefing instruction lives on the action itself.
+      if(!options.displayPrompt) options.displayPrompt = customPrompt;
+      customPrompt = "";
+      actionId = "briefing";
+    }
 
     if (!isInline && actionId === "ask" && typeof customPrompt === "string" && customPrompt.toLowerCase().startsWith("/image")) {
       const promptText = customPrompt.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
@@ -5655,7 +5908,7 @@
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
             <i data-lucide="sun"></i>
-            <span>☀️ Morning Daily Briefing</span>
+            <span>☀️ Daily Briefing</span>
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
             <i data-lucide="book-open"></i>
@@ -5920,7 +6173,10 @@
         const topic = text.replace(/^\/study/i, "").trim() || "Educational Technology Implementation & Outcomes";
         text = `Develop a structured academic proposal outline for the study titled: "${topic}".\n\nFormat strictly with '### ' headings for each of the following sections so they can be parsed into separate Leaf documents:\n\n### 📖 Introduction & Background\nContextual background, urgency of the problem, and institutional relevance.\n\n### ❓ Statement of the Problem & Research Questions\nCentral problem statement followed by 3–4 specific, measurable research questions.\n\n### 📐 Theoretical & Conceptual Framework\nGuiding theories, paradigm models, and variable relationships.\n\n### 🛠 Methodology & Instrumentation\nResearch design, target respondents/sampling, data collection instruments, and statistical treatments.\n\n### 📚 Key Literature & References\nCurated foundational citations and academic studies supporting the investigation.`;
       } else if (text.toLowerCase().startsWith("/briefing")) {
-        text = "Generate my morning daily executive briefing reviewing today's schedule, priority tasks, and key focus.";
+        let extra = text.replace(/^\/briefing/i, "").trim();
+        extra = extra.replace(/^(?:focus(?:ed)?\s+(?:this\s+)?on|about|regarding|for)\s*:?\s*/i, "").trim();
+        text = "Run my Daily Briefing: " + (extra ? "focus this on " + extra + ". " : "") +
+          "Review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.";
       } else if (text.toLowerCase().startsWith("/brief")) {
         const topic = text.replace(/^\/brief/i, "").trim() || "Executive Research Strategy & Findings";
         text = `Condense the key research findings on "${topic}" into a 5-slide Foliage presentation deck.\n\nUse the following slide format separated by horizontal rules (---):\n\n### Slide 1: Title & Theoretical Rationale\n- Subtitle: Executive Research Brief\n- Problem statement & core premise\n\n---\n\n### Slide 2: Empirical Framework\n- Key variables & baseline metrics\n- Research design & participant profile\n\n---\n\n### Slide 3: Findings & Evidence\n- Primary thematic discoveries\n- Quantitative / qualitative indicators\n\n---\n\n### Slide 4: Strategic Implications\n- Impact on organizational performance & workflow\n- Policy / implementation recommendations\n\n---\n\n### Slide 5: Action Plan & Next Steps\n- Implementation timeline\n- Key deliverables & evaluation checkpoints`;
@@ -8420,7 +8676,7 @@
       const q=filter.toLowerCase().replace(/^\//,"");
       const commands=[
         {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: "},
-        {cmd:"/briefing",desc:"☀️ Morning daily briefing & schedule overview",icon:"sun",prompt:"Generate my morning daily executive briefing reviewing today's schedule, priority tasks, and key focus."},
+        {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
         {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: "},
         {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite "},
         {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"book-open-check",prompt:"/chapter "},
@@ -9593,6 +9849,11 @@
       pills.push({text:"✅ Convert to Tasks in Todos",icon:"check-square"});
       pills.push({text:"🚀 View Milestone Timeline",icon:"milestone"});
       pills.push({text:"📊 Create Foliage Slide Deck",icon:"presentation"});
+    }else if(actionId==="briefing"||t.includes("daily briefing")||t.includes("top three priorities")||t.includes("open loop")){
+      pills.push({text:"📅 Re-plan my day around this",icon:"calendar-check"});
+      pills.push({text:"✅ Add priorities to Tasks",icon:"check-square"});
+      pills.push({text:"🧘 Find my deep-work windows",icon:"clock"});
+      pills.push({text:"📊 Brief me on the active project",icon:"presentation"});
     }else if(t.includes("schedule")||t.includes("meeting")||t.includes("agenda")||actionId==="schedule_plan"||actionId==="schedule_summary"){
       pills.push({text:"📅 Add All Events to Calendar",icon:"calendar-check"});
       pills.push({text:"✅ Extract Priority Checklist",icon:"list-checks"});
@@ -9706,7 +9967,7 @@
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
             <i data-lucide="sun"></i>
-            <span>☀️ Morning Daily Briefing</span>
+            <span>☀️ Daily Briefing</span>
           </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/research latest trends on this topic">
             <i data-lucide="book-open-check"></i>
@@ -9770,6 +10031,13 @@
       const isDocAction=m.result&&m.result.actionId&&m.result.actionId!=="ask";
       const actionBadge=isDocAction?(ACTIONS[m.result.actionId]?.label||"Result"):"";
       let formattedBody=formatAiMarkdown(m.text);
+      // Briefing responses get their own typographic surface (v61.1.0).
+      // Recognised by the result's action id or the offline builder's heading.
+      const isBriefingResponse = (m.result && m.result.actionId === "briefing") ||
+        /^\*\*(?:Morning|Afternoon|Evening) briefing ·/.test(String(m.text || "").trim());
+      if(isBriefingResponse && formattedBody){
+        formattedBody = '<div class="bf-brief">' + formattedBody + '</div>';
+      }
       if(m.streaming){
         formattedBody += `<span class="paperuss-ai-cursor"></span>`;
       }
@@ -10097,7 +10365,7 @@
     if (!e.target.closest("#paperussFloatingAiBar, #paperussAiDrawer")) {
       hideFloatingAiBar();
     }
-  });document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="a"&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)){e.preventDefault();toggleDrawer()}else if(e.key==="Escape"&&state.open&&!document.querySelector("#modalRoot .modal-overlay"))closeDrawer()},true);window.openDrawer = openDrawer;window.paperussAiScrollChevron = { wire: wireScrollChevron, measure: measureChevron, scrollBy: scrollStreamBy, collapse: collapseOlderMessages, expand: expandCollapsedMessages, state: chevronState };
+  });document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="a"&&!/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)){e.preventDefault();toggleDrawer()}else if(e.key==="Escape"&&state.open&&!document.querySelector("#modalRoot .modal-overlay"))closeDrawer()},true);window.openDrawer = openDrawer;window.paperussAiScrollChevron = { wire: wireScrollChevron, measure: measureChevron, scrollBy: scrollStreamBy, collapse: collapseOlderMessages, expand: expandCollapsedMessages, state: chevronState };window.paperussAiBriefing = { build: buildOfflineBriefing, timeOfDay: briefingTimeOfDay, stamp: briefingStamp };window.paperussAiDemoResponse = demoResponse;window.paperussAiFormatMarkdown = formatAiMarkdown;
   window.closeDrawer = closeDrawer;
   window.toggleDrawer = toggleDrawer;
   window._paperussAI={version:VERSION,scanNoteSchedules:scanNotesForScheduleCandidates,hasScheduleCue,addCalendarEvent:addCalendarEventFromAi,resolveEntry:(ctx)=>window._paperussActions?.resolve?.("butterflai",ctx||window._paperussContext?.get?.()),open:openDrawer,close:closeDrawer,toggle:toggleDrawer,settings:()=>openSettings(),context:()=>captureContext(),run:(prompt,opts={})=>runAction("ask",prompt,opts),action:(id,customPrompt="",opts={})=>runAction(id,customPrompt,opts),get state(){return{open:state.open,busy:state.busy,provider:state.settings.provider,builtin:{...builtinBrowserInfo(),availability:state.builtin.availability,progress:state.builtin.progress},context:clone(state.context),scope:state.scope,contextDirty:state.contextDirty,observerActive:!!contextObserver}}};refreshIcons()}
