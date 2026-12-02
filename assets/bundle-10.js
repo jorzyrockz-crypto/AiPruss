@@ -1973,12 +1973,15 @@
     note.composerSettings = normalizeNoteComposerSettings(note);
     return note.composerSettings;
   }
-  function saveNoteComposerSettings(note, settings) {
-    if (!note) return null;
-    note.composerSettings = normalizeNoteComposerSettings(note, settings);
-    note.updatedAt = Date.now();
-    save();
-    return note.composerSettings;
+  function saveNoteComposerSettings(note, settings) {
+    if (!note) return null;
+    const next = normalizeNoteComposerSettings(note, settings);
+    // Previewing or printing the same configuration is not a Note edit.
+    if (JSON.stringify(next) === JSON.stringify(normalizeNoteComposerSettings(note))) return next;
+    note.composerSettings = next;
+    note.updatedAt = Date.now();
+    save();
+    return next;
   }
   function composerOrderedLeaves(note, settings) {
     const normalized = normalizeNoteComposerSettings(note, settings);
@@ -2152,8 +2155,9 @@
     return `<div class="print-page-card" data-page-number="${page.pageNum}" style="--paper-width:${compiled.pageSettings.pageOrientation === "landscape" ? (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssHeight : (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssWidth};--paper-min-height:${compiled.pageSettings.pageOrientation === "landscape" ? (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssWidth : (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssHeight};--body-top:${metrics.bodyTopPx}px;--body-bottom:${metrics.bodyBottomPx}px;--pf-header-distance:${furnitureModel.headerDistanceMm}mm;--pf-footer-distance:${furnitureModel.footerDistanceMm}mm;--margin-left:${(MARGIN_SPECS[compiled.pageSettings.pageMargins] || MARGIN_SPECS.normal).left};--margin-right:${(MARGIN_SPECS[compiled.pageSettings.pageMargins] || MARGIN_SPECS.normal).right}">${watermark ? `<div class="ps-watermark">${esc(watermark)}</div>` : ""}${renderPageFurnitureSection(note,"header",page.pageNum,compiled.composition.totalPages,{forPrint:!preview})}${renderPageFurnitureSection(note,"footer",page.pageNum,compiled.composition.totalPages,{forPrint:!preview})}<div class="page-content-slot" data-fontstyle="${esc(note.fontStyle || "sans")}">${page.html}</div></div>`;
   }
   function openNoteComposerPreview(noteId, rawSettings = null) {
-    const note = getNote(noteId), root = document.getElementById("modalRoot"); if (!note || !root) return;
-    let compiled; try { compiled = compileNoteComposition(note, rawSettings || ensureNoteComposerSettings(note)); } catch (err) { console.error(err); toast(err.message || "Could not compile Note"); return; }
+    const note = getNote(noteId), root = document.getElementById("modalRoot"); if (!note || !root || !paperussDocumentReadyForOutput(note)) return;
+    flushPendingPrintEditsForOutput();
+    let compiled; try { compiled = compileNoteComposition(note, rawSettings); } catch (err) { console.error(err); toast(err.message || "Could not compile Note"); return; }
     const layoutName = compiled.layoutLeaf?.title || "Leaf";
     root.innerHTML = `<div class="modal-overlay"><div class="modal note-composer-preview-modal"><div class="note-composer-preview-head"><div><h3>Compiled Note Preview</h3><p>${esc(note.title || "Untitled Note")} · read-only compilation</p><div class="note-composer-preview-stats">${compiled.leaves.length} Leaves · ${compiled.composition.totalPages} ${compiled.composition.totalPages === 1 ? "page" : "pages"} · layout from ${esc(layoutName)}</div></div><button class="btn" id="noteComposerPreviewClose">Close</button></div><div class="note-composer-compiled-notice">This preview does not merge or modify the source Leaves.</div><div class="note-composer-preview-pages">${compiled.composition.pages.map((page) => `<div class="note-composer-preview-wrap">${noteComposerPageCardHtml(compiled,page,true)}</div>`).join("")}</div><div class="modal-actions"><button class="btn" id="noteComposerPreviewBack"><i data-lucide="settings-2"></i> Composition Setup</button><span style="flex:1"></span><button class="btn btn-primary" id="noteComposerPreviewPrint"><i data-lucide="printer"></i> Print Note</button></div></div></div>`;
     const close = () => root.innerHTML = "";
@@ -2180,9 +2184,10 @@
     });
   }
   function printComposedNote(noteId, rawSettings = null) {
-    const note = getNote(noteId); if (!note) return;
+    const note = getNote(noteId); if (!note || !paperussDocumentReadyForOutput(note)) return;
+    flushPendingPrintEditsForOutput();
     try {
-      const settings = normalizeNoteComposerSettings(note, rawSettings || ensureNoteComposerSettings(note));
+      const settings = normalizeNoteComposerSettings(note, rawSettings);
       saveNoteComposerSettings(note, settings);
       paperussPrintState.prepared = false;
       const compiled = prepareComposedNotePrintSheet(note, settings);
@@ -9900,7 +9905,7 @@
     const sel=window.getSelection();if(!sel?.rangeCount)return false;const range=sel.getRangeAt(0);if(!range.collapsed||!root.contains(range.commonAncestorContainer))return false;
     const anchorEl=sel.anchorNode?.nodeType===3?sel.anchorNode.parentElement:sel.anchorNode;if(pendingStyleMatchesElement(anchorEl))return false;
     e.preventDefault();const span=document.createElement("span");Object.entries(pendingInlineStyles).forEach(([prop,val])=>{if(val)span.style[prop]=val});const text=document.createTextNode(e.data);span.appendChild(text);range.insertNode(span);const r=document.createRange();r.setStart(text,text.length);r.collapse(true);sel.removeAllRanges();sel.addRange(r);pendingInlineAnchorNode=text;pendingInlineAnchorOffset=text.length;
-    if(root.classList.contains("page-content-slot")){window._paperussActivePrintSlot=root;debouncedSlotModelSync();debouncedSlotRecompose()}else handleBodyInput();
+    if(root.classList.contains("page-content-slot")){window._paperussActivePrintSlot=root;printProjectionState.pendingInput=true;debouncedSlotModelSync();debouncedSlotRecompose()}else handleBodyInput();
     updateToolbarState();return true;
   }
   function applyCharacterSpacing(value){
@@ -12358,6 +12363,7 @@
   }
   async function exportNotes() {
     if (!notes2.length) { toast("No notes to export"); return; }
+    flushPendingPrintEditsForOutput();
     toast("Preparing PapeRuss package…");
     const payload = await buildPrussPackagePayload();
     const blob = new Blob([JSON.stringify(payload)], { type: PRUSS_PACKAGE_MIME });
@@ -14484,7 +14490,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // Print View is a projection of the model, never a second storage surface.
   // Keep the exact rendered serialization so simply switching views/printing
   // cannot write pagination fragments back into the canonical document.
-  var printProjectionState = { baselineSerialized: "", modelRevision: 0 };
+  var printProjectionState = { baselineSerialized: "", modelRevision: 0, pendingInput: false, fragments: null, noteId: null, leafId: null };
   var printDocumentSelectionState = { allBody: false };
   var printTypingState = { composing: false };
   function isPrintDocumentBodySelected() { return !!printDocumentSelectionState.allBody; }
@@ -15372,122 +15378,241 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       probe.appendChild(clear);
       return Math.ceil(Math.max(probe.scrollHeight, probe.getBoundingClientRect().height));
     };
+    // Pagination creates editable projections, not new document blocks. Tag
+    // continuations so serialization can restore unchanged source blocks and
+    // rejoin edited ones instead of persisting page-boundary artifacts.
+    function markProjectionFragments(source, chunks, kind) {
+      if (chunks.length < 2) return chunks;
+      const sourceIndex = sourceNodes.indexOf(source);
+      if (sourceIndex < 0) return chunks;
+      chunks.forEach((chunk, index) => {
+        chunk.setAttribute("data-paperuss-projection-group", String(sourceIndex));
+        chunk.setAttribute("data-paperuss-projection-part", String(index));
+        chunk.setAttribute("data-paperuss-projection-kind", kind);
+      });
+      return chunks;
+    }
+
     function splitParagraphNode(node, maxHeight) {
-      const tag = node.tagName ? node.tagName.toLowerCase() : "p";
-      const text = (node.textContent || "").trim();
-      if (!text) return [node.cloneNode(true)];
-      const words = text.split(/\s+/);
-      if (words.length <= 1) return [node.cloneNode(true)];
-      const attrs = Array.from(node.attributes || []);
-      const makePart = (sliceWords) => {
-        const el = document.createElement(tag);
-        el.textContent = sliceWords.join(" ");
-        attrs.forEach((a) => el.setAttribute(a.name, a.value));
-        return el;
-      };
-      const out = [];
-      let startIdx = 0;
-      while (startIdx < words.length) {
-        let lo = startIdx + 1;
-        let hi = words.length;
-        let best = startIdx + 1;
-        if (measure([makePart(words.slice(startIdx, hi))]) <= maxHeight) {
-          out.push(makePart(words.slice(startIdx, hi)));
-          break;
+      // Range.cloneContents preserves inline elements, links, images, line
+      // breaks and whitespace; textContent/word joins destroy all of them.
+      const points = [{ container: node, offset: 0 }];
+      const atomicTags = new Set(["BR", "IMG", "INPUT", "SVG", "CANVAS", "VIDEO", "AUDIO", "IFRAME", "OBJECT", "EMBED", "HR"]);
+      const addPoint = (container, offset) => {
+        while (container !== node) {
+          const length = container.nodeType === 3 ? container.data.length : container.childNodes.length;
+          if (offset !== length || !container.parentNode) break;
+          const parent = container.parentNode;
+          offset = Array.prototype.indexOf.call(parent.childNodes, container) + 1;
+          container = parent;
         }
+        const previous = points[points.length - 1];
+        if (previous.container !== container || previous.offset !== offset) points.push({ container, offset });
+      };
+      const collect = (parent) => {
+        Array.from(parent.childNodes).forEach((child, index) => {
+          if (child.nodeType === 3) {
+            const text = child.data || "";
+            const tokens = /\S+\s*|\s+/gu;
+            let match;
+            while ((match = tokens.exec(text))) {
+              // Long unbroken words and CJK text still need safe split points.
+              // Intl.Segmenter avoids cutting emoji/combining characters apart.
+              if (match[0].length > 96) {
+                const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+                let offset = match.index;
+                const segments = segmenter ? Array.from(segmenter.segment(match[0]), item => item.segment) : Array.from(match[0]);
+                for (const segment of segments) {
+                  offset += segment.length;
+                  if (offset < match.index + match[0].length) addPoint(child, offset);
+                }
+              }
+              addPoint(child, match.index + match[0].length);
+            }
+          } else if (child.nodeType === 1 && child.childNodes.length && !atomicTags.has(child.tagName) &&
+                     child.getAttribute("contenteditable") !== "false" && !child.hasAttribute("data-paperuss-widget") && !child.hasAttribute("data-paperuss-object")) {
+            collect(child);
+            addPoint(parent, index + 1);
+          } else {
+            addPoint(parent, index + 1);
+          }
+        });
+      };
+      collect(node);
+      addPoint(node, node.childNodes.length);
+      if (points.length < 2) return [node.cloneNode(true)];
+      const makePart = (start, end) => {
+        const range = node.ownerDocument.createRange();
+        range.setStart(points[start].container, points[start].offset);
+        range.setEnd(points[end].container, points[end].offset);
+        const part = node.cloneNode(false);
+        let contents = range.cloneContents();
+        // cloneContents omits the common ancestor itself. If both boundaries
+        // are inside one text node (or one inline element), restore that
+        // ancestor chain so middle pages keep the same formatting and links.
+        let ancestor = range.commonAncestorContainer;
+        if (ancestor.nodeType !== 1) ancestor = ancestor.parentNode;
+        while (ancestor && ancestor !== node) {
+          const wrapper = ancestor.cloneNode(false);
+          wrapper.appendChild(contents);
+          contents = wrapper;
+          ancestor = ancestor.parentNode;
+        }
+        part.appendChild(contents);
+        return part;
+      };
+      const chunks = [];
+      let start = 0;
+      while (start < points.length - 1) {
+        let lo = start + 1, hi = points.length - 1, best = start;
         while (lo <= hi) {
           const mid = (lo + hi) >> 1;
-          if (measure([makePart(words.slice(startIdx, mid))]) <= maxHeight) {
-            best = mid;
-            lo = mid + 1;
-          } else {
-            hi = mid - 1;
-          }
+          if (measure([makePart(start, mid)]) <= maxHeight) { best = mid; lo = mid + 1; }
+          else hi = mid - 1;
         }
-        out.push(makePart(words.slice(startIdx, best)));
-        startIdx = best;
+        // An indivisible object may itself exceed a page; keep it whole rather
+        // than losing it or getting stuck trying to split it.
+        if (best === start) best = start + 1;
+        chunks.push(makePart(start, best));
+        start = best;
       }
-      return out.length ? out : [node.cloneNode(true)];
+      return markProjectionFragments(node, chunks, "text");
     }
-    function splitListNode(node, maxHeight) {
-      const items = Array.from(node.children || []).filter((el) => el.tagName === "LI");
-      if (items.length < 2) return [node.cloneNode(true)];
-      const chunks = [];
-      let list = node.cloneNode(false);
-      for (const item of items) {
-        list.appendChild(item.cloneNode(true));
-        if (measure([list]) > maxHeight && list.children.length > 1) {
-          const last = list.lastElementChild;
-          last.remove();
-          chunks.push(list);
-          list = node.cloneNode(false);
-          list.appendChild(last);
-        }
-      }
-      if (list.children.length) chunks.push(list);
-      return chunks;
-    }
-    function splitTableNode(node, maxHeight, prefixNodes = []) {
-      const table = node.tagName === "TABLE" ? node : node.querySelector?.("table");
-      if (!table) return null;
-      if (table.querySelector("[rowspan]")) return null;
-      const bodyRows = Array.from(table.querySelectorAll("tbody tr"));
-      const directRows = bodyRows.length ? bodyRows : Array.from(table.querySelectorAll(":scope > tr"));
-      /* PapeRuss v60.2.3 1-Row Table Split */
-      if (directRows.length < 2) {
-        if (directRows.length === 1 && measure([node]) > maxHeight) {
-          const singleRow = directRows[0];
-          const cells = Array.from(singleRow.children || []);
-          const maxBlocks = Math.max(...cells.map(c => c.children?.length || 0), 0);
-          if (maxBlocks >= 2) {
-            const half = Math.ceil(maxBlocks / 2);
-            const part1 = node.cloneNode(true);
-            const part2 = node.cloneNode(true);
-            const t1 = part1.tagName === "TABLE" ? part1 : part1.querySelector("table");
-            const t2 = part2.tagName === "TABLE" ? part2 : part2.querySelector("table");
-            const r1 = (t1.querySelector("tbody tr") || t1.querySelector(":scope > tr"));
-            const r2 = (t2.querySelector("tbody tr") || t2.querySelector(":scope > tr"));
-            Array.from(r1.children).forEach(c => { while (c.children.length > half) c.lastElementChild.remove(); });
-            Array.from(r2.children).forEach(c => { for (let k = 0; k < half && c.children.length > 1; k++) c.firstElementChild.remove(); });
-            return [part1, part2];
+
+    function splitListNode(node, maxHeight) {
+      const items = Array.from(node.children || []).filter((el) => el.tagName === "LI");
+      if (items.length < 2) return [node.cloneNode(true)];
+      const chunks = [];
+      let list = node.cloneNode(false);
+      for (const item of items) {
+        list.appendChild(item.cloneNode(true));
+        if (measure([list]) > maxHeight && list.children.length > 1) {
+          const last = list.lastElementChild;
+          last.remove();
+          chunks.push(list);
+          list = node.cloneNode(false);
+          list.appendChild(last);
+        }
+      }
+      if (list.children.length) chunks.push(list);
+      if (node.tagName === "OL" && chunks.length > 1) {
+        const step = node.hasAttribute("reversed") ? -1 : 1;
+        const integerAttribute = value => value !== null && /^[+-]?\d+$/.test(value.trim()) ? Number(value) : null;
+        const start = integerAttribute(node.getAttribute("start"));
+        let number = start !== null ? start : (step < 0 ? items.length : 1);
+        chunks.forEach((chunk, index) => {
+          // A reversed list without an explicit start counts from its original
+          // item count, not the number of items on the first printed page.
+          if (index || (step < 0 && start === null)) chunk.setAttribute("start", String(number));
+          Array.from(chunk.children).filter(el => el.tagName === "LI").forEach((item) => {
+            const value = integerAttribute(item.getAttribute("value"));
+            if (value !== null) number = value;
+            number += step;
+          });
+        });
+      }
+      return markProjectionFragments(node, chunks, "list");
+    }
+
+    function splitTableNode(node, maxHeight, prefixNodes = []) {
+      const table = node.tagName === "TABLE" ? node : node.querySelector?.("table");
+      if (!table || table.querySelector("[rowspan]") || table.querySelector("table")) return null;
+      if (node !== table && node.querySelectorAll("table").length !== 1) return null;
+      const sourceBodies = Array.from(table.children).filter(el => el.tagName === "TBODY");
+      const rows = sourceBodies.length
+        ? sourceBodies.flatMap((body, bodyIndex) => Array.from(body.children).filter(el => el.tagName === "TR").map(row => ({ row, bodyIndex })))
+        : Array.from(table.children).filter(el => el.tagName === "TR").map(row => ({ row, bodyIndex: -1 }));
+      const tableIn = part => part.tagName === "TABLE" ? part : part.querySelector("table");
+      const finishChunks = (parts, kind) => {
+        if (parts.length < 2) return null;
+        parts.forEach((part, index) => {
+          const partTable = tableIn(part);
+          // A surrounding wrapper's non-table content appears only once.
+          for (let cursor = partTable; cursor && cursor !== part; cursor = cursor.parentNode) {
+            if (index > 0) while (cursor.previousSibling) cursor.previousSibling.remove();
+            if (index < parts.length - 1) while (cursor.nextSibling) cursor.nextSibling.remove();
+          }
+          Array.from(partTable.children).forEach(child => {
+            if ((child.tagName === "CAPTION" && index > 0) || (child.tagName === "TFOOT" && index < parts.length - 1)) child.remove();
+          });
+        });
+        return markProjectionFragments(node, parts, kind);
+      };
+      if (rows.length < 2) {
+        if (rows.length === 1 && measure([node]) > maxHeight) {
+          const cells = Array.from(rows[0].row.children).filter(el => el.tagName === "TD" || el.tagName === "TH");
+          const maxNodes = Math.max(0, ...cells.map(cell => cell.childNodes.length));
+          if (maxNodes >= 2) {
+            const makePart = (start, end) => {
+              const part = node.cloneNode(true), partTable = tableIn(part);
+              const body = rows[0].bodyIndex < 0 ? partTable : Array.from(partTable.children).filter(el => el.tagName === "TBODY")[rows[0].bodyIndex];
+              const row = Array.from(body.children).find(el => el.tagName === "TR");
+              Array.from(row.children).filter(el => el.tagName === "TD" || el.tagName === "TH").forEach(cell => {
+                Array.from(cell.childNodes).forEach((child, index) => { if (index < start || index >= end) child.remove(); });
+              });
+              return part;
+            };
+            const parts = [];
+            let start = 0;
+            while (start < maxNodes) {
+              let lo = start + 1, hi = maxNodes, best = start;
+              while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                const part = makePart(start, mid);
+                const nodes = parts.length === 0 && prefixNodes.length ? prefixNodes.concat([part]) : [part];
+                if (measure(nodes) <= maxHeight - 28) { best = mid; lo = mid + 1; }
+                else hi = mid - 1;
+              }
+              if (best === start) best = start + 1;
+              parts.push(makePart(start, best));
+              start = best;
+            }
+            return finishChunks(parts, "table-row");
           }
         }
         return null;
-      }
-      const wrapperTemplate = node.cloneNode(true);
-      const targetTable = wrapperTemplate.tagName === "TABLE" ? wrapperTemplate : wrapperTemplate.querySelector("table");
-      if (!targetTable) return null;
-      const targetBody = targetTable.querySelector("tbody") || targetTable;
-      Array.from(targetBody.querySelectorAll(":scope > tr")).forEach((r) => r.remove());
-      const chunks = [];
-      let current = wrapperTemplate.cloneNode(true);
-      let currentTable = current.tagName === "TABLE" ? current : current.querySelector("table");
-      let currentBody = currentTable.querySelector("tbody") || currentTable;
-      for (const row of directRows) {
-        currentBody.appendChild(row.cloneNode(true));
-        const overflows = (chunks.length === 0 && Array.isArray(prefixNodes) && prefixNodes.length)
-          ? measure(prefixNodes.concat([current])) > (maxHeight - 28)
-          : measure([current]) > (maxHeight - 28);
-        if (overflows && currentBody.querySelectorAll(":scope > tr").length > 1) {
-          currentBody.lastElementChild.remove();
-          chunks.push(current);
-          current = wrapperTemplate.cloneNode(true);
-          currentTable = current.tagName === "TABLE" ? current : current.querySelector("table");
-          currentBody = currentTable.querySelector("tbody") || currentTable;
-          currentBody.appendChild(row.cloneNode(true));
-        }
-      }
-      if (currentBody.querySelectorAll(":scope > tr").length) chunks.push(current);
-      return chunks.length > 1 ? chunks : null;
-    }
-    function splitOversizedNode(node, maxHeight) {
-      if (node.nodeType !== 1) return [node.cloneNode(true)];
-      const tableChunks = splitTableNode(node, maxHeight);
-      if (tableChunks) return tableChunks;
-      if (node.tagName === "UL" || node.tagName === "OL") return splitListNode(node, maxHeight);
-      if (["P","BLOCKQUOTE","PRE"].includes(node.tagName)) return splitParagraphNode(node, maxHeight);
-      return [node.cloneNode(true)];
-    }
+      }
+      const shell = node.cloneNode(true), shellTable = tableIn(shell);
+      const shellBodies = Array.from(shellTable.children).filter(el => el.tagName === "TBODY");
+      const clearRows = parent => Array.from(parent.children).filter(el => el.tagName === "TR").forEach(el => el.remove());
+      if (shellBodies.length) shellBodies.forEach(clearRows); else clearRows(shellTable);
+      const chunks = [];
+      let current = shell.cloneNode(true), count = 0;
+      const appendRow = (part, entry) => {
+        const targetTable = tableIn(part);
+        const body = entry.bodyIndex < 0 ? targetTable : Array.from(targetTable.children).filter(el => el.tagName === "TBODY")[entry.bodyIndex];
+        const copy = entry.row.cloneNode(true);
+        body.appendChild(copy);
+        return copy;
+      };
+      for (const entry of rows) {
+        const added = appendRow(current, entry);
+        count++;
+        const nodes = chunks.length === 0 && prefixNodes.length ? prefixNodes.concat([current]) : [current];
+        if (measure(nodes) > maxHeight - 28 && count > 1) {
+          added.remove();
+          chunks.push(current);
+          current = shell.cloneNode(true);
+          appendRow(current, entry);
+          count = 1;
+        }
+      }
+      if (count) chunks.push(current);
+      return finishChunks(chunks, "table");
+    }
+
+    function splitOversizedNode(node, maxHeight) {
+      if (node.nodeType !== 1) return [node.cloneNode(true)];
+      const tableChunks = splitTableNode(node, maxHeight);
+      if (tableChunks) return tableChunks;
+      if (node.tagName === "UL" || node.tagName === "OL") return splitListNode(node, maxHeight);
+      // Contenteditable commonly produces a DIV for a paragraph. Only split
+      // plain inline DIVs; block containers and widgets must stay intact.
+      const inlineDiv = node.tagName === "DIV" && !node.matches('[contenteditable="false"],[data-paperuss-widget],[data-paperuss-object]') &&
+        !node.querySelector('address,article,aside,blockquote,div,dl,fieldset,figure,footer,h1,h2,h3,h4,h5,h6,header,hr,main,nav,ol,p,pre,section,table,ul,[data-paperuss-widget],[data-paperuss-object]');
+      if (inlineDiv || ["P", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(node.tagName)) return splitParagraphNode(node, maxHeight);
+      return [node.cloneNode(true)];
+    }
     const pages = [];
     let current = [];
     let curHeight = 0;
@@ -15738,6 +15863,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           if (!slot) return;
           printTypingState.composing = false;
           markActiveSlot(slot);
+          printProjectionState.pendingInput = true;
           debouncedSlotModelSync();
           debouncedSlotRecompose();
         });
@@ -15745,6 +15871,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           const slot = e.target.closest?.(".page-content-slot");
           if (!slot) return;
           markActiveSlot(slot);
+          printProjectionState.pendingInput = true;
           if (["insertFromPaste","insertFromDrop","insertReplacementText"].includes(e.inputType || "")) {
             syncFromPageSlots({ recompose: true, preserveSelection: true });
           } else {
@@ -15777,6 +15904,11 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           }
         });
       }
+      paperussPromotePrintProjectionMarkers(container);
+      printProjectionState.fragments = capturePrintProjectionFragments(container, getDocumentBodyHtml(n));
+      printProjectionState.noteId = n.id;
+      printProjectionState.leafId = n.activeLeafId || null;
+      printProjectionState.pendingInput = false;
       printProjectionState.baselineSerialized = serializePrintViewBody();
       printProjectionState.modelRevision = composition.revision;
       const pageBadge = document.getElementById("pageCountBadge");
@@ -15892,7 +16024,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     return true;
   }
   var debouncedSlotModelSync = debounce(() => {
-    if (getEditorLayout() !== "print" || printTypingState.composing) return;
+    if (getEditorLayout() !== "print" || printTypingState.composing || !printProjectionState.pendingInput) return;
     syncFromPageSlots({ recompose: false, preserveSelection: false });
   }, 90);
   var debouncedSlotRecompose = debounce(() => {
@@ -15907,7 +16039,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const top = scroller?.scrollTop || 0;
     // Ensure the canonical model has the latest projection, then rebuild from
     // the shared Page Composer only after the user pauses typing.
-    syncFromPageSlots({ recompose: false, preserveSelection: false });
+    if (printProjectionState.pendingInput) syncFromPageSlots({ recompose: false, preserveSelection: false });
     renderDiscretePageContainers();
     if (scroller) scroller.scrollTop = top;
     if (keepPageBreakTarget) {
@@ -15917,20 +16049,263 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       paperussModules.require("editor.history").restoreSelection(caret);
     }
   }, 520);
-  function serializePrintViewBody() {
-    const container = document.getElementById("pagesContainer");
-    if (!container) return "";
-    const slots = Array.from(container.querySelectorAll(".page-content-slot"));
-    if (!slots.length) return "";
-    const pageHtmls = [];
-    slots.forEach((slot, idx) => {
-      const html = slot.innerHTML.trim();
-      const isManualBreak = slot.dataset?.manualBreak === "1";
-      if (idx > 0 && isManualBreak) pageHtmls.push('<div class="page-break" data-page-break="true" contenteditable="false"></div>');
-      pageHtmls.push(html);
-    });
-    return sanitizeForStorage(pageHtmls.join(""));
-  }
+  const PAPERUSS_PROJECTION_ATTRS = ["data-paperuss-projection-group", "data-paperuss-projection-part", "data-paperuss-projection-kind"];
+  function paperussProjectionFingerprint(element) {
+    const clone = element.cloneNode(true);
+    PAPERUSS_PROJECTION_ATTRS.forEach(name => clone.removeAttribute(name));
+    return sanitizeForStorage(clone.outerHTML);
+  }
+  function paperussPromotePrintProjectionMarkers(container) {
+    // Table hydration adds an editor-only wrapper around a projected TABLE.
+    // Move its continuation markers to that wrapper so it remains a single
+    // top-level fragment during reconciliation.
+    container.querySelectorAll(".page-content-slot > .table-wrapper:not([data-paperuss-projection-group])").forEach(wrapper => {
+      const table = wrapper.querySelector(":scope > table[data-paperuss-projection-group]");
+      if (!table) return;
+      PAPERUSS_PROJECTION_ATTRS.forEach(name => {
+        if (table.hasAttribute(name)) wrapper.setAttribute(name, table.getAttribute(name));
+        table.removeAttribute(name);
+      });
+    });
+  }
+  function capturePrintProjectionFragments(container, sourceHtml) {
+    const source = new DOMParser().parseFromString(sourceHtml || "", "text/html").body;
+    const groups = Object.create(null);
+    container.querySelectorAll(".page-content-slot > [data-paperuss-projection-group]").forEach(element => {
+      const group = element.getAttribute("data-paperuss-projection-group");
+      const index = Number(group), part = Number(element.getAttribute("data-paperuss-projection-part"));
+      if (!Number.isInteger(index) || index < 0 || !Number.isInteger(part) || part < 0) return;
+      const original = source.childNodes[index];
+      if (!original || original.nodeType !== 1) return;
+      if (!groups[group]) groups[group] = { originalHtml: original.outerHTML, parts: [] };
+      groups[group].parts[part] = paperussProjectionFingerprint(element);
+    });
+    return groups;
+  }
+  function paperussProjectionAttributesMatch(first, next, ignored = []) {
+    const skip = new Set([...PAPERUSS_PROJECTION_ATTRS, ...ignored]);
+    const attrs = element => Array.from(element.attributes).filter(attr => !skip.has(attr.name));
+    const a = attrs(first), b = attrs(next);
+    return a.length === b.length && a.every(attr => next.getAttribute(attr.name) === attr.value);
+  }
+  function paperussMergePrintText(first, next) {
+    // Join partial copies of the same inline wrapper at the page boundary.
+    // Block children remain separate so actual paragraph breaks are preserved.
+    const inline = new Set(["A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DEL", "EM", "I", "INS", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U", "VAR"]);
+    const sameAttributes = (a, b) => a.attributes.length === b.attributes.length &&
+      Array.from(a.attributes).every(attr => b.getAttribute(attr.name) === attr.value);
+    const join = (left, right) => {
+      while (left.lastChild && right.firstChild) {
+        const a = left.lastChild, b = right.firstChild;
+        if (a.nodeType === 3 && b.nodeType === 3) {
+          a.appendData(b.data);
+          b.remove();
+        } else if (a.nodeType === 1 && b.nodeType === 1 && a.tagName === b.tagName && inline.has(a.tagName) && sameAttributes(a, b)) {
+          join(a, b);
+          b.remove();
+        } else break;
+      }
+      while (right.firstChild) left.appendChild(right.firstChild);
+    };
+    join(first, next);
+    return true;
+  }
+  function paperussMergePrintTable(first, next, kind, snapshot) {
+    const firstTable = first.tagName === "TABLE" ? first : first.querySelector("table");
+    const nextTable = next.tagName === "TABLE" ? next : next.querySelector("table");
+    if (!firstTable || !nextTable) return false;
+    // Compare sanitized copies so temporary selection classes do not prevent
+    // a merge, but never discard user changes to a table or wrapper's style.
+    const parse = html => {
+      const root = new DOMParser().parseFromString(html || "", "text/html").body.firstElementChild;
+      return { root, table: root?.tagName === "TABLE" ? root : root?.querySelector("table") };
+    };
+    const a = parse(paperussProjectionFingerprint(first)), b = parse(paperussProjectionFingerprint(next));
+    if (!a.root || !b.root || !a.table || !b.table || !paperussProjectionAttributesMatch(a.root, b.root)) return false;
+    let left = a.table, right = b.table;
+    while (left !== a.root && right !== b.root) {
+      if (left.tagName !== right.tagName || !paperussProjectionAttributesMatch(left, right)) return false;
+      left = left.parentElement; right = right.parentElement;
+      if (!left || !right) return false;
+    }
+    if (left !== a.root || right !== b.root) return false;
+    // THEAD and COLGROUP are repeated for display on each page. Preserve a
+    // change made in any continuation; conflicting changes stay separate.
+    const firstPart = Number(first.getAttribute("data-paperuss-projection-part"));
+    const nextPart = Number(next.getAttribute("data-paperuss-projection-part"));
+    const baselineA = parse(snapshot?.parts?.[firstPart]), baselineB = parse(snapshot?.parts?.[nextPart]);
+    const sections = (table, tag) => Array.from(table.children).filter(el => el.tagName === tag);
+    const sectionHtml = (table, tag) => sections(table, tag).map(el => {
+      const clone = el.cloneNode(true);
+      // Hydration can assign a different transient cell ID to each repeated
+      // header when the source did not already have one.
+      clone.querySelectorAll("[data-cell-id]").forEach(cell => cell.removeAttribute("data-cell-id"));
+      return clone.outerHTML;
+    }).join("");
+    const sectionChanges = [];
+    for (const tag of ["COLGROUP", "THEAD"]) {
+      const actualA = sectionHtml(a.table, tag), actualB = sectionHtml(b.table, tag);
+      if (!baselineA.table || !baselineB.table) {
+        if (actualA !== actualB) return false;
+        continue;
+      }
+      const originalA = sectionHtml(baselineA.table, tag), originalB = sectionHtml(baselineB.table, tag);
+      if (originalA !== originalB) {
+        if (actualA !== actualB) return false;
+      } else if (actualA !== originalA && actualB !== originalB && actualA !== actualB) {
+        return false;
+      } else if (actualA === originalA && actualB !== originalB) {
+        sectionChanges.push({ tag, nodes: sections(b.table, tag) });
+      }
+    }
+    const bodies = table => Array.from(table.children).filter(el => el.tagName === "TBODY");
+    const firstBodies = bodies(firstTable), nextBodies = bodies(nextTable);
+    if (firstBodies.length !== nextBodies.length) return false;
+    const rows = parent => Array.from(parent.children).filter(el => el.tagName === "TR");
+    let cellsA = null, cellsB = null;
+    if (kind === "table-row") {
+      const firstRows = firstBodies.flatMap(rows).concat(rows(firstTable));
+      const nextRows = nextBodies.flatMap(rows).concat(rows(nextTable));
+      const cleanFirstRows = bodies(a.table).flatMap(rows).concat(rows(a.table));
+      const cleanNextRows = bodies(b.table).flatMap(rows).concat(rows(b.table));
+      if (firstRows.length !== 1 || nextRows.length !== 1 || cleanFirstRows.length !== 1 || cleanNextRows.length !== 1 ||
+          !paperussProjectionAttributesMatch(cleanFirstRows[0], cleanNextRows[0])) return false;
+      const cells = row => Array.from(row.children).filter(el => el.tagName === "TD" || el.tagName === "TH");
+      cellsA = cells(firstRows[0]); cellsB = cells(nextRows[0]);
+      const cleanA = cells(cleanFirstRows[0]), cleanB = cells(cleanNextRows[0]);
+      const originalRows = table => table ? bodies(table).flatMap(rows).concat(rows(table)) : [];
+      const originalA = originalRows(baselineA.table), originalB = originalRows(baselineB.table);
+      const originalCellsA = originalA.length === 1 ? cells(originalA[0]) : [];
+      const originalCellsB = originalB.length === 1 ? cells(originalB[0]) : [];
+      if (cellsA.length !== cellsB.length || cleanA.length !== cleanB.length || cellsA.length !== cleanA.length ||
+          cleanA.some((cell, index) => {
+            const other = cleanB[index];
+            if (cell.tagName !== other.tagName) return true;
+            if (paperussProjectionAttributesMatch(cell, other, ["data-cell-id"])) return false;
+            // Hydration may derive different numeric metadata for an empty
+            // continuation. That is safe if neither cell's attributes changed.
+            const oldA = originalCellsA[index], oldB = originalCellsB[index];
+            return !oldA || !oldB || !paperussProjectionAttributesMatch(cell, oldA, ["data-cell-id"]) ||
+              !paperussProjectionAttributesMatch(other, oldB, ["data-cell-id"]);
+          })) return false;
+    }
+    sectionChanges.forEach(({ tag, nodes }) => {
+      const existing = sections(firstTable, tag);
+      const anchor = existing[0] || Array.from(firstTable.children).find(el => tag === "COLGROUP"
+        ? el.tagName !== "CAPTION" && el.tagName !== "COLGROUP"
+        : ["TBODY", "TFOOT", "TR"].includes(el.tagName)) || null;
+      const copies = nodes.map(node => node.cloneNode(true));
+      if (tag === "THEAD") {
+        const oldCells = existing.flatMap(node => Array.from(node.querySelectorAll("th,td")));
+        const newCells = copies.flatMap(node => Array.from(node.querySelectorAll("th,td")));
+        const oldIds = new Set(oldCells.map(cell => cell.getAttribute("data-cell-id")).filter(Boolean));
+        if (oldCells.length === newCells.length && newCells.every(cell => !oldIds.has(cell.getAttribute("data-cell-id")))) {
+          newCells.forEach((cell, index) => {
+            const id = oldCells[index].getAttribute("data-cell-id");
+            if (id) cell.setAttribute("data-cell-id", id);
+          });
+        }
+      }
+      copies.forEach(node => firstTable.insertBefore(node, anchor));
+      existing.forEach(node => node.remove());
+    });
+    if (kind === "table-row") {
+      cellsA.forEach((cell, index) => { while (cellsB[index].firstChild) cell.appendChild(cellsB[index].firstChild); });
+    } else {
+      firstBodies.forEach((body, index) => rows(nextBodies[index]).forEach(row => body.appendChild(row)));
+      rows(nextTable).forEach(row => firstTable.appendChild(row));
+    }
+    if (!Array.from(firstTable.children).some(el => el.tagName === "TFOOT")) {
+      Array.from(nextTable.children).filter(el => el.tagName === "TFOOT").forEach(footer => firstTable.appendChild(footer));
+    }
+    // Move any wrapper siblings that were assigned to a continuation back to
+    // their original side of the table, without touching the editable view.
+    left = firstTable; right = nextTable;
+    while (left !== first && right !== next) {
+      const leftParent = left.parentNode, rightParent = right.parentNode;
+      const before = [];
+      for (let sibling = right.previousSibling; sibling; sibling = sibling.previousSibling) before.unshift(sibling);
+      before.forEach(sibling => leftParent.insertBefore(sibling, left));
+      while (right.nextSibling) leftParent.appendChild(right.nextSibling);
+      left = leftParent; right = rightParent;
+    }
+    return true;
+  }
+  function paperussRestorePrintProjection(root, snapshots) {
+    const nextMeaningful = node => {
+      let next = node.nextSibling;
+      while (next && next.nodeType === 3 && !next.data.trim()) next = next.nextSibling;
+      return next;
+    };
+    const removeBetween = (first, next) => {
+      while (first.nextSibling && first.nextSibling !== next) first.nextSibling.remove();
+    };
+    for (let current = root.firstChild; current;) {
+      if (current.nodeType !== 1 || !current.hasAttribute("data-paperuss-projection-group")) { current = current.nextSibling; continue; }
+      const group = current.getAttribute("data-paperuss-projection-group");
+      const kind = current.getAttribute("data-paperuss-projection-kind");
+      const run = [current];
+      for (let next = nextMeaningful(current); next?.nodeType === 1 && next.getAttribute("data-paperuss-projection-group") === group && next.getAttribute("data-paperuss-projection-kind") === kind; next = nextMeaningful(next)) run.push(next);
+      const snapshot = snapshots?.[group];
+      const unchanged = snapshot && run.length === snapshot.parts.length && run.every((part, index) =>
+        Number(part.getAttribute("data-paperuss-projection-part")) === index && snapshot.parts[index] === paperussProjectionFingerprint(part));
+      if (unchanged) {
+        const holder = document.createElement("div");
+        holder.innerHTML = snapshot.originalHtml;
+        const original = holder.firstElementChild;
+        if (original) {
+          for (let index = 1; index < run.length; index++) { removeBetween(current, run[index]); run[index].remove(); }
+          current.replaceWith(original);
+          current = original.nextSibling;
+          continue;
+        }
+      }
+      let lastPart = Number(current.getAttribute("data-paperuss-projection-part"));
+      for (let index = 1; index < run.length; index++) {
+        const next = run[index], part = Number(next.getAttribute("data-paperuss-projection-part"));
+        if (!Number.isInteger(lastPart) || part !== lastPart + 1 || current.tagName !== next.tagName) break;
+        let joined = false;
+        if (kind === "text" && paperussProjectionAttributesMatch(current, next)) joined = paperussMergePrintText(current, next);
+        else if (kind === "list" && paperussProjectionAttributesMatch(current, next, ["start"])) {
+          // Continuation start values are generated by pagination. If the user
+          // changed one, keep it as a separate list rather than discarding it.
+          const expected = snapshot?.parts?.[part];
+          const original = expected ? new DOMParser().parseFromString(expected, "text/html").body.firstElementChild : null;
+          if (original && next.getAttribute("start") !== original.getAttribute("start")) break;
+          while (next.firstChild) current.appendChild(next.firstChild);
+          joined = true;
+        }
+        else if (kind === "table" || kind === "table-row") joined = paperussMergePrintTable(current, next, kind, snapshot);
+        if (!joined) break;
+        removeBetween(current, next);
+        next.remove();
+        lastPart = part;
+      }
+      current = current.nextSibling;
+    }
+    root.querySelectorAll("[data-paperuss-projection-group]").forEach(element => PAPERUSS_PROJECTION_ATTRS.forEach(name => element.removeAttribute(name)));
+  }
+  function serializePrintViewBody() {
+    const container = document.getElementById("pagesContainer");
+    if (!container) return "";
+    const slots = Array.from(container.querySelectorAll(".page-content-slot"));
+    if (!slots.length) return "";
+    const staging = document.createElement("div");
+    slots.forEach((slot, index) => {
+      if (index > 0 && slot.dataset?.manualBreak === "1") {
+        const pageBreak = document.createElement("div");
+        pageBreak.className = "page-break";
+        pageBreak.setAttribute("data-page-break", "true");
+        pageBreak.setAttribute("contenteditable", "false");
+        staging.appendChild(pageBreak);
+      }
+      const part = document.createElement("div");
+      part.innerHTML = slot.innerHTML.trim();
+      while (part.firstChild) staging.appendChild(part.firstChild);
+    });
+    paperussRestorePrintProjection(staging, printProjectionState.fragments);
+    return sanitizeForStorage(staging.innerHTML);
+  }
   function restoreSelectedDocumentImage(mediaId, occurrence = 0) {
     if (!mediaId || getEditorLayout() !== "print") return;
     const imgs = Array.from(document.querySelectorAll(`#pagesContainer img[data-media-id="${CSS.escape(mediaId)}"]`));
@@ -15972,10 +16347,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       // visually fragment across pages. Only actual edits are committed.
       if (!projectionPlan.shouldCommit) {
         if (projectionPlan.shouldRecomposeWithoutCommit) renderDiscretePageContainers();
-        return;
+        printProjectionState.pendingInput = false;
+        return;
       }
       setDocumentBodyHtml(n, serialized, { touch: true });
-      printProjectionState.baselineSerialized = serialized;
+      printProjectionState.pendingInput = false;
+      printProjectionState.baselineSerialized = serialized;
       printProjectionState.modelRevision = getDocumentRevision(n);
       /* PapeRuss v60.1.5 Debounced History Snapshot */
     if (typeof window.__paperussDebouncedHistory !== 'function') {
@@ -21443,7 +21820,13 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       try {
         const sheet = document.querySelector("body > #printSheet");
         if (!paperussPrintState.prepared || !sheet?.querySelector(".print-page-card")) {
-          preparePrintSheet();
+          if (preparePrintSheet() === false) {
+            paperussPrintState.prepared = false;
+            document.body.classList.remove("paperuss-printing");
+            exitPrintDocumentIsolation();
+            if (sheet) sheet.replaceChildren();
+            return;
+          }
         }
         paperussPrintState.prepared = true;
         document.body.classList.add("paperuss-printing");
@@ -21452,6 +21835,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         paperussPrintState.prepared = false;
         document.body.classList.remove("paperuss-printing");
         exitPrintDocumentIsolation();
+        document.querySelector("body > #printSheet")?.replaceChildren();
       }
     });
     window.addEventListener("afterprint", () => {
@@ -21552,14 +21936,27 @@ ${body}`;
     document.querySelectorAll("#app #printSheet").forEach((nested) => nested.remove());
     return sheet;
   }
-  function collectLivePrintHtml(isPrintLayout, note) {
-    // The view is never the print source. Flush Print View first when needed,
-    // then always read the authoritative model.
-    if (isPrintLayout) syncFromPageSlots({ recompose: false, preserveSelection: false });
-    return sanitizeForStorage(getDocumentBodyHtml(note));
-  }
+  function paperussDocumentReadyForOutput(note) {
+    const boot = window._paperussBootRecovery?.status?.();
+    if (paperussIsLazyNote(note) || (boot && !boot.coreReady)) {
+      toast("The workspace is still loading. Please try again when the Note opens.");
+      return false;
+    }
+    return true;
+  }
+  function flushPendingPrintEditsForOutput() {
+    if (getEditorLayout() !== "print" || !printProjectionState.pendingInput) return;
+    const active = activeNoteForAction();
+    if (!active || active.id !== printProjectionState.noteId || (active.activeLeafId || null) !== printProjectionState.leafId) return;
+    syncFromPageSlots({ recompose: false, preserveSelection: false });
+  }
+  function getDocumentOutputHtml(note) {
+    flushPendingPrintEditsForOutput();
+    return getDocumentBodyHtml(note);
+  }
   function sanitizePrintSheetAiArtifacts(sheet) {
     if (!sheet) return;
+    sheet.querySelectorAll("[data-paperuss-projection-group]").forEach(el => PAPERUSS_PROJECTION_ATTRS.forEach(name => el.removeAttribute(name)));
     sheet.querySelectorAll(".paperuss-ai-cursor, .paperuss-ai-ghost-orig").forEach((el) => el.remove());
     sheet.querySelectorAll("[data-ai-pending-id], .paperuss-ai-in-place-edit, .paperuss-ai-in-place-edit-block").forEach((el) => {
       const parent = el.parentNode;
@@ -21568,33 +21965,20 @@ ${body}`;
       el.remove();
     });
   }
-  function preparePrintSheet() {
-    // Theme CSS contains legacy !important selectors for .page-content-slot;
-    // isolate the document root before composing so workspace colors cannot
-    // enter the generated print surface.
-    enterPrintDocumentIsolation();
-    // 0. Ensure all floating UI overlays are hidden prior to snapshot/printing
-    try {
-      var floatBar = document.getElementById("paperussFloatingAiBar");
-      if(floatBar) floatBar.style.display = "none";
-      var companion = document.getElementById("paperussZenCompanion");
-      if(companion) companion.style.opacity = "0";
-      var aiDrawer = document.getElementById("paperussAiDrawer");
-      if(aiDrawer) aiDrawer.classList.remove("open");
-    } catch(_) {}
-    const note = activeNoteForAction();
-    if (!note) {
-      exitPrintDocumentIsolation();
-      return;
-    }
-    // Printing can start directly from Web View, before Print Layout has ever
-    // called applyPrintSettings(). Always install the selected physical @page
-    // size here so the browser cannot fall back to Letter and split A4 cards.
-    injectDynamicPrintStyle();
-    ensurePageFurniture(note);
-    ensureDocumentModel(note);
-    if (getEditorLayout() === "print") syncFromPageSlots({ recompose: false, preserveSelection: false });
-    const sheet = ensurePrintSheet();
+  function preparePrintSheet() {
+    const active = activeNoteForAction();
+    if (!active || !paperussDocumentReadyForOutput(active)) return false;
+    // Commit only actual pending Print-view input, before changing print theme.
+    // All composition and furniture normalization then operate on a detached
+    // Note snapshot, never the live document or its editor overlays.
+    flushPendingPrintEditsForOutput();
+    const note = JSON.parse(JSON.stringify(active));
+    enterPrintDocumentIsolation();
+    // Install the selected physical @page size even when printing from Web.
+    injectDynamicPrintStyle();
+    ensurePageFurniture(note);
+    ensureDocumentModel(note);
+    const sheet = ensurePrintSheet();
     const marginKey = appSettings.pageMargins || "normal";
     const marginSpec = MARGIN_SPECS[marginKey] || MARGIN_SPECS.normal;
     const sizeKey = appSettings.pageSize || "a4";
@@ -21629,6 +22013,7 @@ ${body}`;
     const physicalCards=sheet.querySelectorAll(":scope > .print-page-card");if(physicalCards.length!==composition.totalPages)throw new Error(`Print contract page mismatch: ${physicalCards.length}/${composition.totalPages}`);
     sanitizePrintSheetAiArtifacts(sheet);
     if(typeof updateLeafTocPageNumbers==="function")updateLeafTocPageNumbers(sheet);
+    return true;
   }
   function printCurrentNote() {
     const note = activeNoteForAction();
@@ -21636,6 +22021,7 @@ ${body}`;
       toast("No active note to print");
       return;
     }
+    if (!paperussDocumentReadyForOutput(note)) return;
     const activeLeaf = getActiveLeaf(note);
     if (isPdfSmartLeaf(activeLeaf)) { void printPdfSmartForm(); return; }
     if (isFoliageLeaf(activeLeaf)) {
@@ -21648,7 +22034,7 @@ ${body}`;
       // This avoids both the old double-preparation failure and browsers that
       // enter print preview before a heavy beforeprint mutation has settled.
       paperussPrintState.prepared = false;
-      preparePrintSheet();
+      if (preparePrintSheet() === false) return;
       paperussPrintState.prepared = true;
       document.body.classList.add("paperuss-printing");
       window.print();
@@ -25165,7 +25551,8 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       toast("No active note to export");
       return;
     }
-    const cleanMarkup = cleanForDocumentExport(getDocumentBodyHtml(currentNote));
+    if (!paperussDocumentReadyForOutput(currentNote)) return;
+    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
     const title=getActiveLeafTitle(currentNote)||"Untitled",docHtml = prepareDocumentHtml(title, cleanMarkup, currentNote.tags, currentNote);
     const baseName = safeFileName(title) || "leaf",activeLeaf=getActiveLeaf(currentNote);
     if (window.htmlDocx && typeof window.htmlDocx.asBlob === "function") {
@@ -25188,7 +25575,8 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       toast("No active note to export");
       return;
     }
-    const cleanMarkup = cleanForDocumentExport(getDocumentBodyHtml(currentNote));
+    if (!paperussDocumentReadyForOutput(currentNote)) return;
+    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
     const docHtml = prepareDocumentHtml(getActiveLeafTitle(currentNote) || "Untitled", cleanMarkup, currentNote.tags, currentNote);
     const baseName = safeFileName(getActiveLeafTitle(currentNote)) || "leaf";
     const blob = new Blob([docHtml], { type: "text/html;charset=utf-8" });
@@ -25201,7 +25589,8 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       toast("No active note to export");
       return;
     }
-    const mdContent = htmlToMarkdown(getDocumentBodyHtml(currentNote), {
+    if (!paperussDocumentReadyForOutput(currentNote)) return;
+    const mdContent = htmlToMarkdown(getDocumentOutputHtml(currentNote), {
       title: getActiveLeafTitle(currentNote) || "Untitled",
       tags: currentNote.tags || [],
       createdAt: currentNote.createdAt,
@@ -25220,11 +25609,12 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       toast("No active note to export");
       return;
     }
+    if (!paperussDocumentReadyForOutput(currentNote)) return;
+    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
     const title = (getActiveLeafTitle(currentNote) || "Untitled").toUpperCase();
     const date = new Date(currentNote.updatedAt || Date.now()).toLocaleString();
     const tags = currentNote.tags && currentNote.tags.length ? `Tags: ${currentNote.tags.map((t) => "#" + t).join(" ")}
 ` : "";
-    const cleanMarkup = cleanForDocumentExport(getDocumentBodyHtml(currentNote));
     const bodyText = stripHtml(cleanMarkup).trim();
     const plainText = `${title}
 ${"=".repeat(title.length)}
@@ -25245,7 +25635,8 @@ ${bodyText}
       toast("No active note to copy");
       return;
     }
-    const cleanBody = cleanForDocumentExport(getDocumentBodyHtml(currentNote));
+    if (!paperussDocumentReadyForOutput(currentNote)) return;
+    const cleanBody = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
     const title = getActiveLeafTitle(currentNote) || "Untitled";
     const markup = `<h1>${esc(title)}</h1>${cleanBody}`;
     try {
