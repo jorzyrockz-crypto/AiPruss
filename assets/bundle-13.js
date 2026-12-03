@@ -3789,6 +3789,7 @@
       representation:ctx.representation||"Canopy",
       noteTitle:ctx.noteTitle,
       leafTitle:ctx.leafTitle,
+      printPages:ctx.printPages||undefined,
       calendar:calendar.length?calendar:undefined,
       todos:todos.length?todos:undefined,
       projects:projects.length?projects:undefined,

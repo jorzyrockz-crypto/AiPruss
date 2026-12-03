@@ -63532,7 +63532,24 @@ Finalize budget & deliverables</textarea>
     // undercounted the census, and left "raise the context limit" unable
     // to ever reveal the rest.
     const suiteContext=window._paperussContext?.get?.()||null;
-    return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body,calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
+    // A text Leaf has no page count of its own: pagination exists only once
+    // the page composer has laid the body out into physical pages under the
+    // current paper settings. Report the composed count - the number Print
+    // View shows - and only when the composition signature matches this exact
+    // document and settings, so the model is never handed an estimate dressed
+    // as a fact. PDF and slide Leaves carry their own page/slide counts.
+    let printPages=null;
+    try{
+      if(rep!=="Herbarium"&&rep!=="Foliage"&&note&&typeof pageCompositionSignature==="function"&&typeof pageCompositionLRU!=="undefined"&&pageCompositionLRU){
+        const comp=pageCompositionLRU.get(pageCompositionSignature(note));
+        if(comp&&Number(comp.totalPages)){
+          let current=null;
+          if(layout==="print"){const m=String(document.getElementById("pageCountBadge")?.textContent||"").match(/Page\s+(\d+)\s+of\s+(\d+)/i);if(m)current=Number(m[1]);}
+          printPages={total:Number(comp.totalPages),current:current&&current<=Number(comp.totalPages)?current:undefined,paper:`${appSettings.pageSize||"a4"} ${appSettings.pageOrientation||"portrait"}`,margins:appSettings.pageMargins||"normal",note:"Rendered pagination of this Leaf under the current page settings - the count Print View shows. It changes with paper size, margins, fonts and content. If this field is absent, pagination has not been composed for the current document state."};
+        }
+      }
+    }catch(_){}
+    return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body,printPages,calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
   }
   function paperussAiCreateFoliageDeck(spec = {}) {
     if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };

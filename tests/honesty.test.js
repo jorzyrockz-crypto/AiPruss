@@ -136,6 +136,19 @@ test("the spell radar corrects in place instead of rewriting the paragraph", () 
 // place, bounded by the writer's Maximum context setting.
 test("the Leaf body reaches the honesty machinery uncapped", () => {
   assert.doesNotMatch(EDITOR, /bodyText:body\.slice\(0,\s*50000\)/, "the adapter must not silently drop the tail of a long Leaf");
-  assert.match(EDITOR, /bodyText:body,calcuLeaf:/, "the stripped Leaf body must be passed through in full");
+  assert.match(EDITOR, /bodyText:body,/, "the stripped Leaf body must be passed through in full");
   assert.match(AI, /PARTIAL VIEW/, "the AI layer must still state what it cannot see");
+});
+
+// ----------------------------------------------------------- pagination ---
+// A text Leaf has no page count of its own: pagination exists only once the
+// page composer has laid the body out into physical pages. The count sent to
+// the model must be the composed one — the number Print View shows — and the
+// context must stay silent when no composition matches the current document,
+// never an estimate dressed as a fact.
+test("the page count sent to the model is the composed one, or nothing", () => {
+  assert.match(EDITOR, /pageCompositionLRU\.get\(pageCompositionSignature\(note\)\)/, "pagination must come from the composition Print View uses");
+  assert.match(EDITOR, /if\(comp&&Number\(comp\.totalPages\)\)\{/, "an unmatched or missing composition must not produce a count");
+  assert.match(EDITOR, /rep!==\"Herbarium\"&&rep!==\"Foliage\"/, "PDF and slide Leaves carry their own counts");
+  assert.match(AI, /printPages:ctx\.printPages\|\|undefined/, "the request context must carry the pagination through");
 });
