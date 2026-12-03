@@ -1335,13 +1335,13 @@ function getProceduralHeroBanner(title, style, accentHex) {
 
 
 
-<link rel="stylesheet" href="assets/paperuss-docs.css?v=6238" id="paperuss-consolidated-styles-link" />
+<link rel="stylesheet" href="assets/paperuss-docs.css?v=6239" id="paperuss-consolidated-styles-link" />
 </head>
 <body>
   <div id="app"></div>
 
   <!-- Inlined Application Logic Bundle -->
-  <script src="assets/bundle-10.js?v=6238"></script>
+  <script src="assets/bundle-10.js?v=6239"></script>
   <script src="assets/canopy-blog.js?v=6086"></script>
   <script src="assets/doc-surface-adapter.js?v=6110"></script>
 
@@ -1493,7 +1493,7 @@ function getProceduralHeroBanner(title, style, accentHex) {
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});else bind();
 })();
 </script>
-<script src="assets/bundle-13.js?v=6238"></script>
+<script src="assets/bundle-13.js?v=6239"></script>
 
 
 
@@ -3374,7 +3374,15 @@ function getProceduralHeroBanner(title, style, accentHex) {
       psBtn.id = "openPrintRibbonModalBtn";
       psBtn.title = "Page setup toolbar";
       psBtn.setAttribute("aria-label", "Page setup toolbar");
-      psBtn.innerHTML = '<i data-lucide="settings" class="w-3.5 h-3.5"></i>';
+      // A sheet with a gear inset: page setup, not application settings. Free
+      // from the icon registry, so it cannot go missing on a partial load.
+      psBtn.innerHTML =
+        '<svg class="paperuss-page-setup-glyph" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>' +
+          '<path d="M14 2v4a2 2 0 0 0 2 2h4"/>' +
+          '<circle cx="11.4" cy="14.2" r="2.1"/>' +
+          '<path d="M11.4 10.7v1.1M11.4 16.6v1.1M7.9 14.2h1.1M13.8 14.2h1.1M9 11.8l.8.8M13 15.8l.8.8M9 16.6l.8-.8M13 12.6l.8-.8"/>' +
+        '</svg>';
       if (typeof refreshIcons === "function") refreshIcons();
       psBtn.onclick = () => {
         if (typeof window.openPrintRibbonModal === "function") window.openPrintRibbonModal();

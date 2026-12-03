@@ -36143,10 +36143,20 @@ html body .print-ribbon.is-retired {
 .editor[data-representation="herbarium"] #openPrintRibbonModalBtn {
   display: inline-flex !important;
 }
+/* The launcher is the bar's only way in, so its own state has to be legible —
+   and the footer's flat-icon rules further down strip buttons of borders. */
+#editorFooter #openPrintRibbonModalBtn[aria-pressed="true"],
 #openPrintRibbonModalBtn[aria-pressed="true"] {
-  background: var(--accent-soft, rgba(45,106,79,.12)) !important;
-  border-color: var(--accent, #2D6A4F) !important;
+  background: var(--accent-soft, rgba(45,106,79,.14)) !important;
   color: var(--accent, #2D6A4F) !important;
+  -webkit-box-shadow: inset 0 0 0 1.5px var(--accent, #2D6A4F) !important;
+  box-shadow: inset 0 0 0 1.5px var(--accent, #2D6A4F) !important;
+}
+#editorFooter #openPrintRibbonModalBtn[aria-pressed="true"] svg,
+#openPrintRibbonModalBtn[aria-pressed="true"] svg,
+#editorFooter #openPrintRibbonModalBtn[aria-pressed="true"] svg *,
+#openPrintRibbonModalBtn[aria-pressed="true"] svg * {
+  stroke: var(--accent, #2D6A4F) !important;
 }
 
 /* PapeRuss Legacy White (Antigravity) Sidebar, NoteList & Chrome */

@@ -76508,6 +76508,7 @@ function bootstrap(){installLazyGate()}
       requestAnimationFrame(() => placePrintSetupToolbar());
     }
     syncPrintSetupLabels();
+    syncPrintSetupLauncher();
     if (typeof refreshIcons === "function") refreshIcons();
     return bar;
   }
@@ -76517,6 +76518,7 @@ function bootstrap(){installLazyGate()}
     const bar = printSetupRuntime.root || document.getElementById("paperussPrintSetupBar");
     if (!bar) return;
     bar.classList.remove("is-open");
+    syncPrintSetupLauncher();
   }
 
   function togglePrintSetupToolbar() {
@@ -76527,6 +76529,15 @@ function bootstrap(){installLazyGate()}
   // modal function; keep the name, change what it does.
   function openPrintRibbonModal() {
     return showPrintSetupToolbar("legacy-call");
+  }
+
+  function syncPrintSetupLauncher() {
+    const psBtn = document.getElementById("openPrintRibbonModalBtn");
+    if (!psBtn) return;
+    const open = isPrintSetupOpen();
+    psBtn.setAttribute("aria-pressed", open ? "true" : "false");
+    psBtn.title = open ? "Hide page setup" : "Page setup";
+    psBtn.setAttribute("aria-label", psBtn.title);
   }
 
   function bindPrintSetupToolbar() {
@@ -76554,20 +76565,18 @@ function bootstrap(){installLazyGate()}
     // Follow the ribbon's visibility instead of deciding independently: the
     // ribbon is shown for print layout and Herbarium, and nowhere else.
     const editor = document.getElementById("editor");
-    // Mirror the stylesheet's own rule (v58.520.0 "airtight ribbon isolation"):
-    // shown for print layout and paginated sheets, whatever .show says, and for
-    // Herbarium. Asking the DOM rather than re-deriving appSettings means the
-    // bar cannot disagree with the layout it belongs to.
-    const follow = () => {
-      const editorShowsIt = !!editor && (editor.classList.contains("layout-print") || editor.classList.contains("is-paginated-sheet") || editor.dataset.representation === "herbarium");
-      const shouldShow = !!printRibbon && (printRibbon.classList.contains("show") || editorShowsIt);
-      if (shouldShow) showPrintSetupToolbar("layout"); else hidePrintSetupToolbar();
-    };
-    if (printRibbon && typeof MutationObserver !== "undefined") {
-      new MutationObserver(follow).observe(printRibbon, { attributes: true, attributeFilter: ["class"] });
-    }
+    // The bar opens when you ask for it and not otherwise. It used to appear on
+    // its own whenever the ribbon was enabled, which made a toolbar feel like it
+    // had arrived uninvited; page setup is something you reach for.
+    //
+    // Leaving print layout or Herbarium closes it, because the controls there
+    // have nothing to act on — that is a dismissal, not an arrival.
+    const applicable = () => !!editor && (editor.classList.contains("layout-print") || editor.classList.contains("is-paginated-sheet") || editor.dataset.representation === "herbarium");
     if (editor && typeof MutationObserver !== "undefined") {
-      new MutationObserver(follow).observe(editor, { attributes: true, attributeFilter: ["class", "data-representation"] });
+      new MutationObserver(() => {
+        if (isPrintSetupOpen() && !applicable()) hidePrintSetupToolbar();
+        syncPrintSetupLauncher();
+      }).observe(editor, { attributes: true, attributeFilter: ["class", "data-representation"] });
     }
     // Labels are updated by the app's own setters; watch them rather than
     // duplicating the mapping tables.
@@ -76582,15 +76591,15 @@ function bootstrap(){installLazyGate()}
     const psBtn = document.getElementById("openPrintRibbonModalBtn");
     if (psBtn) {
       psBtn.style.display = "inline-flex";
-      psBtn.title = "Page setup toolbar";
-      psBtn.setAttribute("aria-label", "Page setup toolbar");
+      psBtn.title = "Page setup";
+      psBtn.setAttribute("aria-label", "Page setup");
       psBtn.setAttribute("aria-pressed", "false");
       psBtn.onclick = () => {
-        const open = togglePrintSetupToolbar();
-        psBtn.setAttribute("aria-pressed", open ? "true" : "false");
+        togglePrintSetupToolbar();
+        syncPrintSetupLauncher();
       };
     }
-    follow();
+    syncPrintSetupLauncher();
   }
 
   window._paperussPrintSetup = {
