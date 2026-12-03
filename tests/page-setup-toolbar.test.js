@@ -124,5 +124,5 @@ test("the cache token was bumped with the assets", () => {
   const tokens = [...SHELL.matchAll(/assets\/(paperuss-docs\.css|bundle-10\.js|bundle-13\.js)\?v=(\d+)/g)].map((x) => x[2]);
   assert.equal(tokens.length, 3);
   assert.equal(new Set(tokens).size, 1, "the three assets move together");
-  assert.ok(Number(tokens[0]) >= 6240, "assets changed, so the token must move");
+  assert.ok(Number(tokens[0]) >= 6241, "assets changed, so the token must move");
 });

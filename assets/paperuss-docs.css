@@ -41375,9 +41375,17 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
   bottom:calc(100% + 8px);
   z-index:12;
   width:236px;
+  /* 60vh measured the viewport, not the drawer: in a tall window the list could
+     run up past the drawer's own header. The cap now comes from the drawer box
+     (set by fitProviderMenu in bundle-13), with this as the fallback. */
   max-height:min(320px,60vh);
   overflow-y:auto;
   overscroll-behavior:contain;
+  /* Scroll, but show no scrollbar. The bar is removed in three engines (see the
+     rules below) and the wheel/trackpad/keys all still work; the reserved
+     gutter keeps the checkmarks from jumping when content overflows. */
+  scrollbar-width:none;
+  -ms-overflow-style:none;
   padding:5px;
   border:1px solid var(--bf-line,var(--line,rgba(0,0,0,.1)));
   border-radius:12px;
@@ -41500,6 +41508,42 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
 #paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:focus-visible{
   outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
   outline-offset:1px;
+}
+
+/* No visible scrollbar: Chrome/Safari/Edge, Firefox (scrollbar-width above) and
+   legacy Edge. Hiding the bar leaves touch, wheel and keyboard scrolling intact. */
+#paperussAiDrawer .paperuss-ai-provider-menu::-webkit-scrollbar{
+  width:0;
+  height:0;
+  display:none;
+}
+/* The list can scroll; say so where the cut-off is. The fade is only drawn while
+   there is something below (the .can-scroll-more class is set on open and on
+   every scroll), so it never lies about the end of the list. */
+#paperussAiDrawer .paperuss-ai-provider-menu{
+  --bf-fade:22px;
+}
+#paperussAiDrawer .paperuss-ai-provider-menu{
+  /* ::after is the fade; it must not scroll with the content it covers. */
+  position:absolute;
+}
+#paperussAiDrawer .paperuss-ai-provider-menu.can-scroll-more::after{
+  content:"";
+  position:absolute;
+  left:1px;
+  right:1px;
+  bottom:1px;
+  height:var(--bf-fade);
+  pointer-events:none;
+  border-radius:0 0 11px 11px;
+  background:linear-gradient(to top,
+    var(--bf-surface,var(--surface,#fff)) 12%,
+    color-mix(in srgb,var(--bf-surface,var(--surface,#fff)) 0%,transparent) 100%);
+}
+/* Show the fade only when the list starts scrolled up — at the very bottom the
+   content must be reachable to the last pixel. */
+#paperussAiDrawer .paperuss-ai-provider-menu.at-end::after{
+  display:none;
 }
 
 /* Narrow drawer: shorten names, then drop the caret rather than wrap */

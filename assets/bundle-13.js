@@ -3515,10 +3515,42 @@
     if(!open){ closeProviderMenu(); return; }
     menu.innerHTML = providerMenuMarkup();
     menu.hidden = false;
+    menu.classList.add("at-end");
     trigger.setAttribute("aria-expanded", "true");
     if(typeof refreshIcons === "function") refreshIcons(menu);
+    fitProviderMenu(menu);
     const active = menu.querySelector(".provider-option.is-active") || menu.querySelector(".provider-option");
-    active?.focus?.();
+    // Opening on the current provider is helpful only if it is visible: scroll it
+    // to the middle of the list rather than leaving it below the fold.
+    if(active){
+      active.focus({ preventScroll: true });
+      const target = active.offsetTop - (menu.clientHeight - active.offsetHeight) / 2;
+      menu.scrollTop = Math.max(0, target);
+      syncProviderMenuEdges(menu);
+    }
+  }
+
+  /* The menu scrolls, and shows no scrollbar. An affordance has to come from
+     somewhere, so the bottom fade appears only while there is more list below.
+     Cap is the drawer, not the viewport: 60vh could run past the drawer header. */
+  function fitProviderMenu(menu){
+    if(!menu) return;
+    const drawer = menu.closest(".paperuss-ai-drawer");
+    const head = drawer?.querySelector(".paperuss-ai-head");
+    const box = drawer?.getBoundingClientRect?.();
+    const headBox = head?.getBoundingClientRect?.();
+    if(box && headBox){
+      const room = Math.floor(box.top + box.height - headBox.bottom - 74);
+      if(room > 0) menu.style.maxHeight = Math.min(320, Math.max(180, room)) + "px";
+    }
+    syncProviderMenuEdges(menu);
+  }
+
+  function syncProviderMenuEdges(menu){
+    if(!menu) return;
+    const more = menu.scrollHeight - menu.clientHeight - menu.scrollTop > 4;
+    menu.classList.toggle("can-scroll-more", more);
+    menu.classList.toggle("at-end", !more);
   }
 
   // Change provider without opening Settings. Mirrors what the settings dialog
@@ -7284,6 +7316,7 @@
           refreshProviderSelect();
         }
       });
+      menu.addEventListener("scroll", () => syncProviderMenuEdges(menu), { passive: true });
       menu.addEventListener("click", (e) => {
         const opt = e.target.closest("[data-provider-option]");
         if(opt){ e.preventDefault(); chooseProvider(opt.dataset.providerOption); }
