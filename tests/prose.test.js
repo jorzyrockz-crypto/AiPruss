@@ -481,9 +481,10 @@ test("the assistant offers structure for a study's artefact, not the artefact", 
 // filed. The lookup is the only networked check in the app, so it takes the
 // fetch implementation as a parameter and is tested entirely offline.
 function loadDoi() {
-  const start = BUNDLE.indexOf("  function doiLookup(");
-  assert.ok(start > 0, "doiLookup not found");
-  const end = BUNDLE.indexOf("  window._paperussDoi =", start);
+  const start = BUNDLE.indexOf("  const DOI_IN_TEXT =");
+  assert.ok(start > 0, "DOI extraction block not found");
+  const end = BUNDLE.indexOf("\n  function collectChapterOutlineAndText(", start);
+  assert.ok(end > start, "end of DOI block not found");
   const prelude = `
     function normalizeDoi(raw){return String(raw||"").trim()
       .replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i,"").replace(/^doi:\\s*/i,"")
@@ -495,10 +496,16 @@ function loadDoi() {
       return {title:t,authors:(item.author||[]).map(a=>a.family).join(", "),
         year:item.issued&&item.issued["date-parts"]&&item.issued["date-parts"][0][0],doi:item.DOI};}
   `;
-  const ctx = { window: {}, doiVerifyCache: new Map() };
+  const ctx = {
+    window: {},
+    doiVerifyCache: new Map(),
+    // Filing writes through the existing reference-list code, which is
+    // outside this slice; the stub records what it was handed.
+    upsertReferenceAndSyncLeaf: (note, entry) => { note.references.push(entry); return { added: true, index: note.references.length - 1 }; }
+  };
   vm.createContext(ctx);
   vm.runInContext(prelude + BUNDLE.slice(start, end).replace(/\r/g, "") +
-    "\nthis.D={lookup:doiLookup,compare:compareDoiRecord,verifyList:verifyReferenceList};", ctx);
+    "\nthis.D={lookup:doiLookup,compare:compareDoiRecord,verifyList:verifyReferenceList,extract:extractDois,pull:pullDoiRecord,verifyPasted:verifyPastedDois,file:fileReferenceFromDoi,referenceLeafText};this.filed=[];", ctx);
   return ctx.D;
 }
 
@@ -588,4 +595,109 @@ test("the verifier names Crossref as the one destination", () => {
   assert.match(editor, /the DOI is sent to api\.crossref\.org/);
   assert.match(editor, /Nothing else from the Leaf is transmitted/);
   assert.match(editor, /Crossref did not answer\. This is not a verdict/, "an outage must not read as a bad DOI");
+});
+
+// ── Extraction and pulling ──────────────────────────────────────────────
+
+test("DOIs are pulled out of a pasted bibliography", () => {
+  const text = [
+    "Reyes, A. (2019). Teacher workload. Journal of Policy, 4(2), 1-20. https://doi.org/10.1000/abc.123.",
+    "Cruz, C. (2020). Something else. doi:10.5555/XYZ-9",
+    "Lim, E. (2021). No identifier at all. Journal of Things."
+  ].join("\n");
+  const found = DOI.extract(text);
+  assert.equal(found.length, 2, JSON.stringify(found));
+  assert.equal(found[0].doi, "10.1000/abc.123", "the sentence full stop is not part of the DOI");
+  assert.equal(found[1].doi, "10.5555/XYZ-9", "a doi: prefix is stripped");
+  assert.equal(found[1].url, "https://doi.org/10.5555/XYZ-9");
+});
+
+test("extraction invents nothing for a reference that has no DOI", () => {
+  const found = DOI.extract("Cruz, C. (2020). A book with no DOI. Manila: Press.");
+  assert.equal(found.length, 0, "absence of a DOI is not a finding to report as a gap");
+});
+
+test("a DOI inside a URL or angle-bracket link is not double-counted", () => {
+  const found = DOI.extract("See <https://doi.org/10.1000/abc> and https://doi.org/10.1000/abc again");
+  assert.equal(found.length, 1);
+  // A bracket the DOI itself opened stays; a wrapper bracket does not.
+  assert.equal(DOI.extract("(see 10.1000/a(1)b)").pop().doi, "10.1000/a(1)b");
+});
+
+test("a pulled DOI produces a full citable record from Crossref alone", async () => {
+  const pulled = await DOI.pull("10.1000/xyz", { fetchImpl: registryFetch() });
+  assert.equal(pulled.ok, true);
+  assert.equal(pulled.source, "Crossref");
+  assert.ok(pulled.record.title);
+  assert.ok(pulled.record.authors);
+});
+
+test("a pulled DOI that Crossref does not hold is refused, not invented", async () => {
+  const missing = await DOI.pull("10.9999/nope", { fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.status, "not-found");
+  assert.equal(missing.record, undefined, "no record may be fabricated for a missing DOI");
+});
+
+test("an outage while pulling is not reported as a missing DOI", async () => {
+  // A DOI not already in the cache: a cached hit is a real record and is
+  // meant to survive, but an outage must not be cached as one.
+  const down = await DOI.pull("10.2468/outage-case", { fetchImpl: async () => { throw new Error("offline"); } });
+  assert.equal(down.ok, false);
+  assert.equal(down.status, "unavailable");
+  assert.match(down.reason, /offline/);
+});
+
+test("a malformed DOI is rejected before any request is made", async () => {
+  let called = 0;
+  const res = await DOI.pull("not-a-doi", { fetchImpl: async () => { called++; return { ok: true, status: 200, json: async () => ({}) }; } });
+  assert.equal(res.status, "malformed");
+  assert.equal(called, 0, "no network traffic for a string that cannot be a DOI");
+});
+
+test("pasted DOIs are resolved one by one and counted by outcome", async () => {
+  let n = 0;
+  const fetchImpl = async () => {
+    n++;
+    if (n === 2) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ message: { DOI: "10.1000/x" + n, title: ["A paper title that is long enough"], author: [{ family: "Wang" }], issued: { "date-parts": [[2024]] } } }) };
+  };
+  const seen = [];
+  const summary = await DOI.verifyPasted("10.1000/a 10.1000/b 10.1000/c", { fetchImpl, onResult: (r, i) => seen.push(i) });
+  assert.equal(summary.total, 3);
+  assert.equal(summary.counts.found, 2);
+  assert.equal(summary.counts.notFound, 1);
+  assert.deepEqual(seen, [0, 1, 2]);
+});
+
+test("the References leaf is read for DOIs without leaving the device", () => {
+  const note = { leaves: [
+    { title: "Chapter 1", documentModel: { bodyHtml: "<p>10.1000/not-here</p>" } },
+    { title: "References", documentModel: { bodyHtml: "<li>Reyes (2019). https://doi.org/10.1000/abc</li>" } }
+  ] };
+  const leaf = DOI.referenceLeafText(note);
+  assert.equal(leaf.found, true);
+  const found = DOI.extract(leaf.text);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].doi, "10.1000/abc");
+  assert.equal(DOI.referenceLeafText({ leaves: [] }).found, false);
+});
+
+test("an extracted DOI cannot be filed twice, and is filed as unverified", async () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const first = await DOI.file("10.1000/filed-1", { note, fetchImpl: registryFetch() });
+  assert.equal(first.ok, true);
+  assert.equal(note.references.length, 1);
+  assert.equal(note.references[0].verified, false, "Crossref holding a record is not the writer confirming the source");
+  assert.equal(note.references[0].doi, "10.1000/filed-1");
+  const again = await DOI.file("10.1000/filed-1", { note, fetchImpl: registryFetch() });
+  assert.equal(again.ok, false);
+  assert.match(again.reason, /already in the reference list/);
+  assert.equal(note.references.length, 1, "no duplicate entry");
+});
+
+test("filing needs an open note rather than silently dropping the entry", async () => {
+  const res = await DOI.file("10.1000/abc", { note: null, fetchImpl: registryFetch() });
+  assert.equal(res.ok, false);
+  assert.match(res.reason, /Open a Note/);
 });

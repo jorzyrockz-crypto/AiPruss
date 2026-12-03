@@ -1787,13 +1787,70 @@
      ────────────────────────────────────────────────────────────────────── */
   // Exposed for testing without touching the network: the fetch path is the
   // only impure part, and it is the part we cannot exercise offline.
+  /* --- DOI extraction (local, no network) --------------------------------
+     A DOI has a fixed shape, so pulling one out of a bibliography is pattern
+     matching, not guessing. This finds DOIs that are already written down; it
+     cannot invent one for a reference that has none, and a reference without a
+     DOI simply produces no result.
+     -------------------------------------------------------------------- */
+  const DOI_IN_TEXT = /10\.\d{4,9}\/[^\s"'<>]+/gi;
+
+  // In running text the closing punctuation belongs to the sentence, not the
+  // DOI. Strip it, but keep a bracket that the DOI itself opened.
+  function doiStripTrailing(s) {
+    let out = String(s || "");
+    for (let guard = 0; guard < 4; guard++) {
+      const last = out.slice(-1);
+      if (!/[.,;:'")\]]/.test(last)) break;
+      if (last === ")" && (out.match(/\(/g) || []).length >= (out.match(/\)/g) || []).length) break;
+      if (last === "]" && (out.match(/\[/g) || []).length >= (out.match(/\]/g) || []).length) break;
+      out = out.slice(0, -1);
+    }
+    return out;
+  }
+
+  function extractDois(input) {
+    const text = String(input == null ? "" : input)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&");
+    const out = [];
+    const seen = new Set();
+    let m;
+    DOI_IN_TEXT.lastIndex = 0;
+    while ((m = DOI_IN_TEXT.exec(text))) {
+      const doi = normalizeDoi(doiStripTrailing(m[0]));
+      if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) continue;
+      const key = doi.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ doi, raw: m[0], url: `https://doi.org/${doi}` });
+    }
+    DOI_IN_TEXT.lastIndex = 0;
+    return out;
+  }
+
+  function referenceLeafText(note) {
+    const leaves = Array.isArray(note && note.leaves) ? note.leaves : [];
+    const refLeaf = leaves.find((l) => /^references$/i.test(String(l && l.title || "").trim()));
+    if (!refLeaf) return { found: false, text: "" };
+    const html = String(refLeaf.documentModel?.bodyHtml || refLeaf.content || refLeaf.body || "");
+    return { found: true, text: html };
+  }
+
   function doiLookup(rawDoi, fetchImpl) {
     const doi = normalizeDoi(rawDoi);
     if (!doi) return Promise.resolve({ status: "malformed", doi: "", reason: "No DOI in this entry." });
     if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) {
       return Promise.resolve({ status: "malformed", doi, reason: "Not a DOI: it must start with 10. and a registrant code." });
     }
-    const key = doi.toLowerCase();
+    return doiFetchRecord(doi, fetchImpl);
+  }
+
+  // The request itself, separated out so a DOI pulled out of a pasted
+  // bibliography is checked by exactly the same code as a filed one.
+  function doiFetchRecord(doi, fetchImpl) {
+    const key = String(doi).toLowerCase();
     if (doiVerifyCache.has(key)) {
       const hit = doiVerifyCache.get(key);
       return Promise.resolve(hit ? { status: "found", doi, record: hit } : { status: "not-found", doi });
@@ -1886,7 +1943,85 @@
     return { results, counts, total: refs.length };
   }
 
-  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi };
+
+  /* --- Pulling a record from a DOI ---------------------------------------
+     The mirror of extraction: a DOI the writer has (from a PDF, a journal
+     page, a supervisor's list) is turned into a citable record. Every field
+     is Crossref's, attributed to Crossref, and nothing is filled in by guess:
+     a missing year stays "n.d." rather than becoming the file date.
+     -------------------------------------------------------------------- */
+  async function pullDoiRecord(rawDoi, opts = {}) {
+    const doi = normalizeDoi(rawDoi);
+    if (!doi) return { ok: false, status: "malformed", doi: "", reason: "No DOI given." };
+    if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) {
+      return { ok: false, status: "malformed", doi, reason: "Not a DOI: it must start with 10. and a registrant code." };
+    }
+    const lookup = await doiFetchRecord(doi, opts.fetchImpl);
+    if (lookup.status === "found") {
+      return { ok: true, status: "found", doi, record: lookup.record, source: "Crossref" };
+    }
+    if (lookup.status === "not-found") {
+      return { ok: false, status: "not-found", doi, reason: "Crossref has no record for this DOI. Check it for a typo." };
+    }
+    return { ok: false, status: "unavailable", doi, reason: lookup.reason || "Crossref did not answer." };
+  }
+
+  async function verifyPastedDois(text, opts = {}) {
+    const found = extractDois(text);
+    const fetchImpl = opts.fetchImpl;
+    const onResult = typeof opts.onResult === "function" ? opts.onResult : null;
+    const results = [];
+    for (let i = 0; i < found.length; i++) {
+      const item = found[i];
+      const pulled = await pullDoiRecord(item.doi, { fetchImpl });
+      const result = {
+        index: i,
+        doi: item.doi,
+        status: pulled.status,
+        reason: pulled.reason || "",
+        record: pulled.record || null,
+        entry: pulled.record ? {
+          title: pulled.record.title,
+          authors: pulled.record.authors,
+          year: pulled.record.year,
+          source: pulled.record.source,
+          doi: item.doi,
+          url: item.url
+        } : null
+      };
+      results.push(result);
+      if (onResult) onResult(result, i, found.length);
+    }
+    const counts = { found: 0, notFound: 0, unavailable: 0 };
+    results.forEach((r) => {
+      if (r.status === "found") counts.found++;
+      else if (r.status === "not-found") counts.notFound++;
+      else counts.unavailable++;
+    });
+    return { results, counts, total: found.length };
+  }
+
+  /* --- Filing an extracted DOI -------------------------------------------
+     Extraction shows what is written in the document; filing it is a
+     separate, deliberate act, and the new entry is marked unverified until
+     the writer confirms it against the source.
+     -------------------------------------------------------------------- */
+  async function fileReferenceFromDoi(rawDoi, opts = {}) {
+    const note = opts.note || (typeof getActiveNoteObj === "function" ? getActiveNoteObj() : null);
+    if (!note) return { ok: false, reason: "Open a Note with a reference list first." };
+    if (!Array.isArray(note.references)) note.references = [];
+    const doi = normalizeDoi(rawDoi);
+    if (!doi) return { ok: false, reason: "No DOI given." };
+    const already = note.references.find((r) => normalizeDoi(r && r.doi).toLowerCase() === doi.toLowerCase());
+    if (already) return { ok: false, reason: "That DOI is already in the reference list.", duplicate: true, entry: already };
+    const pulled = await pullDoiRecord(doi, opts);
+    if (!pulled.ok) return { ok: false, reason: pulled.reason, status: pulled.status };
+    const entry = { ...pulled.record, doi, verified: false };
+    const res = upsertReferenceAndSyncLeaf(note, entry, note.referenceStyle);
+    return { ok: true, added: res.added, entry, source: "Crossref" };
+  }
+
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText };
 
   function collectChapterOutlineAndText(note = getActiveNoteObj()) {
     if (!note) return null;
@@ -2150,7 +2285,7 @@
     const itemsHtml = refs.length
       ? refs.map((r, i) => formatReferenceEntryHtml(r, style, i)).join("")
       : `<li style="color:#64748b;"><em>No references added yet. Use ButterflAI (/cite or /chapter) and click "Cite &amp; Add to References".</em></li>`;
-    const html = `<h1>References</h1><p><em>${refs.length} verified source${refs.length === 1 ? "" : "s"} &bull; Style: ${esc(style.toUpperCase())} &bull; Auto-compiled by ButterflAI</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
+    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} carry a DOI &bull; Entries are not checked against the publisher unless you run the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
     const app = window._paperussCanopyApp;
     refLeaf.content = html;
     if (app?.normalizeDocumentModel) {
