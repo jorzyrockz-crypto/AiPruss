@@ -1016,7 +1016,9 @@
   function findSkillCommand(cmd) {
     const wanted = String(cmd || "").toLowerCase().trim();
     if (!wanted) return null;
-    const list = window.__paperussSkillCommands;
+    const list = Array.isArray(window.__paperussSkillCommandsList?.())
+      ? window.__paperussSkillCommandsList()
+      : window.__paperussSkillCommands;
     if (!Array.isArray(list)) return null;
     return list.find(c => String(c.cmd).toLowerCase() === wanted) || null;
   }
@@ -2061,7 +2063,7 @@
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
   const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
   let legacyAiEndpointReset=false;
-  const state={open:false,settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
+  const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
   // instead of guessing again after the user switches providers.
   if(state.settings.apiKey&&state.settings.legacyApiKeyProvider){
@@ -2248,14 +2250,52 @@
   async function hydratePdfContext(timeoutMs = 2500) {
     try {
       const h = window._paperussHerbariumAI;
-      if (!h || typeof h.context !== "function") return;
+      if (!h || typeof h.context !== "function") return null;
       const before = h.context();
-      if (!before) return;
-      if (String(before.text || "").trim().length > 400) return;
+      if (!before) { state.pdfCoverage = null; return null; }
+      const budget = Math.max(4000, Number(state.settings?.contextLimit) || 40000);
+      const firstPage = (state.scope === "page" && before.currentPage) ? before.currentPage : 1;
+      const blank = String(before.text || "").trim().length < 200;
+      let coverage = null;
       if (typeof h.ensureText === "function") {
-        await Promise.race([h.ensureText(), new Promise(r => setTimeout(r, timeoutMs))]);
+        const run = h.ensureText(budget, firstPage);
+        coverage = await Promise.race([run, new Promise(r => setTimeout(() => r(null), timeoutMs))]);
       }
-    } catch(_) {}
+      // A short document may decode inside the timeout; either way, describe
+      // what is actually in hand rather than assuming it is everything.
+      const after = h.context();
+      const pages = coverage?.pagesRead || 0;
+      state.pdfText = String(coverage?.text || "").trim() || state.pdfText || "";
+      // The note is built from the coverage map, and the map has to survive
+      // even when the decode resolved after the timeout race.
+      state.pdfCoverage = coverage || state.pdfCoverage || null;
+      if (before) {
+        const c = state.pdfCoverage || coverage;
+        state.pdfCoverage = {
+          fileName: after?.fileName || before.fileName || "",
+          totalPages: c?.totalPages || after?.pageCount || before.pageCount || 1,
+          startPage: c?.startPage || firstPage,
+          endPage: c?.endPage || (blank ? 0 : (after?.pageCount || 1)),
+          pagesRead: pages || Math.max(0, (c?.endPage || 0) - (c?.startPage || 1) + 1),
+          offsets: c?.offsets || {},
+          truncated: !!c && !!c.endPage && c.endPage < (c.totalPages || 0)
+        };
+      } else {
+        state.pdfCoverage = null;
+      }
+      return state.pdfCoverage;
+    } catch(_) { state.pdfCoverage = null; return null; }
+  }
+
+  /* The line the model is given about its own coverage. Silent when the whole
+     document is in hand; explicit, with page numbers, when it is not. */
+  function pdfCoverageNote() {
+    const c = state.pdfCoverage;
+    if (!c || !c.totalPages) return "";
+    if (!c.pagesRead) return "";
+    if (c.endPage >= c.totalPages) return "";
+    return `[Coverage: pages ${c.startPage}-${c.endPage} of ${c.totalPages} are in this request (${c.pagesRead} pages read).`
+      + ` Cite only pages in that range — do not cite a page you were not given. If the answer needs a later page, say which page range you would need.]`;
   }
 
   function captureContext({preserveScope=true,silent=false}={}){
@@ -2548,7 +2588,11 @@
       return {
         ...baseHerb,
         scope:"leaf",
-        documentText:trimText(h.text||ctx.bodyText||""),
+        documentText: (() => {
+          const body = trimText(state.pdfText || ctx.bodyText || h.text || "");
+          const note = pdfCoverageNote();
+          return note ? `${body}\n\n${note}` : body;
+        })(),
         fields:h.fields||[]
       };
     }
@@ -5303,6 +5347,30 @@
       'AI content now bypasses normalizeRichPaste + sanitizeForStorage.');
   })();
 
+  /* ── Turn a PDF into a note, as one action (v61.11.0) ─────────────────────
+     "Turn this into a note" is a two-part job: read the document, then write
+     the note. The reading half now happens before the request, so the compose
+     gets a draft with headings and page citations, and one button makes it a
+     Note. Editors should not have to ask for the text, copy a draft, and paste
+     it into a new leaf by hand. */
+  function pdfToNotePrompt() {
+    const c = state.pdfCoverage;
+    const name = c?.fileName || state.context?.herbarium?.fileName || state.context?.leafTitle || "the open PDF";
+    const range = c && c.endPage ? ` Pages ${c.startPage}-${c.endPage} of ${c.totalPages} are in context.` : "";
+    return {
+      cmd: "/pdf-note",
+      desc: "Turn the open PDF into a structured note",
+      icon: "file-text",
+      placeholder: "Optional: what should the note emphasise?",
+      prompt: `Turn the PDF "${name}" into a structured note.${range}`
+        + ` Structure it as: a one-line purpose, then the document's own headings as ### sections,`
+        + ` key points as bullets, and any actionable items as task checkboxes.`
+        + ` Cite the page for every claim using the form [\u{1F4C4} Active PDF: Page N], and cite only pages`
+        + ` you were given. If a section is missing from the pages in context, say so rather than inventing it.`,
+      action: null
+    };
+  }
+
   function butterflaiResponseHtml(rawContent) {
     const text = String(rawContent || "");
     const isHtml = /^\s*<(?:p|div|h[1-6]|table|ul|ol|blockquote|section|article|figure)\b/i.test(text);
@@ -10003,6 +10071,25 @@
       }
 
       // 5. Save the response as a sanitized, formatted new Note.
+      const createNoteBtn = e.target.closest("[data-msg-action='create-note']");
+      if (createNoteBtn) {
+        e.preventDefault();
+        const rawText = getMsgTextFromEv(createNoteBtn);
+        if (!rawText.trim()) { notify("No content found to save", true); return; }
+        try {
+          const createResponseNote = window._paperussAiApp?.createResponseNote;
+          if (typeof createResponseNote !== "function") { notify("Could not create a new Note", true); return; }
+          const html = butterflaiResponseHtml(rawText);
+          const newNote = createResponseNote(butterflaiResponseTitle(rawText), html);
+          if (!newNote) { notify("Could not create a new Note", true); return; }
+          notify("📄 Created new Note in Canopy!");
+          if (typeof closeButterflaiMessageMenus === "function") {
+            try { closeButterflaiMessageMenus(d.querySelector("#paperussAiDrawer") || d); } catch(_) {}
+          }
+        } catch (err) { notify("Could not create a new Note: " + err.message, true); }
+        return;
+      }
+
       const saveMsgLeafBtn = e.target.closest("[data-msg-action='save-leaf'], [data-save-msg-as-leaf]");
       if (saveMsgLeafBtn) {
         const rawText = getMsgTextFromEv(saveMsgLeafBtn);
@@ -10124,7 +10211,10 @@
         if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
         pInput.focus();
       }
-      if(typeof notify === "function") try { notify("\u2713 " + skill.cmd + " attached \u2014 say what it should work on"); } catch(_) {}
+      if(typeof notify === "function") try {
+        const hint = skill.placeholder ? skill.placeholder : "say what it should work on";
+        notify("\u2713 " + skill.cmd + " attached \u2014 " + hint);
+      } catch(_) {}
     }
 
     function clearAttachedSkill(){
@@ -10233,11 +10323,20 @@
         {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear",placeholder:""}
 ];
 
+    /* Only offered when a PDF is the active leaf — a generic palette entry that
+       usually has nothing to act on is the kind of thing that teaches people to
+       ignore the palette. */
+    function availableSkillCommands(){
+      const onPdf = state.context?.representation === "Herbarium" || state.context?.kind === "herbarium";
+      return onPdf ? [...SKILL_COMMANDS, pdfToNotePrompt()] : SKILL_COMMANDS;
+    }
+
     window.__paperussSkillCommands = SKILL_COMMANDS;
+    window.__paperussSkillCommandsList = availableSkillCommands;
 
     function showCommandPalette(filter=""){
       const q=filter.toLowerCase().replace(/^\//,"");
-      const commands=SKILL_COMMANDS.filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+      const commands=availableSkillCommands().filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
       // When /brief is typed, /brief and /briefing both match. Prefer the
       // exact command so the Foliage deck prompt cannot become a daily brief.
       commands.sort((a,b)=>{
@@ -11584,7 +11683,7 @@
           <button type="button" class="butterflai-dropdown-item paperuss-ai-create-leaves-btn" role="menuitem" data-msg-action="create-leaves" data-msg-id="${m.id}"><i data-lucide="split"></i><span>Create Leaves</span></button>
           <button type="button" class="butterflai-dropdown-item paperuss-ai-foliage-btn" role="menuitem" data-msg-action="convert-to-foliage" data-msg-id="${m.id}"><i data-lucide="panels-top-left"></i><span>Convert to Foliage</span></button>
           <button type="button" class="butterflai-dropdown-item paperuss-ai-download-btn" role="menuitem" data-msg-action="download" data-msg-id="${m.id}"><i data-lucide="download"></i><span>Download File</span></button>
-          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button>
+          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button><button type="button" class="butterflai-menu-item" data-msg-action="create-note" title="Create a Note from this response"><i data-lucide="notebook-pen"></i><span>Create Note</span></button>
         </div>
       </div>
     </div>`;

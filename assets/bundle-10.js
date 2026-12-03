@@ -23196,28 +23196,62 @@ ${subLists}`;
     for(let i = 1; i <= numPages; i++){
       const txt = await pdfSmartExtractPageText(i);
       // Keep what was read: the AI adapter only looks at textCache, so
-      // without this the document's text was extracted and thrown away.
+      // without this the document's text was extracted and then thrown away.
       if(txt) pdfSmartRuntime.textCache.set(i, txt);
       if(txt) pagesText.push(`--- Page ${i} ---\n${txt}`);
     }
     return pagesText.join("\n\n");
   }
-  /* Decode the whole document once and remember it, so a request never
-     depends on which pages the viewer happened to paint. Runs at most once
-     per load: concurrent callers share the promise. */
-  async function pdfSmartEnsureDocumentText(maxPages = 40){
-    if(!pdfSmartRuntime.pdfDoc) return "";
+
+  /* A citation is only honest if the page it names was actually read. The AI
+     layer caps how much text it sends, so it asks for a budget and gets an
+     explicit account of the range covered plus where each page begins — enough
+     to map a quoted passage back to a page, and enough to say "pages 1-40 of
+     120" instead of implying the whole thing was read. */
+  async function pdfSmartEnsureDocumentText(budget = 40000, firstPage = 1){
+    if(!pdfSmartRuntime.pdfDoc) return { text:"", pagesRead:0, totalPages:0, startPage:1, endPage:0, offsets:{} };
     const total = pdfSmartRuntime.pdfDoc.numPages || 1;
-    const haveAll = Array.from({length: Math.min(total, maxPages)})
-      .every((_, i) => pdfSmartRuntime.textCache.has(i + 1));
-    if(haveAll) return pdfSmartExtractDocumentText(maxPages);
-    if(pdfSmartRuntime.textPromise) return pdfSmartRuntime.textPromise;
-    pdfSmartRuntime.textPromise = pdfSmartExtractDocumentText(maxPages)
-      .then(txt => { pdfSmartRuntime.textPromise = null; return txt; })
-      .catch(() => { pdfSmartRuntime.textPromise = null; return ""; });
-    return pdfSmartRuntime.textPromise;
+    const start = Math.max(1, Math.min(firstPage, total));
+    if(pdfSmartRuntime.textPromise) { try { await pdfSmartRuntime.textPromise; } catch(_) {} }
+    const chunks = [];
+    const offsets = {};
+    let length = 0, endPage = start - 1;
+    for(let p = start; p <= total; p++){
+      if(length >= budget) break;
+      let txt = pdfSmartRuntime.textCache.get(p);
+      if(txt === undefined){
+        txt = await pdfSmartExtractPageText(p);
+        if(txt) pdfSmartRuntime.textCache.set(p, txt);
+      }
+      if(!txt) continue;
+      const block = `--- Page ${p} ---\n${txt}`;
+      offsets[p] = length;
+      chunks.push(block);
+      length += block.length + 2;
+      endPage = p;
+    }
+    return {
+      text: chunks.join("\n\n").slice(0, budget),
+      pagesRead: Math.max(0, endPage - start + 1),
+      totalPages: total,
+      startPage: start,
+      endPage,
+      offsets
+    };
   }
-  function pdfSmartGetFormDigest(pdfForm){
+
+  /* Map a character offset in that text back to the page it came from, so a
+     citation names a page that exists rather than one that was never read. */
+  function pdfSmartPageForOffset(offset, offsets){
+    if(!offsets) return 0;
+    let page = 0, best = -1;
+    for(const [p, at] of Object.entries(offsets)){
+      if(Number(at) <= offset && Number(at) > best){ best = Number(at); page = Number(p); }
+    }
+    return page;
+  }
+
+    function pdfSmartGetFormDigest(pdfForm){
     if(!pdfForm) return "";
     const fields = Array.isArray(pdfForm.fields) ? pdfForm.fields : [];
     const values = pdfForm.existingValues || {};
@@ -23260,8 +23294,12 @@ ${subLists}`;
     version: "v1.3.0-herbarium-ai-text",
     /* Force the full decode. Idempotent, so the AI layer can call it before
        building a request without knowing which pages are painted yet. */
-    ensureText(maxPages = 40){
-      return pdfSmartEnsureDocumentText(maxPages);
+    ensureText(budget = 40000, firstPage = 1){
+      return pdfSmartEnsureDocumentText(budget, firstPage);
+    },
+
+    pageForOffset(offset, offsets){
+      return pdfSmartPageForOffset(offset, offsets);
     },
     context(){
       const cur = pdfSmartCurrent();
