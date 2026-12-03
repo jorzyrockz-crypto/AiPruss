@@ -12429,87 +12429,282 @@
 
   // === Paperuss AI Generated Meter Engine (Provenance + Per-Block Heuristic) ===
   window._paperussAiMeter = (function() {
-    const AI_PHRASES = [
-      "delve into", "it is important to note", "in conclusion", "furthermore",
-      "moreover", "additionally", "consequently", "in summary", "comprehensive",
-      "crucial role", "pivotal", "tapestry", "testament to", "underscores",
-      "leverage", "streamline", "seamless", "foster", "multifaceted", "nuanced",
-      "notably", "essentially", "in today's", "landscape", "paradigm", "robust",
-      "meticulous", "holistic", "elevate", "intricate", "paramount", "endeavor"
+    // Two tiers. Multi-word, distinctive constructions are strong evidence on
+    // their own; single common words ("furthermore", "robust", "landscape") are
+    // ordinary in formal human writing and only count as weak corroboration.
+    // The previous flat list treated both identically, which is why a human
+    // essay containing "Furthermore" once scored 75% AI.
+    const AI_PHRASES_STRONG = [
+      "it is important to note", "delve into", "delve", "testament to", "rich tapestry",
+      "tapestry", "crucial role", "pivotal role", "underscores", "underscore",
+      "multifaceted", "holistic", "nuanced", "paradigm", "meticulous", "endeavor",
+      "in today's fast-paced", "in today's", "in the realm of", "when it comes to",
+      "plays a vital role", "serves as a"
     ];
+    const AI_PHRASES_WEAK = [
+      "furthermore", "moreover", "additionally", "consequently", "in conclusion",
+      "in summary", "comprehensive", "leverage", "streamline", "seamless", "foster",
+      "notably", "essentially", "landscape", "robust", "elevate", "intricate", "paramount"
+    ];
+    const AI_PHRASES = AI_PHRASES_STRONG.concat(AI_PHRASES_WEAK);
     function countWords(str) {
       const m = String(str || "").trim().match(/\S+/g);
       return m ? m.length : 0;
     }
-    function scoreBlockText(text) {
-      const words = countWords(text);
-      if (words < 8) return 0;
-      const lower = text.toLowerCase();
-      let hits = 0;
-      for (let i = 0; i < AI_PHRASES.length; i++) {
-        if (lower.includes(AI_PHRASES[i])) hits++;
-      }
-      const hasEmDash = (text.match(/—/g) || []).length >= 1;
-      const hasColonLead = /^[A-Z][^:.]{2,32}:\s/.test(text.trim());
-      const sents = text.split(/[.!?]+/).map((s) => countWords(s)).filter((n) => n > 2);
-      let uniformity = 0;
-      if (sents.length >= 2) {
-        const avg = sents.reduce((a, b) => a + b, 0) / sents.length;
-        const variance = sents.reduce((a, b) => a + Math.pow(b - avg, 2), 0) / sents.length;
-        const std = Math.sqrt(variance);
-        if (std < 4.5) uniformity = 0.25;
-        else if (std < 7) uniformity = 0.12;
-      }
-      const raw = hits * 0.22 + (hasEmDash ? 0.14 : 0) + (hasColonLead ? 0.16 : 0) + uniformity;
-      return Math.min(0.85, raw);
+    // Blocks worth scoring. The original list covered only paragraphs, list
+    // items and quotes, so a generated heading, table cell or caption scored
+    // nothing at all. Neutral containers (div/section) are excluded on purpose:
+    // they usually wrap other blocks, and scoring both would double-count.
+    const AI_BLOCK_SELECTOR = "p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, figcaption, pre";
+    // Headings are short by design, so the 8-word floor that guards prose would
+    // silently skip every one of them.
+    const AI_SHORT_BLOCK_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6", "TH", "FIGCAPTION"]);
+    const AI_MIN_WORDS = 8;
+    const AI_MIN_WORDS_SHORT = 4;
+    // Coverage is already bounded by the sentences that carry evidence, so no
+    // extra share gate is needed: one AI sentence inside a human paragraph
+    // scores the fraction of words it actually occupies.
+
+    function countOccurrences(haystack, needle) {
+      let n = 0;
+      let i = haystack.indexOf(needle);
+      while (i !== -1) { n++; i = haystack.indexOf(needle, i + needle.length); }
+      return n;
     }
+
+    // Split a block into sentences, keeping each one's word count so coverage can
+    // be attributed to the sentences that actually carry evidence rather than to
+    // the whole block.
+    function splitSentences(text) {
+      const parts = String(text || "").split(/(?<=[.!?])\s+(?=[A-Z"'(])/);
+      return parts.map((s) => ({ text: s, words: countWords(s) })).filter((s) => s.words > 0);
+    }
+
+    // Score a block from evidence it can point at, and say whether that evidence
+    // is enough to attribute its words.
+    //   strong — a multi-word cliché ("it is important to note", "delve into").
+    //            Conclusive on the sentence that contains it.
+    //   weak   — a single common word ("furthermore", "robust"), an em dash, or a
+    //            colon lead. Ordinary in human writing; needs company.
+    // Coverage is the sum of the words of sentences that carry evidence, so one
+    // machine-flavoured sentence inside a human paragraph cannot claim the
+    // paragraph. That was the original bug: a 228-word paragraph reported 93%
+    // because a single cliché scored the entire block.
+    function attributeBlockText(text, tagName) {
+      const str = String(text || "");
+      const words = countWords(str);
+      const minWords = AI_SHORT_BLOCK_TAGS.has(tagName) ? AI_MIN_WORDS_SHORT : AI_MIN_WORDS;
+      const none = { covered: 0, spanWords: words, evidence: [], level: "none", std: null };
+      if (words < minWords) return none;
+      const lower = str.toLowerCase();
+
+      // Longest-match phrase detection, done once over the whole block so a
+      // phrase is never counted twice ("delve into" vs "delve").
+      const matchedStrong = [];
+      const matchedWeak = [];
+      for (const phrase of AI_PHRASES_STRONG) if (lower.includes(phrase)) matchedStrong.push(phrase);
+      for (const phrase of AI_PHRASES_WEAK) if (lower.includes(phrase)) matchedWeak.push(phrase);
+      for (const s of matchedStrong.slice()) {
+        if (matchedStrong.some((o) => o !== s && o.length > s.length && o.includes(s))) {
+          matchedStrong.splice(matchedStrong.indexOf(s), 1);
+        }
+      }
+      for (const w of matchedWeak.slice()) {
+        if (matchedStrong.some((s) => s.includes(w))) matchedWeak.splice(matchedWeak.indexOf(w), 1);
+      }
+
+      const sents = splitSentences(str);
+      let std = null;
+      let uniform = false;
+      if (sents.length >= 3) {
+        const avg = sents.reduce((a, b) => a + b.words, 0) / sents.length;
+        const variance = sents.reduce((a, b) => a + Math.pow(b.words - avg, 2), 0) / sents.length;
+        std = Math.sqrt(variance);
+        uniform = std < 5;
+      }
+      const hasColonLead = /^[A-Z][^:.]{2,32}:\s/.test(str.trim());
+      const emDashes = (str.match(/—/g) || []).length;
+
+      let strongSentences = 0;
+      let weakSentences = 0;
+      let covered = 0;
+      for (const sent of sents) {
+        const sl = sent.text.toLowerCase();
+        const hasStrong = matchedStrong.some((p) => sl.includes(p));
+        const hasWeak = matchedWeak.some((p) => sl.includes(p));
+        const hasDash = sent.text.includes("—");
+        if (hasStrong) {
+          strongSentences++;
+          covered += sent.words;
+        } else if (hasWeak || hasDash) {
+          weakSentences++;
+          // A lone "furthermore" or em dash in a sentence is not enough to call
+          // that sentence machine-written; it needs company in its block.
+          if (matchedStrong.length || hasColonLead || uniform) covered += sent.words;
+        }
+      }
+      if (hasColonLead) covered = Math.max(covered, Math.round(words * 0.5));
+
+      const evidence = [];
+      matchedStrong.forEach((p) => evidence.push({ label: `cliché: "${p}"`, tone: "strong" }));
+      if (matchedWeak.length) {
+        evidence.push({
+          label: `AI-ish wording: ${matchedWeak.slice(0, 5).map((w) => `"${w}"`).join(", ")}${matchedWeak.length > 5 ? "…" : ""}`,
+          tone: "weak"
+        });
+      }
+      if (emDashes) evidence.push({ label: `em dash${emDashes > 1 ? " ×" + emDashes : ""}`, tone: "weak" });
+      if (hasColonLead) evidence.push({ label: "label-style colon lead", tone: "weak" });
+      if (uniform) evidence.push({ label: `uniform sentence length (σ ${std.toFixed(1)})`, tone: "clause" });
+      if (!evidence.length) return none;
+
+      // Conclusive only when a strong phrase is present, or several weak signals
+      // converge (repetitive wording plus uniform rhythm).
+      const level = matchedStrong.length
+        ? "strong"
+        : (weakSentences >= 2 && (uniform || matchedWeak.length >= 3))
+          ? "clause"
+          : "weak";
+      covered = Math.max(0, Math.min(words, covered));
+      return { covered, spanWords: words, evidence, level, std };
+    }
+
+    // Lexical signature of a block: word count plus a position-independent sketch
+    // of its vocabulary. Immune to block reordering and to container tags.
+    function blockSignature(text) {
+      const words = countWords(text);
+      const lower = String(text || "").toLowerCase();
+      let sketch = 0;
+      for (let i = 0; i < lower.length; i++) {
+        const c = lower.charCodeAt(i);
+        if (c <= 32) continue;
+        sketch = (Math.imul(sketch, 31) + c) | 0;
+      }
+      return words + ":" + (sketch >>> 0).toString(36);
+    }
+
+    // Cheap 32-bit hash over the whole source. The previous key was
+    // `length|first120|last120`, which returned a stale result for any edit of
+    // the same length in the middle of the document.
+    function sourceHash(str) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return (h >>> 0).toString(16) + ":" + str.length;
+    }
+
+    // Paragraph endings are not part of the per-block multiset, but they change
+    // when two blocks merge or one splits — the only structural edits the
+    // multiset cannot see. Counted so a merge is never mistaken for "unchanged".
+    function countUnterminatedBlocks(html) {
+      const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+      let n = 0;
+      doc.body.querySelectorAll(AI_BLOCK_SELECTOR).forEach((blk) => {
+        const t = (blk.textContent || "").trim();
+        if (t && !/[.!?:"')\]]$/.test(t)) n++;
+      });
+      return n;
+    }
+
     let _aiAnalyzeKey = "";
     let _aiAnalyzeRes = null;
+    function emptyResult() {
+      return { totalWords: 0, aiTrackedWords: 0, aiHeuristicWords: 0, humanWords: 0, trackedPct: 0, heuristicPct: 0, combinedPct: 0, aiStylePct: 0, signatures: [], evidence: [] };
+    }
     function analyze(html) {
       const src = String(html || "");
-      const cacheKey = `${src.length}|${src.slice(0, 120)}|${src.slice(-120)}`;
+      const cacheKey = sourceHash(src);
       if (cacheKey === _aiAnalyzeKey && _aiAnalyzeRes) return _aiAnalyzeRes;
       const doc = new DOMParser().parseFromString(src, "text/html");
       const body = doc.body;
       const totalWords = countWords(body.textContent || "");
       if (!totalWords) {
-        return { totalWords: 0, aiTrackedWords: 0, aiHeuristicWords: 0, humanWords: 0, trackedPct: 0, heuristicPct: 0, combinedPct: 0 };
+        _aiAnalyzeKey = cacheKey;
+        _aiAnalyzeRes = emptyResult();
+        return _aiAnalyzeRes;
       }
       let aiTrackedWords = 0;
-      body.querySelectorAll('[data-ai-origin="butterflai"]').forEach((el) => {
-        if (el.parentElement?.closest('[data-ai-origin="butterflai"]')) return;
+      const trackedSignatures = [];
+      const trackedBlocks = [...body.querySelectorAll('[data-ai-origin="butterflai"]')]
+        .filter((el) => !el.parentElement?.closest('[data-ai-origin="butterflai"]'));
+      trackedBlocks.forEach((el) => {
+        if (el.querySelector('[data-ai-origin="butterflai"]')) return; // an ancestor owns these words
         aiTrackedWords += countWords(el.textContent || "");
-        el.remove();
+        trackedSignatures.push(blockSignature(el.textContent));
       });
+      // Remove tracked spans after collecting. Leaving them in place would let
+      // the heuristic below credit the same words a second time.
+      trackedBlocks.forEach((el) => el.remove());
       aiTrackedWords = Math.min(totalWords, aiTrackedWords);
+
       let aiHeuristicWords = 0;
-      body.querySelectorAll("p, li, blockquote").forEach((blk) => {
+      const remainingSignatures = [];
+      const evidence = [];
+      body.querySelectorAll(AI_BLOCK_SELECTOR).forEach((blk) => {
         if (blk.closest('[data-ai-humanized="1"]') || blk.querySelector('[data-ai-humanized="1"]')) return;
-        const w = countWords(blk.textContent || "");
-        const sc = scoreBlockText(blk.textContent || "");
-        if (sc >= 0.34) aiHeuristicWords += Math.round(w * Math.min(1, sc + 0.15));
+        const text = blk.textContent || "";
+        remainingSignatures.push(blockSignature(text));
+        const attr = attributeBlockText(text, blk.tagName);
+        if (!attr.evidence.length || !attr.covered || !attr.spanWords) return;
+        // Weak-only evidence never attributes on its own; it is reported as a
+        // hint in the modal but does not move the number.
+        if (attr.level === "weak") return;
+        aiHeuristicWords += attr.covered;
+        evidence.push({
+          kind: blk.tagName.toLowerCase(),
+          text: text.trim().replace(/\s+/g, " ").slice(0, 180),
+          words: attr.covered,
+          blockWords: attr.spanWords,
+          signals: attr.evidence.map((e) => e.label),
+          tone: attr.evidence.some((e) => e.tone === "strong") ? "strong" : "weak"
+        });
       });
       const remainingWords = Math.max(0, totalWords - aiTrackedWords);
       aiHeuristicWords = Math.min(remainingWords, aiHeuristicWords);
       const humanWords = Math.max(0, totalWords - aiTrackedWords - aiHeuristicWords);
       const trackedPct = Math.round((aiTrackedWords / totalWords) * 100);
       const heuristicPct = Math.round((aiHeuristicWords / totalWords) * 100);
+      // `combinedPct` keeps its historical meaning (tracked + estimated) so
+      // existing callers behave the same. `aiStylePct` is the honest read: how
+      // much of the text carries stylistic evidence, measured against the text
+      // the heuristic could actually see rather than against tracked spans.
       const combinedPct = Math.min(100, Math.round(((aiTrackedWords + aiHeuristicWords) / totalWords) * 100));
-      const out = { totalWords, aiTrackedWords, aiHeuristicWords, humanWords, trackedPct, heuristicPct, combinedPct };
+      evidence.sort((a, b) => b.words - a.words);
+      const out = {
+        totalWords,
+        aiTrackedWords,
+        aiHeuristicWords,
+        humanWords,
+        trackedPct,
+        heuristicPct,
+        combinedPct,
+        aiStylePct: remainingWords ? Math.min(100, Math.round((aiHeuristicWords / remainingWords) * 100)) : 0,
+        signatures: trackedSignatures.concat(remainingSignatures),
+        evidence: evidence.slice(0, 12)
+      };
       _aiAnalyzeKey = cacheKey;
       _aiAnalyzeRes = out;
       return out;
     }
+
+    function blocksEqual(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    }
+
     function applyHighlights(enable) {
       const roots = document.querySelectorAll("#noteBody, #pagesContainer .page-content-slot");
       roots.forEach((root) => {
         root.querySelectorAll("[data-ai-heuristic]").forEach((el) => el.removeAttribute("data-ai-heuristic"));
         if (!enable) return;
-        root.querySelectorAll("p, li, blockquote").forEach((blk) => {
+        root.querySelectorAll(AI_BLOCK_SELECTOR).forEach((blk) => {
           if (blk.closest('[data-ai-origin="butterflai"], [data-ai-humanized="1"]') || blk.querySelector('[data-ai-origin="butterflai"], [data-ai-humanized="1"]')) return;
-          if (scoreBlockText(blk.textContent || "") >= 0.34) {
-            blk.setAttribute("data-ai-heuristic", "1");
-          }
+          const attr = attributeBlockText(blk.textContent || "", blk.tagName);
+          if (!attr.evidence.length || !attr.covered || attr.level === "weak") return;
+          blk.setAttribute("data-ai-heuristic", "1");
         });
       });
     }
@@ -12613,6 +12808,21 @@
       return false;
     }
     if (document.body.classList.contains("paperuss-highlight-ai-origin")) { try { applyHighlights(true); } catch(_) {} }
-    return { analyze, applyHighlights, scanPlagiarism, applyPlagiarismHighlights, humanizeNextFlagged };
+    // Block-level signatures let the caller tell a cosmetic change (a <div>
+    // becoming a <p>, or two blocks swapping order) from a textual one without
+    // comparing whole documents.
+    function summarize(html) {
+      const src = String(html || "");
+      const res = analyze(src);
+      const signatures = res.signatures.slice();
+      return { signatures, endings: countUnterminatedBlocks(src) };
+    }
+    function equal(a, b) {
+      if (!a || !b) return false;
+      if (a.endings !== b.endings) return false;
+      return blocksEqual(a.signatures, b.signatures);
+    }
+    function summarizeAndEqual(before, after) { return equal(summarize(before), summarize(after)); }
+    return { analyze, applyHighlights, scanPlagiarism, applyPlagiarismHighlights, humanizeNextFlagged, summarize, equal, summarizeAndEqual };
   })();
 })();

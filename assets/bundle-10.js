@@ -28021,6 +28021,68 @@ ${bodyText}
         window._paperussAiMeter?.applyHighlights?.(true);
       }
     }
+    // The meter reports two different things, and the wording has to keep them
+    // apart. Tracked words are ground truth: the app knows ButterflAI produced
+    // them. Style evidence is a guess, and a guess must never be dressed up as
+    // high-confidence AI — that is the mislabelling risk that made the old
+    // verdict misleading on ordinary formal writing.
+    function meterVerdictLabel(res) {
+      if (res.aiTrackedWords > 0) {
+        if (res.trackedPct >= 60) return "Mostly AI-generated";
+        if (res.trackedPct >= 20) return "Partly AI-generated";
+        return "Some AI-generated text";
+      }
+      if (res.combinedPct >= 60) return "Possibly AI-style";
+      if (res.combinedPct >= 20) return "Some AI-style passages";
+      return "Mostly Human";
+    }
+    function meterVerdictTone(res) {
+      if (res.aiTrackedWords > 0) return res.trackedPct >= 60 ? "high" : res.trackedPct >= 20 ? "mid" : "low";
+      return res.combinedPct >= 20 ? "mid" : "low";
+    }
+    function meterSubLabel(res) {
+      if (!res.totalWords) return "This Leaf is empty — there is nothing to score yet";
+      const bare = Math.max(0, 100 - res.combinedPct);
+      if (res.aiTrackedWords > 0) {
+        const guess = res.heuristicPct > 0 ? ` · +${res.heuristicPct}% AI-style (estimate)` : "";
+        return `${100 - res.trackedPct}% without AI provenance${guess} · ${res.totalWords} words in Leaf`;
+      }
+      if (res.combinedPct > 0) {
+        return `${bare}% no AI-style evidence · style is a guess, not proof · ${res.totalWords} words in Leaf`;
+      }
+      return `${res.totalWords} words in Leaf · no AI provenance or AI-style evidence found`;
+    }
+    // Show what made a block look machine-written. The plagiarism tab lists its
+    // matches; the meter showed only a number, which is an accusation the reader
+    // could not inspect or dispute.
+    function meterEvidenceHtml(res) {
+      const items = Array.isArray(res.evidence) ? res.evidence : [];
+      if (!res.totalWords) {
+        return '<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">Add some text and the meter will list any passage that scored.</div></div>';
+      }
+      if (!items.length) {
+        return '<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.</div></div>';
+      }
+      const esc2 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const rows = items.slice(0, 6).map((e) => {
+        const sig = (e.signals || []).map((sig2) => `<span class="ai-meter-signal ${e.tone === "strong" ? "strong" : "weak"}">${esc2(sig2)}</span>`).join("");
+        return `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“${esc2(e.text)}”</div><div class="ai-meter-evidence-meta"><span>${e.words}/${e.blockWords} words</span>${sig}</div></div>`;
+      }).join("");
+      const more = items.length > 6 ? `<div class="ai-meter-evidence-more">and ${items.length - 6} more flagged passage${items.length - 6 === 1 ? "" : "s"}</div>` : "";
+      return `<div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div>${rows}${more}</div>`;
+    }
+    // A copied report must not read like a verdict. Provenance is stated as
+    // fact; style evidence is labelled as an estimate and never presented as
+    // proof that a person did not write the text.
+    function meterCopySummary(res, leafTitle) {
+      const parts = [`AI Generated Meter (${leafTitle}): ${res.combinedPct}% flagged`];
+      parts.push(`${res.aiTrackedWords}w (${res.trackedPct}%) ButterflAI provenance`);
+      if (res.aiHeuristicWords > 0) {
+        parts.push(`${res.aiHeuristicWords}w (${res.heuristicPct}%) estimated AI-style — a stylistic guess, not proof of authorship`);
+      }
+      parts.push(`${res.humanWords}w of ${res.totalWords}w with no evidence`);
+      return parts.join(" · ");
+    }
     window._updateFooterAiMeter = updateFooterAiMeter;
     const footerAiMeterBtn = document.getElementById("footerAiMeterBtn");
     if (footerAiMeterBtn) {
@@ -28047,8 +28109,8 @@ ${bodyText}
                 '<div style="display:flex;align-items:center;gap:14px;margin-bottom:8px;">' +
                   `<svg width="54" height="54" viewBox="0 0 36 36" style="flex-shrink:0;transform:rotate(-90deg);"><circle cx="18" cy="18" r="15.5" fill="none" stroke="color-mix(in srgb,var(--fg) 10%,transparent)" stroke-width="3.2"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-dasharray="${res.combinedPct}, 100" stroke-linecap="round"/></svg>` +
                   '<div style="flex:1;min-width:0;">' +
-                    `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;"><div class="ai-meter-pct">${res.combinedPct}% <span>AI</span></div><span class="ai-meter-verdict ${res.combinedPct >= 60 ? "high" : (res.combinedPct >= 20 ? "mid" : "low")}">${res.combinedPct >= 60 ? "High AI" : (res.combinedPct >= 20 ? "Blended" : "Mostly Human")}</span></div>` +
-                    `<div class="ai-meter-sub" style="margin:3px 0 0;">${100 - res.combinedPct}% Human · ${res.totalWords} words in Leaf</div>` +
+                    `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;"><div class="ai-meter-pct">${res.combinedPct}% <span>AI</span></div><span class="ai-meter-verdict ${meterVerdictTone(res)}">${meterVerdictLabel(res)}</span></div>` +
+                    `<div class="ai-meter-sub" style="margin:3px 0 0;">${meterSubLabel(res)}</div>` +
                   '</div>' +
                 '</div>' +
                 `<div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:${res.trackedPct}%"></div><div class="ai-meter-bar-heuristic" style="width:${res.heuristicPct}%"></div></div>` +
@@ -28059,6 +28121,7 @@ ${bodyText}
                 `<div class="ai-meter-stat"><span>Estimated AI-Style</span><strong>${res.aiHeuristicWords}w (${res.heuristicPct}%)</strong></div>` +
                 `<div class="ai-meter-stat"><span>Human Written</span><strong>${res.humanWords}w</strong></div>` +
               '</div>' +
+              meterEvidenceHtml(res) +
               '<div class="ai-meter-actions">' +
                 `<button type="button" class="btn${isHl ? " btn-primary" : ""}" id="aiMeterHighlightBtn"><i data-lucide="highlighter" class="w-4 h-4"></i><span>${isHl ? "Highlighting AI Text" : "Highlight AI in Leaf"}</span></button>` +
                 `<button type="button" class="btn btn-primary" id="aiMeterHumanizeBtn"${res.combinedPct === 0 ? " disabled" : ""} title="Humanize AI-flagged passage inline"><i data-lucide="user-check" class="w-4 h-4"></i><span>Humanize</span></button>` +
@@ -28105,7 +28168,7 @@ ${bodyText}
           };
         }
         root.querySelector("#aiMeterCopyBtn").onclick = async () => {
-          const summary = `AI Generated Meter (${getActiveLeafTitle?.(note) || "Leaf"}): ${res.combinedPct}% AI (${res.aiTrackedWords}w ButterflAI tracked, ${res.aiHeuristicWords}w estimated AI-style, ${res.humanWords}w human / ${res.totalWords}w total)`;
+          const summary = meterCopySummary(res, getActiveLeafTitle?.(note) || "Leaf");
           try { await navigator.clipboard.writeText(summary); } catch (_) {}
           if (typeof toast === "function") toast("Copied AI Meter report", null, { tone: "success" });
         };
