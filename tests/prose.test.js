@@ -452,3 +452,26 @@ test("the critique is ordered, ranked and allowed to find nothing", () => {
 test("the critique prompt is substantial, not a one-line instruction", () => {
   assert.ok(CRITIQUE.length > 900, `critique prompt is only ${CRITIQUE.length} chars`);
 });
+
+test("app suggestions are not appended to content questions", () => {
+  assert.match(PROMPT, /when the user is asking how to organise their own workspace/);
+  assert.match(PROMPT, /Do NOT append tool recommendations to an answer about their content/);
+  // The old rule obliged a workspace recommendation in every answer.
+  assert.doesNotMatch(PROMPT, /Recommend workflows using native PapeRuss features/);
+});
+
+test("an external-source label requires a source the reader could find", () => {
+  assert.match(PROMPT, /THE LABEL NEEDS A SOURCE/);
+  assert.match(PROMPT, /if you cannot name a source the reader could look up/);
+  assert.match(PROMPT, /A tag that signals outside grounding while citing nothing is worse than no tag/);
+  // The label must name an author or source, not just say "supplement".
+  assert.match(PROMPT, /Online Supplement: Author \(Year\) or source name/);
+});
+
+test("the assistant offers structure for a study's artefact, not the artefact", () => {
+  assert.match(PROMPT, /AUTHORED BY THE WRITER/);
+  assert.match(PROMPT, /never offer to draft the artefact a study is meant to produce/);
+  assert.match(PROMPT, /Offer its structure, the criteria it must satisfy/);
+  // It must not become a blanket refusal to help with prose.
+  assert.match(PROMPT, /does not restrict ordinary help with prose/);
+});
