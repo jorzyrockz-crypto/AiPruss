@@ -23325,7 +23325,12 @@ ${subLists}`;
     }
   }
 
-  async function pdfSmartExtractDocumentText(maxPages = 20){
+  /* Background full-document extraction at open time. The cap bounds the
+     work on very large PDFs; within it every page lands in the text cache,
+     so the AI census and context can see the tail of the document (a
+     reference list lives there) even though each request only sends a
+     budgeted slice. */
+  async function pdfSmartExtractDocumentText(maxPages = 400){
     if(!pdfSmartRuntime.pdfDoc) return "";
     const numPages = Math.min(pdfSmartRuntime.pdfDoc.numPages || 1, maxPages);
     const pagesText = [];
@@ -23939,7 +23944,7 @@ ${subLists}`;
     setPdfSmartEditorMode(true);leaf.pdfForm=normalizePdfSmartForm(leaf.pdfForm);const ws=document.getElementById("pdfSmartWorkspace"),loading=document.getElementById("pdfSmartLoading");if(!ws)return;updatePdfSmartToolbar();
     if(pdfSmartRuntime.leafId===leaf.id&&pdfSmartRuntime.pdfDoc){pdfSmartRefreshRenderedLayers();return}
     pdfSmartDestroyRuntime();const token=++pdfSmartRuntime.loadToken;pdfSmartRuntime.leafId=leaf.id;pdfSmartRuntime.noteId=note.id;pdfSmartRuntime.tool="select";pdfSmartRuntime.selectedOverlayId=null;if(loading){loading.hidden=false;loading.style.display="flex";loading.innerHTML='<i data-lucide="loader-circle"></i><strong>Preparing PDF…</strong><span>Loading the fixed-layout viewer only for this PDF Leaf.</span>'}refreshIcons();
-    try{const rec=await mediaGet(leaf.pdfForm.mediaId);if(!rec?.blob)throw new Error("The original PDF asset is missing from local storage.");const pdfjs=await ensurePdfJsRuntime();if(token!==pdfSmartRuntime.loadToken)return;const bytes=new Uint8Array(await rec.blob.arrayBuffer()),task=pdfjs.getDocument({data:bytes,cMapUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/cmaps/",cMapPacked:true,standardFontDataUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/standard_fonts/"});const doc=await task.promise;if(token!==pdfSmartRuntime.loadToken){doc.destroy?.();return}pdfSmartRuntime.pdfDoc=doc;leaf.pdfForm.pageCount=doc.numPages;if(leaf.pdfForm.viewMode==="custom"){pdfSmartRuntime.viewZoom=normalizeDocumentZoom(leaf.pdfForm.viewZoom);pdfSmartRuntime.fitMode=false}else{pdfSmartRuntime.viewZoom=await pdfSmartComputeFitZoom(doc);pdfSmartRuntime.fitMode=true;leaf.pdfForm.viewMode="fit";leaf.pdfForm.viewZoom=pdfSmartRuntime.viewZoom}pdfSmartBuildPagePlaceholders(doc,token);pdfSmartTouch(note,leaf);updatePdfSmartToolbar();setTimeout(()=>{if(pdfSmartRuntime.leafId===leaf.id&&pdfSmartRuntime.pdfDoc){pdfSmartExtractDocumentText(20).then(txt=>{if(leaf&&leaf.pdfForm){leaf.pdfForm.cachedText=txt.slice(0,45000)}}).catch(()=>{})}},350)}catch(e){console.error("PapeRuss PDF open failed",e);if(loading){loading.hidden=false;loading.style.display="flex";loading.innerHTML=`<i data-lucide="triangle-alert"></i><strong>Could not open this PDF</strong><span>${esc(e?.message||"The PDF viewer could not initialize.")}</span><button type="button" class="btn" data-pdf-action="original"><i data-lucide="download"></i> Download original</button>`}toastError("PDF could not be opened.",e?.message||"Check the file and your connection for the first PDF-engine load.");refreshIcons()}
+    try{const rec=await mediaGet(leaf.pdfForm.mediaId);if(!rec?.blob)throw new Error("The original PDF asset is missing from local storage.");const pdfjs=await ensurePdfJsRuntime();if(token!==pdfSmartRuntime.loadToken)return;const bytes=new Uint8Array(await rec.blob.arrayBuffer()),task=pdfjs.getDocument({data:bytes,cMapUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/cmaps/",cMapPacked:true,standardFontDataUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/standard_fonts/"});const doc=await task.promise;if(token!==pdfSmartRuntime.loadToken){doc.destroy?.();return}pdfSmartRuntime.pdfDoc=doc;leaf.pdfForm.pageCount=doc.numPages;if(leaf.pdfForm.viewMode==="custom"){pdfSmartRuntime.viewZoom=normalizeDocumentZoom(leaf.pdfForm.viewZoom);pdfSmartRuntime.fitMode=false}else{pdfSmartRuntime.viewZoom=await pdfSmartComputeFitZoom(doc);pdfSmartRuntime.fitMode=true;leaf.pdfForm.viewMode="fit";leaf.pdfForm.viewZoom=pdfSmartRuntime.viewZoom}pdfSmartBuildPagePlaceholders(doc,token);pdfSmartTouch(note,leaf);updatePdfSmartToolbar();setTimeout(()=>{if(pdfSmartRuntime.leafId===leaf.id&&pdfSmartRuntime.pdfDoc){pdfSmartExtractDocumentText(400).then(txt=>{if(leaf&&leaf.pdfForm){leaf.pdfForm.cachedText=txt.slice(0,45000)}}).catch(()=>{})}},350)}catch(e){console.error("PapeRuss PDF open failed",e);if(loading){loading.hidden=false;loading.style.display="flex";loading.innerHTML=`<i data-lucide="triangle-alert"></i><strong>Could not open this PDF</strong><span>${esc(e?.message||"The PDF viewer could not initialize.")}</span><button type="button" class="btn" data-pdf-action="original"><i data-lucide="download"></i> Download original</button>`}toastError("PDF could not be opened.",e?.message||"Check the file and your connection for the first PDF-engine load.");refreshIcons()}
   }
   function pdfSmartSetMode(mode){const cur=pdfSmartCurrent();if(!cur)return;cur.pdf.mode=mode==="design"?"design":"fill";pdfSmartRuntime.selectedFieldId=null;pdfSmartRuntime.selectedOverlayId=null;pdfSmartRuntime.tool="select";pdfSmartTouch(cur.note,cur.leaf);pdfSmartRefreshRenderedLayers();if(pdfSmartRuntime.fitMode){clearTimeout(pdfSmartRuntime.fitTimer);pdfSmartRuntime.fitTimer=setTimeout(()=>void pdfSmartSetFit({persist:false}),220)}}
   function pdfSmartApplyDocumentZoom(){if(!pdfSmartRuntime?.pdfDoc||!document.getElementById("editor")?.classList.contains("pdf-smart-mode"))return;pdfSmartRuntime.rendered.clear();document.querySelectorAll(".pdf-smart-page").forEach(el=>{el.dataset.renderedZoom="";if(el.getBoundingClientRect().bottom>0&&el.getBoundingClientRect().top<innerHeight*1.5)void pdfSmartRenderPage(Number(el.dataset.page),el,pdfSmartRuntime.loadToken)});updatePdfSmartToolbar()}
@@ -63524,8 +63529,32 @@ Finalize budget & deliverables</textarea>
         (formDigest?`${formDigest}\n\n`:"")+
         (cachedText?`--- Extracted PDF Document Content ---\n${cachedText}`:`--- PDF Document loaded in Herbarium viewer (Page ${curPage} of ${totalPages}) ---`);
     }
+    // bodyText passes through uncapped. The AI layer owns the request
+    // budget: buildLeafContextBlock keeps the head and tail within the
+    // writer's Maximum context setting and reports true totals and the DOI
+    // census from what it receives. A silent slice here (it used to cut at
+    // 50,000 characters) made longer Leaves claim to be exactly that size,
+    // undercounted the census, and left "raise the context limit" unable
+    // to ever reveal the rest.
     const suiteContext=window._paperussContext?.get?.()||null;
-    return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body.slice(0,50000),calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
+    // A text Leaf has no page count of its own: pagination exists only once
+    // the page composer has laid the body out into physical pages under the
+    // current paper settings. Report the composed count - the number Print
+    // View shows - and only when the composition signature matches this exact
+    // document and settings, so the model is never handed an estimate dressed
+    // as a fact. PDF and slide Leaves carry their own page/slide counts.
+    let printPages=null;
+    try{
+      if(rep!=="Herbarium"&&rep!=="Foliage"&&note&&typeof pageCompositionSignature==="function"&&typeof pageCompositionLRU!=="undefined"&&pageCompositionLRU){
+        const comp=pageCompositionLRU.get(pageCompositionSignature(note));
+        if(comp&&Number(comp.totalPages)){
+          let current=null;
+          if(layout==="print"){const m=String(document.getElementById("pageCountBadge")?.textContent||"").match(/Page\s+(\d+)\s+of\s+(\d+)/i);if(m)current=Number(m[1]);}
+          printPages={total:Number(comp.totalPages),current:current&&current<=Number(comp.totalPages)?current:undefined,paper:`${appSettings.pageSize||"a4"} ${appSettings.pageOrientation||"portrait"}`,margins:appSettings.pageMargins||"normal",note:"Rendered pagination of this Leaf under the current page settings - the count Print View shows. It changes with paper size, margins, fonts and content. If this field is absent, pagination has not been composed for the current document state."};
+        }
+      }
+    }catch(_){}
+    return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body,printPages,calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
   }
   function paperussAiCreateFoliageDeck(spec = {}) {
     if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
