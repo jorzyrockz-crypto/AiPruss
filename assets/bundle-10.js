@@ -4544,7 +4544,7 @@
       <div class="settings-row">
         <div class="settings-label">
           <span>🎭 AI Assistant Persona &amp; Tone</span>
-          <small>Defines how ButterflAI structures responses, writing voice &amp; default templates</small>
+          <small>Adds one instruction line to every request. It changes how ButterflAI writes and structures a response; it is not a separate model or a stored memory.</small>
         </div>
       </div>
 
@@ -12755,7 +12755,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           }
           updatePersonaUI(val);
           if (typeof saveSettings === "function") saveSettings();
-          if (typeof toast === "function") toast(`🎭 AI Persona set to: ${card.querySelector('.ai-options-persona-title').innerText}`);
+          if (typeof toast === "function") toast(`Persona applied to new requests: ${card.querySelector('.ai-options-persona-title').innerText}`);
         }
       };
     });
@@ -28170,7 +28170,7 @@ ${bodyText}
               '</div>' +
               '<div class="ai-meter-tabs" role="tablist">' +
                 '<button type="button" class="ai-meter-tab active" data-ai-modal-tab="meter">AI Meter</button>' +
-                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Plagiarism &amp; Originality</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
               '</div>' +
               '<div class="ai-meter-tab-pane active" data-ai-modal-pane="meter">' +
               '<div class="ai-meter-hero">' +
@@ -28201,7 +28201,7 @@ ${bodyText}
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="plagiarism">' +
               '<div class="plagiarism-section" style="margin-top:0;padding-top:0;border-top:0;">' +
                 '<div class="plagiarism-head">' +
-                  '<div><strong>Plagiarism &amp; Originality Check</strong><small id="aiMeterPlagiarismStatus">Scan against workspace notes &amp; citations</small></div>' +
+                  '<div><strong>Repeated Passages</strong><small id="aiMeterPlagiarismStatus">Compares this Leaf with your other notes, on this device. It is not a web, database or institutional similarity check.</small></div>' +
                   '<div style="display:flex;gap:6px;align-items:center;">' +
                     '<button type="button" class="btn" id="aiMeterPlagiarismHighlightBtn" style="display:none;padding:4px 8px;font-size:11px;">Highlight</button>' +
                     '<button type="button" class="btn btn-primary" id="aiMeterPlagiarismScanBtn" style="padding:4px 10px;font-size:11.5px;">Run Scan</button>' +
@@ -28315,13 +28315,15 @@ ${bodyText}
         const plagStatusEl = root.querySelector("#aiMeterPlagiarismStatus");
         if (scanBtn) {
           scanBtn.onclick = () => {
-            const scanRes = window._paperussAiMeter?.scanPlagiarism?.(note?.id || "", html, notes2 || []) || { originalityPct: 100, similarityPct: 0, matches: [] };
+            const scanRes = window._paperussAiMeter?.scanPlagiarism?.(note?.id || "", html, notes2 || []) || { originalityPct: null, similarityPct: null, matches: [], unavailable: true };
             lastPlagMatches = scanRes.matches || [];
-            if (plagStatusEl) plagStatusEl.textContent = `${scanRes.originalityPct}% Original · ${scanRes.similarityPct}% Similarity (${lastPlagMatches.length} flagged)`;
+            if (plagStatusEl) plagStatusEl.textContent = scanRes.unavailable
+              ? "The workspace scan could not run, so nothing was compared."
+              : `${lastPlagMatches.length} internal match${lastPlagMatches.length === 1 ? "" : "es"} · ${scanRes.similarityPct}% of this Leaf repeats another note`;
             if (plagHlBtn) plagHlBtn.style.display = lastPlagMatches.length ? "inline-flex" : "none";
             if (!plagListEl) return;
             if (!lastPlagMatches.length) {
-              plagListEl.innerHTML = '<div class="plagiarism-empty">No cross-note overlaps, duplicates, or citation risks found.</div>';
+              plagListEl.innerHTML = '<div class="plagiarism-empty">No passage in this Leaf repeats another note in this workspace. That says nothing about sources outside it.</div>';
               return;
             }
             plagListEl.innerHTML = lastPlagMatches.map((m, idx) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${esc(m.sourceLabel)} · ${m.matchPct}%</span></div><div class="plagiarism-snippet">${esc(m.text.slice(0, 150))}${m.text.length > 150 ? "…" : ""}</div><div class="plagiarism-actions"><button type="button" class="plagiarism-act-btn" data-plag-web="${idx}">🔍 Verify on Web</button><button type="button" class="plagiarism-act-btn" data-plag-cite="${idx}">🎓 Paraphrase / Cite</button></div></div>`).join("");
@@ -72506,14 +72508,14 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
       
       var studioHtml = '<div class="cw-hero-ai-studio-panel">' +
         '<div class="cw-panel-title" style="margin-top:0;display:flex;align-items:center;justify-content:space-between;">' +
-          '<span>✨ ButterflAI Cover Studio</span>' +
-          '<small style="font-size:10px;color:#7c5ce6;font-weight:700;">LIVE PREVIEW</small>' +
+          '<span>✨ Cover Studio</span>' +
+          '<small style="font-size:10px;color:#7c5ce6;font-weight:700;" title="The instant preview is drawn locally. The high-resolution image comes from a free external service.">INSTANT PREVIEW</small>' +
         '</div>' +
         '<div class="cw-hero-ai-preview-box" id="cwHeroAiPreviewBox">' +
           '<img id="cwHeroAiPreviewImg" src="' + (initialCoverSrc || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='150' viewBox='0 0 400 150'><rect width='400' height='150' fill='%231e1b4b'/><text x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%2364748b' font-family='system-ui' font-size='12'>No cover banner set</text></svg>") + '" alt="Hero Preview" />' +
         '</div>' +
         '<div class="cw-hero-ai-grid">' +
-          '<button type="button" class="cw-hero-ai-btn primary" data-cw-drawer-ai-cover="auto">✨ 1-Click AI Cover (From Title)</button>' +
+          '<button type="button" class="cw-hero-ai-btn primary" data-cw-drawer-ai-cover="auto" title="Free illustration service (pollinations.ai) \xe2\x80\x94 your note title is sent in the request">�\xa8 1-Click Cover (From Title)</button>' +
           '<button type="button" class="cw-hero-ai-btn" data-cw-drawer-ai-cover="watercolor">🌸 Watercolor</button>' +
           '<button type="button" class="cw-hero-ai-btn" data-cw-drawer-ai-cover="cosmic">🌌 Cosmic</button>' +
           '<button type="button" class="cw-hero-ai-btn" data-cw-drawer-ai-cover="cyberpunk">⚡ Cyberpunk</button>' +
@@ -74198,7 +74200,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
         '</div>' +
       '</div>' +
       '<div class="cw-context-section">' +
-        '<div class="cw-context-label">✨ 1-Click AI Covers</div>' +
+        '<div class="cw-context-label" title="Illustrations come from the free pollinations.ai service; your note title is sent in the request">�\xa8 1-Click Covers</div>' +
         '<div class="cw-context-pill-grid">' +
           '<button type="button" class="cw-context-pill" data-cw-ai-cover="auto">✨ Auto</button>' +
           '<button type="button" class="cw-context-pill" data-cw-ai-cover="watercolor">🌸 Watercolor</button>' +

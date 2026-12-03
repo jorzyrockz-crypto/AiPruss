@@ -2998,6 +2998,24 @@
       "- EXECUTABLE CARDS: Every event gets a standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: on its own line. Never place cards inside table cells.\n" +
       "Always format responses with clean, structured markdown and clickable action cards.";
 
+    // The persona cards in Settings used to save a value nothing ever read, so
+    // picking "Executive" changed the toast and nothing else. Resolve it here so
+    // the choice reaches every request, and fall back cleanly when it is unset.
+    const persona = (() => {
+      try {
+        return String(typeof appSettings !== "undefined" && appSettings?.ai?.persona
+          || (typeof localStorage !== "undefined" ? localStorage.getItem("paperuss_ai_persona") : "")
+          || "").trim().toLowerCase();
+      } catch (_) { return ""; }
+    })();
+    const PERSONA_LINES = {
+      architect: "You are in Studio Architect mode: build structured Leaves, CalcuLeaf tables and project breakdowns, and break work into parts the person can start today.",
+      editorial: "You are in Editorial Stylist mode: attend to rhythm, cadence and word choice, and prefer prose that sounds written by a person over prose that sounds assembled.",
+      technical: "You are in Technical Analyst mode: define terms on first use, state assumptions, show the reasoning step by step, and prefer precision over fluency.",
+      executive: "You are in Executive Brief mode: lead with the decision or headline, keep sentences short, cut ceremony, and put numbers where numbers belong."
+    };
+    if (PERSONA_LINES[persona]) s += "\n" + PERSONA_LINES[persona];
+
     if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     if (mode === "deck_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     if (mode === "chart_json") s += " Return valid JSON only, with no markdown fences or commentary.";
@@ -3247,9 +3265,11 @@
     if(actionId==="foliage_deck")return JSON.stringify({deckTitle:"PapeRuss AI Demo Deck",slides:[{title:"Demo composition",body:["Connect a Bridge or local model endpoint","ButterflAI will compose real slides from your context"],notes:"This is a wiring preview; no AI model was called.",layout:"title-content"}]});
     if(actionId==="foliage_slide")return JSON.stringify({title:"Demo next slide",body:["Context captured successfully","Preview-before-apply is working"],notes:"No AI model was called in Demo mode.",layout:"title-content"});
     if(actionId==="fly_type")return JSON.stringify({kind:"column",reason:"Demo mode uses Column as a safe comparison default."});
-    if(actionId==="foliage_notes")return`Speaker notes demo:\n\n${source||"The current slide context was captured successfully."}\n\nConnect an AI provider for generated speaking guidance.`;
-    if(actionId==="bullets")return(source||"Context captured successfully").split(/[.!?]\s+/).filter(Boolean).slice(0,6).map(x=>`• ${x.trim()}`).join("\n");
-    if(actionId==="shorten"||actionId==="foliage_short")return(source.split(/\s+/).slice(0,Math.max(8,Math.ceil(source.split(/\s+/).length*.55))).join(" ")||"Context captured successfully")+"…";
+    if(actionId==="foliage_notes")return`Demo mode - no AI model was called. Your slide text is echoed below, not drafted into speaker notes.\n\n${source||"The current slide context was captured successfully."}\n\nConnect an AI provider for generated speaking guidance.`;
+    // These three used to look like AI output. They are plain text operations,
+    // so they say so rather than passing a shape off as a result.
+    if(actionId==="bullets")return`Offline split - no AI model was called.\n\nEach sentence is now its own bullet. Rewrite the wording yourself, or connect a provider for real summarising.\n\n`+(source||"Context captured successfully").split(/[.!?]\s+/).filter(Boolean).slice(0,6).map(x=>`\u2022 ${x.trim()}`).join("\n");
+    if(actionId==="shorten"||actionId==="foliage_short")return`Offline trim - no AI model was called. This is the first 55% of the words, cut where it lands, not a rewrite.\n\n`+(source.split(/\s+/).slice(0,Math.max(8,Math.ceil(source.split(/\s+/).length*.55))).join(" ")||"Context captured successfully")+"…";
     return`Demo mode — no AI model was called.\n\nContext received: ${source.slice(0,700)||contextLabel()}\n\nConnect PapeRuss AI in Settings to generate a real response.`;
   }
   function getBrowserPromptApi(){
