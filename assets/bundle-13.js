@@ -1755,12 +1755,13 @@
   // These existing keys are intentionally included by the project owner. They
   // are public in the application source and are only sent to their own hosts.
   const BUNDLED_PROVIDER_KEYS={
+    cohere: "4GXEnBYRPtPfHjrauPm2QkTQaehJ3rr0nDWtpQvd",
     requesty: "rqsty-sk-di+MRnuESx2NAkLBdtDB/SBzMnMEMBXNSCpy0W/1ORF8KW6z8TtaNvFXJ7DmI0LXOccHc7NxrrvNNrijlAbN6Y5hMSGoCIeuYXrpOlHnRwk=",
     groq: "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",
     openrouter: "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",
     gemini: "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8",
   };
-  const BUNDLED_PROVIDER_HOSTS={groq:"api.groq.com",openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com",requesty:"router.requesty.ai"};
+  const BUNDLED_PROVIDER_HOSTS={groq:"api.groq.com",openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com",requesty:"router.requesty.ai",cohere:"api.cohere.ai"};
   const PROVIDER_ENDPOINT_OWNERS={"api.groq.com":"groq","openrouter.ai":"openrouter","generativelanguage.googleapis.com":"gemini",
     "router.requesty.ai":"requesty","api.cohere.ai":"cohere","oai.endpoints.kepler.ai.cloud.ovh.net":"ovhcloud"};
   function providerOfEndpoint(endpoint){try{return PROVIDER_ENDPOINT_OWNERS[new URL(endpoint).hostname]||""}catch{return ""}}
@@ -11312,7 +11313,7 @@
     const notes={
       ovhcloud:"Anonymous and key-free: about 2 requests per minute per IP. Availability may change.",
       requesty:"A public test key is included for the official Requesty HTTPS endpoint. Free models are rate-limited; paid models may bill.",
-      cohere:"Free evaluation keys are capped monthly and not for production.",
+      cohere:"A public test key is included for the official Cohere HTTPS endpoint. Free evaluation keys are capped monthly and not for production; paid usage may bill.",
       openrouter:"Use openrouter/free or a currently free model. Others may bill.",
       groq:"A key is required. Free-plan limits vary; paid accounts may be billed.",
       gemini:"A Google AI Studio key is required. Free limits vary; billed accounts may be charged.",
