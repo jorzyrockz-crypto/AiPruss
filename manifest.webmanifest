@@ -1,0 +1,31 @@
+{
+  "id": "./PapeRuss-v60.1.0-tablet-edition.html",
+  "name": "AiPruss — PapeRuss",
+  "short_name": "AiPruss",
+  "description": "A local-first document, presentation and publishing studio.",
+  "start_url": "./PapeRuss-v60.1.0-tablet-edition.html",
+  "scope": "./PapeRuss-v60.1.0-tablet-edition.html",
+  "display": "standalone",
+  "background_color": "#101712",
+  "theme_color": "#101712",
+  "icons": [
+    {
+      "src": "./assets/icons/paperuss-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/paperuss-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/paperuss-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
