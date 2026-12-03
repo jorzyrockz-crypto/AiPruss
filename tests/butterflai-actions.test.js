@@ -426,6 +426,7 @@ test("response conversion rejects oversized or empty decks before changing Notes
   const oversizedPlans = [
     Array.from({ length: 101 }, () => ({ title: "Slide", items: [] })),
     [{ title: "Slide", items: [{ text: "x".repeat(12001) }] }],
+    [{ kind: "statement", title: "Slide", items: [{ text: "x".repeat(6001) }, { text: "y".repeat(6001) }] }],
   ];
   for (const slides of oversizedPlans) {
     const h = makeResponseFoliageHarness({ slides });

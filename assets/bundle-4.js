@@ -13085,6 +13085,14 @@ module.exports = {
     })(), {
       margins: documentOptions.margins
     });
+    // PapeRuss supplies already-oriented physical page dimensions in twips.
+    // Keep the library's Letter defaults for callers that omit them.
+    if (typeof documentOptions.width === 'number' && isFinite(documentOptions.width) && documentOptions.width > 0) {
+      templateData.width = Math.max(1, Math.round(documentOptions.width));
+    }
+    if (typeof documentOptions.height === 'number' && isFinite(documentOptions.height) && documentOptions.height > 0) {
+      templateData.height = Math.max(1, Math.round(documentOptions.height));
+    }
     return documentTemplate(templateData);
   },
   addFiles: function(zip, htmlSource, documentOptions) {
