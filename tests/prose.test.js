@@ -475,3 +475,117 @@ test("the assistant offers structure for a study's artefact, not the artefact", 
   // It must not become a blanket refusal to help with prose.
   assert.match(PROMPT, /does not restrict ordinary help with prose/);
 });
+
+// ------------------------------------------------------- DOI verification ---
+// A DOI that resolves is not the same as a DOI that points at the paper you
+// filed. The lookup is the only networked check in the app, so it takes the
+// fetch implementation as a parameter and is tested entirely offline.
+function loadDoi() {
+  const start = BUNDLE.indexOf("  function doiLookup(");
+  assert.ok(start > 0, "doiLookup not found");
+  const end = BUNDLE.indexOf("  window._paperussDoi =", start);
+  const prelude = `
+    function normalizeDoi(raw){return String(raw||"").trim()
+      .replace(/^https?:\\/\\/(?:dx\\.)?doi\\.org\\//i,"").replace(/^doi:\\s*/i,"")
+      .replace(/[.,;)\\]]+$/,"");}
+    function citationSurnameList(a){return String(a||"").split(/[;,]| et al| and /i)
+      .map(x=>x.trim().toLowerCase()).filter(s=>s.length>1).slice(0,1);}
+    function normalizeCrossrefItem(item){if(!item||!item.title)return null;
+      const t=Array.isArray(item.title)?item.title[0]:item.title;
+      return {title:t,authors:(item.author||[]).map(a=>a.family).join(", "),
+        year:item.issued&&item.issued["date-parts"]&&item.issued["date-parts"][0][0],doi:item.DOI};}
+  `;
+  const ctx = { window: {}, doiVerifyCache: new Map() };
+  vm.createContext(ctx);
+  vm.runInContext(prelude + BUNDLE.slice(start, end).replace(/\r/g, "") +
+    "\nthis.D={lookup:doiLookup,compare:compareDoiRecord,verifyList:verifyReferenceList};", ctx);
+  return ctx.D;
+}
+
+const DOI = loadDoi();
+
+const registryFetch = (overrides = {}) => async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({
+    message: Object.assign({
+      DOI: "10.1007/s40299-023-00718-0",
+      title: ["Understanding the impact of technostress on university teachers"],
+      author: [{ family: "Wang" }, { family: "Zhao" }],
+      issued: { "date-parts": [[2024]] }
+    }, overrides)
+  })
+});
+
+test("a malformed DOI is rejected without a network call", async () => {
+  let called = false;
+  const res = await DOI.lookup("not-a-doi", async () => { called = true; });
+  assert.equal(res.status, "malformed");
+  assert.equal(called, false, "no request is made for a string that cannot be a DOI");
+  assert.match(res.reason, /must start with 10\./);
+});
+
+test("a DOI that resolves is compared with the filed entry field by field", async () => {
+  const found = await DOI.lookup("10.1007/s40299-023-00718-0", registryFetch());
+  assert.equal(found.status, "found");
+  const entry = { title: "Understanding the impact of technostress on university teachers", authors: "Wang, Q.", year: 2024, doi: "10.1007/s40299-023-00718-0" };
+  assert.equal(DOI.compare(entry, found.record).ok, true);
+});
+
+test("a year or author mismatch is named, not collapsed into 'invalid'", async () => {
+  const found = await DOI.lookup("10.1007/s40299-023-00718-0", registryFetch());
+  const bad = DOI.compare({ title: "Understanding the impact of technostress on university teachers", authors: "Cruz, C.", year: 2019 }, found.record);
+  assert.equal(bad.ok, false);
+  // Joined, because arrays built inside a vm have a different prototype.
+  const fields = bad.issues.map((i) => i.field).sort().join(",");
+  assert.equal(fields, "author,year");
+  assert.ok(bad.issues.every((i) => i.filed !== undefined && i.registry !== undefined));
+});
+
+test("a mismatched title reports both versions rather than just failing", async () => {
+  const found = await DOI.lookup("10.1007/s40299-023-00718-0", registryFetch());
+  const bad = DOI.compare({ title: "A completely different paper about coastal erosion", authors: "Wang, Q.", year: 2024 }, found.record);
+  const issue = bad.issues.find((i) => i.field === "title");
+  assert.ok(issue);
+  assert.match(issue.filed, /coastal erosion/);
+  assert.match(issue.registry, /technostress/);
+});
+
+test("a 404 is not-found, and a network failure is unreachable, not invalid", async () => {
+  const missing = await DOI.lookup("10.9999/nope", async () => ({ ok: false, status: 404, json: async () => ({}) }));
+  assert.equal(missing.status, "not-found");
+  const broken = await DOI.lookup("10.1000/xyz", async () => { throw new Error("DNS fail"); });
+  assert.equal(broken.status, "unavailable");
+  assert.match(broken.reason, /DNS fail/);
+  // An outage must never be reported as a bad DOI.
+  assert.notEqual(broken.status, "not-found");
+});
+
+test("the whole list is verified and counted by outcome", async () => {
+  let n = 0;
+  const fetchImpl = async () => {
+    n++;
+    if (n === 2) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ message: { DOI: "10.1000/x" + n, title: ["A paper title that is long enough"], author: [{ family: "Wang" }], issued: { "date-parts": [[2024]] } } }) };
+  };
+  const note = { references: [
+    { title: "A paper title that is long enough", authors: "Wang, Q.", year: 2024, doi: "10.1000/a1" },
+    { title: "Missing one", authors: "Cruz, C.", year: 2020, doi: "10.1000/b2" },
+    { title: "No doi at all", authors: "Lim, E.", year: 2019, doi: "" }
+  ] };
+  const seen = [];
+  const summary = await DOI.verifyList(note, { fetchImpl, onResult: (r, i) => seen.push(i) });
+  assert.equal(summary.total, 3);
+  assert.equal(summary.counts.notFound, 1);
+  assert.equal(summary.counts.malformed, 1);
+  assert.deepEqual(seen, [0, 1, 2], "progress is reported per entry");
+});
+
+test("the verifier names Crossref as the one destination", () => {
+  const editor = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "utf8");
+  assert.match(editor, /DOI Verifier/);
+  assert.match(editor, /api\.crossref\.org/, "the disclosure names the actual endpoint");
+  assert.match(editor, /the DOI is sent to api\.crossref\.org/);
+  assert.match(editor, /Nothing else from the Leaf is transmitted/);
+  assert.match(editor, /Crossref did not answer\. This is not a verdict/, "an outage must not read as a bad DOI");
+});

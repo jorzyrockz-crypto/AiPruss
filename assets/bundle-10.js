@@ -28198,7 +28198,8 @@ ${bodyText}
                 '<button type="button" class="ai-meter-tab active" data-ai-modal-tab="meter">AI Meter</button>' +
                 '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
                 '<button type="button" class="ai-meter-tab" data-ai-modal-tab="prose">Prose Structure</button>' +
-                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="citations">Citations</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="citations">Citations</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="dois">DOI Verifier</button>' +
               '</div>' +
               '<div class="ai-meter-tab-pane active" data-ai-modal-pane="meter">' +
               '<div class="ai-meter-hero">' +
@@ -28249,6 +28250,15 @@ ${bodyText}
                 '</div>' +
                 '<div class="ai-meter-stats" id="aiMeterCiteStats"></div>' +
                 '<div class="plagiarism-list" id="aiMeterCiteList" style="max-height:260px;"></div>' +
+              '</div>' +
+
+              '<div class="ai-meter-tab-pane" data-ai-modal-pane="dois">' +
+                '<div class="plagiarism-head">' +
+                  '<div><strong>DOI Verifier</strong><small>Looks each DOI up at <a href="https://www.crossref.org" target="_blank" rel="noopener noreferrer">Crossref</a> and compares the record with your entry. This is the only check in this panel that leaves your device: the DOI is sent to api.crossref.org. Nothing else from the Leaf is transmitted.</small></div>' +
+                  '<button type="button" class="btn btn-primary" id="aiMeterDoiRunBtn" style="padding:4px 10px;font-size:11.5px;">Verify all</button>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterDoiStats"></div>' +
+                '<div class="plagiarism-list" id="aiMeterDoiList" style="max-height:280px;"></div>' +
               '</div>' +
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="plagiarism">' +
               '<div class="plagiarism-section" style="margin-top:0;padding-top:0;border-top:0;">' +
@@ -28476,6 +28486,64 @@ ${bodyText}
               stat("In-text citations", ev.citations)
             ].join("");
           }
+        }
+
+        // DOI verification: the one check that needs the network. The DOI alone
+        // is sent to Crossref; the rest of the Leaf never leaves the device.
+        const doiRunBtn = root.querySelector("#aiMeterDoiRunBtn");
+        const doiStatsEl = root.querySelector("#aiMeterDoiStats");
+        const doiListEl = root.querySelector("#aiMeterDoiList");
+        const renderDoiResults = (summary) => {
+          if (!summary) return;
+          const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+          if (doiStatsEl) {
+            doiStatsEl.innerHTML = [
+              stat("Entries", summary.total),
+              stat("Verified", summary.counts.match),
+              stat("Mismatch", summary.counts.mismatch, "The DOI resolves, but the record disagrees with your entry"),
+              stat("Not found", summary.counts.notFound),
+              stat("Unreachable", summary.counts.unavailable, "Crossref did not answer. This is not a verdict on the DOI."),
+              stat("Malformed", summary.counts.malformed)
+            ].join("");
+          }
+          if (!doiListEl) return;
+          if (!summary.total) { doiListEl.innerHTML = '<div class="plagiarism-empty">No reference entries to verify. Add entries in the Citations tab first.</div>'; return; }
+          doiListEl.innerHTML = summary.results.map((r) => {
+            const badge = r.status === "found" ? (r.comparison && r.comparison.ok ? "Verified" : "Mismatch")
+              : r.status === "not-found" ? "Not found"
+              : r.status === "malformed" ? "Malformed" : "Unreachable";
+            const detail = r.status === "found"
+              ? (r.comparison && r.comparison.ok
+                  ? `Registry record agrees: ${esc(String(r.record.title || "").slice(0, 120))}`
+                  : r.comparison.issues.map((is) => is.reason === "titles do not match"
+                      ? `Title differs. Yours: ${esc(String(is.filed || "").slice(0, 90))} · Registry: ${esc(String(is.registry || "").slice(0, 90))}`
+                      : `${esc(String(is.field))}: yours ${esc(String(is.filed || "none"))}, registry ${esc(String(is.registry || "none"))}`).join("<br>"))
+              : r.status === "not-found" ? "Crossref has no record for this DOI. Check for a typo before concluding the source is suspect."
+              : r.status === "malformed" ? esc(r.reason || "Not a DOI.")
+              : esc(r.reason || "No answer from Crossref.");
+            return `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${badge}</span><strong>${esc(String(r.entry && r.entry.authors || "Unknown").slice(0, 60))} (${esc(String(r.entry && r.entry.year || "n.d."))})</strong></div><div style="margin-top:4px;">${detail}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(r.entry && r.entry.doi || ""))}</div>${r.status === "found" && r.record ? `<a href="https://doi.org/${encodeURIComponent(r.doi)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;">Open at doi.org</a>` : ""}</div>`;
+          }).join("");
+        };
+        if (doiRunBtn) {
+          doiRunBtn.onclick = async () => {
+            if (!window._paperussDoi?.verifyList) return;
+            doiRunBtn.disabled = true;
+            const original = doiRunBtn.textContent;
+            doiRunBtn.textContent = "Verifying…";
+            try {
+              const summary = await window._paperussDoi.verifyList(note, {
+                onResult: (r, i, total) => { doiRunBtn.textContent = `Verifying ${i + 1}/${total}…`; }
+              });
+              renderDoiResults(summary);
+              const bad = summary.counts.notFound + summary.counts.mismatch;
+              if (bad) notify(`${bad} of ${summary.total} DOI${summary.total === 1 ? "" : "s"} need attention.`, true);
+              else if (summary.counts.unavailable) notify("Crossref did not answer. Try again, or check your connection.", true);
+              else notify(`All ${summary.total} DOI${summary.total === 1 ? "" : "s"} verified against Crossref.`);
+            } finally {
+              doiRunBtn.disabled = false;
+              doiRunBtn.textContent = original;
+            }
+          };
         }
 
         const proseHeatBtn = root.querySelector("#aiMeterProseHeatBtn");

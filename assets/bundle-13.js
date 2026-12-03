@@ -1779,6 +1779,115 @@
     return { ...c, doi: rawDoi, verified: false };
   }
 
+  /* ── DOI verification against Crossref ───────────────────────────────────
+     Answers one question: does this DOI exist, and does the record it points
+     to match the entry the writer filed? A DOI that resolves is not the same
+     as a DOI that points at the right paper, so a mismatch is reported field
+     by field rather than as a pass or fail.
+     ────────────────────────────────────────────────────────────────────── */
+  // Exposed for testing without touching the network: the fetch path is the
+  // only impure part, and it is the part we cannot exercise offline.
+  function doiLookup(rawDoi, fetchImpl) {
+    const doi = normalizeDoi(rawDoi);
+    if (!doi) return Promise.resolve({ status: "malformed", doi: "", reason: "No DOI in this entry." });
+    if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) {
+      return Promise.resolve({ status: "malformed", doi, reason: "Not a DOI: it must start with 10. and a registrant code." });
+    }
+    const key = doi.toLowerCase();
+    if (doiVerifyCache.has(key)) {
+      const hit = doiVerifyCache.get(key);
+      return Promise.resolve(hit ? { status: "found", doi, record: hit } : { status: "not-found", doi });
+    }
+    const doFetch = fetchImpl || (typeof fetch === "function" ? fetch : null);
+    if (!doFetch) return Promise.resolve({ status: "unavailable", doi, reason: "No network access in this context." });
+    return doFetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}?mailto=research@aipruss.app`)
+      .then((res) => {
+        if (res.status === 404) { doiVerifyCache.set(key, null); return { status: "not-found", doi }; }
+        if (!res.ok) return { status: "unavailable", doi, reason: `Crossref answered ${res.status}.` };
+        return res.json().then((json) => {
+          const record = normalizeCrossrefItem(json && json.message);
+          if (!record) return { status: "not-found", doi };
+          doiVerifyCache.set(key, record);
+          return { status: "found", doi, record };
+        });
+      })
+      .catch((err) => ({ status: "unavailable", doi, reason: String(err && err.message || err || "Network error") }));
+  }
+
+  const normalizeTitleForCompare = (s) => String(s || "").toLowerCase()
+    .replace(/&[a-z]+;/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+  // Compare what the writer filed with what the registry holds. Only the
+  // fields present on both sides are judged, and a title is a match when one
+  // contains the other above a length floor, because a filed title may carry a
+  // subtitle the registry splits out.
+  function compareDoiRecord(entry, record) {
+    const issues = [];
+    if (!entry || !record) return { ok: false, issues: [{ field: "record", reason: "nothing to compare" }] };
+
+    const a = normalizeTitleForCompare(entry.title);
+    const b = normalizeTitleForCompare(record.title);
+    if (a && b) {
+      const shorter = a.length <= b.length ? a : b;
+      const longer = a.length <= b.length ? b : a;
+      if (shorter.length >= 12 && !longer.includes(shorter)) {
+        issues.push({ field: "title", filed: entry.title, registry: record.title, reason: "titles do not match" });
+      }
+    }
+
+    const yearOf = (v) => { const m = String(v == null ? "" : v).match(/(19|20)\d{2}/); return m ? m[0] : ""; };
+    const yFiled = yearOf(entry.year);
+    const yReg = yearOf(record.year);
+    if (yFiled && yReg && yFiled !== yReg) {
+      issues.push({ field: "year", filed: yFiled, registry: yReg, reason: "years do not match" });
+    }
+
+    const surname = (e) => citationSurnameList(e && e.authors)[0] || "";
+    const sFiled = surname(entry);
+    const sReg = surname(record);
+    if (sFiled && sReg && sFiled !== sReg) {
+      issues.push({ field: "author", filed: entry.authors, registry: record.authors, reason: "first author does not match" });
+    }
+
+
+    return { ok: issues.length === 0, issues };
+  }
+
+  // Verify every entry in a note's reference list, one at a time, with a
+  // callback per result so the UI can fill in as answers arrive.
+  async function verifyReferenceList(note, opts = {}) {
+    const refs = Array.isArray(note && note.references) ? note.references : [];
+    const fetchImpl = opts.fetchImpl;
+    const onResult = typeof opts.onResult === "function" ? opts.onResult : null;
+    const results = [];
+    for (let i = 0; i < refs.length; i++) {
+      const entry = refs[i];
+      const lookup = await doiLookup(entry.doi, fetchImpl);
+      const result = {
+        index: i,
+        entry,
+        status: lookup.status,
+        reason: lookup.reason || "",
+        record: lookup.record || null,
+        comparison: lookup.status === "found" ? compareDoiRecord(entry, lookup.record) : null
+      };
+      results.push(result);
+      if (onResult) onResult(result, i, refs.length);
+    }
+    const counts = results.reduce((acc, r) => {
+      if (r.status === "found") acc[r.comparison && r.comparison.ok ? "match" : "mismatch"]++;
+      else if (r.status === "not-found") acc.notFound++;
+      else if (r.status === "malformed") acc.malformed++;
+      else acc.unavailable++;
+      return acc;
+    }, { match: 0, mismatch: 0, notFound: 0, malformed: 0, unavailable: 0 });
+    return { results, counts, total: refs.length };
+  }
+
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi };
+
   function collectChapterOutlineAndText(note = getActiveNoteObj()) {
     if (!note) return null;
     const leaves = Array.isArray(note.leaves) ? note.leaves : [];
