@@ -28193,6 +28193,7 @@ ${bodyText}
               '<div class="ai-meter-actions">' +
                 `<button type="button" class="btn${isHl ? " btn-primary" : ""}" id="aiMeterHighlightBtn"><i data-lucide="highlighter" class="w-4 h-4"></i><span>${isHl ? "Highlighting AI Text" : "Highlight AI in Leaf"}</span></button>` +
                 `<button type="button" class="btn btn-primary" id="aiMeterHumanizeBtn"${res.combinedPct === 0 ? " disabled" : ""} title="Humanize AI-flagged passage inline"><i data-lucide="user-check" class="w-4 h-4"></i><span>Humanize</span></button>` +
+                '<button type="button" class="btn" id="aiMeterHumanizeAllBtn" title="Work through every flagged passage, one at a time"><i data-lucide="list-checks" class="w-4 h-4"></i><span>Humanize all</span></button>' +
                 '<button type="button" class="btn" id="aiMeterCopyBtn" title="Copy AI summary report"><i data-lucide="clipboard-copy" class="w-4 h-4"></i><span>Copy</span></button>' +
                 '<button type="button" class="btn" id="aiMeterResetBtn"><i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Reset</span></button>' +
               '</div>' +
@@ -28228,6 +28229,26 @@ ${bodyText}
             }
           }
         };
+        // E: a whole-leaf pass. The meter already ranks evidence, so the order is
+        // free; each passage still goes through the normal rewrite + verification
+        // bar, and the next one waits for that to settle.
+        const humAllBtn = root.querySelector("#aiMeterHumanizeAllBtn");
+        if (humAllBtn) {
+          humAllBtn.onclick = () => {
+            const queue = (Array.isArray(res.evidence) ? res.evidence : [])
+              .map((e) => String(e.text || "").trim())
+              .filter(Boolean);
+            if (!queue.length) {
+              toast("Nothing flagged to humanize", null, { tone: "info" });
+              return;
+            }
+            close();
+            window._paperussHumanizeQueue = queue.slice(0, 20);
+            window._paperussHumanizeQueueStep = 0;
+            if (typeof window._paperussHumanizeNextInQueue === "function") window._paperussHumanizeNextInQueue();
+            else toast("Open the Humanize chip to work through these passages", null, { tone: "info" });
+          };
+        }
         const humBtn = root.querySelector("#aiMeterHumanizeBtn");
         if (humBtn) {
           humBtn.onclick = () => {

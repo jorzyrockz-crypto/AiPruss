@@ -339,11 +339,12 @@
             <i data-lucide="sliders-horizontal"></i><span>Tone</span><i data-lucide="chevron-down" style="width:11px;height:11px;opacity:.75;"></i>
           </button>
           <div class="floating-ai-more-dropdown floating-ai-tone-dropdown" id="floatingAiToneDropdown">
-            <button type="button" data-floating-action="academic_tone"><i data-lucide="graduation-cap"></i><span>Academic</span></button>
-            <button type="button" data-floating-prompt="Rewrite in a crisp, polished, executive professional tone"><i data-lucide="briefcase"></i><span>Professional</span></button>
-            <button type="button" data-floating-prompt="Rewrite in a warm, natural, conversational tone"><i data-lucide="smile"></i><span>Casual</span></button>
-            <button type="button" data-floating-prompt="Rewrite in a clear, confident, direct tone without hedging"><i data-lucide="zap"></i><span>Confident &amp; Direct</span></button>
-            <button type="button" data-floating-prompt="Rewrite in an approachable, friendly, empathetic tone"><i data-lucide="heart"></i><span>Friendly &amp; Warm</span></button>
+            <button type="button" data-humanize-tone=""><i data-lucide="user-check"></i><span>No register step</span></button>
+            <button type="button" data-humanize-tone="academic"><i data-lucide="graduation-cap"></i><span>Academic</span></button>
+            <button type="button" data-humanize-tone="professional"><i data-lucide="briefcase"></i><span>Professional</span></button>
+            <button type="button" data-humanize-tone="casual"><i data-lucide="smile"></i><span>Casual</span></button>
+            <button type="button" data-humanize-tone="confident"><i data-lucide="zap"></i><span>Confident &amp; Direct</span></button>
+            <button type="button" data-humanize-tone="friendly"><i data-lucide="heart"></i><span>Friendly &amp; Warm</span></button>
           </div>
         </div>
         <button type="button" class="floating-chip" data-floating-action="humanize" title="Make text sound naturally human">
@@ -354,6 +355,9 @@
             <i data-lucide="arrow-left-right"></i><span>Length</span><i data-lucide="chevron-down" style="width:11px;height:11px;opacity:.75;"></i>
           </button>
           <div class="floating-ai-more-dropdown floating-ai-tone-dropdown" id="floatingAiLengthDropdown">
+            <button type="button" data-humanize-length="shorter"><i data-lucide="user-check"></i><span>Humanize, shorter</span></button>
+            <button type="button" data-humanize-length="same"><i data-lucide="equal"></i><span>Humanize, same length</span></button>
+            <button type="button" data-humanize-length="longer"><i data-lucide="user-check"></i><span>Humanize, longer</span></button>
             <button type="button" data-floating-action="shorten"><i data-lucide="minimize-2"></i><span>Shorten</span></button>
             <button type="button" data-floating-prompt="Condense the selection into one crisp, clear sentence preserving the core point"><i data-lucide="minus"></i><span>One Sentence</span></button>
             <button type="button" data-floating-action="expand"><i data-lucide="maximize-2"></i><span>Expand</span></button>
@@ -579,6 +583,36 @@
         return;
       }
 
+      // Tone and length are modifiers on the humanize contract, not separate
+      // actions. Previously choosing "Professional" discarded the humanize
+      // instruction entirely, so register and de-AI-ification fought each other.
+      const toneChip = e.target.closest("[data-humanize-tone]");
+      const lengthChip = e.target.closest("[data-humanize-length]");
+      if (toneChip || lengthChip) {
+        e.stopPropagation();
+        if (toneDropdown) toneDropdown.classList.remove("show");
+        if (lengthDropdown) lengthDropdown.classList.remove("show");
+        if (toneChip) window._paperussHumanizeTone = toneChip.dataset.humanizeTone || "";
+        if (lengthChip) window._paperussHumanizeLength = lengthChip.dataset.humanizeLength || "";
+        const snap = snapshotSelectionFromLiveOrCache();
+        if (!snap.selRange || !snap.selText) {
+          notify("Select text in the note first to edit inline.", true);
+          return;
+        }
+        hideFloatingAiBar(true);
+        announceHumanizeDestination();
+        void runAction("humanize", "", {
+          inlineOnly: true,
+          selectionRange: snap.selRange,
+          originalText: snap.selText,
+          originalHtml: snap.selHtml,
+          targetRoot: snap.selRoot,
+          tone: window._paperussHumanizeTone || "",
+          length: window._paperussHumanizeLength || ""
+        });
+        return;
+      }
+
       const promptBtn = e.target.closest("[data-floating-prompt]");
       if (promptBtn) {
         e.stopPropagation();
@@ -618,12 +652,15 @@
           notify("Select text in the note first to edit inline.", true);
           return;
         }
+        if (act === "humanize" && !announceHumanizeDestination()) return;
         void runAction(act, "", {
           inlineOnly: true,
           selectionRange: snap.selRange,
           originalText: snap.selText,
           originalHtml: snap.selHtml,
-          targetRoot: snap.selRoot
+          targetRoot: snap.selRoot,
+          tone: act === "humanize" ? (window._paperussHumanizeTone || "") : "",
+          length: act === "humanize" ? (window._paperussHumanizeLength || "") : ""
         });
       }
     });
@@ -2077,11 +2114,205 @@
   state.sessionToken=resolveProviderToken(state.settings,state.sessionTokens[state.settings.provider]);
   const BUILTIN_PROVIDER="builtin";
 
+  // Structured rewrite contract, shared by the humanize action. The previous
+  // version was a list of banned words; substituting synonyms satisfies it
+  // while changing nothing the reader perceives. These are moves a reader can
+  // check and a rule can verify, and the meter already measures every one.
+  function humanizeContract(opts = {}) {
+    const tone = String(opts.tone || "").trim();
+    const length = String(opts.length || "").trim();
+    let text = "Rewrite the provided text so it reads like a person wrote it, not a model. Work on structure, not synonyms.";
+    text += " Length and rhythm: vary sentence length so the standard deviation stays above 6 words; put at least one sentence under 8 words and one over 20. Never let three consecutive sentences be within 2 words of each other in length.";
+    text += " Openings: never begin with a label-and-colon (\"Topic: ...\"), \"It is important to note\", \"In today's ...\", or a restatement of the prompt.";
+    text += " Lists and punctuation: break any three-item list into a sentence that names the real items; use at most one em dash per 150 words; do not let a sentence carry more than two clauses.";
+    text += " Diction: prefer concrete nouns and active verbs; cut abstract framing (\"comprehensive\", \"robust\", \"holistic\", \"seamless\", \"pivotal\", \"leverage\").";
+    // The old prompt banned "furthermore", "moreover", "additionally" outright.
+    // Those are ordinary formal connectives, and forbidding them produced text
+    // that no longer matched the register the user asked for.
+    text += " Ordinary formality is fine: use \"furthermore\", \"moreover\" or \"additionally\" sparingly (at most one per 200 words) and never as a paragraph opener to smooth a transition.";
+    text += " Preserve: every fact, number, date, name, quotation and citation, in the same order, with the same meaning. Do not add claims, hedging or examples that were not there. Keep the paragraph structure and any links.";
+    if (tone) {
+      const toneText = ({
+        academic: "Use a formal, objective, third-person scholarly register. No contractions. Keep hedging where the evidence is uncertain.",
+        professional: "Use a crisp, polished, executive register. Direct sentences, minimal ceremony, no filler.",
+        casual: "Use a warm, conversational register. Contractions and first person are welcome where the original allowed them.",
+        confident: "Use a clear, confident, direct register. Remove hedging that the original did not need.",
+        friendly: "Use an approachable, empathetic register without becoming informal or gushing."
+      })[tone] || `Use a ${tone} register.`;
+      text += " Register: " + toneText + " The register instruction wins over the rhythm instruction where they conflict.";
+    }
+    if (length === "shorter") text += " Length: keep the meaning but cut the word count by roughly a third.";
+    else if (length === "longer") text += " Length: expand where it clarifies, by roughly a third, without inventing facts.";
+    else if (length === "same") text += " Length: match the original word count within about ten percent.";
+    text += " Output only the rewritten text, with no preamble, notes, explanation or quotation marks.";
+    return text;
+  }
+
+  // Facts that a rewrite must not lose: numbers, years, percentages, currency,
+  // dates, DOIs and quoted strings. Compared as multisets, because reordering a
+  // paragraph legitimately reorders them.
+  function humanizeFactTokens(text) {
+    const str = String(text || "");
+    const out = [];
+    const add = (value) => { const v = String(value).trim(); if (v) out.push(v.toLowerCase()); };
+    const trim = (v) => String(v || "").replace(/[.,;:)\]]+$/, "");
+    for (const m of str.matchAll(/[\u201c"]([^"\u201d"]{3,120})[\u201d"]/g)) add(trim(m[1]));
+    // DOIs and links first, so "10.1000/xyz" is not also read as the number 10.1000.
+    for (const m of str.matchAll(/\bdoi:\s*\S+|\b10\.\d{4,9}\/\S+/gi)) add(trim(m[0]));
+    for (const m of str.matchAll(/\bhttps?:\/\/[^\s)]+/g)) add(trim(m[0]));
+    const withoutLinks = str.replace(/\bdoi:\s*\S+|\b10\.\d{4,9}\/\S+|\bhttps?:\/\/[^\s)]+/gi, " ");
+    for (const m of withoutLinks.matchAll(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?%?|\b\d+(?:\.\d+)?%?/g)) add(m[0]);
+    return out;
+  }
+
+  // Everything the meter knows about a single piece of text, phrased for a
+  // person: still-flagged signals, lost facts, and what to do about it.
+  function humanizeVerify(originalText, newText, opts = {}) {
+    const before = String(originalText || "");
+    const after = String(newText || "");
+    // analyze() and countWords() live inside the meter module; use the public seam.
+    const meter = typeof window !== "undefined" ? window._paperussAiMeter : undefined;
+    const res = meter?.analyze?.("<p>" + after.replace(/<\/?[a-z][^>]*>/gi, "") + "</p>")
+      || { combinedPct: 0, evidence: [] };
+    const words = (s) => (String(s || "").trim().match(/\S+/g) || []).length;
+    const beforeTokens = humanizeFactTokens(before);
+    const afterTokens = humanizeFactTokens(after);
+    const pool = new Map();
+    afterTokens.forEach((t) => pool.set(t, (pool.get(t) || 0) + 1));
+    const lost = [];
+    for (const token of beforeTokens) {
+      const n = pool.get(token) || 0;
+      if (n > 0) pool.set(token, n - 1);
+      else if (!lost.includes(token)) lost.push(token);
+    }
+    const beforeWords = words(before);
+    const afterWords = words(after);
+    const ratio = beforeWords ? afterWords / beforeWords : 1;
+    const reasons = [];
+    if (res.combinedPct >= 20) {
+      const strong = (res.evidence || []).filter((e) => e.tone === "strong").length;
+      reasons.push(strong
+        ? `${strong} cliché phrase${strong === 1 ? "" : "s"} survived`
+        : `still scores ${res.combinedPct}% AI-style`);
+    }
+    if (lost.length) reasons.push(`lost ${lost.length} fact${lost.length === 1 ? "" : "s"} (${lost.slice(0, 3).join(", ")}${lost.length > 3 ? "…" : ""})`);
+    if (opts.length === "same" && (ratio < 0.75 || ratio > 1.25)) reasons.push(`length moved from ${beforeWords} to ${afterWords} words`);
+    if (!afterWords) reasons.push("came back empty");
+    return {
+      ok: reasons.length === 0,
+      reasons,
+      afterPct: res.combinedPct,
+      lost,
+      beforeWords,
+      afterWords
+    };
+  }
+
+  // Where may an in-place rewrite land? Text blocks take an inline span; cells,
+  // captions and headings take block content; code and pre must be refused
+  // outright. The old humanize path used closest("p, li, blockquote"), so a
+  // heading flagged by the meter resolved to the <h2> itself and a rewritten
+  // <span> was inserted inside it. Same for <td> and <pre>.
+  // F: the selected text leaves the machine for whichever provider is configured.
+  // Saying so once, in the same place the action starts, is the difference
+  // between a feature and a surprise. Demo/offline mode also no longer fails
+  // silently: it says why nothing will happen.
+  function humanizeDestinationLabel() {
+    try {
+      const provider = aiWindow()._paperussAI?.state?.provider;
+      if (!provider) return "";
+      if (typeof PROVIDER_PRESETS !== "undefined" && PROVIDER_PRESETS[provider]?.label) return PROVIDER_PRESETS[provider].label;
+      return String(provider);
+    } catch (_) {
+      return "";
+    }
+  }
+  function announceHumanizeDestination() {
+    if (!window._paperussAiDisclosedHumanize) window._paperussAiDisclosedHumanize = {};
+    const label = humanizeDestinationLabel();
+    if (!label) {
+      if (typeof notify === "function") notify("No AI provider is configured, so the rewrite cannot run. Open AI Settings to choose one.", true);
+      return false;
+    }
+    if (window._paperussAiDisclosedHumanize[label]) return true;
+    window._paperussAiDisclosedHumanize[label] = true;
+    if (typeof notify === "function") notify(`Sending the selected text to ${label} to rewrite it.`);
+    return true;
+  }
+
+  const HUMANIZE_INLINE_TAGS = new Set(["p", "li", "blockquote", "figcaption"]);
+  const HUMANIZE_BLOCK_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "dd", "dt"]);
+  const HUMANIZE_REFUSED_TAGS = new Set(["pre", "code", "kbd", "samp", "script", "style"]);
+  function humanizeTargetMode(el) {
+    if (!el || !el.tagName) return { ok: false, reason: "No passage to rewrite." };
+    const tag = String(el.tagName).toLowerCase();
+    if (HUMANIZE_REFUSED_TAGS.has(tag) || el.closest?.("pre, code, kbd, samp")) {
+      return { ok: false, reason: "Code is left alone: rewriting it would break it." };
+    }
+    if (HUMANIZE_INLINE_TAGS.has(tag)) return { ok: true, mode: "inline" };
+    if (HUMANIZE_BLOCK_TAGS.has(tag)) return { ok: true, mode: "block", tag };
+    return { ok: true, mode: "inline" };
+  }
+  // Walk the passages the meter flagged, one at a time. Each step selects the
+  // next block, clears the queue head, and lets the normal humanize path run; the
+  // approval bar's Keep/Try again/Revert stays in control of each one.
+  // window is absent when the source is exercised outside a browser (the provider
+  // tests run this slice in a bare vm context), so every seam is optional.
+  const aiWindow = () => (typeof window !== "undefined" ? window : (globalThis.window = globalThis.window || {}));
+  aiWindow()._paperussHumanizeNextInQueue = function () {
+    const w = aiWindow();
+    const queue = Array.isArray(w._paperussHumanizeQueue) ? w._paperussHumanizeQueue : [];
+    if (!queue.length) {
+      notify("Every flagged passage has been handled.");
+      return false;
+    }
+    const snippet = String(queue.shift()).replace(/\s+/g, " ").trim().slice(0, 60).toLowerCase();
+    const roots = document.querySelectorAll("#noteBody, #pagesContainer .page-content-slot");
+    let block = null;
+    roots.forEach((root) => {
+      if (block) return;
+      const candidates = root.querySelectorAll("p, li, blockquote, figcaption, h1, h2, h3, h4, h5, h6, td, th, pre, code");
+      for (const el of candidates) {
+        if (block) break;
+        if ((el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase().startsWith(snippet)) block = el;
+      }
+    });
+    if (!block) {
+      if (queue.length) return w._paperussHumanizeNextInQueue();
+      notify("Those passages changed while the meter was open.", true);
+      return false;
+    }
+    const where = humanizeTargetMode(block);
+    if (!where.ok) {
+      notify(where.reason, true);
+      return queue.length ? w._paperussHumanizeNextInQueue() : false;
+    }
+    try { block.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    if (w._paperussAI && typeof w._paperussAI.action === "function") {
+      w._paperussAI.action("humanize", "", {
+        inlineOnly: true,
+        selectionRange: range,
+        originalText: (block.textContent || "").trim(),
+        targetRoot: block.closest("#noteBody, .page-content-slot") || block,
+        tone: window._paperussHumanizeTone || "",
+        length: window._paperussHumanizeLength || ""
+      });
+      return true;
+    }
+    return false;
+  };
+
+  function humanizeTargetFor(node) {
+    if (!node) return null;
+    return node.closest?.("p, li, blockquote, figcaption, h1, h2, h3, h4, h5, h6, td, th, dd, dt, pre, code") || node;
+  }
   const ACTIONS={
     research:{label:"Deep Research Brief",icon:"book-open-check",mode:"text",prompt:"Perform a comprehensive, rigorous research brief on the provided topic or document. Structure your report into clear sections:\n1. Executive Summary & Core Findings\n2. Context & Problem Landscape\n3. Key Arguments & Evidence Analysis\n4. Comparative Tradeoffs & Alternatives\n5. Methodologies & Implementation Roadmap\n6. Actionable Recommendations & Key Takeaways\nFormat with clean markdown headings, bold highlights, and structured bullet lists."},
     rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
     academic_tone:{label:"Academic Tone",icon:"graduation-cap",mode:"text",prompt:"Rewrite the provided content in a formal, objective, peer-reviewed scholarly tone. Eliminate contractions, slang, colloquialisms, and casual second-person/first-person phrasing (unless inside a direct quote); replace vague qualifiers with precise academic verbs and clear logical transitions; preserve all original facts, figures, proper nouns, citations, and structural formatting (headings, lists, paragraphs) without adding commentary or unsupported claims. Return only the revised content."},
-    humanize:{label:"Humanize",icon:"user-check",mode:"text",prompt:"Rewrite the provided text so it reads like authentic, thoughtful human writing rather than AI output. Use natural burstiness (mix crisp 5-9 word sentences with fuller explanatory ones), active voice, and concrete everyday verbs. Strictly eliminate AI clichés and filler (never use 'furthermore', 'moreover', 'additionally', 'consequently', 'in conclusion', 'delve', 'tapestry', 'pivotal', 'underscores', 'leverage', 'streamline', 'multifaceted', 'nuanced', 'comprehensive', 'holistic', 'robust', 'landscape', 'paradigm', or 'it is important to note'), avoid excessive em-dashes and repetitive three-item lists, and preserve every original fact, number, citation, and structural format without adding preamble. Return only the revised content."},
+    humanize:{label:"Humanize",icon:"user-check",mode:"text",prompt:humanizeContract()},
     shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
     expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
     summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
@@ -2772,8 +3003,12 @@
     if (mode === "chart_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     return s;
   }
-  function requestPrompt(actionId,custom=""){
-    const a=ACTIONS[actionId];return a?`${a.prompt}${custom?`\n\nAdditional instruction from the user: ${custom}`:""}`:String(custom||"").trim();
+  function requestPrompt(actionId,custom="",options={}){
+    const a=ACTIONS[actionId];
+    // Humanize composes its instruction from a contract; tone and length are
+    // modifiers on that contract rather than separate actions that discard it.
+    const base=(actionId==="humanize"&&typeof humanizeContract==="function")?humanizeContract({tone:options.tone,length:options.length}):(a?a.prompt:"");
+    return a?`${base}${custom?`\n\nAdditional instruction from the user: ${custom}`:""}`:String(custom||"").trim();
   }
   function responseMode(actionId){return ACTIONS[actionId]?.mode||"text"}
   function stripFence(text){const t=String(text||"").trim();const m=t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);return(m?m[1]:t).trim()}
@@ -4184,6 +4419,28 @@
       '<button type="button" class="approval-accept-btn" title="Accept & keep in note">✓ Keep</button>' +
       '<button type="button" class="approval-retry-btn" title="Regenerate inline edit">↻ Try again</button>' +
       '<button type="button" class="approval-revert-btn" title="Restore original text & formatting">↩ Revert</button>';
+    // Verification. The contract asks for structural changes; this checks that
+    // they actually happened, that no fact went missing, and that the result no
+    // longer trips the meter. Before this the rewrite was asserted, never seen.
+    if (actionId === "humanize" && typeof humanizeVerify === "function") {
+      try {
+        const verdict = humanizeVerify(originalText, cleanText, { length: window._paperussHumanizeLength || "" });
+        approvalBar.setAttribute("data-humanize-ok", verdict.ok ? "1" : "0");
+        const label = approvalBar.querySelector(".approval-label span");
+        if (label) {
+          label.textContent = verdict.ok
+            ? `Replaced inline \u00b7 ${verdict.afterPct}% AI-style`
+            : `Replaced inline \u00b7 needs another pass: ${verdict.reasons.join("; ")}`;
+        }
+        if (!verdict.ok) {
+          approvalBar.classList.add("needs-work");
+          const retryBtn = approvalBar.querySelector(".approval-retry-btn");
+          if (retryBtn) retryBtn.textContent = "\u21bb Try again";
+        }
+      } catch (err) {
+        console.warn("ButterflAI humanize verification failed:", err);
+      }
+    }
     document.body.appendChild(approvalBar);
     positionFloatingPill(approvalBar, pillRect);
 
@@ -4321,7 +4578,9 @@
         selectionRange: retryRange,
         originalText: originalText,
         originalHtml: savedOrigHtml,
-        targetRoot: activeRoot
+        targetRoot: activeRoot,
+        tone: window._paperussHumanizeTone || "",
+        length: window._paperussHumanizeLength || ""
       });
     };
 
@@ -4387,7 +4646,7 @@
       return requestAIImageGeneration(promptText, options);
     }
     const mode = responseMode(actionId);
-    let prompt = requestPrompt(actionId, customPrompt);
+    let prompt = requestPrompt(actionId, customPrompt, options);
     if (!prompt) return;
 
     if (isInline) {
@@ -12795,7 +13054,12 @@
         if (typeof notify === "function") notify("No AI-flagged passages found to humanize.", true);
         return false;
       }
-      const blockTarget = target.closest("p, li, blockquote") || target;
+      const blockTarget = humanizeTargetFor(target);
+      const where = humanizeTargetMode(blockTarget);
+      if (!where.ok) {
+        if (typeof notify === "function") notify(where.reason, true);
+        return false;
+      }
       const root = blockTarget.closest("#noteBody, .page-content-slot");
       if (root && typeof root.focus === "function") {
         try { root.focus({ preventScroll: true }); } catch (_) {}
@@ -12806,8 +13070,16 @@
       const sel = window.getSelection?.();
       if (sel) { sel.removeAllRanges(); sel.addRange(r); }
       const txt = (blockTarget.textContent || "").trim();
+      if (typeof announceHumanizeDestination === "function" && !announceHumanizeDestination()) return false;
       if (window._paperussAI && typeof window._paperussAI.action === "function") {
-        window._paperussAI.action("humanize", "", { inlineOnly: true, selectionRange: r, originalText: txt, targetRoot: root });
+        window._paperussAI.action("humanize", "", {
+          inlineOnly: true,
+          selectionRange: r,
+          originalText: txt,
+          targetRoot: root,
+          tone: window._paperussHumanizeTone || "",
+          length: window._paperussHumanizeLength || ""
+        });
         return true;
       }
       return false;

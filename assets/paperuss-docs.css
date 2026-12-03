@@ -38824,6 +38824,19 @@ html:not([data-theme="dark"]):is([data-workspace-theme="redwood"],[data-workspac
   padding-top: 6px;
 }
 
+/* Verification verdict on the inline approval bar: the rewrite applied, but it
+   still trips the meter or lost a fact, so Try again is the obvious next step. */
+.paperuss-ai-in-leaf-approval.needs-work {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+.paperuss-ai-in-leaf-approval.needs-work .approval-label,
+.paperuss-ai-in-leaf-approval.needs-work .approval-label span {
+  color: color-mix(in srgb, #f59e0b 80%, var(--fg));
+}
+.paperuss-ai-in-leaf-approval.needs-work .approval-retry-btn {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: color-mix(in srgb, #f59e0b 85%, var(--fg));
+}
 .ai-meter-dismiss {
   margin-left: auto;
   padding: 1px 7px;
