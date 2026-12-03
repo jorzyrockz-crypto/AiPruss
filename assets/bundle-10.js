@@ -28197,7 +28197,8 @@ ${bodyText}
               '<div class="ai-meter-tabs" role="tablist">' +
                 '<button type="button" class="ai-meter-tab active" data-ai-modal-tab="meter">AI Meter</button>' +
                 '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
-                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="prose">Prose Structure</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="prose">Prose Structure</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="citations">Citations</button>' +
               '</div>' +
               '<div class="ai-meter-tab-pane active" data-ai-modal-pane="meter">' +
               '<div class="ai-meter-hero">' +
@@ -28235,6 +28236,14 @@ ${bodyText}
                 '<div style="display:flex;gap:6px;margin-top:10px;">' +
                   '<button type="button" class="btn" id="aiMeterProseHeatBtn" title="Highlight long sentences in violet and passive constructions in amber">Toggle heatmap</button>' +
                 '</div>' +
+              '</div>' +
+
+              '<div class="ai-meter-tab-pane" data-ai-modal-pane="citations">' +
+                '<div class="plagiarism-head">' +
+                  '<div><strong>Citations</strong><small>Matches in-text citations against this note\u2019s reference list. Local text matching \u2014 it cannot tell whether a source exists or whether you read it.</small></div>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterCiteStats"></div>' +
+                '<div class="plagiarism-list" id="aiMeterCiteList" style="max-height:260px;"></div>' +
               '</div>' +
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="plagiarism">' +
               '<div class="plagiarism-section" style="margin-top:0;padding-top:0;border-top:0;">' +
@@ -28347,6 +28356,34 @@ ${bodyText}
           };
         });
         let lastPlagMatches = [];
+        // Citation audit: same rule, everything local. Findings are phrased as
+        // "unverified", because a name this note's list does not contain is not
+        // evidence that the source is invented.
+        const citeStatsEl = root.querySelector("#aiMeterCiteStats");
+        const citeListEl = root.querySelector("#aiMeterCiteList");
+        const audit = window._paperussCitations?.audit?.(note, html);
+        if (citeStatsEl && audit) {
+          const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
+          citeStatsEl.innerHTML = [
+            stat("Entries", audit.entryCount),
+            stat("In-text citations", audit.citationCount),
+            stat("Unverified", audit.unverified.length),
+            stat("Uncited entries", audit.uncited.length)
+          ].join("");
+        }
+        if (citeListEl && audit) {
+          const rows = [];
+          audit.unverified.slice(0, 12).forEach((u) => {
+            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Unverified</span><strong>${esc(u.raw)}</strong></div><div style="margin-top:4px;">${esc(u.reason)}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.passage || "").slice(0, 150))}</div></div>`);
+          });
+          audit.uncited.slice(0, 12).forEach((u) => {
+            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Uncited</span><strong>${esc(u.authors || "Unknown")} (${esc(String(u.year || "n.d."))})</strong></div><div style="margin-top:4px;">In the reference list, but no in-text citation in this note points to it.</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.title || "").slice(0, 150))}</div></div>`);
+          });
+          citeListEl.innerHTML = rows.length
+            ? rows.join("")
+            : '<div class="plagiarism-empty">Every in-text citation has a matching entry, and every entry is cited at least once.</div>';
+        }
+
         // Prose structure is computed locally, so this tab works with no
         // provider configured and no text leaving the device.
         const prose = window._paperussProse?.analyse?.(html);

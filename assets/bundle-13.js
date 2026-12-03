@@ -1830,6 +1830,107 @@
     return `(${surname}${hasMultiple ? " et al." : ""}, ${ref.year || "n.d."})`;
   }
 
+  /* ── Citation audit (local, no model) ────────────────────────────────────
+     A thesis fails a submission for a citation that names a source with no
+     entry, or an entry nothing cites. Both are text matching, not judgement,
+     so they are checked here rather than guessed by a model. Deliberately
+     conservative: an unmatched citation is "unverified", never "fake".
+     ────────────────────────────────────────────────────────────────────── */
+  function citationSurnameList(authorsStr) {
+    // "Reyes, A. B.; Cruz, C." -> ["reyes","cruz"], "Cruz et al." -> ["cruz"].
+    return String(authorsStr || "")
+      .split(/;|,(?=\s*[A-Z]\.)|(?:\s+and\s+)|(?:\s*&\s*)/i)
+      .map((part) => {
+        const p = part.replace(/\bet al\.?/i, "").trim();
+        if (!p) return "";
+        // Prefer the surname, which is the last word when no comma is present.
+        return p.includes(",") ? p.split(",")[0].trim() : p.split(/\s+/).pop();
+      })
+      .map((s) => String(s || "").toLowerCase().replace(/[^a-z'-]/g, ""))
+      .filter((s) => s.length > 1);
+  }
+
+  function auditCitations(note, html) {
+    const refs = Array.isArray(note?.references) ? note.references : [];
+    const text = String(html || "").replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ");
+    const plain = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ");
+
+    const entries = refs.map((ref, index) => {
+      const surnames = citationSurnameList(ref.authors);
+      const year = String(ref.year == null ? "" : ref.year).trim();
+      return { ref, index, surnames, year, cited: false, key: normalizePaperKey(ref) };
+    });
+
+    // Split into passages so a match can be attributed to a nearby year rather
+    // than anywhere in the document.
+    const passages = plain.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const citations = [];
+    const parenRe = /\(([^()]{2,140})\)/g;
+    const bracketRe = /\[(\d{1,3}[,\s\-–\d]*)\]/g;
+
+    passages.forEach((passage) => {
+      let m;
+      parenRe.lastIndex = 0;
+      while ((m = parenRe.exec(passage))) {
+        const inner = m[1];
+        const yearMatch = inner.match(/\b(1[5-9]\d{2}|20\d{2}|n\.d\.)\b/i);
+        if (!yearMatch) continue;
+        const year = /n\.d\./i.test(yearMatch[1]) ? "n.d." : yearMatch[1];
+        const names = citationSurnameList(inner.replace(/\b(1[5-9]\d{2}|20\d{2}|n\.d\.)\b/gi, "").replace(/\bet al\.?/gi, "").replace(/\bp{1,2}\.\s*\d+/gi, ""));
+        citations.push({ raw: m[0], names, year, index: m.index, passage, numeric: null });
+      }
+      bracketRe.lastIndex = 0;
+      while ((m = bracketRe.exec(passage))) {
+        citations.push({ raw: m[0], names: [], year: "", index: m.index, passage, numeric: m[1] });
+      }
+    });
+
+    const unverified = [];
+    citations.forEach((cite) => {
+      if (cite.numeric) {
+        const nums = (cite.numeric.match(/\d+/g) || []).map(Number);
+        const resolved = nums.map((n) => entries[n - 1]).filter(Boolean);
+        if (resolved.length === nums.length && nums.length) {
+          resolved.forEach((e) => { e.cited = true; });
+        } else {
+          cite.reason = `[${cite.numeric}] has no entry at that position`;
+          unverified.push(cite);
+        }
+        return;
+      }
+      // Match on surname first, then judge the year. A year mismatch is a
+      // different finding from a missing source, so they read differently.
+      const byName = entries.filter((e) =>
+        e.surnames.some((s) => cite.names.includes(s)) ||
+        (!cite.names.length && e.surnames.some((s) => cite.raw.toLowerCase().includes(s)))
+      );
+      const match = byName.find((e) => !e.year || !cite.year || e.year === cite.year || e.year === "n.d.") || byName[0];
+      if (match) {
+        match.cited = true;
+        if (match.year && cite.year && match.year !== cite.year && match.year !== "n.d.") {
+          cite.reason = `entry says ${match.year}, citation says ${cite.year}`;
+          unverified.push(cite);
+        }
+      } else {
+        cite.reason = "no entry in this note matches this citation";
+        unverified.push(cite);
+      }
+    });
+
+    const uncited = entries.filter((e) => !e.cited).map((e) => ({ index: e.index, authors: e.ref.authors, year: e.ref.year, title: e.ref.title }));
+
+    return {
+      entryCount: entries.length,
+      citationCount: citations.length,
+      citedCount: citations.length - unverified.length,
+      unverified,
+      uncited,
+      ok: unverified.length === 0 && uncited.length === 0
+    };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList };
+
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
     const doi = normalizeDoi(ref.doi || "");
     const doiLink = doi ? ` <a href="https://doi.org/${esc(doi)}" target="_blank" rel="noopener noreferrer">https://doi.org/${esc(doi)}</a>` : (ref.url ? ` <a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${esc(ref.url)}</a>` : "");

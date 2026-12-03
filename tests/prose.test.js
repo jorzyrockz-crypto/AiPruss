@@ -98,3 +98,78 @@ test("an empty document says so rather than reporting zeroes as a finding", () =
   assert.equal(res.words, 0);
   assert.equal(PROSE.notes(res)[0].text, "Nothing to read yet.");
 });
+
+// ------------------------------------------------------------ citations ---
+// A thesis fails on a citation that names a source with no entry, or an entry
+// nothing cites. Both are text matching, so they are checked locally. The
+// finding is "unverified", never "fake": a name missing from one note's list
+// says nothing about whether the source exists.
+function loadCitations() {
+  const start = BUNDLE.indexOf("  function citationSurnameList(");
+  assert.ok(start > 0, "citation audit not found");
+  const end = BUNDLE.indexOf("  function formatReferenceEntryHtml(", start);
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "") +
+    '\nfunction normalizePaperKey(r){return [r.title, r.year].join("|").toLowerCase();}';
+  const ctx = { window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\nthis.audit = auditCitations; this.surnames = citationSurnameList;", ctx);
+  return ctx;
+}
+
+const CITE = loadCitations();
+const refs = [
+  { authors: "Reyes, A. B.", year: 2019, title: "Coastal change" },
+  { authors: "Cruz, C.; Santos, D.", year: 2021, title: "Emissions" },
+  { authors: "Lim, E.", year: 2015, title: "Never cited anywhere" }
+];
+
+test("surnames are extracted from the shapes reference lists actually use", () => {
+  assert.equal(CITE.surnames("Reyes, A. B.").join(","), "reyes");
+  assert.equal(CITE.surnames("Cruz, C.; Santos, D.").join(","), "cruz,santos");
+  assert.equal(CITE.surnames("Reyes and Cruz").join(","), "reyes,cruz");
+  assert.equal(CITE.surnames("Cruz et al.").join(","), "cruz");
+});
+
+test("a matching citation is accepted and marks its entry as cited", () => {
+  const r = CITE.audit({ references: [refs[0]] }, "<p>Documented elsewhere (Reyes, 2019).</p>");
+  assert.equal(r.unverified.length, 0, JSON.stringify(r.unverified));
+  assert.equal(r.uncited.length, 0);
+  assert.equal(r.ok, true);
+});
+
+test("a citation with no entry is reported as unverified, not as fake", () => {
+  const r = CITE.audit({ references: [refs[0]] }, "<p>A claim rests on (Dela Cruz, 2022).</p>");
+  assert.equal(r.unverified.length, 1);
+  assert.match(r.unverified[0].reason, /no entry in this note matches/);
+  assert.doesNotMatch(r.unverified[0].reason, /fake|fabricat|invalid/i);
+});
+
+test("a year mismatch is distinguished from a missing source", () => {
+  const r = CITE.audit({ references: [refs[0]] }, "<p>Earlier work (Reyes, 2020) disagreed.</p>");
+  assert.equal(r.unverified.length, 1);
+  assert.match(r.unverified[0].reason, /entry says 2019, citation says 2020/);
+});
+
+test("an entry nothing cites is reported separately", () => {
+  const r = CITE.audit({ references: refs }, "<p>(Reyes, 2019) and (Cruz et al., 2021).</p>");
+  assert.equal(r.uncited.length, 1);
+  assert.equal(r.uncited[0].authors, "Lim, E.");
+});
+
+test("numeric citations resolve by position or are flagged", () => {
+  const r = CITE.audit({ references: refs }, "<p>Prior work [1] and [2] agrees.</p><p>Also see [7].</p>");
+  assert.equal(r.unverified.length, 1);
+  assert.match(r.unverified[0].reason, /\[7\] has no entry at that position/);
+});
+
+test("parenthetical prose is not mistaken for a citation", () => {
+  const r = CITE.audit({ references: refs }, "<p>The sample (n = 120) was small (see above).</p>");
+  assert.equal(r.citationCount, 0);
+  assert.equal(r.unverified.length, 0);
+});
+
+test("a note with no reference list and no citations is clean, not alarming", () => {
+  const r = CITE.audit({ references: [] }, "<p>Plain prose with no citations at all.</p>");
+  assert.equal(r.ok, true);
+  assert.equal(r.entryCount, 0);
+});
