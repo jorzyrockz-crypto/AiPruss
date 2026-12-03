@@ -1,18 +1,15 @@
-<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8"><title>Attach a skill</title>
+<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8"><title>Attached skill — hover the icon</title>
 <style>
-:root{--surface:#fff;--fg:#0F172A;--fg-muted:#64748b;--fg-secondary:#475569;--accent:#2D6A4F;--border:#E2E8F0;
+:root{--surface:#fff;--fg:#0F172A;--fg-muted:#64748b;--accent:#2D6A4F;
  --bf-accent:#2D6A4F;--bf-accent-soft:rgba(45,106,79,.10);--bf-ink:color-mix(in srgb,var(--accent) 52%,var(--fg));
  --bf-fg:#0F172A;--bf-fg-muted:#64748b;--bf-line:#E2E8F0;--bf-hover:rgba(0,0,0,.06);}
-body{margin:0;padding:24px;background:#eef1ee;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
-h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 20px;max-width:780px;line-height:1.6}
-.card{width:340px;background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:14px;padding:10px;box-shadow:0 10px 30px rgba(15,23,42,.1)}
-.card h2{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;margin:0 0 8px;font-weight:700}
-.prompt{border:1px solid var(--border);border-radius:9px;padding:8px 10px;font-size:12px;color:#94a3b8;margin-bottom:2px}
-.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+body{margin:0;padding:26px;background:#eef1ee;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
+h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 22px;max-width:720px;line-height:1.6}
+.card{width:360px;background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:14px;padding:10px;box-shadow:0 10px 30px rgba(15,23,42,.1)}
+.prompt{border:1px solid #E2E8F0;border-radius:9px;padding:8px 10px;font-size:12px;color:#94a3b8}
 .icn{font-size:11px;line-height:1;font-style:normal}
-.note{font-size:11px;color:#475569;line-height:1.65;max-width:340px;margin:8px 0 0}
-.tag{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-bottom:7px;background:#dcfce7;color:#166534}
-.tag2{background:#fee2e2;color:#991b1b}
+.note{font-size:11px;color:#475569;line-height:1.7;max-width:360px;margin:10px 0 0}
+.note b{color:#0f172a}
 /* ═══════════════════════════════════════════════════════════════════════════
    v61.8.0 · ATTACHED SKILL CHIP
    A skill picked from the "/" palette is staged above the prompt instead of
@@ -35,7 +32,7 @@ h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  padding: 3px 5px 3px 8px;
+  padding: 3px 5px 3px 7px;
   border-radius: 9px;
   background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
   border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
@@ -45,6 +42,23 @@ h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 
   letter-spacing: 0.01em;
   user-select: none;
   animation: fadeIn 0.15s ease;
+}
+/* The icon is its own hover target and carries the tooltip on a larger hit
+   area than the 13px glyph. The chip's own data-tooltip lives on the <button>,
+   not on this span, so neither one shadows the other. */
+.pai-skill-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+}
+.pai-skill-chip-btn:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 2px;
 }
 .pai-skill-chip-icon {
   display: inline-flex;
@@ -102,33 +116,28 @@ h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 
   }
 }
 
+/* preview-only: fake the app's own tooltip so the hover is visible here */
+.preview-tip{position:fixed;z-index:9;background:#020617;color:#f8fafc;border:1px solid rgba(255,255,255,.16);
+ border-radius:7px;padding:6px 9px;font-size:11.5px;font-weight:650;display:none;max-width:min(320px,90vw);line-height:1.35}
+.preview-tip.show{display:block}
 </style></head><body>
-<h1>A skill now attaches instead of firing</h1>
-<p class="sub">Picking a skill from the "/" palette stages it above the prompt. The composer then asks for a topic, and the next Send is what runs it. Hover the chip to see the tooltip.</p>
-<div class="row">
- <div><span class="tag tag2">before</span><div class="card">
-   <h2>click /research → sends immediately</h2>
-   <div class="prompt" style="color:#b91c1c;">(empty — you never got to say what to research)</div>
-   <div style="font-size:10.5px;color:#64748b;padding:4px 2px 0;">Conduct an exhaustive 4-Leaf deep research dossier on: <em style="color:#b91c1c;">&lt;blank&gt;</em></div>
- </div></div>
- <div><span class="tag">after</span><div class="card">
-   <h2>click /research → attaches</h2>
-   <div class="paperuss-ai-skill-slot"><span class="paperuss-ai-skill-chip" data-tooltip="/research — 🔬 Autonomous 4-Leaf deep research dossier & analysis"><span class="pai-skill-chip-icon"><i class="icn">telescope</i></span><span class="pai-skill-chip-name">/research</span><button type="button" class="pai-skill-chip-x" aria-label="Detach /research">✕</button></span></div>
-   <div class="prompt">What should I research?</div>
- </div>
- <p class="note">Hover shows <b>/research — Autonomous 4-Leaf deep research dossier &amp; analysis</b>. The ✕ takes it back. Send anything, or press Enter on an empty prompt, and the skill goes with it.</p></div>
+<h1>Hovering the icon now shows the tooltip</h1>
+<p class="sub">The chip is the hover target, not the box around it — aim at the icon or the command. Hovering the ✕ gets its own tooltip, and keyboard focus shows the same thing.</p>
+<div class="card">
+  <div class="paperuss-ai-skill-slot"><span class="paperuss-ai-skill-chip"><button type="button" class="pai-skill-chip-btn" data-tooltip="/research — 🔬 Autonomous 4-Leaf deep research dossier & analysis"><span class="pai-skill-chip-icon"><i class="icn">telescope</i></span><span class="pai-skill-chip-name">/research</span></button><button type="button" class="pai-skill-chip-x" data-tooltip="Detach /research">✕</button></span></div>
+  <div class="prompt">What should I research?</div>
 </div>
-<div class="row" style="margin-top:20px">
- <div><span class="tag">action skills</span><div class="card">
-   <h2>/tasks, /summarize, /deck</h2>
-   <div class="paperuss-ai-skill-slot"><span class="paperuss-ai-skill-chip" data-tooltip="/tasks — Extract action items & todos"><span class="pai-skill-chip-icon"><i class="icn">check-square</i></span><span class="pai-skill-chip-name">/tasks</span><button type="button" class="pai-skill-chip-x" aria-label="Detach /tasks">✕</button></span></div>
-   <div class="prompt">Add a topic, or press Enter</div>
- </div>
- <p class="note">These have no topic to type, so the chip waits and <b>Send</b> fires them — the same call as before, just after you decide.</p></div>
- <div><span class="tag">workspace commands</span><div class="card">
-   <h2>/clear, /export</h2>
-   <div class="prompt" style="margin-top:0;">still immediate — there is no message to attach them to</div>
- </div>
- <p class="note">Clearing or exporting acts on the drawer, not on a message, so those two keep firing on click.</p></div>
-</div>
+<p class="note"><b>Two reasons it was silent.</b> First, the tooltip was on the chip box, and inside an inline-flex chip the pointer lands on the icon or the label — neither of which raises the event the tooltip listened for. Second, this is the tablet edition: the global tooltip deliberately refuses to render on coarse pointers, so on a touch screen <b>nothing</b> appeared regardless of where you hovered. The icon is now its own button, and coarse pointers fall back to the native title.</p>
+<div class="preview-tip" id="tip"></div>
+<script>
+const tip=document.getElementById('tip');
+document.addEventListener('pointerover',e=>{
+  const t=e.target.closest?.('[data-tooltip]'); if(!t) return;
+  tip.textContent=t.dataset.tooltip; tip.classList.add('show');
+  const r=t.getBoundingClientRect();
+  tip.style.left=Math.round(r.left+r.width/2-tip.offsetWidth/2)+'px';
+  tip.style.top=Math.round(r.top-tip.offsetHeight-7)+'px';
+});
+document.addEventListener('pointerout',e=>{ if(e.target.closest?.('[data-tooltip]')) tip.classList.remove('show'); });
+</script>
 </body></html>

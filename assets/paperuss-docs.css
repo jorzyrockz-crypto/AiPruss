@@ -41865,7 +41865,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  padding: 3px 5px 3px 8px;
+  padding: 3px 5px 3px 7px;
   border-radius: 9px;
   background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
   border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
@@ -41875,6 +41875,23 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   letter-spacing: 0.01em;
   user-select: none;
   animation: fadeIn 0.15s ease;
+}
+/* The icon is its own hover target and carries the tooltip on a larger hit
+   area than the 13px glyph. The chip's own data-tooltip lives on the <button>,
+   not on this span, so neither one shadows the other. */
+.pai-skill-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+}
+.pai-skill-chip-btn:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 2px;
 }
 .pai-skill-chip-icon {
   display: inline-flex;

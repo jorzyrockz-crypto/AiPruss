@@ -7219,6 +7219,13 @@
     // Direct event listener on drawer for resilient delegation
     d.addEventListener("click", (e) => {
       // Detaching a staged skill is a plain click on the chip's own button.
+      if(e.target.closest("[data-skill-tip]")){
+        // Clicking the chip is the natural way to say "I'm ready to type the
+        // topic", so put the caret where that happens.
+        e.stopPropagation();
+        if(pInput) pInput.focus();
+        return;
+      }
       if(e.target.closest("[data-unattach-skill]")){
         e.stopPropagation();
         clearAttachedSkill();
@@ -9785,15 +9792,37 @@
       const host = d.querySelector("#paperussAiSkillChip");
       if(!host) return;
       const s2 = attachedSkill;
+      // The tooltip lives on a real <button>, not on the chip box. Inside an
+      // inline-flex chip the icon and the label are laid out as flex items, so
+      // a hover over the icon (or, on some browsers, over the box itself) never
+      // reaches the chip element — and data-tooltip on a parent only fires when
+      // the pointer lands on that parent. Hovering the icon is how people aim
+      // at an icon-only affordance, so it has to be the target.
+      const tip = s2 ? `${esc(s2.cmd)} \u2014 ${esc(s2.desc)}` : "";
+      // The global tooltip refuses to render on coarse pointers (it would stick
+      // after a tap), and this is the tablet edition — so on those devices the
+      // chip falls back to the native title. Fine pointers keep the app tooltip
+      // and only that one, so they never get both at once.
+      const coarse = (() => { try { return !!window.matchMedia?.("(pointer: coarse)")?.matches; } catch(_) { return false; } })();
+      const nativeTip = coarse ? ` title="${tip}"` : "";
       host.innerHTML = s2
-        ? `<span class="paperuss-ai-skill-chip" role="group" aria-label="${esc(s2.cmd)} attached \u2014 ${esc(s2.desc)}" data-tooltip="${esc(s2.cmd)} \u2014 ${esc(s2.desc)}">`
+        ? `<span class="paperuss-ai-skill-chip">`
+          + `<button type="button" class="pai-skill-chip-btn" data-skill-tip aria-label="${esc(s2.cmd)}: ${esc(s2.desc)}" data-tooltip="${tip}"${nativeTip}>`
           + `<span class="pai-skill-chip-icon"><i data-lucide="${esc(s2.icon)}"></i></span>`
           + `<span class="pai-skill-chip-name">${esc(s2.cmd)}</span>`
-          + `<button type="button" class="pai-skill-chip-x" data-unattach-skill aria-label="Detach ${esc(s2.cmd)}" title="Detach ${esc(s2.cmd)}" data-tooltip="Detach ${esc(s2.cmd)}"><i data-lucide="x"></i></button>`
+          + `</button>`
+          + `<button type="button" class="pai-skill-chip-x" data-unattach-skill aria-label="Detach ${esc(s2.cmd)}" data-tooltip="Detach ${esc(s2.cmd)}"><i data-lucide="x"></i></button>`
           + `</span>`
         : "";
       host.hidden = !s2;
       refreshIcons(host);
+      // The palette refreshes icons through its own path; the chip is built
+      // later, often while the drawer is closed, so give Lucide a second chance
+      // once the browser has laid it out. Without this the icon can stay an
+      // empty <i> — nothing to hover, nothing to read.
+      const settle = () => { if(host.isConnected) refreshIcons(host); };
+      if(window.requestAnimationFrame) window.requestAnimationFrame(settle);
+      setTimeout(settle, 120);
     }
 
     /* Hand the staged skill to the sender the way typing it would have: the
