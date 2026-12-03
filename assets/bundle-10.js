@@ -12512,7 +12512,7 @@
     const setVeinsStatus = document.getElementById("setVeinsStatus");
     const setOpenVeinsLab = document.getElementById("setOpenVeinsLab");
     const setExperimentalCleanNotePreview = document.getElementById("setExperimentalCleanNotePreview");
-    if (setThemeEl) setThemeEl.value = localStorage.getItem(THEME_KEY) || "dark";
+    if (setThemeEl) setThemeEl.value = localStorage.getItem(THEME_KEY) || "light";
     if (setDefaultFontEl) setDefaultFontEl.value = appSettings.fontStyle || "sans";
     const setTabletModeEl = document.getElementById("setTabletUiMode");
     if (setTabletModeEl) setTabletModeEl.value = window._paperussTabletEngine?.getMode?.() || localStorage.getItem("paperuss_tablet_mode") || "auto";
@@ -18505,7 +18505,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
 
   // 2. Living Canvas Visual Particle Backdrop & Shader Engine
   const paperussZenCanvas = {
-    effect: localStorage.getItem("paperuss_zen_canvas_fx") || "rain",
+    effect: localStorage.getItem("paperuss_zen_canvas_fx") || "off",
     canvas: null,
     ctx: null,
     animId: null,
@@ -19131,7 +19131,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // ZEN BUNDLED THEMED CURSOR TRAIL ENGINE
   // ==========================================
   const paperussZenCursorTrail = {
-    mode: localStorage.getItem("paperuss_zen_trail_mode") || "vivid",
+    mode: localStorage.getItem("paperuss_zen_trail_mode") || "off",
     canvas: null,
     ctx: null,
     particles: [],
@@ -19577,7 +19577,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     isPaused: false,
     pauseTimeout: null,
     lastWaypointTime: 0,
-    waypointInterval: 10000, enabled: (() => { try { const v = localStorage.getItem("paperuss_zen_flying_butterflai"); return v !== "0" && v !== "false"; } catch (_) { return true; } })(), setEnabled(force, opts = {}) { this.enabled = typeof force === "boolean" ? force : !this.enabled; try { localStorage.setItem("paperuss_zen_flying_butterflai", this.enabled ? "1" : "0"); } catch (_) {} if (typeof document !== "undefined" && document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); if (typeof paperussZenMode !== "undefined" && paperussZenMode.active) { if (this.enabled) this.start(); else this.stop(); } else if (!this.enabled) { this.stop(); } this.updateUI(); if (!opts.silent && typeof toast === "function") toast(`🦋 Flying ButterflAI in Zen Mode: ${this.enabled ? "On" : "Off"}`); return this.enabled; }, toggle(force) { return this.setEnabled(force); }, updateUI() { if (typeof document === "undefined") return; if (document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); const focusBtn = document.getElementById("zenFlyingButterflaiFocusBtn"); if (focusBtn) { focusBtn.classList.toggle("active", this.enabled); focusBtn.setAttribute("aria-pressed", String(this.enabled)); const lbl = focusBtn.querySelector("[data-zen-fly-state]"); if (lbl) lbl.textContent = this.enabled ? "On" : "Off"; } const sOn = document.querySelector('[data-zen-fly-butterflai="on"]'); const sOff = document.querySelector('[data-zen-fly-butterflai="off"]'); if (sOn) sOn.classList.toggle("active", this.enabled); if (sOff) sOff.classList.toggle("active", !this.enabled); const sLbl = document.getElementById("zenFlyingButterflaiLabel"); if (sLbl) { sLbl.textContent = this.enabled ? "Flying" : "Off"; sLbl.style.color = this.enabled ? "var(--accent)" : "var(--fg-muted)"; } const cb = document.getElementById("setZenFlyingButterflai"); if (cb) cb.checked = this.enabled; },
+    waypointInterval: 10000, enabled: (() => { try { const v = localStorage.getItem("paperuss_zen_flying_butterflai"); return v === "1" || v === "true"; } catch (_) { return false; } })(), setEnabled(force, opts = {}) { this.enabled = typeof force === "boolean" ? force : !this.enabled; try { localStorage.setItem("paperuss_zen_flying_butterflai", this.enabled ? "1" : "0"); } catch (_) {} if (typeof document !== "undefined" && document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); if (typeof paperussZenMode !== "undefined" && paperussZenMode.active) { if (this.enabled) this.start(); else this.stop(); } else if (!this.enabled) { this.stop(); } this.updateUI(); if (!opts.silent && typeof toast === "function") toast(`🦋 Flying ButterflAI in Zen Mode: ${this.enabled ? "On" : "Off"}`); return this.enabled; }, toggle(force) { return this.setEnabled(force); }, updateUI() { if (typeof document === "undefined") return; if (document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); const focusBtn = document.getElementById("zenFlyingButterflaiFocusBtn"); if (focusBtn) { focusBtn.classList.toggle("active", this.enabled); focusBtn.setAttribute("aria-pressed", String(this.enabled)); const lbl = focusBtn.querySelector("[data-zen-fly-state]"); if (lbl) lbl.textContent = this.enabled ? "On" : "Off"; } const sOn = document.querySelector('[data-zen-fly-butterflai="on"]'); const sOff = document.querySelector('[data-zen-fly-butterflai="off"]'); if (sOn) sOn.classList.toggle("active", this.enabled); if (sOff) sOff.classList.toggle("active", !this.enabled); const sLbl = document.getElementById("zenFlyingButterflaiLabel"); if (sLbl) { sLbl.textContent = this.enabled ? "Flying" : "Off"; sLbl.style.color = this.enabled ? "var(--accent)" : "var(--fg-muted)"; } const cb = document.getElementById("setZenFlyingButterflai"); if (cb) cb.checked = this.enabled; },
     frameCounter: 0,
 
     init() {
@@ -76919,7 +76919,7 @@ function bootstrap(){installLazyGate()}
         if(api&&typeof api.reload==="function") api.reload();
       } catch(e) { console.warn("Project primary-storage rehydrate failed",e); }
     },{optional:true});
-    await v4563BootStep('setTheme',()=>{const savedTheme=localStorage.getItem(THEME_KEY)||(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');setTheme(savedTheme)},{optional:true});
+    await v4563BootStep('setTheme',()=>{const savedTheme=localStorage.getItem(THEME_KEY)||"light";setTheme(savedTheme)},{optional:true});
     await v4563BootStep('loadBranches',()=>loadBranches(),{optional:true});
     await v4563BootStep('loadNotes',()=>load());
 

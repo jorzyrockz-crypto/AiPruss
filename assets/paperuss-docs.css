@@ -38164,8 +38164,11 @@ body.zen-mode #editorFooter {
   color: var(--fg);
 }
 
-.paperuss-mini-player{background:transparent!important;border:0!important;box-shadow:none!important;opacity:.75;transition:opacity .18s ease}
-.paperuss-mini-player:hover{opacity:1}
+/* The minimized audio player must read as a real pill. The old
+   "unobtrusive" override stripped its background, border and shadow,
+   leaving it nearly invisible against the workspace. Keep the designed
+   surface (above) and full opacity. */
+.paperuss-mini-player{opacity:1;transition:opacity .18s ease}
 
 /* === PapeRuss v60.4.3 Sanctuary Effects in Normal Workspace === */
 #zenParticlesCanvas,.zen-ambient-canvas,#zenButterflaiCompanion{display:block!important;opacity:1!important;pointer-events:none!important;z-index:240!important}
