@@ -1793,6 +1793,8 @@
      cannot invent one for a reference that has none, and a reference without a
      DOI simply produces no result.
      -------------------------------------------------------------------- */
+  // \S keeps a DOI whole even when it wraps a line and a page number sits
+  // below it: whitespace ends the match, so "41030 22" never becomes a DOI.
   const DOI_IN_TEXT = /10\.\d{4,9}\/[^\s"'<>]+/gi;
 
   // In running text the closing punctuation belongs to the sentence, not the
@@ -2021,7 +2023,112 @@
     return { ok: true, added: res.added, entry, source: "Crossref" };
   }
 
-  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText };
+
+  /* --- Reference entries from a page of text (local, no model) -----------
+     A reference list is patterned enough to read: author-year up front, a
+     title sentence, then a DOI. Parsing is conservative — the fields are a
+     first pass the writer must check, and an entry whose DOI cannot be found
+     is still listed so nothing silently disappears.
+     -------------------------------------------------------------------- */
+  function referenceTextFromHtml(html) {
+    return String(html || "")
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/(p|li|div|tr|h[1-6]|blockquote)>/gi, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, "\"")
+      .replace(/&#39;|&rsquo;/gi, "'")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      // A line holding only a number is a page header or footer, not part of
+      // the entry below it. Left in, it becomes the first author of the first
+      // reference ("22 Abbas, Q. ..."). No real reference line is a bare number.
+      .replace(/^[ \t]*\d{1,4}[ \t]*$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function parseReferenceEntries(input) {
+    const text = referenceTextFromHtml(input);
+    if (!text) return [];
+    // A DOI ends an entry, so each DOI anchors one record; the text between
+    // the previous anchor and this one is what the writer wrote for it.
+    const anchors = [];
+    const re = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,9}\/[^\s"'<>]+)/gi;
+    let m;
+    while ((m = re.exec(text))) {
+      anchors.push({ doi: normalizeDoi(doiStripTrailing(m[1])), start: m.index, end: m.index + m[0].length });
+    }
+    const entries = [];
+    const seen = new Set();
+    anchors.forEach((a, i) => {
+      if (!/^10\.\d{4,9}\/\S+$/i.test(a.doi)) return;
+      const key = a.doi.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      // The chunk that belongs to this DOI: back to the previous DOI, or to the
+      // start of the page when this is the first one.
+      const from = i === 0 ? 0 : anchors[i - 1].end;
+      const chunk = text.slice(from, a.start).replace(/\s+/g, " ").trim();
+      const yearMatch = chunk.match(/\((\d{4})[a-z]?\)/);
+      const year = yearMatch ? yearMatch[1] : "n.d.";
+      const authors = yearMatch ? chunk.slice(0, yearMatch.index).trim().replace(/[,;.\s]+$/, "") : chunk.slice(0, 160).trim();
+      // The title is the first sentence after "(Year)." — a starting point, not
+      // a verdict; the writer is told to check it.
+      let rest = yearMatch ? chunk.slice(yearMatch.index + yearMatch[0].length).trim().replace(/^[.\s]+/, "") : "";
+      let title = "";
+      let source = "";
+      const titleEnd = rest.search(/\.\s/);
+      if (titleEnd > 0) {
+        title = rest.slice(0, titleEnd).trim();
+        source = rest.slice(titleEnd + 1).trim().replace(/[.\s]+$/, "");
+      } else {
+        title = rest.trim();
+      }
+      entries.push({
+        doi: a.doi,
+        authors: authors || "Unknown Authors",
+        year,
+        title: title || "Untitled",
+        source: source || "Peer-Reviewed Literature",
+        url: `https://doi.org/${a.doi}`,
+        parsedFrom: "leaf text",
+        needsCheck: true
+      });
+    });
+    return entries;
+  }
+
+  // File every parsed entry into the note's reference list, skipping the ones
+  // already there. Nothing is marked verified: these were read off the page.
+  function fileParsedReferences(note, entries, opts = {}) {
+    if (!note) return { added: 0, skipped: 0, reason: "Open a Note first." };
+    if (!Array.isArray(note.references)) note.references = [];
+    const existing = new Set(note.references.map((r) => normalizeDoi(r && r.doi).toLowerCase()).filter(Boolean));
+    let added = 0;
+    let skipped = 0;
+    (entries || []).forEach((e) => {
+      const key = normalizeDoi(e.doi).toLowerCase();
+      if (key && existing.has(key)) { skipped++; return; }
+      const res = upsertReferenceAndSyncLeaf(note, { ...e, verified: false }, note.referenceStyle);
+      if (res && res.added) { added++; if (key) existing.add(key); }
+      else skipped++;
+    });
+    return { added, skipped, total: (entries || []).length };
+  }
+
+  // How many DOIs the Leaf holds, computed locally, so an answer can never
+  // claim there are none just because the visible excerpt did not include them.
+  function doiCensus(text) {
+    const found = extractDois(text);
+    return { count: found.length, sample: found.slice(0, 5).map((d) => d.doi) };
+  }
+
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText, parseEntries: parseReferenceEntries, fileEntries: fileParsedReferences, census: doiCensus };
 
 
   /* --- Thesis stages (local, no model) ------------------------------------
@@ -3234,11 +3341,19 @@
     if (full.length <= budget) {
       return { leafText: full, truncated: false, totalChars: full.length, includedChars: full.length, headChars: full.length, tailChars: 0 };
     }
+    // What the whole Leaf holds, counted locally, so the assistant is never in
+    // the position of saying "there are no DOIs here" when it was only shown a
+    // slice that happened to exclude them. A reference list at the end of a long
+    // chapter is exactly that case.
+    const census = typeof doiCensus === "function" ? doiCensus(full) : { count: 0, sample: [] };
     // The tail matters as much as the head: a reference list lives at the end.
     const headChars = Math.floor(budget * 0.7);
     const tailChars = budget - headChars;
     const omitted = full.length - headChars - tailChars;
-    const marker = `\n\n[PARTIAL VIEW: this text is ${full.length} characters. The first ${headChars} and the last ${tailChars} are included below, and ${omitted} characters in the middle are NOT shown. Do not state that something is absent from the document based on this view. If the answer may lie in the omitted span, say so and ask the writer to select that passage or raise the context limit in Settings.]\n\n`;
+    const censusNote = census.count
+      ? ` The FULL Leaf contains ${census.count} DOI${census.count === 1 ? "" : "s"} (for example ${census.sample.join(", ")}), counted on this device. If they are not visible below they sit in the omitted middle \u2014 say they are outside the visible part, never that the Leaf has none.`
+      : "";
+    const marker = `\n\n[PARTIAL VIEW: this text is ${full.length} characters. The first ${headChars} and the last ${tailChars} are included below, and ${omitted} characters in the middle are NOT shown.${censusNote} Do not state that something is absent from the document based on this view. If the answer may lie in the omitted span, say so and ask the writer to select that passage or raise the context limit in Settings.]\n\n`;
     return {
       leafText: full.slice(0, headChars).trimEnd() + marker + "... [middle omitted] ...\n\n" + full.slice(full.length - tailChars).trimStart(),
       truncated: true,
