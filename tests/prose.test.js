@@ -852,3 +852,48 @@ test("a truncated leaf says how many DOIs exist in the part it cannot show", () 
   const plain = buildBlock({ text: "Chapter text. ".repeat(3000), limit: 4000 });
   assert.doesNotMatch(plain.leafText, /contains 0 DOI/);
 });
+
+test("re-reading the page fills a missing DOI instead of duplicating the entry", () => {
+  // A placeholder filed from an in-text citation, then the reference page read.
+  const note = {
+    references: [{ title: "Needs details", authors: "Reyes, A.", year: "2019", doi: "", verified: false }],
+    referenceStyle: "apa"
+  };
+  const entries = DOI.parseEntries("<p>Reyes, A. (2019). Teacher workload and retention in public schools. <em>Journal of Policy, 4</em>(2), 1-20. https://doi.org/10.1000/reyes2019</p>");
+  const res = DOI.fileEntries(note, entries);
+  assert.equal(res.filled, 1, JSON.stringify(res));
+  assert.equal(res.added, 0, "the entry already existed; it must not be duplicated");
+  assert.equal(note.references.length, 1);
+  assert.equal(note.references[0].doi, "10.1000/reyes2019");
+  assert.equal(note.references[0].title, "Needs details", "a parse must not overwrite what the writer typed");
+  assert.equal(note.references[0].verified, false);
+});
+
+test("re-reading the same page twice adds nothing the second time", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const html = "<p>Cruz, C. (2020). A title that is long enough here. <em>Journal, 1</em>(2). https://doi.org/10.1000/cruz2020</p>";
+  const first = DOI.fileEntries(note, DOI.parseEntries(html));
+  assert.equal(first.added, 1);
+  const second = DOI.fileEntries(note, DOI.parseEntries(html));
+  assert.equal(second.added, 0);
+  assert.equal(second.filled, 0);
+  assert.equal(note.references.length, 1);
+});
+
+test("an entry whose author is mistyped is not confused with another author", () => {
+  const note = { references: [{ title: "Something", authors: "Santos, B.", year: "2019", doi: "" }], referenceStyle: "apa" };
+  const entries = DOI.parseEntries("<p>Reyes, A. (2019). A different paper entirely here. <em>Journal, 1</em>(2). https://doi.org/10.1000/reyes2019</p>");
+  const res = DOI.fileEntries(note, entries);
+  assert.equal(res.added, 1, "a different surname and year is a different reference");
+  assert.equal(note.references[0].doi, "", "the other author's entry is left alone");
+});
+
+test("carrying a DOI is not the same as being verified", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const entries = DOI.parseEntries("<p>Cruz, C. (2020). A title that is long enough. <em>Journal, 1</em>(2). https://doi.org/10.1000/cruz2020</p>");
+  DOI.fileEntries(note, entries);
+  assert.equal(note.references[0].verified, false, "a DOI read off the page was never checked against the publisher");
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-13.js"), "utf8");
+  assert.match(src, /verified: citation\.verified === true/);
+  assert.doesNotMatch(src, /verified: Boolean\(citation\.verified \|\| normalizeDoi/);
+});

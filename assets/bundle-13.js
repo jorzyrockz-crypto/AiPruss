@@ -2074,6 +2074,8 @@
       // start of the page when this is the first one.
       const from = i === 0 ? 0 : anchors[i - 1].end;
       const chunk = text.slice(from, a.start).replace(/\s+/g, " ").trim();
+      // The first parenthesised year is the publication year for the entry as
+      // written. Later ones are page ranges or volume numbers ("(4), 831-858").
       const yearMatch = chunk.match(/\((\d{4})[a-z]?\)/);
       const year = yearMatch ? yearMatch[1] : "n.d.";
       const authors = yearMatch ? chunk.slice(0, yearMatch.index).trim().replace(/[,;.\s]+$/, "") : chunk.slice(0, 160).trim();
@@ -2089,6 +2091,7 @@
       } else {
         title = rest.trim();
       }
+      const near = text.slice(Math.max(0, a.start - 60), a.start);
       entries.push({
         doi: a.doi,
         authors: authors || "Unknown Authors",
@@ -2097,6 +2100,7 @@
         source: source || "Peer-Reviewed Literature",
         url: `https://doi.org/${a.doi}`,
         parsedFrom: "leaf text",
+        near,
         needsCheck: true
       });
     });
@@ -2105,22 +2109,64 @@
 
   // File every parsed entry into the note's reference list, skipping the ones
   // already there. Nothing is marked verified: these were read off the page.
+  // File every parsed entry, filling a DOI onto an entry that is already listed
+  // rather than adding a second copy of it. The writer's own author, title and
+  // year are kept when the entry exists: a parse is a first pass, and the
+  // filing must not quietly overwrite what they typed. Nothing is marked
+  // verified — reading a DOI off the page is not a check against the publisher.
   function fileParsedReferences(note, entries, opts = {}) {
-    if (!note) return { added: 0, skipped: 0, reason: "Open a Note first." };
+    if (!note) return { added: 0, filled: 0, skipped: 0, total: 0, reason: "Open a Note first." };
     if (!Array.isArray(note.references)) note.references = [];
-    const existing = new Set(note.references.map((r) => normalizeDoi(r && r.doi).toLowerCase()).filter(Boolean));
     let added = 0;
+    let filled = 0;
     let skipped = 0;
+    let changed = false;
     (entries || []).forEach((e) => {
-      const key = normalizeDoi(e.doi).toLowerCase();
-      if (key && existing.has(key)) { skipped++; return; }
+      const key = normalizeDoi(e && e.doi).toLowerCase();
+      const target = findParsedTarget(note.references, e);
+      if (target >= 0) {
+        const ref = note.references[target];
+        const has = normalizeDoi(ref.doi).toLowerCase();
+        if (!has && key) {
+          ref.doi = e.doi;
+          ref.url = ref.url || `https://doi.org/${e.doi}`;
+          ref.doiSource = "read from the Leaf";
+          filled++;
+          changed = true;
+        } else {
+          skipped++;
+        }
+        return;
+      }
       const res = upsertReferenceAndSyncLeaf(note, { ...e, verified: false }, note.referenceStyle);
-      if (res && res.added) { added++; if (key) existing.add(key); }
+      if (res && res.added) { added++; changed = true; }
       else skipped++;
     });
-    return { added, skipped, total: (entries || []).length };
+    // upsert already rewrites the References leaf for each add; one pass here
+    // covers the DOIs that were filled onto entries it never touched.
+    if (changed && typeof syncReferencesLeafHtml === "function") {
+      try { syncReferencesLeafHtml(note, note.referenceStyle); } catch (_) {}
+    }
+    return { added, filled, skipped, total: (entries || []).length };
   }
-
+  // Which filed entry a parsed DOI belongs to. The 60 characters of page text
+  // before the DOI are kept on the parsed entry, so a writer who has corrected
+  // an author or a title is not silently overwritten by a fresh read.
+  function findParsedTarget(refs, parsed) {
+    const key = normalizeDoi(parsed && parsed.doi).toLowerCase();
+    if (!key) return -1;
+    const list = Array.isArray(refs) ? refs : [];
+    const exact = list.findIndex((r) => normalizeDoi(r && r.doi).toLowerCase() === key);
+    if (exact >= 0) return exact;
+    // No DOI filed yet: fall back to the surname and year the page shows, which
+    // is how a placeholder filed from an in-text citation identifies itself.
+    const surnames = citationSurnameList(parsed && parsed.authors);
+    const year = String((parsed && parsed.year) || "");
+    return list.findIndex((r) => {
+      const rs = citationSurnameList(r && r.authors);
+      return rs.length > 0 && surnames.length > 0 && rs[0] === surnames[0] && String(r.year || "") === year;
+    });
+  }
   // How many DOIs the Leaf holds, computed locally, so an answer can never
   // claim there are none just because the visible excerpt did not include them.
   function doiCensus(text) {
@@ -2535,7 +2581,11 @@
       source: citation.source || citation.journal || "Peer-Reviewed Literature",
       doi: normalizeDoi(citation.doi || ""),
       url: citation.url || (citation.doi ? `https://doi.org/${normalizeDoi(citation.doi)}` : ""),
-      verified: Boolean(citation.verified || normalizeDoi(citation.doi || "")),
+      // Carrying a DOI is not the same as having been verified. This used to promote
+      // any entry with a DOI to "verified", which made a DOI read off a page look
+      // checked against the publisher. Only an explicit flag can say that now;
+      // Crossref lookups record their own provenance fields.
+      verified: citation.verified === true,
       chapterTitle: idx >= 0 ? (note.references[idx].chapterTitle || chapterTitle) : chapterTitle,
       addedAt: idx >= 0 ? note.references[idx].addedAt : Date.now()
     };

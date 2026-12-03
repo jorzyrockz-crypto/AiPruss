@@ -28619,8 +28619,11 @@ ${bodyText}
               fileAll.onclick = () => {
                 const res = window._paperussDoi.fileEntries(note, entries);
                 fileAll.disabled = true;
-                if (res.added) notify(`Added ${res.added} reference${res.added === 1 ? "" : "s"}${res.skipped ? `, skipped ${res.skipped} already listed` : ""}. All are marked unverified until you check them against the source.`);
-                else notify(`Nothing added \u2014 ${res.skipped} entr${res.skipped === 1 ? "y was" : "ies were"} already in the reference list.`, true);
+                const bits = [];
+                if (res.added) bits.push(`added ${res.added}`);
+                if (res.filled) bits.push(`filled a DOI on ${res.filled} existing entr${res.filled === 1 ? "y" : "ies"}`);
+                if (!bits.length) notify(`Nothing changed \u2014 ${res.skipped} entr${res.skipped === 1 ? "y was" : "ies were"} already listed with a DOI.`, true);
+                else notify(`Reference list updated: ${bits.join(", ")}${res.skipped ? `, ${res.skipped} already listed` : ""}. Every entry stays unverified until you check it against the source.`);
                 rerunAudit();
               };
             }
