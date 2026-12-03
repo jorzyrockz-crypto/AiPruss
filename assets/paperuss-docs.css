@@ -41843,3 +41843,91 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
     transition: none !important;
   }
 }
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.8.0 · ATTACHED SKILL CHIP
+   A skill picked from the "/" palette is staged above the prompt instead of
+   firing immediately. The chip is the visible half of that promise: it shows
+   what the next message will run, and it is the place to take it back.
+   Sits in the same furniture row as file attachments and uses the same tokens,
+   so "rides with the next send" looks the same whatever is riding.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-ai-skill-slot {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bf-line, rgba(0, 0, 0, 0.05));
+}
+.paperuss-ai-skill-slot:empty,
+.paperuss-ai-skill-slot[hidden] {
+  display: none !important;
+}
+.paperuss-ai-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 5px 3px 8px;
+  border-radius: 9px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
+  color: var(--bf-ink, #0f172a);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
+  animation: fadeIn 0.15s ease;
+}
+.pai-skill-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  /* Ink, not raw accent: the accent alone drops under 3:1 on the tinted chip
+     for ember, blueprint, rosepine, catppuccin and amber. */
+  color: var(--bf-ink, #0f172a);
+}
+.pai-skill-chip-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-skill-chip-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pai-skill-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pai-skill-chip-x svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-skill-chip-x:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-skill-chip-x:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paperuss-ai-skill-chip {
+    animation: none;
+  }
+  .pai-skill-chip-x {
+    transition: none;
+  }
+}

@@ -1,0 +1,134 @@
+<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8"><title>Attach a skill</title>
+<style>
+:root{--surface:#fff;--fg:#0F172A;--fg-muted:#64748b;--fg-secondary:#475569;--accent:#2D6A4F;--border:#E2E8F0;
+ --bf-accent:#2D6A4F;--bf-accent-soft:rgba(45,106,79,.10);--bf-ink:color-mix(in srgb,var(--accent) 52%,var(--fg));
+ --bf-fg:#0F172A;--bf-fg-muted:#64748b;--bf-line:#E2E8F0;--bf-hover:rgba(0,0,0,.06);}
+body{margin:0;padding:24px;background:#eef1ee;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
+h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 20px;max-width:780px;line-height:1.6}
+.card{width:340px;background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:14px;padding:10px;box-shadow:0 10px 30px rgba(15,23,42,.1)}
+.card h2{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;margin:0 0 8px;font-weight:700}
+.prompt{border:1px solid var(--border);border-radius:9px;padding:8px 10px;font-size:12px;color:#94a3b8;margin-bottom:2px}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.icn{font-size:11px;line-height:1;font-style:normal}
+.note{font-size:11px;color:#475569;line-height:1.65;max-width:340px;margin:8px 0 0}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-bottom:7px;background:#dcfce7;color:#166534}
+.tag2{background:#fee2e2;color:#991b1b}
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.8.0 · ATTACHED SKILL CHIP
+   A skill picked from the "/" palette is staged above the prompt instead of
+   firing immediately. The chip is the visible half of that promise: it shows
+   what the next message will run, and it is the place to take it back.
+   Sits in the same furniture row as file attachments and uses the same tokens,
+   so "rides with the next send" looks the same whatever is riding.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-ai-skill-slot {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bf-line, rgba(0, 0, 0, 0.05));
+}
+.paperuss-ai-skill-slot:empty,
+.paperuss-ai-skill-slot[hidden] {
+  display: none !important;
+}
+.paperuss-ai-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 5px 3px 8px;
+  border-radius: 9px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
+  color: var(--bf-ink, #0f172a);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
+  animation: fadeIn 0.15s ease;
+}
+.pai-skill-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  /* Ink, not raw accent: the accent alone drops under 3:1 on the tinted chip
+     for ember, blueprint, rosepine, catppuccin and amber. */
+  color: var(--bf-ink, #0f172a);
+}
+.pai-skill-chip-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-skill-chip-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pai-skill-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pai-skill-chip-x svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-skill-chip-x:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-skill-chip-x:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paperuss-ai-skill-chip {
+    animation: none;
+  }
+  .pai-skill-chip-x {
+    transition: none;
+  }
+}
+
+</style></head><body>
+<h1>A skill now attaches instead of firing</h1>
+<p class="sub">Picking a skill from the "/" palette stages it above the prompt. The composer then asks for a topic, and the next Send is what runs it. Hover the chip to see the tooltip.</p>
+<div class="row">
+ <div><span class="tag tag2">before</span><div class="card">
+   <h2>click /research → sends immediately</h2>
+   <div class="prompt" style="color:#b91c1c;">(empty — you never got to say what to research)</div>
+   <div style="font-size:10.5px;color:#64748b;padding:4px 2px 0;">Conduct an exhaustive 4-Leaf deep research dossier on: <em style="color:#b91c1c;">&lt;blank&gt;</em></div>
+ </div></div>
+ <div><span class="tag">after</span><div class="card">
+   <h2>click /research → attaches</h2>
+   <div class="paperuss-ai-skill-slot"><span class="paperuss-ai-skill-chip" data-tooltip="/research — 🔬 Autonomous 4-Leaf deep research dossier & analysis"><span class="pai-skill-chip-icon"><i class="icn">telescope</i></span><span class="pai-skill-chip-name">/research</span><button type="button" class="pai-skill-chip-x" aria-label="Detach /research">✕</button></span></div>
+   <div class="prompt">What should I research?</div>
+ </div>
+ <p class="note">Hover shows <b>/research — Autonomous 4-Leaf deep research dossier &amp; analysis</b>. The ✕ takes it back. Send anything, or press Enter on an empty prompt, and the skill goes with it.</p></div>
+</div>
+<div class="row" style="margin-top:20px">
+ <div><span class="tag">action skills</span><div class="card">
+   <h2>/tasks, /summarize, /deck</h2>
+   <div class="paperuss-ai-skill-slot"><span class="paperuss-ai-skill-chip" data-tooltip="/tasks — Extract action items & todos"><span class="pai-skill-chip-icon"><i class="icn">check-square</i></span><span class="pai-skill-chip-name">/tasks</span><button type="button" class="pai-skill-chip-x" aria-label="Detach /tasks">✕</button></span></div>
+   <div class="prompt">Add a topic, or press Enter</div>
+ </div>
+ <p class="note">These have no topic to type, so the chip waits and <b>Send</b> fires them — the same call as before, just after you decide.</p></div>
+ <div><span class="tag">workspace commands</span><div class="card">
+   <h2>/clear, /export</h2>
+   <div class="prompt" style="margin-top:0;">still immediate — there is no message to attach them to</div>
+ </div>
+ <p class="note">Clearing or exporting acts on the drawer, not on a message, so those two keep firing on click.</p></div>
+</div>
+</body></html>

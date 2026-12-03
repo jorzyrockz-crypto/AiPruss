@@ -997,8 +997,29 @@
 
   
   
-  /* ── In-Chat File Uploads & Clipboard Paste Engine (v58.204.0) ── */
-  let stagedAttachments = [];
+  /* ── In-Chat File Uploads & Clipboard Paste Engine (v58.204.0) ── */
+  let stagedAttachments = [];
+
+  /* ── Attached skill (v61.8.0) ───────────────────────────────────────────
+     Picking an action from the "/" palette used to fire it immediately, which
+     meant the user had to supply the topic afterwards — the empty case, which
+     is the one most likely to produce an answer about nothing. A picked skill
+     is now staged like a file attachment: it rides along with the next send
+     and is consumed by it. It never sits over a half-typed prompt, so it can
+     only ever answer the message that repinned it in the composer. */
+  let attachedSkill = null;
+
+  /* The palette table is declared inside the drawer factory, so it is published
+     here rather than reached across scopes: a closure that cannot see a binding
+     throws, and a swallowed throw reads as "no such skill" — which silently
+     turned every attached skill into a no-op. */
+  function findSkillCommand(cmd) {
+    const wanted = String(cmd || "").toLowerCase().trim();
+    if (!wanted) return null;
+    const list = window.__paperussSkillCommands;
+    if (!Array.isArray(list)) return null;
+    return list.find(c => String(c.cmd).toLowerCase() === wanted) || null;
+  }
 
   function formatFileSize(bytes) {
     if (bytes < 1024) return bytes + " B";
@@ -1164,6 +1185,7 @@
     renderMessages();
     wireScrollChevron();
     renderComposer();
+    if (typeof window.paperussAiDetachSkill === "function") try { window.paperussAiDetachSkill(); } catch(_) {}
     const p = document.getElementById("paperussAiPrompt");
     if (p) { p.value = ""; p.focus(); }
     notify("✓ Started fresh conversation");
@@ -6802,7 +6824,8 @@
         <span class="bf-chevron-badge" id="paperussAiChevronBadge" hidden></span>
       </button>
       <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
-        <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
+        <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
+        <div class="paperuss-ai-skill-slot" id="paperussAiSkillChip" hidden></div>
         <textarea id="paperussAiPrompt" rows="1" aria-label="Message ButterflAI" placeholder="Ask anything, or type / for actions"></textarea>
         <input type="file" id="paperussAiFileInput" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple style="display:none;" />
         <div class="paperuss-ai-compose-meta">
@@ -7122,6 +7145,7 @@
         const subject = text.replace(/^\/sticker/i, "").trim() || "cute decorative sticker";
         text = `Generate a die-cut sticker of ${subject}, cute vector illustration, crisp white sticker border outline, vibrant colors, isolated on solid white background. Output the interactive image card.`;
       } else if (text.toLowerCase().startsWith("/image")) {
+        if(attachedSkill) clearAttachedSkill();
         const promptText = text.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
         addMessage("user", "/image " + promptText);
         renderMessages();
@@ -7137,6 +7161,31 @@
       }
       const attachments = [...stagedAttachments];
       
+      // A staged skill becomes the head of the message, exactly as if it had
+      // been typed. Done after the "/cmd" branches above so those keep their
+      // tailored prompts, and before the empty-check below so picking a skill
+      // and pressing Enter is a complete request on its own.
+      // Skills that act on the note or thread (/summarize, /tasks, /deck) have no
+      // topic to type, so the send is what fires them. Same call the palette used
+      // to make on click, just no longer before the user has decided.
+      if(attachedSkill && attachedSkill.action && !String(attachedSkill.prompt || "").trim()){
+        const deferredAction = attachedSkill.action;
+        clearAttachedSkill();
+        p.value = ""; p.style.height = "";
+        p.classList.remove("is-expanded", "is-maxed");
+        stagedAttachments = []; renderStagedAttachments();
+        renderComposer();
+        if(typeof window.paperussAiAutoGrowPrompt === "function") try { window.paperussAiAutoGrowPrompt(p); } catch(_) {}
+        void runAction(deferredAction);
+        return;
+      }
+
+      const stagedSkill = attachedSkill;
+      if(stagedSkill){
+        text = takeAttachedSkillText(text);
+        if(!text && stagedSkill.action){ text = stagedSkill.cmd; }
+      }
+
       if (!text && !attachments.length) return;
       if (!text && attachments.length) {
         text = attachments[0].type.startsWith("image/") ? "Analyze this image and describe what you see." : "Analyze and summarize this document.";
@@ -7169,12 +7218,23 @@
 
     // Direct event listener on drawer for resilient delegation
     d.addEventListener("click", (e) => {
+      // Detaching a staged skill is a plain click on the chip's own button.
+      if(e.target.closest("[data-unattach-skill]")){
+        e.stopPropagation();
+        clearAttachedSkill();
+        if(pInput) pInput.focus();
+        return;
+      }
       const pill = e.target.closest("[data-pill-prompt]");
       if (pill) {
         const val = pill.dataset.pillPrompt;
         const p = document.getElementById("paperussAiPrompt");
-        if (["/schedule", "/agenda", "/timeline", "/briefing"].includes(val)) {
-          void runAction("ask", val);
+        // These pills name a skill, so they stage it and let the user add a
+        // topic. Sending here wrote the reply before they could say what it
+        // was about.
+        const pillSkill = findSkillCommand(val);
+        if (pillSkill) {
+          attachSkill(pillSkill);
         } else if (p) {
           p.value = val;
           p.focus();
@@ -7317,11 +7377,19 @@
       const starterCard = e.target.closest(".paperuss-ai-starter-card, .paperuss-ai-starter-chip");
       if(starterCard){
         const prompt = starterCard.dataset.starterPrompt;
+        const p = d.querySelector("#paperussAiPrompt");
         if(prompt){
-          const p = d.querySelector("#paperussAiPrompt");
-          if(p){
+          // A chip that names a skill stages that skill; one that is plain prose
+          // goes into the composer as text. Neither sends on its own now.
+          const first = prompt.trim().split(/\s+/)[0];
+          const skill = first.startsWith("/") ? findSkillCommand(first) : null;
+          if(skill){
+            attachSkill(skill);
+            const rest = prompt.trim().slice(first.length).trim();
+            if(rest && p){ p.value = rest; }
+          } else if(p){
             p.value = prompt;
-            submitCurrentPrompt();
+            p.focus();
           }
         }
         return;
@@ -9688,43 +9756,111 @@
       if (card) observer.observe(card);
     }
 
-    function showCommandPalette(filter=""){
-      const q=filter.toLowerCase().replace(/^\//,"");
-      const commands=[
-        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: "},
-        {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
-        {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: "},
-        {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite "},
-        {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"notebook-pen",prompt:"/chapter "},
-        {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references"},
-        {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"telescope",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: "},
-        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me "},
-        {cmd:"/align",desc:"🏛️ Branch-by-branch decision alignment (alias of /grill-me)",icon:"scale",prompt:"/align "},
-        {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"file-text",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: "},
-        {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"microscope",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: "},
-        {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"landmark",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: "},
-        {cmd:"/research:market",desc:"📈 Market intelligence, competitor matrix & pricing breakdown",icon:"trending-up",prompt:"Conduct a competitive market intelligence analysis with feature matrix on: "},
-        {cmd:"/research:tech",desc:"🛠️ Technical architecture evaluation & trade-off specification",icon:"cpu",prompt:"Conduct a technical architecture evaluation with trade-off matrix and Mermaid flowchart for: "},
-        {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize"},
-        {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"list-checks",action:"takeaways"},
-        {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items"},
-        {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan"},
-        {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules"},
-        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: "},
-        {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sticker",prompt:"Generate a die-cut sticker of: "},
-        {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: "},
-        {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: "},
-        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: "},
-        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: "},
-        {cmd:"/matrix",desc:"📊 Literature review matrix with 4-column synthesis table",icon:"table",prompt:"/matrix "},
-        {cmd:"/study",desc:"📖 Multi-Leaf academic study protocol with ### sections",icon:"book-open-check",prompt:"/study "},
-        {cmd:"/brief",desc:"📑 Executive 5-slide Foliage research presentation deck",icon:"presentation",prompt:"/brief "},
-        {cmd:"/variables",desc:"🔬 Hypothesis & variable mapper (Independent, Dependent, Moderating)",icon:"binary",prompt:"/variables "},
-        {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md"},
-        {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"monitor-play",action:"foliage_deck"},
-        {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: "},
-        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear"}
-      ].filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+    /* Stage a skill for the next message. Replacing rather than stacking: a
+       message is answered by one skill, and silently queueing two would make
+       the second unreachable. */
+    function attachSkill(skill){
+      if(!skill) return;
+      attachedSkill = { cmd: skill.cmd, icon: skill.icon, desc: skill.desc, action: skill.action || null, prompt: skill.prompt || null };
+      renderAttachedSkill();
+      if(pInput){
+        pInput.value = "";
+        pInput.placeholder = skill.placeholder || "Add a topic, or press Enter";
+        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
+        pInput.focus();
+      }
+      if(typeof notify === "function") try { notify("\u2713 " + skill.cmd + " attached \u2014 say what it should work on"); } catch(_) {}
+    }
+
+    function clearAttachedSkill(){
+      attachedSkill = null;
+      renderAttachedSkill();
+      if(pInput) pInput.placeholder = "Ask anything, or type / for actions";
+    }
+
+    /* The chip is a sibling of the file-attachment strip, in the same row of
+       composer furniture, so both kinds of "rides with the next message" read
+       the same way. */
+    function renderAttachedSkill(){
+      const host = d.querySelector("#paperussAiSkillChip");
+      if(!host) return;
+      const s2 = attachedSkill;
+      host.innerHTML = s2
+        ? `<span class="paperuss-ai-skill-chip" role="group" aria-label="${esc(s2.cmd)} attached \u2014 ${esc(s2.desc)}" data-tooltip="${esc(s2.cmd)} \u2014 ${esc(s2.desc)}">`
+          + `<span class="pai-skill-chip-icon"><i data-lucide="${esc(s2.icon)}"></i></span>`
+          + `<span class="pai-skill-chip-name">${esc(s2.cmd)}</span>`
+          + `<button type="button" class="pai-skill-chip-x" data-unattach-skill aria-label="Detach ${esc(s2.cmd)}" title="Detach ${esc(s2.cmd)}" data-tooltip="Detach ${esc(s2.cmd)}"><i data-lucide="x"></i></button>`
+          + `</span>`
+        : "";
+      host.hidden = !s2;
+      refreshIcons(host);
+    }
+
+    /* Hand the staged skill to the sender the way typing it would have: the
+       command becomes the head of the message, so every existing "/cmd topic"
+       branch (and the slash-command routing behind them) applies unchanged. */
+    window.paperussAiAttachSkill = attachSkill;
+    window.paperussAiDetachSkill = clearAttachedSkill;
+    window.paperussAiAttachedSkill = () => attachedSkill;
+
+    function takeAttachedSkillText(text){
+      if(!attachedSkill) return text;
+      const sk = attachedSkill;
+      const body = String(text || "").trim();
+      clearAttachedSkill();
+      // Three shapes in the table, each expanded the way typing it would have:
+      //   "/cmd"   → the sender's own slash routing takes over (/chapter, /matrix)
+      //   prose    → the instruction, with the typed topic as its subject
+      //   no prompt→ the command alone, for skills that act on the note itself
+      const base = String(sk.prompt || "").trim();
+      const head = base || sk.cmd;
+      return (head + (body ? " " + body : "")).trim();
+    }
+
+    /* The action table, single source of truth: the palette renders it and the
+       attached-skill chip resolves against it, so a skill can never be listed
+       in one place and routed from another. */
+    const SKILL_COMMANDS=[
+        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
+        {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.",placeholder:"Anything to focus the briefing on?"},
+        {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: ",placeholder:"What should I search the workspace for?"},
+        {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite ",placeholder:"Topic or DOI to look up"},
+        {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"notebook-pen",prompt:"/chapter ",placeholder:"What should this chapter cover?"},
+        {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references",placeholder:""},
+        {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"telescope",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: ",placeholder:"What should I research?"},
+        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me ",placeholder:"Topic to align on"},
+        {cmd:"/align",desc:"🏛️ Branch-by-branch decision alignment (alias of /grill-me)",icon:"scale",prompt:"/align ",placeholder:"Topic to align on"},
+        {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"file-text",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: ",placeholder:"Paper topic"},
+        {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"microscope",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: ",placeholder:"Study topic"},
+        {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"landmark",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: ",placeholder:"Review topic"},
+        {cmd:"/research:market",desc:"📈 Market intelligence, competitor matrix & pricing breakdown",icon:"trending-up",prompt:"Conduct a competitive market intelligence analysis with feature matrix on: ",placeholder:"Market or product to analyse"},
+        {cmd:"/research:tech",desc:"🛠️ Technical architecture evaluation & trade-off specification",icon:"cpu",prompt:"Conduct a technical architecture evaluation with trade-off matrix and Mermaid flowchart for: ",placeholder:"System to evaluate"},
+        {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize",placeholder:""},
+        {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"list-checks",action:"takeaways",placeholder:""},
+        {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items",placeholder:""},
+        {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan",placeholder:""},
+        {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules",placeholder:""},
+        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: ",placeholder:"Project to launch"},
+        {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sticker",prompt:"Generate a die-cut sticker of: ",placeholder:"Sticker subject"},
+        {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: ",placeholder:"Image subject"},
+        {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: ",placeholder:"Image subject"},
+        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: ",placeholder:"What should the diagram show?"},
+        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: ",placeholder:"Document topic"},
+        {cmd:"/matrix",desc:"📊 Literature review matrix with 4-column synthesis table",icon:"table",prompt:"/matrix ",placeholder:"Literature topic"},
+        {cmd:"/study",desc:"📖 Multi-Leaf academic study protocol with ### sections",icon:"book-open-check",prompt:"/study ",placeholder:"Study topic"},
+        {cmd:"/brief",desc:"📑 Executive 5-slide Foliage research presentation deck",icon:"presentation",prompt:"/brief ",placeholder:"Research topic"},
+        {cmd:"/variables",desc:"🔬 Hypothesis & variable mapper (Independent, Dependent, Moderating)",icon:"binary",prompt:"/variables ",placeholder:"Research topic"},
+        {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md",placeholder:""},
+        {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"monitor-play",action:"foliage_deck",placeholder:"Deck topic"},
+        {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: ",placeholder:"Rule to remember"},
+        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear",placeholder:""}
+];
+
+    window.__paperussSkillCommands = SKILL_COMMANDS;
+
+    function showCommandPalette(filter=""){
+      const q=filter.toLowerCase().replace(/^\//,"");
+      const commands=SKILL_COMMANDS.filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
       // When /brief is typed, /brief and /briefing both match. Prefer the
       // exact command so the Foliage deck prompt cannot become a daily brief.
       commands.sort((a,b)=>{
@@ -9752,16 +9888,21 @@
       </div>`).join("");
       fitCommandPalette();
       refreshIcons(popupMenu);
-      const activatePopupItem = (item) => {
-        if(!item) return;
-        const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
-        removePopupMenu();
-        pInput.value="";
-        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
-        if(act==="clear"){clearConversation();return;}
-        if(act==="export_md"){exportThreadToMarkdown();return;}
-        if(act){runAction(act);return;}
-        if(pr){pInput.value=pr;pInput.focus();return;}
+      /* Two kinds of palette entry. A skill changes what the next message does,
+         so it is staged and waits. Workspace commands (clear, export) act on the
+         drawer itself, where there is no message to attach anything to — those
+         still run immediately, which is their whole purpose. */
+      const activatePopupItem = (item) => {
+        if(!item) return;
+        const cmd=item.dataset.popupCmd,act=item.dataset.popupAction;
+        removePopupMenu();
+        pInput.value="";
+        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
+        if(act==="clear"){clearConversation();return;}
+        if(act==="export_md"){exportThreadToMarkdown();return;}
+        const skill = findSkillCommand(cmd);
+        if(skill){ attachSkill(skill); return; }
+        if(act){runAction(act);return;}
       };
       popupMenu.querySelectorAll("[data-popup-cmd]").forEach(item=>{
         item.onclick=(ev)=>{ ev.stopPropagation(); activatePopupItem(item); };
