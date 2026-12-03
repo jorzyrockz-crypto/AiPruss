@@ -1021,6 +1021,81 @@
     return list.find(c => String(c.cmd).toLowerCase() === wanted) || null;
   }
 
+  /* ── One shape for every attachment (v61.9.0) ────────────────────────────
+     A chip in the composer and a card in the transcript are the same object
+     seen twice, so both are derived from the same record: what kind of file it
+     is, the name as given, the size, and — once decoded — how much text came
+     out of it. That is what stops a PDF from being a file icon in one place and
+     forty thousand characters of decoded body in another. */
+  function attachmentKind(name, type) {
+    const t = String(type || "").toLowerCase();
+    const n = String(name || "").toLowerCase();
+    if (t.startsWith("image/")) return "image";
+    if (t === "application/pdf" || n.endsWith(".pdf")) return "pdf";
+    if (/(csv|spreadsheet|ms-excel)/.test(t) || /\.(csv|xlsx?)$/.test(n)) return "sheet";
+    if (/(json|xml|javascript|html)/.test(t) || /\.(json|js|ts|html|css|xml)$/.test(n)) return "code";
+    if (/\.(md|markdown)$/.test(n) || t === "text/markdown") return "markdown";
+    return "text";
+  }
+
+  function attachmentIcon(kind) {
+    return ({ image: "image", pdf: "file-text", sheet: "table", code: "file-code", markdown: "file-text" }[kind]) || "file-text";
+  }
+
+  function attachmentLabel(kind) {
+    return ({ image: "Image", pdf: "PDF", sheet: "Spreadsheet", code: "Code", markdown: "Markdown" }[kind]) || "Text";
+  }
+
+  /* Name the way a file manager would, so a long report title cannot push the
+     rest of the chip out of the row: keep both ends, drop the middle. */
+  function shortFileName(name, max = 34) {
+    const full = String(name || "Attachment").trim();
+    if (full.length <= max) return full;
+    const dot = full.lastIndexOf(".");
+    const ext = dot > 0 && full.length - dot <= 6 ? full.slice(dot) : "";
+    const stem = ext ? full.slice(0, dot) : full;
+    const room = Math.max(6, max - ext.length - 1);
+    return `${stem.slice(0, room).trimEnd()}…${ext}`;
+  }
+
+  function wordsIn(text) {
+    const n = String(text || "").trim().split(/\s+/).filter(Boolean).length;
+    return n;
+  }
+
+  function formatWords(n) {
+    if (!n) return "";
+    return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k words` : `${n} words`;
+  }
+
+  /* The single markup both surfaces use. `where` is "composer" or "chat" and
+     only changes the affordances: in the composer the chip can be removed, in
+     the transcript it can be read. */
+  function attachmentMarkup(a, where) {
+    const kind = a.kind || attachmentKind(a.name, a.type);
+    const removing = where === "composer";
+    const label = attachmentLabel(kind);
+    const words = formatWords(wordsIn(a.textContent));
+    const meta = a.decoding
+      ? `${label} · reading…`
+      : [label, formatFileSize(a.size), a.pages ? `${a.pages} pages` : "", words].filter(Boolean).join(" · ");
+    const thumb = a.dataUrl
+      ? `<img class="pai-att-thumb" src="${esc(a.dataUrl)}" alt="${esc(a.name)}" />`
+      : `<span class="pai-att-icon" aria-hidden="true"><i data-lucide="${attachmentIcon(kind)}"></i></span>`;
+    const title = a.dataUrl ? esc(a.name) : `${esc(a.name)} — ${esc(meta)}`;
+    const action = removing
+      ? `<button type="button" class="pai-att-action" data-remove-att="${esc(a.id)}" aria-label="Remove ${esc(a.name)}" data-tooltip="Remove ${esc(a.name)}"><i data-lucide="x"></i></button>`
+      : (a.textContent
+        ? `<button type="button" class="pai-att-action" data-att-preview="${esc(a.id)}" aria-label="Read the text decoded from ${esc(a.name)}" data-tooltip="Read decoded text"><i data-lucide="maximize-2"></i></button>`
+        : "");
+    return `<div class="pai-attachment" data-kind="${kind}" data-tooltip="${title}">`
+      + thumb
+      + `<span class="pai-att-body"><span class="pai-att-name">${esc(shortFileName(a.name))}</span>`
+      + `<span class="pai-att-meta">${esc(meta)}</span></span>`
+      + action
+      + `</div>`;
+  }
+
   function formatFileSize(bytes) {
     if (bytes < 1024) return bytes + " B";
     if (bytes < 1048576) return (bytes / 1024).toFixed(0) + " KB";
@@ -1059,22 +1134,37 @@
     });
   }
 
-  function stageFile(file) {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      notify("File too large (max 10MB)", true);
-      return;
-    }
-
-    const isImg = file.type.startsWith("image/");
+  function stageFile(file) {
+
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+
+      notify("File too large (max 10MB)", true);
+
+      return;
+
+    }
+
+
+
+    const kind = attachmentKind(file.name, file.type);
+
+    const isImg = kind === "image";
+    const isPdf = kind === "pdf";
     if (isImg) {
       compressImageFile(file)
         .then((dataUrl) => {
           stagedAttachments.push({
             id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
-            name: file.name || "Pasted Image.jpg",
-            type: file.type || "image/jpeg",
-            size: file.size,
+            name: file.name || "Pasted Image.jpg",
+
+            type: file.type || "image/jpeg",
+
+            size: file.size,
+
+            kind: "image",
+
             dataUrl: dataUrl
           });
           renderStagedAttachments();
@@ -1084,55 +1174,215 @@
           console.warn("Image attach error:", err);
           notify("Could not attach image", true);
         });
-    } else {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = String(e.target.result || "");
-        stagedAttachments.push({
-          id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
-          name: file.name || "Document.txt",
-          type: file.type || "text/plain",
-          size: file.size,
-          textContent: text.slice(0, 35000)
-        });
-        renderStagedAttachments();
-        notify(`✓ Attached document "${file.name}"`);
-      };
-      reader.readAsText(file);
+    } else if (isPdf) {
+
+      // A PDF read as text is 40k characters of binary noise, which the old
+      // readAsText path either dropped or sent as garbage. Decode it properly,
+      // and stage it immediately as "reading" so the chip exists while the
+      // pages are still being parsed.
+      const rec = {
+        id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+        name: file.name || "Document.pdf",
+        type: file.type || "application/pdf",
+        size: file.size,
+        kind: "pdf",
+        textContent: "",
+        decoding: true,
+        pages: 0
+      };
+
+      stagedAttachments.push(rec);
+
+      renderStagedAttachments();
+
+      rec._decodePromise = decodePdfFile(file).then(res => {
+
+        rec.textContent = res?.text || "";
+        rec.pages = res?.pages || 0;
+        rec.decoding = false;
+
+        renderStagedAttachments();
+
+        notify(rec.textContent ? `✓ Attached PDF "${file.name}"` : `Attached "${file.name}" — no text layer found`);
+
+      }).catch(err => {
+
+        rec.decoding = false;
+
+        renderStagedAttachments();
+
+        notify(`Could not read the text in "${file.name}"`, true);
+
+        console.warn("PDF decode error:", err);
+
+      });
+
+    } else {
+
+      const reader = new FileReader();
+
+      reader.onload = (e) => {
+
+        const text = String(e.target.result || "");
+
+        stagedAttachments.push({
+
+          id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+
+          name: file.name || "Document.txt",
+
+          type: file.type || "text/plain",
+
+          size: file.size,
+
+          kind: kind,
+
+          textContent: text.slice(0, 35000)
+
+        });
+
+        renderStagedAttachments();
+
+        notify(`✓ Attached ${attachmentLabel(kind).toLowerCase()} "${file.name}"`);
+
+      };
+
+      reader.readAsText(file);
+
     }
   }
 
+  /* Decode a PDF's real text here rather than handing the model raw bytes.
+     Loaded from the same pinned pdf.js the Herbarium viewer already uses, so
+     this adds no new dependency and fails the same way it does. Capped at 40
+     pages / 35k characters: past that a dossier is a context-window problem,
+     not an attachment. */
+  let pdfJsPromise = null;
+  function ensurePdfTextRuntime() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfJsPromise) return pdfJsPromise;
+    pdfJsPromise = import("https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.min.mjs")
+      .then(mod => {
+        try { mod.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.worker.min.mjs"; } catch(_) {}
+        return mod;
+      })
+      .catch(err => { pdfJsPromise = null; throw err; });
+    return pdfJsPromise;
+  }
+
+  async function decodePdfFile(file) {
+    const pdfjs = await ensurePdfTextRuntime();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const doc = await pdfjs.getDocument({ data: bytes }).promise;
+    const totalPages = doc.numPages || 1;
+    const pages = Math.min(totalPages, 40);
+    const out = [];
+    let chars = 0;
+    for (let i = 1; i <= pages; i++) {
+      if (chars > 35000) break;
+      try {
+        const page = await doc.getPage(i);
+        const content = await page.getTextContent();
+        let last = null, line = "";
+        const lines = [];
+        content.items.forEach(item => {
+          const str = item.str || "";
+          if (last !== null && item.transform && last && Math.abs(item.transform[5] - last[5]) > 2) {
+            lines.push(line.trim());
+            line = "";
+          }
+          line += str;
+          last = item.transform;
+        });
+        if (line.trim()) lines.push(line.trim());
+        const text = lines.filter(Boolean).join("\n");
+        if (text) { out.push(`--- Page ${i} ---\n${text}`); chars += text.length; }
+      } catch(_) {}
+    }
+    try { doc.destroy?.(); } catch(_) {}
+    const label = out.length ? `${out.length}${totalPages > pages ? ` of ${totalPages}` : ""} pages` : "";
+    return { text: out.join("\n\n").slice(0, 35000), pages: out.length, pageLabel: label };
+  }
+
+  /* The decoded text, on demand. Markdown-shaped text (notes, papers) is
+     rendered; anything data-shaped (csv, json) stays in a monospace pane where
+     its alignment still means something. */
+  function openAttachmentPreview(rec) {
+    if (!rec || !rec.textContent) return;
+    const kind = rec.kind || attachmentKind(rec.name, rec.type);
+    const prose = kind === "markdown" || kind === "pdf" || kind === "text";
+    let host = document.querySelector("#paperussAttachmentPreview");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "paperussAttachmentPreview";
+      host.className = "paperuss-att-preview";
+      host.setAttribute("role", "dialog");
+      host.setAttribute("aria-modal", "true");
+      host.setAttribute("aria-label", "Attachment text");
+      document.body.appendChild(host);
+    }
+    const words = wordsIn(rec.textContent);
+    host.innerHTML = `<div class="pai-preview-panel" role="document">`
+      + `<div class="pai-preview-head">`
+      + `<span class="pai-preview-icon"><i data-lucide="${attachmentIcon(kind)}"></i></span>`
+      + `<span class="pai-preview-title"><strong>${esc(rec.name)}</strong>`
+      + `<small>${esc([attachmentLabel(kind), rec.pages ? `${rec.pages} pages` : "", formatWords(words)].filter(Boolean).join(" · "))}</small></span>`
+      + `<button type="button" class="pai-preview-close" data-close-att-preview aria-label="Close" data-tooltip="Close"><i data-lucide="x"></i></button>`
+      + `</div>`
+      + `<div class="pai-preview-body ${prose ? "is-prose" : "is-data"}">`
+      + (prose ? formatAiMarkdown(rec.textContent) : `<pre>${esc(rec.textContent)}</pre>`)
+      + `</div>`
+      + `<div class="pai-preview-foot"><button type="button" data-copy-text="${esc(rec.textContent)}"><i data-lucide="copy"></i> Copy text</button></div>`
+      + `</div>`;
+    host.hidden = false;
+    host.classList.add("show");
+    host.dataset.attId = rec.id;
+    refreshIcons(host);
+    // This dialog lives on <body>, outside the drawer's delegated click
+    // handler, so it closes itself rather than relying on that.
+    host.onclick = (ev) => {
+      if (ev.target === host || ev.target.closest("[data-close-att-preview]")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeAttachmentPreview();
+      }
+    };
+    host.querySelector("[data-close-att-preview]")?.focus();
+  }
+
+  function closeAttachmentPreview() {
+    const host = document.querySelector("#paperussAttachmentPreview");
+    if (!host) return;
+    host.classList.remove("show");
+    host.hidden = true;
+    host.innerHTML = "";
+  }
+
   function removeStagedAttachment(id) {
     stagedAttachments = stagedAttachments.filter(a => a.id !== id);
     renderStagedAttachments();
   }
 
-  function renderStagedAttachments() {
-    const strip = document.getElementById("paperussAiStagedStrip");
-    if (!strip) return;
-    if (!stagedAttachments.length) {
-      strip.innerHTML = "";
-      return;
-    }
-
-    strip.innerHTML = stagedAttachments.map(a => {
-      const isImg = !!a.dataUrl;
-      return `<div class="paperuss-ai-staged-chip">
-        ${isImg ? `<img src="${a.dataUrl}" class="paperuss-ai-staged-thumb" alt="preview" />` : `<i data-lucide="file-text" style="color:#7c5ce6;width:13px;height:13px;"></i>`}
-        <span>${esc(a.name)} <small style="color:#64748b;">(${formatFileSize(a.size)})</small></span>
-        <button type="button" class="paperuss-ai-staged-remove" data-remove-att="${esc(a.id)}" title="Remove attachment"><i data-lucide="x"></i></button>
-      </div>`;
-    }).join("");
-
-    refreshIcons(strip);
-    strip.querySelectorAll("[data-remove-att]").forEach(b => {
-      b.onclick = (e) => {
-        e.stopPropagation();
-        removeStagedAttachment(b.dataset.removeAtt);
-      };
-    });
-  }
-
+  function renderStagedAttachments() {
+    const strip = document.getElementById("paperussAiStagedStrip");
+    if (!strip) return;
+    if (!stagedAttachments.length) {
+      strip.innerHTML = "";
+      return;
+    }
+
+    // One chip per attachment, built by the same function the transcript uses.
+    strip.innerHTML = stagedAttachments.map(a => attachmentMarkup(a, "composer")).join("");
+
+    refreshIcons(strip);
+    strip.querySelectorAll("[data-remove-att]").forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        removeStagedAttachment(b.dataset.removeAtt);
+      };
+    });
+  }
+
   /* ── Multi-Session Chat Threads & Workspace Search Engine (v58.203.0) ── */
   let currentThreadId = "thread_" + Date.now().toString(36);
 
@@ -7161,6 +7411,24 @@
       }
       const attachments = [...stagedAttachments];
       
+      // Decoding a PDF takes a moment on a long file. Sending during that window
+      // used to drop the text silently: the message went out with an empty
+      // attachment and the model answered about nothing. Wait for it instead,
+      // and say why — the message is not sent until the file is actually in it.
+      const pendingRead = attachments.filter(a => a.decoding && a._decodePromise);
+      if (pendingRead.length) {
+        // Two listeners can reach the send (the card and the button), so only
+        // announce the wait once.
+        if (!state._awaitingDecode) {
+          state._awaitingDecode = true;
+          notify("Reading the attached file…");
+        }
+        Promise.all(pendingRead.map(a => a._decodePromise))
+          .catch(() => null)
+          .then(() => { state._awaitingDecode = false; submitCurrentPrompt(); });
+        return;
+      }
+      state._awaitingDecode = false;
       // A staged skill becomes the head of the message, exactly as if it had
       // been typed. Done after the "/cmd" branches above so those keep their
       // tailored prompts, and before the empty-check below so picking a skill
@@ -7187,8 +7455,12 @@
       }
 
       if (!text && !attachments.length) return;
-      if (!text && attachments.length) {
-        text = attachments[0].type.startsWith("image/") ? "Analyze this image and describe what you see." : "Analyze and summarize this document.";
+      if (!text && attachments.length) {
+
+        // Same sentence for both shapes now; they were never really different
+        // requests, and the model has the right context either way.
+        text = "Analyze the attached " + (attachments.length === 1 ? "file" : "files") + " and summarize the key points.";
+
       }
 
       p.value = "";
@@ -7206,19 +7478,43 @@
       const imgAtt = attachments.find(a => a.dataUrl);
       const imgDataUrl = imgAtt ? imgAtt.dataUrl : null;
 
-      // Attach file text excerpts directly into prompt
-      if (attachments.some(a => a.textContent)) {
-        const docTexts = attachments.filter(a => a.textContent).map(a => `[Attached Document: ${a.name}]\n${a.textContent}`).join("\n\n");
-        text = `${text}\n\n${docTexts}`;
+      // What the transcript shows. The envelope below is machinery for the
+      // model; a bubble that repeats an attached document's whole text buries
+      // the conversation under the file.
+      const shownText = text;
+
+      // Decoded text goes to the model in one consistent envelope, whichever
+      // kind of file it came from — that is what makes the four kinds behave
+      // the same rather than each having its own fragment format.
+      if (attachments.some(a => a.textContent)) {
+
+        const docs = attachments.filter(a => a.textContent).map(a => {
+          const kind = attachmentLabel(a.kind || attachmentKind(a.name, a.type));
+          return `[Attached ${kind}: ${a.name}]\n${a.textContent}`;
+        }).join("\n\n");
+
+        text = `${text}\n\n${docs}`;
+
       }
 
-      saveCurrentThread();
-      void runAction("ask", text, { attachments, image: imgDataUrl });
+      saveCurrentThread();
+
+      void runAction("ask", text, { attachments, image: imgDataUrl, displayPrompt: shownText });
     }
 
     // Direct event listener on drawer for resilient delegation
     d.addEventListener("click", (e) => {
       // Detaching a staged skill is a plain click on the chip's own button.
+      // Reading what was decoded from an attachment. The transcript card stays
+      // one line; the text is a click away instead of in the way.
+      const previewBtn = e.target.closest("[data-att-preview]");
+      if(previewBtn){
+        const id = previewBtn.dataset.attPreview;
+        const rec = [...(state.messages || []).flatMap(mm => mm.attachments || []), ...stagedAttachments].find(a => a.id === id);
+        if(rec) openAttachmentPreview(rec);
+        return;
+      }
+
       if(e.target.closest("[data-skill-tip]")){
         // Clicking the chip is the natural way to say "I'm ready to type the
         // topic", so put the caret where that happens.
@@ -9981,6 +10277,7 @@
       pInput.addEventListener("keydown",e=>{
         const paletteOpen = !!popupMenu && popupMenu.isConnected;
         if(e.key==="Escape"){
+          if(doc.querySelector("#paperussAttachmentPreview.show")){ e.preventDefault(); closeAttachmentPreview(); return; }
           removePopupMenu();
           if(paletteOpen){ e.preventDefault(); e.stopPropagation(); }
           return;
@@ -11337,25 +11634,30 @@
         </div>
       </div>`;
       if(m.role==="user") {
-        let imgMarkup = "";
-        if (m.image) {
-          imgMarkup = `<div class="paperuss-ai-user-thumb-wrap">
-            <img src="${m.image}" alt="Uploaded screenshot" class="paperuss-ai-user-thumb" />
-          </div>`;
-        }
-        let docMarkup = "";
-        if (m.attachments && m.attachments.length) {
-          const docAtts = m.attachments.filter(a => !a.dataUrl);
-          if (docAtts.length) {
-            docMarkup = `<div class="paperuss-ai-msg-attachments">${docAtts.map(a => `
-              <div class="paperuss-ai-attached-doc">
-                <i data-lucide="file-text"></i>
-                <span>${esc(a.name)} <small>(${formatFileSize(a.size)})</small></span>
-              </div>`).join("")}</div>`;
-          }
-        }
-        return`<div class="paperuss-ai-msg user">
-          <div class="paperuss-ai-msg-body">${esc(m.text).replace(/\n/g,"<br>")}${imgMarkup}${docMarkup}</div>
+        // Every attachment is one card, built by the same function as the
+        // composer chip. The decoded body never comes through here: it is
+        // already in the message the model reads, and dumping it into the
+        // transcript buried the actual conversation under it.
+        let attMarkup = "";
+
+        if (m.attachments && m.attachments.length) {
+
+          attMarkup = `<div class="pai-attachments">${m.attachments.map(a => attachmentMarkup(a, "chat")).join("")}</div>`;
+
+        } else if (m.image) {
+
+          attMarkup = `<div class="pai-attachments">${attachmentMarkup({ id: "legacy_img", name: "Uploaded image", type: "image/jpeg", size: 0, kind: "image", dataUrl: m.image }, "chat")}</div>`;
+
+        }
+
+        const bare = esc(m.text).trim();
+
+        const body = bare ? `<span class="paperuss-ai-msg-text">${bare.replace(/\n/g,"<br>")}</span>` : "";
+
+        return`<div class="paperuss-ai-msg user">
+
+          <div class="paperuss-ai-msg-body">${body}${attMarkup}</div>
+
         </div>`;
       }
       

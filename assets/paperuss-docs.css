@@ -41948,3 +41948,279 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
     transition: none;
   }
 }
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.9.0 · ONE ATTACHMENT, ONE SHAPE
+   The composer chip and the transcript card are the same object seen twice.
+   Both are .pai-attachment: icon or thumbnail, name that truncates from the
+   middle, then one line of facts. The file type is a colour-coded icon, not a
+   word, so a long filename cannot turn the chip into a wall of text.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.pai-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pai-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(280px, 100%);
+  padding: 4px 5px 4px 6px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--bf-fg, #0f172a) 12%, var(--bf-line, #e2e8f0));
+  background: color-mix(in srgb, var(--bf-fg, #0f172a) 4%, var(--surface, #ffffff));
+  color: var(--bf-fg, #0f172a);
+  font-size: 11px;
+  line-height: 1.25;
+  user-select: none;
+}
+.pai-att-thumb {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+.pai-att-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 6px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  color: var(--bf-ink, #0f172a);
+}
+.pai-att-icon svg {
+  width: 13px;
+  height: 13px;
+}
+/* Per-kind tint, so the four kinds are told apart before the label is read. */
+.pai-attachment[data-kind="pdf"] .pai-att-icon { color: var(--bf-ink, #0f172a); }
+.pai-attachment[data-kind="sheet"] .pai-att-icon { color: var(--bf-ink, #0f172a); }
+.pai-attachment[data-kind="code"] .pai-att-icon { color: var(--bf-ink, #0f172a); }
+.pai-att-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.pai-att-name {
+  font-weight: 620;
+  max-width: 190px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pai-att-meta {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bf-fg-secondary, #475569);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pai-att-meta.is-busy {
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pai-att-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pai-att-action svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-att-action:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-att-action:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 1px;
+}
+/* In the transcript the card comes after the words, on its own line. */
+.paperuss-ai-msg.user .pai-attachments {
+  margin-top: 7px;
+}
+.paperuss-ai-msg.user .pai-attachment {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: inherit;
+}
+.paperuss-ai-msg.user .pai-att-icon {
+  background: rgba(255, 255, 255, 0.2);
+  color: inherit;
+}
+.paperuss-ai-msg.user .pai-att-meta {
+  color: inherit;
+  opacity: 0.72;
+}
+.paperuss-ai-msg.user .pai-att-action {
+  color: inherit;
+}
+.paperuss-ai-msg.user .pai-att-action:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ── Decoded-text viewer ── */
+.paperuss-att-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+}
+.paperuss-att-preview.show {
+  display: flex;
+}
+.pai-preview-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(76vh, 720px);
+  border-radius: 14px;
+  border: 1px solid var(--bf-line, #e2e8f0);
+  background: var(--surface, #ffffff);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+  animation: fadeIn 0.12s ease;
+}
+.pai-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--bf-line, #e2e8f0);
+}
+.pai-preview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 7px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  color: var(--bf-ink, #0f172a);
+}
+.pai-preview-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-preview-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.pai-preview-title strong {
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--bf-fg, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pai-preview-title small {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bf-fg-muted, #64748b);
+}
+.pai-preview-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+}
+.pai-preview-close svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-preview-close:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-preview-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--bf-fg, #0f172a);
+}
+.pai-preview-body.is-data pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: pre;
+}
+.pai-preview-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border-top: 1px solid var(--bf-line, #e2e8f0);
+}
+.pai-preview-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--bf-line, #e2e8f0);
+  background: transparent;
+  color: var(--bf-fg, #0f172a);
+  font-size: 10.5px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.pai-preview-foot button svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-preview-foot button:hover {
+  background: var(--bf-hover, rgba(0, 0, 0, 0.05));
+}
+@media (max-width: 480px) {
+  .pai-att-name { max-width: 128px; }
+  .pai-preview-panel { max-height: 84vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pai-preview-panel { animation: none; }
+  .pai-att-action { transition: none; }
+}
+/* The older two-markup split is retired; keep the rules from re-applying. */
+.paperuss-ai-staged-strip .paperuss-ai-staged-chip { display: none !important; }
