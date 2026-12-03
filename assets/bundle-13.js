@@ -3441,7 +3441,7 @@
       const h = window._paperussHerbariumAI;
       if (!h || typeof h.context !== "function") return null;
       const before = h.context();
-      if (!before) { state.pdfCoverage = null; return null; }
+      if (!before) { state.pdfCoverage = null; state.pdfDoiCensus = null; return null; }
       const budget = Math.max(4000, Number(state.settings?.contextLimit) || 40000);
       const firstPage = (state.scope === "page" && before.currentPage) ? before.currentPage : 1;
       const blank = String(before.text || "").trim().length < 200;
@@ -3472,8 +3472,17 @@
       } else {
         state.pdfCoverage = null;
       }
+      // Census the whole document, not just the visible slice: a reference
+      // list past the request budget must still be able to stop the model
+      // saying "this PDF has no DOIs". The open-time background extraction
+      // fills the text cache, so this usually scans the full text; when it
+      // cannot finish, the count is a lower bound over what was decoded.
+      try {
+        const censusSrc = String(after?.text || "").trim() || state.pdfText || "";
+        state.pdfDoiCensus = censusSrc && typeof doiCensus === "function" ? doiCensus(censusSrc) : null;
+      } catch(_) { state.pdfDoiCensus = null; }
       return state.pdfCoverage;
-    } catch(_) { state.pdfCoverage = null; return null; }
+    } catch(_) { state.pdfCoverage = null; state.pdfDoiCensus = null; return null; }
   }
 
   /* The line the model is given about its own coverage. Silent when the whole
@@ -3485,6 +3494,19 @@
     if (c.endPage >= c.totalPages) return "";
     return `[Coverage: pages ${c.startPage}-${c.endPage} of ${c.totalPages} are in this request (${c.pagesRead} pages read).`
       + ` Cite only pages in that range — do not cite a page you were not given. If the answer needs a later page, say which page range you would need.]`;
+  }
+
+  /* The companion to the coverage note: how many DOIs the FULL PDF holds,
+     counted on this device from the decoded text cache. Silent when the
+     whole document is in the request; otherwise it names what the visible
+     pages do not show, so a reference list outside the budget can never
+     be reported as "the document has no DOIs". */
+  function pdfDoiCensusNote() {
+    const c = state.pdfDoiCensus;
+    if (!c || !c.count) return "";
+    const cov = state.pdfCoverage;
+    if (cov && cov.totalPages && cov.endPage >= cov.totalPages) return "";
+    return `[DOI CENSUS: the FULL PDF contains ${c.count} DOI${c.count === 1 ? "" : "s"} (for example ${c.sample.join(", ")}), counted on this device from its decoded text. If some are not visible in this request they sit on pages outside the visible range - say they are outside the visible range, never that the document has none.]:`
   }
 
   function captureContext({preserveScope=true,silent=false}={}){
@@ -3771,6 +3793,7 @@
           scope:"page",
           currentPage:h.currentPage||1,
           pageText:trimText(h.pageText||""),
+          doiCensusNote:pdfDoiCensusNote()||undefined,
           fields:(h.fields||[]).filter(f=>f.page===h.currentPage)
         };
       }
@@ -3779,8 +3802,12 @@
         scope:"leaf",
         documentText: (() => {
           const body = trimText(state.pdfText || ctx.bodyText || h.text || "");
+          const parts = [body];
           const note = pdfCoverageNote();
-          return note ? `${body}\n\n${note}` : body;
+          if (note) parts.push(note);
+          const census = pdfDoiCensusNote();
+          if (census) parts.push(census);
+          return parts.join("\n\n");
         })(),
         fields:h.fields||[]
       };
@@ -3923,7 +3950,8 @@
       "- 🚫 ABSOLUTE PROHIBITION ON RESOURCE HALLUCINATION:\n" +
       "  * NEVER invent, hallucinate, or fabricate fake papers, authors, journal names, benchmark numbers, URLs, or DOIs.\n" +
       "  * Only cite verified, real-world peer-reviewed literature, seminal foundation papers (e.g. arXiv, IEEE, ACM, Nature, Science, PubMed, NeurIPS, ICML, CVPR), or empirical facts directly supplied in the user's document/prompt context.\n" +
-      "  * If an exact paper, benchmark metric, or specific empirical statistic is unknown or unverified, explicitly state: \"[Citation Needed: User Empirical Dataset/Archive]\" or cite the real canonical theoretical foundation. Never output fabricated DOIs.\n" +
+      "  * If an exact paper, benchmark metric, or specific empirical statistic that you would introduce is unknown or unverified, explicitly state: \"[Citation Needed: User Empirical Dataset/Archive]\" or cite the real canonical theoretical foundation. Never output fabricated DOIs.\n" +
+      "  * The placeholder above is for references you introduce, never for citations that already exist in the user's document. When asked to verify, audit or list the user's own citations, report them exactly as the document has them, including any DOI printed in the document. If a passage or the reference list is outside the visible context (see the Coverage or DOI CENSUS notes), name the range you can see and say the rest was not provided; never state or imply that the document supplies no DOIs.\n" +
       "  * In Leaf 1 Abstract: If drafting a user's original manuscript, set the DOI badge to \"DOI: [Pending Submission / Institutional Prefix]\" unless the user provided a verified DOI.\n" +
       "- Structure output strictly into a 5-Leaf Academic Dossier with distinct '### ' headings:\n" +
       "  * ### Leaf 1: Abstract & Research Thesis (include formal :::abstract{\"topic\": \"...\", \"abstract\": \"...\", \"doi\": \"...\"}::: callout box and 4-6 Keywords)\n" +

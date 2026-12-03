@@ -152,3 +152,27 @@ test("the page count sent to the model is the composed one, or nothing", () => {
   assert.match(EDITOR, /rep!==\"Herbarium\"&&rep!==\"Foliage\"/, "PDF and slide Leaves carry their own counts");
   assert.match(AI, /printPages:ctx\.printPages\|\|undefined/, "the request context must carry the pagination through");
 });
+
+// ------------------------------------------------------- reference audit ---
+// Asked to verify the DOIs of its own 35-page proposal, the assistant saw
+// roughly the first nine pages, stamped its own anti-hallucination
+// placeholder on all 63 real citations, and concluded the document supplied
+// no DOIs. The reference list on pages 27-35 holds 70 valid ones. The PDF
+// path now gets the census the text path always had, the open-time text
+// cache reaches the tail of the document, and the placeholder rule is
+// scoped to references the model itself would introduce.
+test("a citation audit reports the document's own citations, not placeholders", () => {
+  assert.match(AI, /never for citations that already exist in the user's document/);
+  assert.match(AI, /including any DOI printed in the document/);
+  assert.match(AI, /never state or imply that the document supplies no DOIs/);
+});
+
+test("the PDF path carries the same DOI census the text path has", () => {
+  assert.match(AI, /function pdfDoiCensusNote\(/);
+  assert.match(AI, /DOI CENSUS: the FULL PDF contains/);
+  assert.match(AI, /doiCensus\(censusSrc\)/, "the census must run over the decoded text, not the visible slice");
+  assert.match(AI, /const census = pdfDoiCensusNote\(\);/, "the herbarium request must carry the census note");
+  assert.match(AI, /doiCensusNote:pdfDoiCensusNote\(\)\|\|undefined/, "page scope carries it too");
+  assert.doesNotMatch(EDITOR, /pdfSmartExtractDocumentText\(20\)/, "the open-time cache must not stop at page 20");
+  assert.match(EDITOR, /pdfSmartExtractDocumentText\(400\)/, "background extraction covers the whole document");
+});
