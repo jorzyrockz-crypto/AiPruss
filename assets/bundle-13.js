@@ -1787,9 +1787,9 @@
     leaves.forEach((lf, idx) => {
       const t = String(lf.title || `Leaf ${idx + 1}`).trim();
       if (/^references$/i.test(t)) return;
-      // The body lives on documentModel.bodyHtml; lf.content is not where the
-      // editor writes. Reading the wrong field made every chapter excerpt empty
-      // and every word count zero, so the outline the model saw was titles only.
+      // The body lives on documentModel.bodyHtml; lf.content is not where the
+      // editor writes. Reading the wrong field made every chapter excerpt empty
+      // and every word count zero, so the outline the model saw was titles only.
       const html = String(lf.documentModel?.bodyHtml || lf.content || lf.body || lf.documentModel?.html || "");
       const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       const headings = [];
@@ -3354,7 +3354,17 @@
       "1. PRIMARY SOURCE (Active Document / Herbarium PDF): Ground your answers first and foremost in the currently open Leaf or Herbarium PDF. When referencing facts from the active PDF, cite: [📄 Active PDF: Page X] or [📄 Active Leaf].\n" +
       "2. SECONDARY SOURCE (Workspace Notes & Attached PDFs): If the requested information is not found in the active PDF/Leaf, search and utilize the provided workspace notes and attached PDFs context. When using information from other workspace documents, cite: [📚 Workspace Document: Document Title].\n" +
       "3. ONLINE SUPPLEMENTARY ENHANCEMENT: Supplement and enrich your answers using web search / broad external knowledge to provide deeper context, explanations, industry standards, or definitions. When providing external or supplemental insights, clearly label: [🌐 Online Supplement].\n" +
-      "Never fabricate data. Always maintain transparent source attribution across these 3 tiers.\n\n" +
+      "Never fabricate data. Always maintain transparent source attribution across these 3 tiers.\n" +
+      "CITATION DENSITY: attach a source tag once at the end of a claim cluster, not after every bullet. " +
+      "A cluster is one heading with its bullets, one paragraph, or one table. Repeating the Active Leaf tag on " +
+      "every line is noise and trains the reader to ignore the tag. Never stack two tags on one line.\n" +
+      "ANSWER SHAPE: lead with the decision, the finding or the headline, then the support. Keep the reader's " +
+      "question in view, do not restate it back at them, and prefer a short labelled list over a wall of prose when " +
+      "the content is genuinely a list.\n" +
+      "SCIENTIFIC CLAIMS: when restating a hypothesis, name it as the alternative (H1) with a direction or an " +
+      "explicit non-directional rationale. Never present the null as the hypothesis. When a construct has a " +
+      "known origin, attribute it; when a policy is described, separate what the document says from what you " +
+      "infer it implies.\n\n" +
       "RESPONSE STRUCTURE & LIST FORMATTING RULES:\n" +
       "- ALWAYS put every bullet point on its own fresh line starting with '* ' or '- '. NEVER run multiple bullet points together into a single line or paragraph.\n" +
       "- BOLD ACTION TITLES: Begin each bullet with a bold action title (e.g. '* **Attend Division Orientation:** ...').\n" +
@@ -11484,15 +11494,15 @@
     if (headerContextName) {
       if (isSelection) {
         headerContextName.innerHTML = `<span style="color:#7c5ce6;font-weight:700;">✨ ${ctx.selectedText.length} chars selected</span>`;
-      } else {
-        // Say when only part of the Leaf is being sent. The writer has to know
-        // that before trusting an answer about what the document contains.
-        const total = Number(ctx.bodyText || "").length;
-        const limit = Number(state.settings?.contextLimit) || 18000;
-        headerContextName.textContent = total > limit ? `${label} · first ${Math.round(limit * 0.7 / 1000)}k + last ${Math.round(limit * 0.3 / 1000)}k of ${Math.round(total / 1000)}k chars` : label;
-      }
-    }
-
+      } else {
+        // Say when only part of the Leaf is being sent. The writer has to know
+        // that before trusting an answer about what the document contains.
+        const total = Number(ctx.bodyText || "").length;
+        const limit = Number(state.settings?.contextLimit) || 18000;
+        headerContextName.textContent = total > limit ? `${label} · first ${Math.round(limit * 0.7 / 1000)}k + last ${Math.round(limit * 0.3 / 1000)}k of ${Math.round(total / 1000)}k chars` : label;
+      }
+    }
+
     // Provider label is owned by the drawer dropdown (refreshProviderSelect),
     // which also carries the health dot for the active provider.
     try { if(typeof refreshProviderSelect === "function") refreshProviderSelect(); } catch(_) {}

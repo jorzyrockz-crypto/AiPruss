@@ -342,3 +342,61 @@ test("evidence counts find DOIs the assistant might deny", () => {
   assert.ok(ev.years.includes("2019"));
   assert.equal(CITE.evidence("No identifiers here at all.").hasDoi, false);
 });
+
+// The system prompt is built by string concatenation. A missing "+" after a
+// rule silently turns the rest of the chain into dead expressions, so the
+// assistant loses every instruction after that point while node --check still
+// passes. This test pins both the content and the size.
+function loadActionSystem() {
+  const start = BUNDLE.indexOf("  function actionSystem(");
+  const paramsEnd = BUNDLE.indexOf(")", start);
+  const braceStart = BUNDLE.indexOf("{", paramsEnd);
+  let depth = 0;
+  let end = -1;
+  for (let k = braceStart; k < BUNDLE.length; k++) {
+    if (BUNDLE[k] === "{") depth++;
+    else if (BUNDLE[k] === "}") { depth--; if (!depth) { end = k + 1; break; } }
+  }
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(BUNDLE.slice(start, end).replace(/\r/g, "") + ";this.F=actionSystem;", ctx);
+  return ctx.F;
+}
+
+const actionSystem = loadActionSystem();
+const PROMPT = actionSystem("text", {});
+
+test("the whole system prompt survives concatenation", () => {
+  // A broken chain collapsed this to ~1.7k; the real prompt is far larger.
+  assert.ok(PROMPT.length > 12000, `system prompt is only ${PROMPT.length} chars — a "+" is probably missing`);
+  for (const section of [
+    "TIERED SOURCE OF TRUTH",
+    "CITATION DENSITY",
+    "ANSWER SHAPE",
+    "SCIENTIFIC CLAIMS",
+    "RESPONSE STRUCTURE & LIST FORMATTING RULES",
+    "BOLD ACTION TITLES",
+    "CONTEXT HONESTY",
+    "Always format responses with clean, structured markdown"
+  ]) {
+    assert.ok(PROMPT.includes(section), `missing section: ${section}`);
+  }
+});
+
+test("citation density is limited to one tag per claim cluster", () => {
+  assert.match(PROMPT, /once at the end of a claim cluster, not after every bullet/);
+  assert.match(PROMPT, /Never stack two tags on one line/);
+});
+
+test("the prompt forbids presenting the null as the hypothesis", () => {
+  assert.match(PROMPT, /name it as the alternative \(H1\)/);
+  assert.match(PROMPT, /Never present the null as the hypothesis/);
+  // Policy text and inference must be separated.
+  assert.match(PROMPT, /separate what the document says from what you/);
+});
+
+test("no stray escape sequences leak into the prompt text", () => {
+  assert.doesNotMatch(PROMPT, /\\U0001F/, "\\U is not a JavaScript escape; use \\u");
+  assert.doesNotMatch(PROMPT, /undefined/);
+  assert.doesNotMatch(PROMPT, /\[object Object\]/);
+});
