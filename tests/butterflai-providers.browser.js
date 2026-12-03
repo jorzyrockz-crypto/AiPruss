@@ -7,6 +7,15 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 
+// Never include a credential value in assertion failure output.
+function assertCredential(actual, expected, message = "credential mismatch (values withheld)") {
+  assert.ok(actual === expected, message);
+}
+
+function assertStatus(actual, pattern) {
+  assert.ok(pattern.test(actual), "unexpected connection status (value withheld)");
+}
+
 const url = process.env.PAPERUSS_E2E_URL || "http://127.0.0.1:8000/PapeRuss-v60.1.0-tablet-edition.html";
 const executablePath = process.env.PAPERUSS_CHROMIUM_EXECUTABLE || undefined;
 
@@ -80,41 +89,41 @@ async function main() {
     await page.waitForFunction(() => window._paperussAI && window._paperussSurfaceBridges);
     await page.waitForTimeout(1000);
     assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "groq");
-    assert.match(await page.evaluate(() => localStorage.getItem("paperuss.ai.settings.v1")), /old-example-key/);
+    assert.ok((await page.evaluate(() => localStorage.getItem("paperuss.ai.settings.v1"))).includes("old-example-key"), "legacy key missing from storage (value withheld)");
 
     await openSettings();
     for (const id of ["ovhcloud", "requesty", "cohere"]) assert.equal(await page.locator(`[data-provider="${id}"]`).isVisible(), true);
-    assert.match(await page.locator(".paperuss-ai-provider-note").last().innerText(), /older saved key is retained/i);
-    assert.equal(await field("token").inputValue(), "old-example-key");
-    assert.match(await testConnection(), /OK \(Groq\)/);
-    assert.equal(calls.at(-1).headers.authorization, "Bearer old-example-key");
+    assert.match(await page.locator("[data-provider-note]").innerText(), /keys you paste stay.*session storage/i);
+    assertCredential(await field("token").inputValue(), "old-example-key");
+    assertStatus(await testConnection(), /OK \(Groq\)/);
+    assertCredential(calls.at(-1).headers.authorization, "Bearer old-example-key");
     // Cancel must not erase the preserved key.
     await field("token").fill("");
     await cancel();
     await openSettings();
-    assert.equal(await field("token").inputValue(), "old-example-key");
+    assertCredential(await field("token").inputValue(), "old-example-key");
     await field("token").fill("");
     await save();
     assert.equal(await page.evaluate(() => "apiKey" in JSON.parse(localStorage.getItem("paperuss.ai.settings.v1"))), false);
 
     // The owner-approved keys are restored without exposing their values in test output.
     await openSettings();
-    assert.equal(await field("token").inputValue(), "");
+    assertCredential(await field("token").inputValue(), "");
     assert.match(await page.locator("[data-provider-note]").innerText(), /included key/i);
-    assert.match(await testConnection(), /OK \(Groq\)/);
+    assertStatus(await testConnection(), /OK \(Groq\)/);
     const groqAuth = calls.at(-1).headers.authorization;
     assert.ok(groqAuth && groqAuth.startsWith("Bearer ") && groqAuth !== "Bearer old-example-key", "Groq included key missing");
     await field("endpoint").fill("https://untrusted.example/v1/chat/completions");
     const beforeUntrusted = calls.length;
-    assert.match(await testConnection(), /API key/);
+    assertStatus(await testConnection(), /API key/);
     assert.equal(calls.length, beforeUntrusted, "included key must not be sent to a different host");
     await field("endpoint").fill("https://api.groq.com/openai/v1/chat/completions");
     await choose("gemini");
-    assert.match(await testConnection(), /OK \(Google Gemini\)/);
+    assertStatus(await testConnection(), /OK \(Google Gemini\)/);
     const googleKey = calls.at(-1).headers["x-goog-api-key"];
     assert.ok(googleKey && googleKey.length > 20, "Gemini included key missing");
     await choose("openrouter");
-    assert.match(await testConnection(), /OK \(OpenRouter\)/);
+    assertStatus(await testConnection(), /OK \(OpenRouter\)/);
     const routerAuth = calls.at(-1).headers.authorization;
     assert.ok(routerAuth && routerAuth.startsWith("Bearer ") && routerAuth !== groqAuth, "provider keys must remain separate");
     await cancel();
@@ -125,63 +134,63 @@ async function main() {
     assert.equal(await field("model").inputValue(), "Olala-v1.0-mini-7A1B");
     assert.equal(await field("token").isVisible(), false);
     assert.equal(await field("allowFreeFallback").isChecked(), false);
-    assert.match(await page.locator("[data-provider-note]").innerText(), /2 requests\/minute/);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /2 requests per minute/i);
     await choose("compatible");
     assert.equal(await field("endpoint").isVisible(), true);
     assert.equal(await field("endpoint").inputValue(), "");
     await choose("requesty");
-    assert.match(await page.locator("[data-provider-note]").innerText(), /200 free-model requests\/day/);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /public test key.*official Requesty HTTPS endpoint/i);
     await field("token").fill("discard-requesty-key");
     await field("model").fill("discard-model");
     await choose("cohere");
     await field("token").fill("discard-cohere-key");
     await choose("requesty");
-    assert.equal(await field("token").inputValue(), "discard-requesty-key");
+    assertCredential(await field("token").inputValue(), "discard-requesty-key");
     assert.equal(await field("model").inputValue(), "discard-model");
     await cancel();
     assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "groq");
     const cancelledTokens = await page.evaluate(() => JSON.parse(sessionStorage.getItem("paperuss.ai.sessionKeys.v1") || "{}"));
-    assert.equal(cancelledTokens.requesty, undefined);
-    assert.equal(cancelledTokens.cohere, undefined);
+    assertCredential(cancelledTokens.requesty, undefined);
+    assertCredential(cancelledTokens.cohere, undefined);
 
     await openSettings();
     await choose("requesty");
-    assert.equal(await field("token").inputValue(), "");
+    assertCredential(await field("token").inputValue(), "");
     await field("token").fill("requesty-test-key");
     await field("endpoint").fill("https://router.requesty.ai/v1/chat/completions?region=global");
     await field("model").fill("nvidia/nemotron-3-super-120b-a12b");
     await choose("cohere");
-    assert.match(await page.locator("[data-provider-note]").innerText(), /1,000 calls\/month.*not for production/);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /capped monthly.*not for production/i);
     await field("token").fill("cohere-test-key");
     await choose("requesty");
-    assert.equal(await field("token").inputValue(), "requesty-test-key");
+    assertCredential(await field("token").inputValue(), "requesty-test-key");
     assert.equal(await field("model").inputValue(), "nvidia/nemotron-3-super-120b-a12b");
     await save();
     assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "requesty");
     const storage = await page.evaluate(() => ({ local: localStorage.getItem("paperuss.ai.settings.v1"), session: sessionStorage.getItem("paperuss.ai.sessionKeys.v1") }));
-    assert.doesNotMatch(storage.local, /requesty-test-key|cohere-test-key/);
-    assert.equal(JSON.parse(storage.session).requesty, "requesty-test-key");
-    assert.equal(JSON.parse(storage.session).cohere, "cohere-test-key");
+    assert.ok(!/requesty-test-key|cohere-test-key/.test(storage.local), "personal keys must not be saved to local storage");
+    assertCredential(JSON.parse(storage.session).requesty, "requesty-test-key");
+    assertCredential(JSON.parse(storage.session).cohere, "cohere-test-key");
 
     await page.reload({ waitUntil: "load" });
     await page.waitForFunction(() => window._paperussAI && window._paperussSurfaceBridges);
     await openSettings();
-    assert.equal(await field("token").inputValue(), "requesty-test-key");
+    assertCredential(await field("token").inputValue(), "requesty-test-key");
     assert.equal(await field("model").inputValue(), "nvidia/nemotron-3-super-120b-a12b");
-    assert.match(await testConnection(), /OK \(Requesty\)/);
+    assertStatus(await testConnection(), /OK \(Requesty\)/);
     let last = calls.at(-1);
     assert.equal(last.url, "https://router.requesty.ai/v1/chat/completions?region=global");
-    assert.equal(last.headers.authorization, "Bearer requesty-test-key");
+    assertCredential(last.headers.authorization, "Bearer requesty-test-key");
     assert.equal(last.body.model, "nvidia/nemotron-3-super-120b-a12b");
     assert.equal(last.body.messages[0].content, "You are ButterflAI. Respond briefly.");
     assert.match(last.body.messages.at(-1).content, /PapeRuss AI connected/);
 
     // Testing a draft provider neither changes the active provider nor uses fallback.
     await choose("cohere");
-    assert.equal(await field("token").inputValue(), "cohere-test-key");
-    assert.match(await testConnection(), /OK \(Cohere\)/);
+    assertCredential(await field("token").inputValue(), "cohere-test-key");
+    assertStatus(await testConnection(), /OK \(Cohere\)/);
     last = calls.at(-1);
-    assert.equal(last.headers.authorization, "Bearer cohere-test-key");
+    assertCredential(last.headers.authorization, "Bearer cohere-test-key");
     assert.equal(last.body.messages[0].role, "developer");
     assert.equal("store" in last.body, false);
     assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "requesty");
@@ -197,7 +206,7 @@ async function main() {
     await Promise.race([chatStarted, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error("held chat did not start")), 15000); timer.unref?.(); })]);
     await openSettings();
     await choose("cohere");
-    assert.match(await testConnection(), /OK \(Cohere\)/);
+    assertStatus(await testConnection(), /OK \(Cohere\)/);
     assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "requesty");
     assert.equal(await page.evaluate(() => window._paperussAI.state.busy), true);
     await cancel();
@@ -211,7 +220,7 @@ async function main() {
     await page.waitForFunction(() => !window._paperussAI.state.busy);
     assert.match(await page.locator("#paperussAiMessages").textContent(), /Streamed provider answer/);
     assert.equal(await page.locator(".paperuss-ai-msg.assistant .paperuss-ai-provider-badge").last().textContent(), "via Requesty");
-    assert.equal(calls.at(-1).headers.authorization, "Bearer requesty-test-key");
+    assertCredential(calls.at(-1).headers.authorization, "Bearer requesty-test-key");
     assert.equal(calls.at(-1).body.stream, true);
     assert.match(await page.locator("#paperussAiModelPill").textContent(), /Requesty/);
 
@@ -221,7 +230,7 @@ async function main() {
     await page.locator(".paperuss-ai-privacy > summary", { hasText: "Advanced & Privacy" }).click();
     await field("allowFreeFallback").check();
     const beforeTest = calls.length;
-    assert.match(await testConnection(), /Could not connect.*429/);
+    assertStatus(await testConnection(), /Could not connect.*429/);
     assert.equal(calls.length, beforeTest + 1);
     assert.match(calls.at(-1).url, /router\.requesty\.ai/);
     await save();
@@ -229,9 +238,9 @@ async function main() {
     await page.evaluate(() => window._paperussAI.run("A second generic prompt"));
     await page.waitForFunction(() => !window._paperussAI.state.busy);
     assert.equal(calls.length, beforeChat + 2);
-    assert.equal(calls[beforeChat].headers.authorization, "Bearer requesty-test-key");
+    assertCredential(calls[beforeChat].headers.authorization, "Bearer requesty-test-key");
     assert.match(calls[beforeChat + 1].url, /oai\.endpoints\.kepler\.ai\.cloud\.ovh\.net/);
-    assert.equal(calls[beforeChat + 1].headers.authorization, undefined);
+    assertCredential(calls[beforeChat + 1].headers.authorization, undefined);
     assert.equal(calls[beforeChat + 1].body.model, "Olala-v1.0-mini-7A1B");
     assert.match(await page.locator("#paperussAiMessages").textContent(), /Anonymous fallback answer/);
     assert.equal(await page.locator(".paperuss-ai-msg.assistant .paperuss-ai-provider-badge").last().textContent(), "via OVHcloud");
@@ -239,8 +248,8 @@ async function main() {
     await openSettings();
     await choose("ovhcloud");
     assert.equal(await field("token").isVisible(), false);
-    assert.match(await testConnection(), /OK \(OVHcloud\)/);
-    assert.equal(calls.at(-1).headers.authorization, undefined);
+    assertStatus(await testConnection(), /OK \(OVHcloud\)/);
+    assertCredential(calls.at(-1).headers.authorization, undefined);
     await save();
     assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "ovhcloud");
 
@@ -250,13 +259,16 @@ async function main() {
     await field("token").fill("");
     await save();
     const tokens = await page.evaluate(() => JSON.parse(sessionStorage.getItem("paperuss.ai.sessionKeys.v1")));
-    assert.equal(tokens.requesty, undefined);
-    assert.equal(tokens.cohere, "cohere-test-key");
+    assertCredential(tokens.requesty, undefined);
+    assertCredential(tokens.cohere, "cohere-test-key");
+    failRequesty = false;
     const count = calls.length;
     await openSettings();
-    assert.equal(await field("token").inputValue(), "");
-    assert.match(await testConnection(), /API key/);
-    assert.equal(calls.length, count);
+    assertCredential(await field("token").inputValue(), "");
+    assertStatus(await testConnection(), /OK \(Requesty\)/);
+    assert.equal(calls.length, count + 1);
+    assert.ok(calls.at(-1).headers.authorization?.startsWith("Bearer ") &&
+      calls.at(-1).headers.authorization !== "Bearer requesty-test-key", "clearing the personal key should restore the included Requesty key");
     await cancel();
 
     // The expanded provider list must remain usable on a phone-sized viewport.
@@ -288,22 +300,22 @@ async function main() {
     await choose("requesty");
     assert.equal(await page.locator("[data-assign-legacy-key]").isVisible(), true);
     await page.locator("[data-assign-legacy-key]").click();
-    assert.equal(await field("token").inputValue(), "ambiguous-example-key");
+    assertCredential(await field("token").inputValue(), "ambiguous-example-key");
     await cancel();
     let oldSettings = await page.evaluate(() => JSON.parse(localStorage.getItem("paperuss.ai.settings.v1")));
-    assert.equal(oldSettings.apiKey, "ambiguous-example-key");
+    assertCredential(oldSettings.apiKey, "ambiguous-example-key");
     assert.equal(oldSettings.legacyApiKeyProvider, undefined);
     await openSettings();
     await choose("requesty");
     await page.locator("[data-assign-legacy-key]").click();
     await save();
     oldSettings = await page.evaluate(() => JSON.parse(localStorage.getItem("paperuss.ai.settings.v1")));
-    assert.equal(oldSettings.apiKey, "ambiguous-example-key");
+    assertCredential(oldSettings.apiKey, "ambiguous-example-key");
     assert.equal(oldSettings.legacyApiKeyProvider, "requesty");
     failRequesty = false;
     await openSettings();
-    assert.match(await testConnection(), /OK \(Requesty\)/);
-    assert.equal(calls.at(-1).headers.authorization, "Bearer ambiguous-example-key");
+    assertStatus(await testConnection(), /OK \(Requesty\)/);
+    assertCredential(calls.at(-1).headers.authorization, "Bearer ambiguous-example-key");
     await cancel();
 
     // The upstream offline briefing and scroll chevron must keep working with
@@ -340,7 +352,7 @@ async function main() {
     assert.equal(await page.locator("[data-bf-digest], .bf-msg-collapsed").count(), 0);
     assert.equal(calls.length, beforeDemo);
 
-    assert.deepEqual(errors, []);
+    assert.equal(errors.length, 0, "unexpected page error(s); messages withheld");
     console.log(`ButterflAI provider UI: passed (${calls.length} mocked POSTs, desktop and phone)`);
   } finally {
     releaseChat();
