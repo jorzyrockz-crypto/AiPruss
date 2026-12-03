@@ -2671,8 +2671,33 @@
     activeGutterBlock: null
   };
   var pwaState = {
-    deferredInstallPrompt: null
+    deferredInstallPrompt: null,
+    installed: false,
+    updateReady: false,
+    registration: null,
+    registrationPending: false,
+    lastUpdateCheck: 0,
+    setupWarningShown: false,
+    watchedWorkers: new WeakSet()
   };
+  // Listen as soon as the bundle executes, before storage hydration and UI boot.
+  // Otherwise a browser's one-shot install event can be missed during startup.
+  if (typeof window !== "undefined") {
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      pwaState.deferredInstallPrompt = event;
+      updatePwaControls();
+    });
+    window.addEventListener("appinstalled", () => {
+      pwaState.deferredInstallPrompt = null;
+      pwaState.installed = true;
+      updatePwaControls();
+      toast("AiPruss installed successfully!");
+    });
+    const standaloneMode = window.matchMedia?.("(display-mode: standalone)");
+    if (standaloneMode?.addEventListener) standaloneMode.addEventListener("change", updatePwaControls);
+    else standaloneMode?.addListener?.(updatePwaControls);
+  }
   var eventNotifTimers = /* @__PURE__ */ new Map();
 
   // src/js/components/Header.js
@@ -2886,7 +2911,7 @@
 
           <button class="profile-menu-item" id="installBtn">
             <i data-lucide="download" class="w-4 h-4"></i>
-            <span>Install PapeRuss App</span>
+            <span>Install AiPruss</span>
           </button>
         </div>
       </div>
@@ -12683,31 +12708,14 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
             }
           } catch(e) { console.warn("Reset primary storage:", e); }
 
-          // 3. Unregister all active Service Workers
-          try {
-            if ("serviceWorker" in navigator) {
-              const registrations = await navigator.serviceWorker.getRegistrations();
-              for (const registration of registrations) {
-                await registration.unregister();
-              }
-            }
-          } catch(e) { console.warn("Reset service workers:", e); }
+          // Keep the data-free app shell and workers intact so reset can reload
+          // offline and does not unregister other applications' workers.
 
-          // 4. Clear all browser CacheStorage
-          try {
-            if ("caches" in window) {
-              const cacheKeys = await caches.keys();
-              for (const key of cacheKeys) {
-                await caches.delete(key);
-              }
-            }
-          } catch(e) { console.warn("Reset cache storage:", e); }
-
-          // 5. Clear all browser storage
+          // 3. Clear browser storage
           try { localStorage.clear(); } catch(e) {}
           try { sessionStorage.clear(); } catch(e) {}
 
-          // 6. Clean window reload / refresh
+          // 4. Clean window reload / refresh
           setTimeout(() => {
             try {
               window.location.href = window.location.pathname + (window.location.search || "");
@@ -21835,17 +21843,17 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   }
   function configurePwaInstall() {
     registerOfflineServiceWorker();
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      pwaState.deferredInstallPrompt = e;
-      const installBtn = document.getElementById("installBtn");
-      if (installBtn) installBtn.style.display = "inline-flex";
+    updatePwaControls();
+    window.addEventListener("online", () => checkForPwaUpdate(true));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkForPwaUpdate(false);
     });
-    window.addEventListener("appinstalled", () => {
-      pwaState.deferredInstallPrompt = null;
-      const installBtn = document.getElementById("installBtn");
-      if (installBtn) installBtn.style.display = "none";
-      toast("PapeRuss v3 installed successfully!");
+    if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (pwaState.updateReady && !pwaState.registration?.waiting) {
+        pwaState.updateReady = false;
+        updatePwaControls();
+      }
+      // Never reload an open editor here.
     });
     window.addEventListener("beforeprint", () => {
       try {
@@ -21877,36 +21885,101 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       if (sheet) sheet.replaceChildren();
     });
   }
-  function installPwa() {
-    if (!pwaState.deferredInstallPrompt) {
-      toast("App already installed or not supported");
-      return;
-    }
-    pwaState.deferredInstallPrompt.prompt();
-    pwaState.deferredInstallPrompt.userChoice.then((choice) => {
-      if (choice.outcome === "accepted") {
-        toast("Installing PapeRuss v3\u2026");
-      }
-      pwaState.deferredInstallPrompt = null;
+  function pwaIsStandalone() {
+    return !!(pwaState.installed || navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches);
+  }
+  function updatePwaControls() {
+    const installed = pwaIsStandalone();
+    ["installBtn", "menuInstallBtn"].forEach((id) => {
+      const button = document.getElementById(id);
+      if (button) button.style.display = installed ? "none" : "";
     });
+    const updateButton = document.getElementById("menuPwaUpdateBtn");
+    if (updateButton) updateButton.style.display = pwaState.updateReady ? "" : "none";
+  }
+  function showPwaInstallHelp() {
+    const isAppleMobile = /iPad|iPhone|iPod/i.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    let message;
+    if (!window.isSecureContext || !/^https?:$/.test(location.protocol)) {
+      message = "To install AiPruss, open it over HTTPS (or localhost for development).";
+    } else if (isAppleMobile) {
+      message = "On iPhone or iPad, open AiPruss in Safari, tap Share, then Add to Home Screen.";
+    } else {
+      message = "Use your browser's Install app or Add to Home Screen menu. In Safari on Mac, use File → Add to Dock.";
+    }
+    toast(message, null, { force: true, duration: 14000 });
+  }
+  async function installPwa() {
+    if (pwaIsStandalone()) return;
+    const prompt = pwaState.deferredInstallPrompt;
+    if (!prompt) { showPwaInstallHelp(); return; }
+    // prompt() must be called directly from the user's click and is one-shot.
+    pwaState.deferredInstallPrompt = null;
+    try {
+      await prompt.prompt();
+      const choice = await prompt.userChoice;
+      if (choice?.outcome === "accepted") toast("Installing AiPruss…");
+    } catch (error) {
+      console.info("AiPruss install prompt was unavailable", error);
+      showPwaInstallHelp();
+    }
+  }
+  function showPwaUpdateReady() {
+    if (pwaState.updateReady) return;
+    pwaState.updateReady = true;
+    updatePwaControls();
+    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.", null,
+      { force: true, duration: 15000 });
+  }
+  function pwaOfflineSetupWarning() {
+    if (pwaState.setupWarningShown) return;
+    pwaState.setupWarningShown = true;
+    toast("Offline setup could not finish. Reconnect and reopen AiPruss to try again.", null,
+      { tone: "warning", force: true, duration: 12000 });
+  }
+  function watchPwaWorker(registration, worker) {
+    if (!worker || pwaState.watchedWorkers.has(worker)) return;
+    pwaState.watchedWorkers.add(worker);
+    const onStateChange = () => {
+      if (worker.state === "installed" && registration.active) showPwaUpdateReady();
+      if (worker.state === "redundant" && !registration.active) pwaOfflineSetupWarning();
+    };
+    worker.addEventListener("statechange", onStateChange);
+    onStateChange();
   }
-  // PapeRuss offline hotfix — register a service worker so the app can be served
-  // and installed offline. Best-effort: requires an http(s) origin and a sibling
-  // paperuss-sw.js (service workers must be a separate, fetchable script). On
-  // file:// or unsupported contexts this silently no-ops so the single-file
-  // app still opens normally.
   function registerOfflineServiceWorker() {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext || !/^https?:$/.test(location.protocol) || pwaState.registrationPending) return;
+    pwaState.registrationPending = true;
     try {
-      if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-      const proto = location.protocol;
-      if (proto !== "http:" && proto !== "https:") {
-        console.info("PapeRuss: offline service worker needs an http(s) origin (skipped on " + proto + ").");
-        return;
-      }
-      navigator.serviceWorker.register("paperuss-sw.js").then(() => {
-        console.info("PapeRuss: offline service worker registered.");
-      }).catch((e) => console.warn("PapeRuss: service worker registration failed", e));
-    } catch (e) { console.warn("PapeRuss: service worker setup skipped", e); }
+      const workerUrl = new URL("paperuss-sw.js", document.baseURI);
+      // Only the real app entry is controlled, not unrelated pages on this origin.
+      const scope = new URL("PapeRuss-v60.1.0-tablet-edition.html", workerUrl).href;
+      navigator.serviceWorker.register(workerUrl.href, { scope, updateViaCache: "none" }).then((registration) => {
+        if (pwaState.registration !== registration) {
+          pwaState.registration = registration;
+          registration.addEventListener("updatefound", () => watchPwaWorker(registration, registration.installing));
+        }
+        pwaState.lastUpdateCheck = Date.now();
+        watchPwaWorker(registration, registration.installing);
+        if (registration.waiting && registration.active) showPwaUpdateReady();
+      }).catch((error) => {
+        console.warn("AiPruss: offline service worker registration failed", error);
+        pwaOfflineSetupWarning();
+      }).finally(() => { pwaState.registrationPending = false; });
+    } catch (error) {
+      // A denied or unsupported registration must not prevent print setup.
+      pwaState.registrationPending = false;
+      console.warn("AiPruss: offline service worker setup skipped", error);
+      pwaOfflineSetupWarning();
+    }
+  }
+  function checkForPwaUpdate(force) {
+    const registration = pwaState.registration;
+    if (!registration?.active) { registerOfflineServiceWorker(); return; }
+    if (!force && Date.now() - pwaState.lastUpdateCheck < 60000) return;
+    pwaState.lastUpdateCheck = Date.now();
+    registration.update().catch((error) => console.info("AiPruss: update check deferred", error));
   }
   function activeNoteForAction() {
     return notes2.find((n) => n.id === state2.currentId);
@@ -31820,8 +31893,9 @@ ${bodyText}
       panel = document.createElement("div");
       panel.id = "profilePanel";
       panel.className = "profile-panel";
-      const wrap = document.getElementById("profileMenuWrap");
-      if (wrap) wrap.appendChild(panel);
+      // Mount outside the header's layout containment/backdrop filter. Fixed
+      // mobile sheets otherwise anchor to the short header and appear offscreen.
+      document.body.appendChild(panel);
     }
     panel.innerHTML = `
     <div class="profile-panel-head">
@@ -31844,6 +31918,8 @@ ${bodyText}
       </div>
       <button class="profile-menu-item" id="menuSyncBtn"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Sync Now</button>
       <button class="profile-menu-item" id="menuSettingsBtn"><i data-lucide="settings" class="w-4 h-4"></i> Settings</button>
+      <button class="profile-menu-item" id="menuInstallBtn" type="button"><i data-lucide="download" class="w-4 h-4"></i> Install AiPruss</button>
+      <button class="profile-menu-item" id="menuPwaUpdateBtn" type="button" style="display:none"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Update available</button>
       <div class="hl-divider" style="margin:6px 0"></div>
       <button class="profile-menu-item ${currentSession.isGuest ? "" : "danger"}" id="menuAuthBtn">
         <i data-lucide="${currentSession.isGuest ? "log-in" : "log-out"}" class="w-4 h-4"></i>
@@ -31851,6 +31927,15 @@ ${bodyText}
       </button>
     </div>
   `;
+    updatePwaControls();
+    const menuInstall = panel.querySelector("#menuInstallBtn");
+    if (menuInstall) menuInstall.onclick = () => { panel.classList.remove("show"); installPwa(); };
+    const menuPwaUpdate = panel.querySelector("#menuPwaUpdateBtn");
+    if (menuPwaUpdate) menuPwaUpdate.onclick = () => {
+      panel.classList.remove("show");
+      toast("Save your work, then close all AiPruss tabs and reopen to use the update.", null,
+        { force: true, duration: 15000 });
+    };
     const menuSync = panel.querySelector("#menuSyncBtn");
     if (menuSync) menuSync.onclick = () => syncNow();
     const menuSettings = panel.querySelector("#menuSettingsBtn");
@@ -31919,7 +32004,7 @@ ${bodyText}
       };
     }
     document.addEventListener("click", (e) => {
-      if (!e.target.closest("#profileMenuWrap")) {
+      if (!e.target.closest("#profileMenuWrap") && !e.target.closest("#profilePanel")) {
         const panel = document.getElementById("profilePanel");
         if (panel) panel.classList.remove("show");
       }
