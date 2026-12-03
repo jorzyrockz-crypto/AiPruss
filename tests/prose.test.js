@@ -400,3 +400,55 @@ test("no stray escape sequences leak into the prompt text", () => {
   assert.doesNotMatch(PROMPT, /undefined/);
   assert.doesNotMatch(PROMPT, /\[object Object\]/);
 });
+
+test("the prompt forbids grading a document and bans LaTeX", () => {
+  assert.match(PROMPT, /NO GLOWING REVIEWS/);
+  assert.match(PROMPT, /do not grade, score or rate a document/);
+  assert.match(PROMPT, /never predict what a committee/);
+  assert.match(PROMPT, /bulletproof, seamless/);
+  // The app has no maths renderer, so mathtext would reach the reader raw.
+  assert.match(PROMPT, /PLAIN TEXT NOTATION/);
+  assert.match(PROMPT, /no LaTeX and no mathtext/);
+});
+
+// A critique that returns "Highly Robust, grade A" while missing that the
+// hypothesis is stated as the null is worse than no critique. The action now
+// carries an ordered checklist of the defects that actually matter.
+function loadCritiquePrompt() {
+  const i = BUNDLE.indexOf("critique:{label:");
+  assert.ok(i > 0, "critique action not found");
+  const end = BUNDLE.indexOf("},", BUNDLE.indexOf("prompt:", i)) + 2;
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext("this.C=({" + BUNDLE.slice(i, end).replace(/\r/g, "") + "}).critique;", ctx);
+  return ctx.C.prompt;
+}
+
+const CRITIQUE = loadCritiquePrompt();
+
+test("the critique checks for the defects that matter, not for generalities", () => {
+  for (const check of [
+    "STATED NULL",
+    "UNSOURCED MEASURE",
+    "INFERENCE AS POLICY",
+    "OVERLAPPING CONSTRUCTS",
+    "UNJUSTIFIED SAMPLING",
+    "UNTESTED VARIABLE",
+    "UNMEASURABLE OUTPUT"
+  ]) {
+    assert.match(CRITIQUE, new RegExp(check), `missing check: ${check}`);
+  }
+});
+
+test("the critique is ordered, ranked and allowed to find nothing", () => {
+  assert.match(CRITIQUE, /in order and report only what you actually find/);
+  assert.match(CRITIQUE, /ranked by damage if left unfixed/);
+  assert.match(CRITIQUE, /say so plainly rather than inventing a weakness/);
+  // It must forbid grading outright. The word appears only in that prohibition.
+  assert.match(CRITIQUE, /Do not grade the work/);
+  assert.doesNotMatch(CRITIQUE, /Grade Estimate|Academic Grade|High Pass/i, "a review must never predict a mark");
+});
+
+test("the critique prompt is substantial, not a one-line instruction", () => {
+  assert.ok(CRITIQUE.length > 900, `critique prompt is only ${CRITIQUE.length} chars`);
+});
