@@ -84,7 +84,7 @@ async function main() {
 
     await openSettings();
     for (const id of ["ovhcloud", "requesty", "cohere"]) assert.equal(await page.locator(`[data-provider="${id}"]`).isVisible(), true);
-    assert.match(await page.locator(".paperuss-ai-provider-note").last().innerText(), /older saved key is retained/i);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /keys you paste stay.*session storage/i);
     assert.equal(await field("token").inputValue(), "old-example-key");
     assert.match(await testConnection(), /OK \(Groq\)/);
     assert.equal(calls.at(-1).headers.authorization, "Bearer old-example-key");
@@ -125,12 +125,12 @@ async function main() {
     assert.equal(await field("model").inputValue(), "Olala-v1.0-mini-7A1B");
     assert.equal(await field("token").isVisible(), false);
     assert.equal(await field("allowFreeFallback").isChecked(), false);
-    assert.match(await page.locator("[data-provider-note]").innerText(), /2 requests\/minute/);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /2 requests per minute/i);
     await choose("compatible");
     assert.equal(await field("endpoint").isVisible(), true);
     assert.equal(await field("endpoint").inputValue(), "");
     await choose("requesty");
-    assert.match(await page.locator("[data-provider-note]").innerText(), /200 free-model requests\/day/);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /public test key.*official Requesty HTTPS endpoint/i);
     await field("token").fill("discard-requesty-key");
     await field("model").fill("discard-model");
     await choose("cohere");
@@ -151,7 +151,7 @@ async function main() {
     await field("endpoint").fill("https://router.requesty.ai/v1/chat/completions?region=global");
     await field("model").fill("nvidia/nemotron-3-super-120b-a12b");
     await choose("cohere");
-    assert.match(await page.locator("[data-provider-note]").innerText(), /1,000 calls\/month.*not for production/);
+    assert.match(await page.locator("[data-provider-note]").innerText(), /capped monthly.*not for production/i);
     await field("token").fill("cohere-test-key");
     await choose("requesty");
     assert.equal(await field("token").inputValue(), "requesty-test-key");
@@ -252,11 +252,14 @@ async function main() {
     const tokens = await page.evaluate(() => JSON.parse(sessionStorage.getItem("paperuss.ai.sessionKeys.v1")));
     assert.equal(tokens.requesty, undefined);
     assert.equal(tokens.cohere, "cohere-test-key");
+    failRequesty = false;
     const count = calls.length;
     await openSettings();
     assert.equal(await field("token").inputValue(), "");
-    assert.match(await testConnection(), /API key/);
-    assert.equal(calls.length, count);
+    assert.match(await testConnection(), /OK \(Requesty\)/);
+    assert.equal(calls.length, count + 1);
+    assert.ok(calls.at(-1).headers.authorization?.startsWith("Bearer ") &&
+      calls.at(-1).headers.authorization !== "Bearer requesty-test-key", "clearing the personal key should restore the included Requesty key");
     await cancel();
 
     // The expanded provider list must remain usable on a phone-sized viewport.

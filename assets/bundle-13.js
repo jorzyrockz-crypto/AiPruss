@@ -1755,11 +1755,12 @@
   // These existing keys are intentionally included by the project owner. They
   // are public in the application source and are only sent to their own hosts.
   const BUNDLED_PROVIDER_KEYS={
+    requesty: "rqsty-sk-di+MRnuESx2NAkLBdtDB/SBzMnMEMBXNSCpy0W/1ORF8KW6z8TtaNvFXJ7DmI0LXOccHc7NxrrvNNrijlAbN6Y5hMSGoCIeuYXrpOlHnRwk=",
     groq: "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",
     openrouter: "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",
     gemini: "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8",
   };
-  const BUNDLED_PROVIDER_HOSTS={groq:"api.groq.com",openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com"};
+  const BUNDLED_PROVIDER_HOSTS={groq:"api.groq.com",openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com",requesty:"router.requesty.ai"};
   const PROVIDER_ENDPOINT_OWNERS={"api.groq.com":"groq","openrouter.ai":"openrouter","generativelanguage.googleapis.com":"gemini",
     "router.requesty.ai":"requesty","api.cohere.ai":"cohere","oai.endpoints.kepler.ai.cloud.ovh.net":"ovhcloud"};
   function providerOfEndpoint(endpoint){try{return PROVIDER_ENDPOINT_OWNERS[new URL(endpoint).hostname]||""}catch{return ""}}
@@ -11305,12 +11306,12 @@
     const builtin=s.provider===BUILTIN_PROVIDER;
     const preset=PROVIDER_PRESETS[s.provider]||null;
     const endpoint=!!preset?.endpoint||["bridge","compatible"].includes(s.provider);
-    const bundled=!!BUNDLED_PROVIDER_KEYS[s.provider];
+    const bundled=!!bundledProviderKey(s);
     const needsKey=preset&&preset.key!=="none"&&endpoint;
     const info=builtinBrowserInfo();
     const notes={
       ovhcloud:"Anonymous and key-free: about 2 requests per minute per IP. Availability may change.",
-      requesty:"A key is required. Free models are rate-limited; paid models may bill.",
+      requesty:"A public test key is included for the official Requesty HTTPS endpoint. Free models are rate-limited; paid models may bill.",
       cohere:"Free evaluation keys are capped monthly and not for production.",
       openrouter:"Use openrouter/free or a currently free model. Others may bill.",
       groq:"A key is required. Free-plan limits vary; paid accounts may be billed.",
@@ -11522,6 +11523,15 @@
           }
         }
       };
+      const updateTokenHint=()=>{
+        const preset=PROVIDER_PRESETS[draft.provider];
+        const bundled=!!bundledProviderKey({...draft,endpoint:form.elements.endpoint?.value?.trim()||""});
+        const label=form.querySelector("[data-token-row] > span");
+        if(label)label.textContent=bundled?"API key — optional; the included key covers the official endpoint":preset?.key==="required"?"API key — required":"API key — optional";
+        if(form.elements.token)form.elements.token.placeholder=bundled?"Included key in use":"Paste your key";
+      };
+      form.elements.endpoint?.addEventListener("input",updateTokenHint);
+      updateTokenHint();
       form.elements.token?.addEventListener("input",()=>touchedTokens.add(draft.provider));
       root.querySelector("[data-assign-legacy-key]")?.addEventListener("click",()=>{
         form.elements.token.value=draft.apiKey||"";

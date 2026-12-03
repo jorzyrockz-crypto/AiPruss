@@ -124,11 +124,12 @@ test("new providers use their documented endpoints, models and scoped keys", asy
 });
 
 test("required keys are validated and local or anonymous access stays keyless", async () => {
-  for (const id of ["requesty", "cohere"]) {
-    const h = harness();
-    await assert.rejects(request(h, id), /API key/);
-    assert.equal(h.calls.length, 0);
-  }
+  const cohere = harness();
+  await assert.rejects(request(cohere, "cohere"), /API key/);
+  assert.equal(cohere.calls.length, 0);
+  const requesty = harness();
+  await assert.rejects(request(requesty, "requesty", "", { endpoint: "https://custom.example/v1/chat/completions" }), /API key/);
+  assert.equal(requesty.calls.length, 0, "Requesty's included key is not available to custom endpoints");
   const local = harness();
   assert.equal(local.presets.compatible.endpoint, "", "the preview must not silently target a loopback service");
   await request(local, "compatible", "", { endpoint: "https://local-gateway.example/v1/chat/completions" });
@@ -326,7 +327,7 @@ test("legacy Gemini defaults migrate to native while retaining a user model", ()
 });
 
 test("restored bundled keys work only with their own official HTTPS provider hosts", async () => {
-  for (const id of ["groq", "openrouter", "gemini"]) {
+  for (const id of ["groq", "openrouter", "gemini", "requesty"]) {
     const h = harness({ fetch: async () => id === "gemini"
       ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Connected" }] } }] }), { headers: { "content-type": "application/json" } })
       : jsonResponse("Connected") });
@@ -338,10 +339,20 @@ test("restored bundled keys work only with their own official HTTPS provider hos
     assert.ok(sent === expected && expected.length > 20, `${id} did not receive its bundled key`);
     const blocked = harness();
     await assert.rejects(request(blocked, id, "", { endpoint: "https://other.example/v1/chat/completions" }), /API key/);
+    await assert.rejects(request(blocked, id, "", { endpoint: `https://${new URL(h.presets[id].endpoint).hostname}.attacker.invalid/v1/chat/completions` }), /API key/);
     await assert.rejects(request(blocked, id, "", { endpoint: h.presets[id].endpoint.replace("https://", "http://") }), /API key/);
     await assert.rejects(request(blocked, id, "", { endpoint: h.presets[id].endpoint.replace(".com/", ".com:8443/").replace(".ai/", ".ai:8443/") }), /API key/);
     assert.equal(blocked.calls.length, 0);
   }
+});
+
+test("errors redact the included Requesty key if a provider reflects it", async () => {
+  const h = harness({ fetch: async (_url, options) => new Response(`Unauthorized: ${options.headers.Authorization}`, { status: 401 }) });
+  await assert.rejects(request(h, "requesty"), error => {
+    assert.ok(error.message.includes("[redacted]"), "a reflected key should be redacted");
+    assert.ok(!error.message.includes(h.bundled.requesty), "the included key must not appear in an error");
+    return true;
+  });
 });
 
 test("personal keys override bundled keys and remain scoped to the selected provider", async () => {
@@ -349,11 +360,13 @@ test("personal keys override bundled keys and remain scoped to the selected prov
   h.state.sessionTokens.groq = "personal-groq-key";
   await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text" });
   assert.equal(h.calls[0].options.headers.Authorization, "Bearer personal-groq-key");
-  await assert.rejects(h.callProvider({
-    actionId: "ask", prompt: "Hello", context: {}, mode: "text",
-    requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty" },
-  }), /API key/);
-  assert.equal(h.calls.length, 1, "a different provider must not receive Groq's key");
+  const requestySettings = { ...h.state.settings, ...h.presets.requesty, provider: "requesty" };
+  await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestSettings: requestySettings });
+  assert.ok(h.calls[1].options.headers.Authorization === `Bearer ${h.bundled.requesty}`,
+    "Requesty must use only its own bundled key, not Groq's personal key");
+  h.state.sessionTokens.requesty = "personal-requesty-key";
+  await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestSettings: requestySettings });
+  assert.equal(h.calls[2].options.headers.Authorization, "Bearer personal-requesty-key");
 });
 
 test("an unambiguous older key remains available for its provider", () => {
@@ -374,6 +387,10 @@ test("legacy key ownership remains stable across provider changes", async () => 
   assert.equal(reopened.state.settings.legacyApiKeyProvider, "openrouter");
   assert.ok(reopened.state.sessionTokens.openrouter === oldKey);
   assert.equal(reopened.state.sessionTokens.requesty, undefined);
-  await assert.rejects(reopened.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text" }), /API key/);
-  assert.equal(reopened.calls.length, 0);
+  await reopened.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text" });
+  assert.equal(reopened.calls.length, 1);
+  assert.ok(reopened.calls[0].options.headers.Authorization === `Bearer ${reopened.bundled.requesty}`,
+    "Requesty must use its bundled key rather than the old OpenRouter key");
+  assert.ok(!reopened.localStorage.getItem(STORE).includes(reopened.bundled.requesty),
+    "the public default is not copied into user settings");
 });
