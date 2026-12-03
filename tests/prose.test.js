@@ -309,6 +309,23 @@ test("a long document keeps both its head and its tail", () => {
   assert.equal(r.omittedChars, doc.length - 18000);
 });
 
+test("a Leaf longer than the old 50k adapter cap reports its true size", () => {
+  // The app adapter used to slice the Leaf body at 50,000 characters before
+  // this block ever saw it, so a longer Leaf was told to the model as exactly
+  // "50000 characters" and the DOI census only counted the first slice. The
+  // adapter now passes the body through uncapped; the block must report the
+  // true totals of whatever it receives.
+  const doc = "word ".repeat(20000) + "doi:10.1007/s40299-023-00718-0";
+  assert.ok(doc.length > 50000, "the fixture must outgrow the old adapter cap");
+  const r = buildBlock({ title: "Long", text: doc, limit: 18000 });
+  assert.equal(r.totalChars, doc.length);
+  assert.equal(r.headChars, 12600);
+  assert.equal(r.tailChars, 5400);
+  assert.equal(r.omittedChars, doc.length - 18000);
+  assert.match(r.leafText, new RegExp(`this text is ${doc.length} characters`));
+  assert.ok(r.leafText.includes("10.1007/s40299-023-00718-0"), "the closing DOI must survive");
+});
+
 test("truncation is stated in the text, not implied", () => {
   const r = buildBlock({ title: "t", text: "x".repeat(5000), limit: 1000 });
   assert.match(r.leafText, /PARTIAL VIEW/);

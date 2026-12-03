@@ -126,3 +126,16 @@ test("the spell radar corrects in place instead of rewriting the paragraph", () 
   assert.equal(fix("i.e. the mean (i) is odd"), "i.e. the mean (I) is odd");
   assert.equal(fix("i recieve data, i.e. it occured"), "I receive data, i.e. it occurred");
 });
+
+// ---------------------------------------------------------------- leaf body ---
+// The adapter used to slice the Leaf body at 50,000 characters before the AI
+// layer ever saw it. buildLeafContextBlock reports the totals and counts DOIs
+// from what it receives, so the cap made longer Leaves claim to be exactly
+// 50,000 characters, undercounted the census, and left "raise the context
+// limit" unable to reveal the rest. Honest truncation now happens in one
+// place, bounded by the writer's Maximum context setting.
+test("the Leaf body reaches the honesty machinery uncapped", () => {
+  assert.doesNotMatch(EDITOR, /bodyText:body\.slice\(0,\s*50000\)/, "the adapter must not silently drop the tail of a long Leaf");
+  assert.match(EDITOR, /bodyText:body,calcuLeaf:/, "the stripped Leaf body must be passed through in full");
+  assert.match(AI, /PARTIAL VIEW/, "the AI layer must still state what it cannot see");
+});

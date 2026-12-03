@@ -63524,8 +63524,15 @@ Finalize budget & deliverables</textarea>
         (formDigest?`${formDigest}\n\n`:"")+
         (cachedText?`--- Extracted PDF Document Content ---\n${cachedText}`:`--- PDF Document loaded in Herbarium viewer (Page ${curPage} of ${totalPages}) ---`);
     }
+    // bodyText passes through uncapped. The AI layer owns the request
+    // budget: buildLeafContextBlock keeps the head and tail within the
+    // writer's Maximum context setting and reports true totals and the DOI
+    // census from what it receives. A silent slice here (it used to cut at
+    // 50,000 characters) made longer Leaves claim to be exactly that size,
+    // undercounted the census, and left "raise the context limit" unable
+    // to ever reveal the rest.
     const suiteContext=window._paperussContext?.get?.()||null;
-    return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body.slice(0,50000),calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
+    return{noteId:note.id,noteTitle:note.title||"",leafId:leaf.id,leafTitle:leaf.title||"",leafType:leaf.leafType||"richtext",representation:rep,layout,bodyText:body,calcuLeaf:paperussAiActiveCalcuLeaf(),herbarium:herbariumData,suiteContext};
   }
   function paperussAiCreateFoliageDeck(spec = {}) {
     if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
