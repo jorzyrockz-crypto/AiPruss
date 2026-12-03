@@ -5888,12 +5888,53 @@
       if (!txt || txt.length < 8) return;
 
       // 1. Live Spell & Grammar Radar
-      const typoMatches = txt.match(/\b(the the|and and|is is|in in|teh|recieve|seperate|untill|wierd|occured|definately|tommorrow|accommodate|alot)\b/i) || txt.match(/\b(i)\s+[a-z]+/);
-      if (typoMatches) {
-        this.nudge("Spotted a spelling/grammar slip 🪄", "Fix with AI", () => {
-          openDrawer();
-          void runAction("rewrite");
-        });
+      // A spelling slip gets a spelling fix. The old handler opened the drawer
+      // and ran the full Rewrite action, which rewrites whole sentences to
+      // correct "recieve". Correct the known slip in place instead, touching
+      // only the text nodes so formatting and cards survive.
+      const TYPO_FIXES = {
+        "the the": "the", "and and": "and", "is is": "is", "in in": "in",
+        "teh": "the", "recieve": "receive", "seperate": "separate",
+        "untill": "until", "wierd": "weird", "occured": "occurred",
+        "definately": "definitely", "tommorrow": "tomorrow",
+        "alot": "a lot",
+        "i": "I"
+      };
+      const typoPattern = new RegExp(`\\b(${Object.keys(TYPO_FIXES).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi");
+      // A standalone "i" only counts when it is a lower-case pronoun: "i.e." and
+      // "i" inside a citation abbreviation must survive untouched.
+      const isStandalonePronoun = (text, index, length) => text[index] === "i" && text[index + length] !== ".";
+      const typoHits = [...txt.matchAll(typoPattern)]
+        .filter((m) => (m[0].toLowerCase() === "i" ? isStandalonePronoun(txt, m.index, 1) : true))
+        .map((m) => m[0]);
+      if (typoHits.length) {
+        const fixTypos = () => {
+          const root = document.getElementById("noteBody") || editor;
+          if (!root) return;
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+          const nodes = [];
+          let node;
+          while ((node = walker.nextNode())) {
+            if (node.parentElement && /^(SCRIPT|STYLE)$/.test(node.parentElement.tagName)) continue;
+            if (typoPattern.test(node.nodeValue)) nodes.push(node);
+            typoPattern.lastIndex = 0;
+          }
+          nodes.forEach((textNode) => {
+            textNode.nodeValue = textNode.nodeValue.replace(typoPattern, (match, _key, offset, whole) => {
+              const key = match.toLowerCase();
+              const fixed = TYPO_FIXES[key];
+              if (!fixed) return match;
+              if (key === "i" && !isStandalonePronoun(whole, offset, match.length)) return match;
+              // A pronoun "i" mid-sentence becomes "I"; keep capitalisation.
+              if (/^[A-Z]/.test(match)) return fixed.charAt(0).toUpperCase() + fixed.slice(1);
+              return fixed;
+            });
+          });
+          root.dispatchEvent(new Event("input", { bubbles: true }));
+          notify(`Corrected ${typoHits.length} spelling slip${typoHits.length === 1 ? "" : "s"} in place.`);
+        };
+        const preview = typoHits.slice(0, 3).map((h) => h.toLowerCase()).join(", ");
+        this.nudge(`Spotted a spelling slip: ${preview}${typoHits.length > 3 ? "…" : ""}`, "Fix spelling", fixTypos);
         return;
       }
 

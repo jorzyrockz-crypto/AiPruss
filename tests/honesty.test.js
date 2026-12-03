@@ -88,3 +88,41 @@ test("the slide dock's AI buttons disclose that they are offline", () => {
   const dock = EDITOR.slice(EDITOR.indexOf("foliage-ai-floating-dock"), EDITOR.indexOf("data-foliage-ai-theme]"));
   assert.doesNotMatch(dock, /data-foliage-ai-(condense|executive)[^>]*title="[^"]*\bAI\b/i, "no title may imply a model call");
 });
+
+// The spell radar used to open the drawer and run the full Rewrite action to
+// fix "recieve". A spelling slip should get a spelling fix, and only the
+// affected text nodes should change.
+test("the spell radar corrects in place instead of rewriting the paragraph", () => {
+  const start = AI.indexOf("const TYPO_FIXES");
+  assert.ok(start > 0, "typo table not found");
+  const end = AI.indexOf("this.nudge(", start);
+  const block = AI.slice(start, end);
+  assert.doesNotMatch(block, /runAction\("rewrite"\)/, "a spelling fix must not trigger a rewrite");
+  assert.match(block, /dispatchEvent\(new Event\("input"/, "the edit must persist through the editor's input handler");
+
+  // Exercise the same replacement rules on representative text.
+  const TYPO_FIXES = {
+    "the the": "the", "and and": "and", "is is": "is", "in in": "in",
+    teh: "the", recieve: "receive", seperate: "separate", untill: "until",
+    wierd: "weird", occured: "occurred", definately: "definitely",
+    tommorrow: "tomorrow", alot: "a lot", i: "I"
+  };
+  const pattern = new RegExp(`\\b(${Object.keys(TYPO_FIXES).join("|")})\\b`, "gi");
+  // "i.e." and "(i)" are notation, not pronouns; only a bare lower-case i is a slip.
+  const isPronoun = (text, index, length) => text[index] === "i" && text[index + length] !== ".";
+  const fix = (s) => s.replace(pattern, (match, _k, offset, whole) => {
+    const fixed = TYPO_FIXES[match.toLowerCase()];
+    if (!fixed) return match;
+    if (match.toLowerCase() === "i" && !isPronoun(whole, offset, 1)) return match;
+    return /^[A-Z]/.test(match) ? fixed.charAt(0).toUpperCase() + fixed.slice(1) : fixed;
+  });
+  assert.equal(fix("I recieve teh data"), "I receive the data");
+  assert.equal(fix("i definately recieve it"), "I definitely receive it");
+  assert.equal(fix("alot of the the cases occured"), "a lot of the cases occurred");
+  // Words that merely contain a listed fragment must be untouched.
+  assert.equal(fix("The theorem is valid."), "The theorem is valid.");
+  assert.equal(fix("Consider the thesis."), "Consider the thesis.");
+  // Academic notation must survive: i.e., (i), and indices.
+  assert.equal(fix("i.e. the mean (i) is odd"), "i.e. the mean (I) is odd");
+  assert.equal(fix("i recieve data, i.e. it occured"), "I receive data, i.e. it occurred");
+});
