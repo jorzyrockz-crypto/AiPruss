@@ -2071,7 +2071,8 @@
       documentModel: normalizeDocumentModel(null, html),
       content: html,
       pageFurniture: clonePageFurniture(layoutLeaf?.pageFurniture || createDefaultPageFurniture()),
-      fontStyle: layoutLeaf?.fontStyle || "sans",
+      fontStyle: layoutLeaf?.fontStyle || "sans",
+      defaultFontFamily: sanitizeFontFamily(layoutLeaf?.defaultFontFamily || legacyFontFamily(layoutLeaf?.fontStyle || "sans")),
       tags: Array.isArray(note.tags) ? note.tags.slice() : []
     };
   }
@@ -2150,9 +2151,10 @@
     refreshIcons();
   }
   function noteComposerPageCardHtml(compiled, page, preview = false) {
-    const note = compiled.virtualNote, furnitureModel = ensurePageFurniture(note), metrics = page.metrics;
+    const note = compiled.virtualNote, furnitureModel = ensurePageFurniture(note), metrics = page.metrics;
+    const defaultFontFamily = getLeafDefaultFontFamily(note);
     const watermark = compiled.pageSettings.pageWatermark && compiled.pageSettings.pageWatermark !== "none" ? compiled.pageSettings.pageWatermark.toUpperCase() : "";
-    return `<div class="print-page-card" data-page-number="${page.pageNum}" style="--paper-width:${compiled.pageSettings.pageOrientation === "landscape" ? (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssHeight : (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssWidth};--paper-min-height:${compiled.pageSettings.pageOrientation === "landscape" ? (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssWidth : (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssHeight};--body-top:${metrics.bodyTopPx}px;--body-bottom:${metrics.bodyBottomPx}px;--pf-header-distance:${furnitureModel.headerDistanceMm}mm;--pf-footer-distance:${furnitureModel.footerDistanceMm}mm;--margin-left:${(MARGIN_SPECS[compiled.pageSettings.pageMargins] || MARGIN_SPECS.normal).left};--margin-right:${(MARGIN_SPECS[compiled.pageSettings.pageMargins] || MARGIN_SPECS.normal).right}">${watermark ? `<div class="ps-watermark">${esc(watermark)}</div>` : ""}${renderPageFurnitureSection(note,"header",page.pageNum,compiled.composition.totalPages,{forPrint:!preview})}${renderPageFurnitureSection(note,"footer",page.pageNum,compiled.composition.totalPages,{forPrint:!preview})}<div class="page-content-slot" data-fontstyle="${esc(note.fontStyle || "sans")}">${page.html}</div></div>`;
+    return `<div class="print-page-card" data-page-number="${page.pageNum}" style="--paper-width:${compiled.pageSettings.pageOrientation === "landscape" ? (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssHeight : (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssWidth};--paper-min-height:${compiled.pageSettings.pageOrientation === "landscape" ? (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssWidth : (PAPER_SPECS[compiled.pageSettings.pageSize] || PAPER_SPECS.a4).cssHeight};--body-top:${metrics.bodyTopPx}px;--body-bottom:${metrics.bodyBottomPx}px;--pf-header-distance:${furnitureModel.headerDistanceMm}mm;--pf-footer-distance:${furnitureModel.footerDistanceMm}mm;--margin-left:${(MARGIN_SPECS[compiled.pageSettings.pageMargins] || MARGIN_SPECS.normal).left};--margin-right:${(MARGIN_SPECS[compiled.pageSettings.pageMargins] || MARGIN_SPECS.normal).right}">${watermark ? `<div class="ps-watermark">${esc(watermark)}</div>` : ""}${renderPageFurnitureSection(note,"header",page.pageNum,compiled.composition.totalPages,{forPrint:!preview})}${renderPageFurnitureSection(note,"footer",page.pageNum,compiled.composition.totalPages,{forPrint:!preview})}<div class="page-content-slot" data-fontstyle="${esc(note.fontStyle || "sans")}" data-default-font-family="${esc(defaultFontFamily)}" style="--leaf-font-family:${esc(defaultFontFamily)}">${page.html}</div></div>`;
   }
   function openNoteComposerPreview(noteId, rawSettings = null) {
     const note = getNote(noteId), root = document.getElementById("modalRoot"); if (!note || !root || !paperussDocumentReadyForOutput(note)) return;
@@ -2708,7 +2710,7 @@
           <span class="veins-exp-badge">EXP</span>
         </button>
         <div class="editor-more-wrap" id="editorMoreWrap">
-          <button class="btn btn-icon" id="editorMoreBtn" title="More document actions" style="display:none" aria-label="More document actions">
+          <button class="btn btn-icon" id="editorMoreBtn" title="More document actions" style="display:none" aria-label="More document actions" aria-controls="editorMorePanel" aria-expanded="false">
             <i data-lucide="ellipsis-vertical" class="w-4 h-4"></i>
           </button>
           <div class="editor-more-panel" id="editorMorePanel">
@@ -2730,8 +2732,11 @@
               <button class="profile-menu-item" id="morePrintBtn">
                 <i data-lucide="printer" class="w-4 h-4"></i> Print / PDF
               </button>
-              <button class="profile-menu-item" id="moreShareBtn">
-                <i data-lucide="share-2" class="w-4 h-4"></i> Share Note
+              <button class="profile-menu-item" id="moreShareBtn">
+                <i data-lucide="share-2" class="w-4 h-4"></i> Share Note
+              </button>
+              <button class="profile-menu-item" id="moreGenerateFoliageBtn" type="button">
+                <i data-lucide="sparkles" class="w-4 h-4"></i> <span>Generate Foliage from Active Leaf</span>
               </button>
             </div>
           </div>
@@ -2854,6 +2859,10 @@
             <button class="profile-menu-item" id="secFoliageBtn">
               <i data-lucide="presentation" class="w-4 h-4"></i>
               <span>Foliage Slides</span>
+            </button>
+            <button class="profile-menu-item" id="secGenerateFoliageBtn" type="button">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              <span>Generate Foliage from Active Leaf</span>
             </button>
             <button class="profile-menu-item" id="secHerbariumBtn">
               <i data-lucide="book-open-check" class="w-4 h-4"></i>
@@ -13045,8 +13054,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     // Pagination measures the exact body zone. Keep only a small rounding guard;
     // the previous arbitrary 14px deduction made Page Composer and PDF geometry
     // unnecessarily diverge.
-    const bodyMaxPx = Math.max(120, dims.height - bodyTop - bodyBottom - 2);
-    return { bodyTopPx: Math.ceil(bodyTop), bodyBottomPx: Math.ceil(bodyBottom), bodyMaxPx: Math.floor(bodyMaxPx), headerHeight, footerHeight };
+    // Ignore floating-point noise at exact pixel boundaries (38.1mm is 144px,
+    // not 145px). Measure against the same rounded edges that are rendered.
+    const bodyTopPx = Math.ceil(bodyTop - 1e-7);
+    const bodyBottomPx = Math.ceil(bodyBottom - 1e-7);
+    const bodyMaxPx = Math.max(120, Math.floor(dims.height - bodyTopPx - bodyBottomPx - 2));
+    return { bodyTopPx, bodyBottomPx, bodyMaxPx, headerHeight, footerHeight };
   }
   function applyFurnitureMetricsToExistingPages() {
     const note = currentFurnitureNote();
@@ -14625,20 +14638,35 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     return true;
   }
   function PAPERUSS_MODEL_TEXT(note = notes2.find((n) => n.id === state2.currentId)) { return stripHtml(getDocumentBodyHtml(note)).trim(); }
+  // Millimetre dimensions match the exact CSS paper dimensions used for output.
   var PAPER_SPECS = {
     a4: { name: "A4", widthMm: 210, heightMm: 297, cssWidth: "210mm", cssHeight: "297mm", printSize: "A4", baseHeightPx: 1080, maxSlotPx: 840 },
     a3: { name: "A3", widthMm: 297, heightMm: 420, cssWidth: "297mm", cssHeight: "420mm", printSize: "A3", baseHeightPx: 1540, maxSlotPx: 1260 },
-    letter: { name: "Letter", widthMm: 216, heightMm: 279, cssWidth: "8.5in", cssHeight: "11in", printSize: "letter", baseHeightPx: 1020, maxSlotPx: 780 },
-    legal: { name: "Legal", widthMm: 216, heightMm: 356, cssWidth: "8.5in", cssHeight: "14in", printSize: "legal", baseHeightPx: 1300, maxSlotPx: 1040 },
-    folio: { name: 'Folio (8.5\xD713")', widthMm: 216, heightMm: 330, cssWidth: "8.5in", cssHeight: "13in", printSize: "8.5in 13in", baseHeightPx: 1200, maxSlotPx: 940 }
+    letter: { name: "Letter", widthMm: 215.9, heightMm: 279.4, cssWidth: "8.5in", cssHeight: "11in", printSize: "letter", baseHeightPx: 1020, maxSlotPx: 780 },
+    legal: { name: "Legal", widthMm: 215.9, heightMm: 355.6, cssWidth: "8.5in", cssHeight: "14in", printSize: "legal", baseHeightPx: 1300, maxSlotPx: 1040 },
+    folio: { name: 'Folio (8.5\xD713")', widthMm: 215.9, heightMm: 330.2, cssWidth: "8.5in", cssHeight: "13in", printSize: "8.5in 13in", baseHeightPx: 1200, maxSlotPx: 940 }
   };
+  // Inch-labelled presets use exact millimetre conversions.
   var MARGIN_SPECS = {
     normal: { name: 'Normal (1")', top: "25.4mm", bottom: "25.4mm", left: "25.4mm", right: "25.4mm", cssPadding: "25.4mm", padX: "25.4mm", printMargin: "25.4mm" },
     narrow: { name: 'Narrow (0.5")', top: "12.7mm", bottom: "12.7mm", left: "12.7mm", right: "12.7mm", cssPadding: "12.7mm", padX: "12.7mm", printMargin: "12.7mm" },
-    moderate: { name: "Moderate", top: "25.4mm", bottom: "25.4mm", left: "19mm", right: "19mm", cssPadding: "25.4mm 19mm", padX: "19mm", printMargin: "25.4mm 19mm" },
-    wide: { name: 'Wide (1.5")', top: "25.4mm", bottom: "25.4mm", left: "38mm", right: "38mm", cssPadding: "25.4mm 38mm", padX: "38mm", printMargin: "25.4mm 38mm" },
+    moderate: { name: "Moderate", top: "25.4mm", bottom: "25.4mm", left: "19.05mm", right: "19.05mm", cssPadding: "25.4mm 19.05mm", padX: "19.05mm", printMargin: "25.4mm 19.05mm" },
+    wide: { name: 'Wide (1.5")', top: "25.4mm", bottom: "25.4mm", left: "38.1mm", right: "38.1mm", cssPadding: "25.4mm 38.1mm", padX: "38.1mm", printMargin: "25.4mm 38.1mm" },
     thesis: { name: 'Thesis (1.5" top/left)', top: "38.1mm", bottom: "25.4mm", left: "38.1mm", right: "25.4mm", cssPadding: "38.1mm 25.4mm 25.4mm 38.1mm", padX: "38.1mm", printMargin: "38.1mm 25.4mm 25.4mm 38.1mm" }
   };
+  // The active workspace settings are also the settings used by Page Composer.
+  // Resolve physical dimensions once for Print, styled HTML and Word exports.
+  function currentDocumentOutputLayout() {
+    const paper = PAPER_SPECS[appSettings.pageSize] || PAPER_SPECS.a4;
+    const margins = MARGIN_SPECS[appSettings.pageMargins] || MARGIN_SPECS.normal;
+    const orientation = appSettings.pageOrientation === "landscape" ? "landscape" : "portrait";
+    return {
+      margins, orientation,
+      width: orientation === "landscape" ? paper.cssHeight : paper.cssWidth,
+      height: orientation === "landscape" ? paper.cssWidth : paper.cssHeight
+    };
+  }
+  function outputLengthTwips(value) { return Math.round(cssLengthToPx(value) * 15); }
   var PAPER_TONES = {
     white: { name: "Crisp White" },
     ivory: { name: "Warm Ivory" },
@@ -15313,7 +15341,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     updateRibbonLabels();
     injectDynamicPrintStyle();
   }
-  function splitContentIntoPages(html, maxSlotResolver = null) {
+  function splitContentIntoPages(html, maxSlotResolver = null, layoutNote = null) {
     if (!html || !html.trim()) return [{ html: "<p><br></p>", manual: false }];
     const parser = new DOMParser();
     let doc;
@@ -15351,8 +15379,10 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       `padding:0 ${marginSpec.right} 0 ${marginSpec.left}`,"box-sizing:border-box","display:flow-root",
       "font-size:15px","line-height:1.65"
     ].join(";");
-    const activeNote = notes2.find((n) => n.id === state2.currentId);
-    if (activeNote) { probe.setAttribute("data-fontstyle", activeNote.fontStyle || "sans"); applyLeafDefaultFontToSurface(probe,activeNote); }
+    // A composed Note may use a different layout Leaf than the active editor.
+    // Measure text with the same default font that its output will inherit.
+    const fontNote = layoutNote || notes2.find((n) => n.id === state2.currentId);
+    if (fontNote) { probe.setAttribute("data-fontstyle", fontNote.fontStyle || "sans"); applyLeafDefaultFontToSurface(probe,fontNote); }
     /* PapeRuss v60.2.8 Exact Print Context Probe */
     const probeHost = document.createElement("div");
     probeHost.className = "editor layout-print";
@@ -15744,7 +15774,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       split:(guess)=>{
         if(rawHtml===undefined)rawHtml=getDocumentBodyHtml(note);
         const resolver=(pageIndex)=>getPageFurnitureMetrics(note,pageIndex+1,guess).bodyMaxPx;
-        return splitContentIntoPages(rawHtml,resolver);
+        return splitContentIntoPages(rawHtml,resolver,note);
       },
       metrics:(pageNum,totalPages)=>getPageFurnitureMetrics(note,pageNum,totalPages),
       validate:validatePageComposition
@@ -16721,13 +16751,14 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       styleEl.id = "dynamicPrintPageStyle";
       document.head.appendChild(styleEl);
     }
-    const sizeKey = appSettings.pageSize || "a4";
-    const orient = appSettings.pageOrientation || "portrait";
-    const spec = PAPER_SPECS[sizeKey] || PAPER_SPECS.a4;
+    const layout = currentDocumentOutputLayout();
     styleEl.textContent = `
     @media print {
       @page {
-        size: ${spec.printSize} ${orient};
+        /* Two explicit dimensions are valid for every paper size, including
+           Folio. A length pair followed by an orientation keyword is not. */
+        size: ${layout.width} ${layout.height};
+        /* Margins live inside each composed page card, not on @page as well. */
         margin: 0;
       }
     }
@@ -21979,14 +22010,10 @@ ${body}`;
     ensurePageFurniture(note);
     ensureDocumentModel(note);
     const sheet = ensurePrintSheet();
-    const marginKey = appSettings.pageMargins || "normal";
-    const marginSpec = MARGIN_SPECS[marginKey] || MARGIN_SPECS.normal;
-    const sizeKey = appSettings.pageSize || "a4";
-    const orient = appSettings.pageOrientation || "portrait";
-    const spec = PAPER_SPECS[sizeKey] || PAPER_SPECS.a4;
-    const isLandscape = orient === "landscape";
-    const printPageWidth = isLandscape ? spec.cssHeight : spec.cssWidth;
-    const printPageHeight = isLandscape ? spec.cssWidth : spec.cssHeight;
+    const layout = currentDocumentOutputLayout();
+    const marginSpec = layout.margins;
+    const printPageWidth = layout.width;
+    const printPageHeight = layout.height;
     const watermark = appSettings.pageWatermark && appSettings.pageWatermark !== "none" ? appSettings.pageWatermark.toUpperCase() : "";
     sheet.style.setProperty("--print-page-width", printPageWidth);
     sheet.style.setProperty("--print-page-height", printPageHeight);
@@ -22397,17 +22424,27 @@ ${subLists}`;
     }
     return doc.body.innerHTML;
   }
-  function cleanForDocumentExport(html) {
+  function cleanForDocumentExport(html, options = {}) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html || "", "text/html");
     doc.querySelectorAll(".img-handle, .img-check-badge, .cover-btn-overlay, .crop-mark, .seam-actions-hud, .paperuss-ai-cursor, .paperuss-ai-ghost-orig").forEach((el) => el.remove());
     doc.querySelectorAll("[data-ai-pending-id]").forEach((el) => { const p = el.parentNode; if (p) { while (el.firstChild) p.insertBefore(el.firstChild, el); el.remove(); } });
     doc.querySelectorAll("[data-ai-origin], [data-ai-humanized]").forEach((el) => { el.removeAttribute("data-ai-origin"); el.removeAttribute("data-ai-humanized"); });
     doc.querySelectorAll(".page-break, [data-page-break]").forEach((pb) => {
-      const cleanPb = document.createElement("br");
-      cleanPb.setAttribute("clear", "all");
-      cleanPb.setAttribute("style", "page-break-before: always; break-before: page;");
-      pb.replaceWith(cleanPb);
+      if (options.htmlPageBreaks) {
+        // Browsers ignore break-before on <br>. A zero-height block produces a
+        // real page break without adding a second margin on the following page.
+        const inlineParent = pb.closest("p, h1, h2, h3, h4, h5, h6, span, a, strong, em");
+        const cleanPb = document.createElement(inlineParent ? "span" : "div");
+        cleanPb.setAttribute("style", "display: block; clear: both; height: 0; margin: 0; padding: 0; page-break-before: always; break-before: page;");
+        pb.replaceWith(cleanPb);
+      } else {
+        // Preserve the existing Word/clipboard break representation.
+        const cleanPb = document.createElement("br");
+        cleanPb.setAttribute("clear", "all");
+        cleanPb.setAttribute("style", "page-break-before: always; break-before: page;");
+        pb.replaceWith(cleanPb);
+      }
     });
     doc.querySelectorAll("[data-task] input[type=checkbox], li input[type=checkbox]").forEach((cb) => {
       const mark = cb.checked ? "\u2611 " : "\u2610 ";
@@ -23892,7 +23929,12 @@ ${subLists}`;
       a.remove();
     }, 1e3);
   }
-  function prepareDocumentHtml(title, bodyHtml, tags = [], metadata = {}) {
+  function prepareDocumentHtml(title, bodyHtml, tags = [], metadata = {}, options = {}) {
+    const layout = currentDocumentOutputLayout();
+    const margins = layout.margins;
+    // DOCX already owns its section geometry. Standalone HTML and the legacy
+    // HTML-as-Word fallback instead need page settings in their stylesheet.
+    const pageRule = options.docx ? "" : `@page { size: ${layout.width} ${layout.height}; margin: ${margins.top} ${margins.right} ${margins.bottom} ${margins.left}; }`;
     const documentFontFamily = sanitizeFontFamily(metadata.defaultFontFamily || legacyFontFamily(metadata.fontStyle || "sans"));
     const tagList = tags.length ? `<p class="tags">Tags: ${tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join(" ")}</p>` : "";
     const dateStr = metadata.updatedAt ? new Date(metadata.updatedAt).toLocaleDateString(void 0, { month: "short", day: "numeric", year: "numeric" }) : "";
@@ -23923,9 +23965,9 @@ ${subLists}`;
       line-height: 1.65;
       color: #0f172a;
       background: #ffffff;
-      padding: 32px 24px;
-      max-width: 820px;
-      margin: 0 auto;
+      padding: ${options.word ? "0" : "32px 24px"};
+      max-width: ${options.word ? "none" : "820px"};
+      margin: ${options.word ? "0" : "0 auto"};
     }
     h1, h2, h3, h4, h5, h6 { font-weight: 700; color: #0f172a; margin-top: 1.35em; margin-bottom: 0.45em; line-height: 1.3; }
     h1 { font-size: 2em; border-bottom: 2px solid #2563eb; padding-bottom: 8px; margin-top: 0; }
@@ -25546,6 +25588,13 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
 }
 
 </style>
+<style id="paperuss-export-page-layout">
+  ${pageRule}
+  ${options.word ? "body { margin: 0; padding: 0; width: auto; max-width: none; }" : ""}
+  @media print {
+    html, body { margin: 0; padding: 0; width: auto; max-width: none; }
+  }
+</style>
 </head>
 <body>
   <h1>${esc(title)}</h1>
@@ -25556,51 +25605,6 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
     <span>${dateStr}</span>
   </div>
 
-
-      <!-- Kinetic Elastic Caret & Radial Quick Dial (Alt+S) -->
-      <div id="zenTypingAura"></div>
-      <div id="zenElasticCaret"></div>
-
-      <div class="zen-radial-dial-backdrop" id="zenRadialDialBackdrop" onclick="if(event.target===this)paperussZenRadial.close()">
-        <div class="zen-radial-dial-ring" id="zenRadialRing">
-          <div class="zen-radial-center">
-            <span>ZEN</span>
-            <small style="font-size:8px;opacity:0.7">Alt+S</small>
-          </div>
-          <!-- 6 Radial Wedges -->
-          <button class="zen-radial-item" style="top: 8px; left: 118px;" onclick="paperussZenTypewriter.toggle(); paperussZenRadial.close()" title="Typewriter Center-Lock (Alt+T)"><i data-lucide="align-center"></i></button>
-          <button class="zen-radial-item" style="top: 60px; right: 12px;" onclick="paperussZenSpotlight.toggle(); paperussZenRadial.close()" title="Paragraph Spotlight (Alt+F)"><i data-lucide="sparkles"></i></button>
-          <button class="zen-radial-item" style="bottom: 60px; right: 12px;" onclick="paperussZenPlaylist.togglePlay(); paperussZenRadial.close()" title="Music Play/Pause (Alt+A)"><i data-lucide="music-2"></i></button>
-          <button class="zen-radial-item" style="bottom: 8px; left: 118px;" onclick="paperussZenBreathe.open(); paperussZenRadial.close()" title="Mindful Breathwork"><i data-lucide="wind"></i></button>
-          <button class="zen-radial-item" style="bottom: 60px; left: 12px;" onclick="paperussZenHemingway.toggle(); paperussZenRadial.close()" title="Hemingway Clarity (Alt+H)"><i data-lucide="glasses"></i></button>
-          <button class="zen-radial-item" style="top: 60px; left: 12px;" onclick="paperussZenMode.toggle(false); paperussZenRadial.close()" title="Exit Zen Mode (Esc)"><i data-lucide="minimize-2"></i></button>
-        </div>
-      </div>
-
-
-<!-- ========================================================================= -->
-<!-- PapeRuss v60 Universal Command Palette (Ctrl+K / Cmd+K)                   -->
-<!-- ========================================================================= -->
-<div id="paperussUniversalPalette" class="cw-command-palette-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
-  <div class="cw-command-palette-modal">
-    <div class="cw-command-palette-input-wrap">
-      <i data-lucide="search" class="w-4 h-4 text-muted" style="opacity:0.6;"></i>
-      <input type="text" id="paperussUniversalPaletteInput" class="cw-command-palette-input" placeholder="Search notes, commands, or ask AI... (Ctrl+K, Esc to close)" autocomplete="off" spellcheck="false">
-      <span class="cw-command-palette-badge" style="font-size:9.5px;">⌘K / Ctrl+K</span>
-    </div>
-    <div class="cw-command-palette-list" id="paperussUniversalPaletteList"></div>
-    <div class="cw-command-palette-footer" style="display:flex;justify-content:space-between;padding:10px 16px;border-top:1px solid var(--border,#e2e8f0);font-size:11px;color:var(--fg-muted,#64748b);">
-      <div style="display:flex;gap:12px;">
-        <span><kbd style="background:var(--surface-2,rgba(0,0,0,0.06));padding:1px 5px;border-radius:4px;">↑</kbd> <kbd style="background:var(--surface-2,rgba(0,0,0,0.06));padding:1px 5px;border-radius:4px;">↓</kbd> Navigate</span>
-        <span><kbd style="background:var(--surface-2,rgba(0,0,0,0.06));padding:1px 5px;border-radius:4px;">Enter</kbd> Select</span>
-        <span><kbd style="background:var(--surface-2,rgba(0,0,0,0.06));padding:1px 5px;border-radius:4px;">Esc</kbd> Close</span>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <span>Type <kbd style="background:var(--surface-2,rgba(0,0,0,0.06));padding:1px 5px;border-radius:4px;">ai:</kbd> to query ButterflAI</span>
-      </div>
-    </div>
-  </div>
-</div>
 
 </body>
 </html>`;
@@ -25613,13 +25617,24 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
     }
     if (!paperussDocumentReadyForOutput(currentNote)) return;
     const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
-    const title=getActiveLeafTitle(currentNote)||"Untitled",docHtml = prepareDocumentHtml(title, cleanMarkup, currentNote.tags, currentNote);
-    const baseName = safeFileName(title) || "leaf",activeLeaf=getActiveLeaf(currentNote);
-    if (window.htmlDocx && typeof window.htmlDocx.asBlob === "function") {
-      const ps = activeLeaf?.pageSetup || currentNote?.pageSetup || {};
-      const isLandscape = ps.orientation === "landscape";
-      const marginTwips = ps.marginPreset === "narrow" ? 720 : (ps.marginPreset === "wide" ? 1800 : 1440);
-      let blob = window.htmlDocx.asBlob(docHtml, { orientation: isLandscape ? "landscape" : "portrait", margins: { top: marginTwips, right: marginTwips, bottom: marginTwips, left: marginTwips } });const count=window._paperussVeinsInterop?.threadsFor?.(currentNote.id,activeLeaf?.id||"")?.length||0;
+    const title = getActiveLeafTitle(currentNote) || "Untitled";
+    const activeLeaf = getActiveLeaf(currentNote), layout = currentDocumentOutputLayout(), margins = layout.margins;
+    const hasDocx = !!(window.htmlDocx && typeof window.htmlDocx.asBlob === "function");
+    const docHtml = prepareDocumentHtml(title, cleanMarkup, currentNote.tags, currentNote, { word: true, docx: hasDocx });
+    const baseName = safeFileName(title) || "leaf";
+    if (hasDocx) {
+      // DOCX section properties own the margins; do not add body padding to
+      // the imported HTML. Keep asymmetric presets and exact paper dimensions.
+      const options = {
+        orientation: layout.orientation,
+        width: outputLengthTwips(layout.width), height: outputLengthTwips(layout.height),
+        margins: {
+          top: outputLengthTwips(margins.top), right: outputLengthTwips(margins.right),
+          bottom: outputLengthTwips(margins.bottom), left: outputLengthTwips(margins.left)
+        }
+      };
+      let blob = window.htmlDocx.asBlob(docHtml, options);
+      const count = window._paperussVeinsInterop?.threadsFor?.(currentNote.id, activeLeaf?.id || "")?.length || 0;
       if(count)blob=await window._paperussVeinsInterop?.decorateDocxBlob?.(blob,{noteId:currentNote.id,leafId:activeLeaf?.id||"",title})||blob;
       downloadDocumentBlob(blob, `${baseName}.docx`);
       toast(`Exported Word document (.docx)${count?` · ${count} Veins comment${count===1?"":"s"}`:""}`);
@@ -25636,7 +25651,7 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       return;
     }
     if (!paperussDocumentReadyForOutput(currentNote)) return;
-    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
+    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote), { htmlPageBreaks: true });
     const docHtml = prepareDocumentHtml(getActiveLeafTitle(currentNote) || "Untitled", cleanMarkup, currentNote.tags, currentNote);
     const baseName = safeFileName(getActiveLeafTitle(currentNote)) || "leaf";
     const blob = new Blob([docHtml], { type: "text/html;charset=utf-8" });
@@ -25843,6 +25858,14 @@ ${bodyText}
       if(smart){smart.style.display=ctx.activeNote&&pair?"":"none";if(pair){smart.innerHTML=`<i data-lucide="${pair[0]}" class="w-4 h-4"></i><span>${pair[1]}</span>`;smart.onclick=()=>{closeDocHub();window._paperussExport?.runPrimary?.()}}}
       if(herbarium){const hr=window._paperussActions?.resolve?.("herbarium",ctx);herbarium.style.display="";herbarium.innerHTML=`<i data-lucide="book-open-check" class="w-4 h-4"></i><span>${!ctx.activeNote?"Herbarium Home":hr?.mode==="open-linked"?"Open Linked Herbarium":hr?.mode==="open-current"?"Herbarium Home":"Create Herbarium from Active "+(rep==="foliage"?"Foliage":rep==="canopy"?"Canopy":"Leaf")}</span>`}
       if(history){history.style.display="";history.innerHTML=`<i data-lucide="history" class="w-4 h-4"></i><span>${ctx.activeNote ? `${rep==="foliage"?"Foliage":rep==="herbarium"?"Herbarium":rep==="canopy"?"Canopy":"Leaf"} History & Restore` : "Recovery Center"}</span>`}
+      const generate=document.getElementById("secGenerateFoliageBtn");if(generate){
+        const canGenerate=!!ctx.activeNote&&!!ctx.activeLeaf&&ctx.leafType==="richtext",secondary=document.querySelector(".doc-hub-secondary-group");
+        // On a tablet, avoid hiding a frequently used document action below a
+        // long File menu. Keep the desktop Secondary Tools route unchanged.
+        if(document.body.classList.contains("paperuss-tablet-mode")&&canGenerate&&activeGroup){if(generate.parentElement!==activeGroup)activeGroup.insertBefore(generate,document.getElementById("docExportBtn"))}
+        else if(secondary&&generate.parentElement!==secondary)secondary.insertBefore(generate,document.getElementById("secHerbariumBtn"));
+        generate.disabled=!canGenerate;generate.querySelector("span").textContent=canGenerate?`Generate Foliage from Active ${rep==="leaf"?"Leaf":"Canopy"}`:"Generate Foliage from Document";generate.title=canGenerate?"Preview slides from the active document":"Select a document Leaf first";
+      }
       const docOnly=["docExportBtn","docCopyGoogleBtn","docOpenGoogleBtn","docExportMdBtn","docExportHtmlBtn","docExportTxtBtn"].map(id=>document.getElementById(id)).filter(Boolean);
       docOnly.forEach(el=>el.style.display=(rep==="foliage"||rep==="herbarium")?"none":"");
       if (exportPptx) exportPptx.style.display = rep==="foliage" ? "" : "none";
@@ -25915,7 +25938,18 @@ ${bodyText}
     const secFoliageBtn = document.getElementById("secFoliageBtn");
     if (secFoliageBtn) secFoliageBtn.onclick = () => {
       closeDocHub();
+      // The menu item becomes hidden when the File menu closes. Restore focus
+      // to its visible trigger so the entry/converter dialogs can return there.
+      [docHubBtn,mobileDocHubBtn].find(button=>button?.getClientRects().length)?.focus({preventScroll:true});
       openPaperussRepresentation("foliage");
+    };
+    const secGenerateFoliageBtn = document.getElementById("secGenerateFoliageBtn");
+    if (secGenerateFoliageBtn) secGenerateFoliageBtn.onclick = () => {
+      const ctx=window._paperussContext?.get?.();if(!ctx?.activeNote||!ctx.activeLeaf||ctx.leafType!=="richtext")return;
+      closeDocHub();
+      [docHubBtn,mobileDocHubBtn].find(button=>button?.getClientRects().length)?.focus({preventScroll:true});
+      if(typeof window._paperussFoliage?.openGenerate==="function")window._paperussFoliage.openGenerate(ctx.noteId,ctx.leafId);
+      else toast("Foliage generator is still starting up");
     };
     const secHerbariumBtn = document.getElementById("secHerbariumBtn");
     if (secHerbariumBtn) secHerbariumBtn.onclick = () => {
@@ -28473,16 +28507,24 @@ ${bodyText}
     if (archiveBtn) archiveBtn.onclick = toggleArchive;
     const deleteBtn = document.getElementById("deleteBtn");
     if (deleteBtn) deleteBtn.onclick = () => deleteNote(state2.currentId);
-    const editorMoreBtn = document.getElementById("editorMoreBtn");
-    const editorMorePanel = document.getElementById("editorMorePanel");
-    const closeEditorMore = () => editorMorePanel?.classList.remove("show");
+    const editorMoreBtn = document.getElementById("editorMoreBtn");
+    const editorMorePanel = document.getElementById("editorMorePanel");
+    const moreGenerateFoliageBtn = document.getElementById("moreGenerateFoliageBtn");
+    const closeEditorMore = () => {editorMorePanel?.classList.remove("show");editorMoreBtn?.setAttribute("aria-expanded","false")};
     if (editorMoreBtn) {
       editorMoreBtn.onclick = (e) => {
-        e.stopPropagation();
-        editorMorePanel?.classList.toggle("show");
+        e.stopPropagation();
+        const ctx=window._paperussContext?.get?.();if(moreGenerateFoliageBtn){const canGenerate=!!ctx?.activeNote&&!!ctx.activeLeaf&&ctx.leafType==="richtext";moreGenerateFoliageBtn.disabled=!canGenerate;moreGenerateFoliageBtn.querySelector("span").textContent=canGenerate?`Generate Foliage from Active ${ctx.currentRepresentation==="leaf"?"Leaf":"Canopy"}`:"Generate Foliage from Document"}
+        const open=editorMorePanel?.classList.toggle("show");editorMoreBtn.setAttribute("aria-expanded",String(!!open));
       };
     }
-    const moreExportDocxBtn = document.getElementById("moreExportDocxBtn");
+    if (moreGenerateFoliageBtn) moreGenerateFoliageBtn.onclick = () => {
+      const ctx=window._paperussContext?.get?.();if(!ctx?.activeNote||!ctx.activeLeaf||ctx.leafType!=="richtext")return;
+      closeEditorMore();editorMoreBtn?.focus({preventScroll:true});
+      if(typeof window._paperussFoliage?.openGenerate==="function")window._paperussFoliage.openGenerate(ctx.noteId,ctx.leafId);
+      else toast("Foliage generator is still starting up");
+    };
+    const moreExportDocxBtn = document.getElementById("moreExportDocxBtn");
     if (moreExportDocxBtn) moreExportDocxBtn.onclick = () => {
       closeEditorMore();
       exportCurrentNoteDocx();
@@ -28525,6 +28567,7 @@ ${bodyText}
     document.addEventListener("click", (e) => {
       if (!e.target.closest("#editorMoreWrap") && !e.target.closest("#editorMorePanel")) closeEditorMore();
     });
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented&&editorMorePanel?.classList.contains("show")&&!document.querySelector("#modalRoot .modal,#paperussFullscreenModalRoot .modal")){e.preventDefault();closeEditorMore();editorMoreBtn?.focus({preventScroll:true})}});
     const formatBar = document.getElementById("formatBar");
     if (formatBar) {
       formatBar.onclick = (e) => {
@@ -32579,8 +32622,8 @@ ${bodyText}
     modal.setAttribute("aria-modal","true");modal.tabIndex=-1;document.body.classList.add("paperuss-modal-open");
     const h=modal.querySelector("h1,h2,h3,h4");if(h&&!h.id){h.id=`paperuss-dialog-title-${Date.now().toString(36)}`;}if(h&&!modal.hasAttribute("aria-labelledby"))modal.setAttribute("aria-labelledby",h.id);
     const p=modal.querySelector("p");if(p&&!p.id){p.id=`paperuss-dialog-desc-${Date.now().toString(36)}`;}if(p&&!modal.hasAttribute("aria-describedby"))modal.setAttribute("aria-describedby",p.id);
-    if (!paperussDialogReturnFocus || !paperussDialogReturnFocus.isConnected) paperussDialogReturnFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
-    requestAnimationFrame(()=>{const preferred=options.preferred && options.preferred.isConnected ? options.preferred : modal.querySelector('[autofocus],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),button:not(:disabled)');(preferred||modal).focus?.();});
+    if ((!paperussDialogReturnFocus || !paperussDialogReturnFocus.isConnected) && !modal.contains(document.activeElement)) paperussDialogReturnFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    if(options.focus!==false)requestAnimationFrame(()=>{if(!modal.isConnected||modal.contains(document.activeElement))return;const preferred=options.preferred && options.preferred.isConnected ? options.preferred : modal.querySelector('[autofocus],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),button:not(:disabled)');(preferred||modal).focus?.();});
   }
   function paperussCloseVisiblePopoverOnEscape(e) {
     if (e.key !== "Escape") return false;
@@ -32616,7 +32659,10 @@ ${bodyText}
   }
   function paperussInitModalObserver() {
     const root=document.getElementById("modalRoot");if(!root)return;
-    const sync=()=>{const modal=root.querySelector(".modal");if(modal){paperussPrepareDialog(modal)}else{document.body.classList.remove("paperuss-modal-open");const back=paperussDialogReturnFocus;paperussDialogReturnFocus=null;if(back?.isConnected)requestAnimationFrame(()=>back.focus?.())}};
+    let preparedModal=null;
+    // Keep semantics in sync when dialog content is added later, but never
+    // refocus the first field for ordinary subtree or live-preview updates.
+    const sync=()=>{const modal=root.querySelector(".modal");if(modal){const isNew=modal!==preparedModal;preparedModal=modal;paperussPrepareDialog(modal,{focus:isNew})}else{preparedModal=null;document.body.classList.remove("paperuss-modal-open");const back=paperussDialogReturnFocus;paperussDialogReturnFocus=null;if(back?.isConnected)requestAnimationFrame(()=>{if(root.querySelector(".modal")){if(!paperussDialogReturnFocus)paperussDialogReturnFocus=back}else back.focus?.()})}};
     new MutationObserver(sync).observe(root,{childList:true,subtree:true});sync();
   }
   function paperussInitAccessibilityObserver() {
@@ -38561,7 +38607,7 @@ function v46TasksOpen() { v46Tasks.open(null); }
     });
     return doc.body.innerHTML;
   });
-  if(typeof cleanForDocumentExport==='function'){const oldClean=cleanForDocumentExport;cleanForDocumentExport=function(html){const raw=oldClean(html),doc=new DOMParser().parseFromString(raw||'','text/html');doc.querySelectorAll('[data-paperuss-object]').forEach(o=>{o.classList.remove('paperuss-object-selected','paperuss-object-editing');o.removeAttribute('contenteditable')});doc.querySelectorAll('.paperuss-object-text').forEach(t=>t.removeAttribute('contenteditable'));return doc.body.innerHTML}}
+  if(typeof cleanForDocumentExport==='function'){const oldClean=cleanForDocumentExport;cleanForDocumentExport=function(html,...args){const raw=oldClean(html,...args),doc=new DOMParser().parseFromString(raw||'','text/html');doc.querySelectorAll('[data-paperuss-object]').forEach(o=>{o.classList.remove('paperuss-object-selected','paperuss-object-editing');o.removeAttribute('contenteditable')});doc.querySelectorAll('.paperuss-object-text').forEach(t=>t.removeAttribute('contenteditable'));return doc.body.innerHTML}}
   // Images and shapes are mutually exclusive selection contexts.
   if(typeof selectImage==='function'){const oldSelect=selectImage;selectImage=function(img){clearSelection();return oldSelect(img)}}
   // Rehydrate CSS variables after editor/page composition renders stored objects.
@@ -39594,7 +39640,7 @@ function v46TasksOpen() { v46Tasks.open(null); }
     const oldRenderEditor=renderEditor;renderEditor=function(){const r=oldRenderEditor.apply(this,arguments);requestAnimationFrame(()=>v445HydrateAndObserve());return r};window._renderEditor=renderEditor;
     const oldRenderPages=renderDiscretePageContainers;renderDiscretePageContainers=function(){const r=oldRenderPages.apply(this,arguments);requestAnimationFrame(()=>v445HydrateAndObserve());return r};
     paperussModules.require("editor.document-pipeline").afterSanitize("smart-widgets",45,function(raw){const doc=new DOMParser().parseFromString(raw||"","text/html");doc.querySelectorAll("[data-paperuss-widget]").forEach(el=>{el.classList.remove("paperuss-smart-selected");el.removeAttribute("data-density");el.removeAttribute("data-height-density");el.removeAttribute("data-calendar-detail");el.removeAttribute("data-tall");el.removeAttribute("data-display")});return doc.body.innerHTML});
-    if(typeof cleanForDocumentExport==="function"){const oldClean=cleanForDocumentExport;cleanForDocumentExport=function(html){return v445ExportWidgets(oldClean(html))}}
+    if(typeof cleanForDocumentExport==="function"){const oldClean=cleanForDocumentExport;cleanForDocumentExport=function(html,...args){return v445ExportWidgets(oldClean(html,...args))}}
     if(ALLOWED_DATA_ATTRS?.add)ALLOWED_DATA_ATTRS.add("data-task-id");
     const oldPrepare=preparePastedFragment;preparePastedFragment=function(container){oldPrepare(container);container?.querySelectorAll?.('li[data-task="1"]').forEach(li=>li.dataset.taskId=v445Uid("task"))};
   }
@@ -41242,8 +41288,8 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     setFoliageNoteNavigatorMode(true,cur);foliageHydrateMedia(list);
   };
 
-  // ---------- Phase 1.5: Foliage Converter 3 — presentation composition engine ----------
-  const FOLIAGE_CONVERTER_VERSION = 3;
+  // ---------- Foliage Converter 5: preview and compose without altering the source ----------
+  const FOLIAGE_CONVERTER_VERSION = 5;
   const foliageDensityPresets={
     airy:{maxBullets:4,maxWords:66,bodyFont:24,label:"Airy"},
     balanced:{maxBullets:5,maxWords:102,bodyFont:22,label:"Balanced"},
@@ -41251,85 +41297,159 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
   };
   const foliageCleanText=(text)=>String(text||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g," ").trim();
   const foliageWordCount=(text)=>foliageCleanText(text).split(/\s+/).filter(Boolean).length;
-  const foliageSameTitle=(a,b)=>foliageCleanText(a).toLowerCase().replace(/[^a-z0-9]+/g," ").trim()===foliageCleanText(b).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  const foliageSameTitle=(a,b)=>{const normalize=value=>{const clean=foliageCleanText(value).toLowerCase();return clean.replace(/[^\p{L}\p{N}]+/gu," ").trim()||clean};return normalize(a)===normalize(b)};
+  const FOLIAGE_CONVERSION_ATOMIC="[data-media-card],.media-card,[data-paperuss-widget],.leaf-toc,video,audio,iframe,object,embed,canvas,svg,select,textarea,button";
+  const FOLIAGE_CONVERSION_SPECIAL=`img,input,${FOLIAGE_CONVERSION_ATOMIC}`;
+  const FOLIAGE_CONVERSION_BLOCKS="address,article,aside,blockquote,div,dl,dt,dd,figure,figcaption,footer,header,h1,h2,h3,h4,h5,h6,hr,main,nav,ol,p,pre,section,table,ul";
+  function foliagePlainText(node){
+    const copy=node.cloneNode(true);
+    copy.querySelectorAll?.("br").forEach(br=>br.replaceWith(" "));
+    copy.querySelectorAll?.('input[type="checkbox"]').forEach(input=>input.replaceWith(input.checked?"[x] ":"[ ] "));
+    copy.querySelectorAll?.(`${FOLIAGE_CONVERSION_SPECIAL},script,style,noscript,input`).forEach(el=>el.remove());
+    copy.querySelectorAll?.("p,div,li,tr,td,th,section,article").forEach(el=>el.append(" "));
+    return foliageCleanText(copy.textContent||"");
+  }
   function foliageSentenceGroups(text,targetWords=28,hardWords=44){
     const clean=foliageCleanText(text);if(!clean)return[];
     if(foliageWordCount(clean)<=targetWords+6)return[clean];
-    let sentences=clean.match(/[^.!?]+[.!?]+(?:["'”’)]*)|[^.!?]+$/g)||[clean],out=[],cur=[],words=0;
+    const sentences=clean.match(/[^.!?]*[.!?]+(?:["'”’)]*)\s*|[^.!?]+$/g)||[clean],out=[];let cur=[],words=0;
     const flush=()=>{if(cur.length){out.push(cur.join(" ").trim());cur=[];words=0}};
     const pushLong=(sentence)=>{
-      const clauses=String(sentence).split(/(?<=[;:])\s+|\s+[—–-]\s+/).map(foliageCleanText).filter(Boolean),parts=clauses.length>1?clauses:[sentence];
+      // Keep punctuation at clause boundaries; a split must not discard a dash.
+      const clauses=String(sentence).split(/(?<=[;:—–-])\s+/).map(foliageCleanText).filter(Boolean),parts=clauses.length>1?clauses:[sentence];
       parts.forEach(part=>{const ws=foliageCleanText(part).split(/\s+/);if(ws.length<=hardWords){out.push(part);return}for(let i=0;i<ws.length;i+=hardWords)out.push(ws.slice(i,i+hardWords).join(" "))});
     };
     sentences.map(foliageCleanText).filter(Boolean).forEach(sentence=>{const wc=foliageWordCount(sentence);if(wc>hardWords){flush();pushLong(sentence);return}if(cur.length&&words+wc>targetWords)flush();cur.push(sentence);words+=wc});flush();return out.filter(Boolean);
   }
   function foliageResolveSplitLevel(doc,requested="auto"){
     const raw=String(requested??"auto").toLowerCase();if(/^[1-6]$/.test(raw))return clamp(Number(raw),1,6);
-    const counts=[1,2,3].map(n=>doc.querySelectorAll(`h${n}`).length);
+    const counts=[1,2,3].map(n=>[...doc.querySelectorAll(`h${n}`)].filter(h=>!h.parentElement?.closest(`p,li,table,figure,blockquote,pre,${FOLIAGE_CONVERSION_ATOMIC}`)).length);
     if(counts[0]>=2&&counts[1]>=2)return 2;
     if(counts[0]>=2)return 1;if(counts[1]>=2)return 2;if(counts[2]>=2)return 3;
     if(counts[1])return 2;if(counts[0])return 1;if(counts[2])return 3;return 2;
   }
   function foliageAnalyzeSourceHtml(bodyHtml){
     const doc=new DOMParser().parseFromString(String(bodyHtml||""),"text/html");
-    return {words:foliageWordCount(doc.body.textContent||""),headings:doc.querySelectorAll("h1,h2,h3,h4,h5,h6").length,images:doc.querySelectorAll("img[data-media-id]").length,tables:doc.querySelectorAll("table").length,lists:doc.querySelectorAll("li").length,quotes:doc.querySelectorAll("blockquote").length};
+    return {words:foliageWordCount(foliagePlainText(doc.body)),headings:doc.querySelectorAll("h1,h2,h3,h4,h5,h6").length,images:doc.querySelectorAll("img").length,tables:doc.querySelectorAll("table").length,lists:doc.querySelectorAll("li").length,quotes:doc.querySelectorAll("blockquote").length};
   }
   function splitNoteIntoSections(bodyHtml,splitLevel="auto"){
     const doc=new DOMParser().parseFromString(String(bodyHtml||""),"text/html"),level=foliageResolveSplitLevel(doc,splitLevel),sections=[];
     let current={headingText:"",headingLevel:0,contentNodes:[],index:0};
-    const meaningful=(s)=>s.headingText||s.contentNodes.some(n=>foliageCleanText(n.textContent||""))||s.contentNodes.some(n=>n.nodeType===1&&n.matches?.("img,figure,table,ul,ol,blockquote"));
+    const meaningful=s=>s.headingText||s.contentNodes.some(n=>foliageCleanText(n.textContent||"")||(n.nodeType===1&&(n.matches?.(FOLIAGE_CONVERSION_SPECIAL+",table")||n.querySelector?.(FOLIAGE_CONVERSION_SPECIAL+",table"))));
     const flush=()=>{if(meaningful(current)){current.index=sections.length;sections.push(current)}};
-    [...doc.body.childNodes].forEach(node=>{if(node.nodeType===1&&/^H[1-6]$/.test(node.tagName)){const hl=Number(node.tagName.slice(1));if(hl<=level){flush();current={headingText:foliageCleanText(node.textContent),headingLevel:hl,contentNodes:[],index:sections.length};return}}current.contentNodes.push(node.cloneNode(true))});
-    flush();if(!sections.length&&foliageCleanText(doc.body.textContent||""))sections.push({headingText:"",headingLevel:0,contentNodes:[...doc.body.childNodes].map(n=>n.cloneNode(true)),index:0});sections.effectiveSplitLevel=level;return sections;
+    const atomic=n=>n.nodeType===1&&(n.matches(FOLIAGE_CONVERSION_ATOMIC)||/^(P|LI|UL|OL|BLOCKQUOTE|TABLE|FIGURE|PRE|CODE)$/.test(n.tagName));
+    const hasSplitHeading=node=>[...node.querySelectorAll("h1,h2,h3,h4,h5,h6")].some(h=>{
+      if(Number(h.tagName.slice(1))>level)return false;
+      for(let parent=h.parentElement;parent&&parent!==node;parent=parent.parentElement)if(atomic(parent))return false;
+      return true;
+    });
+    const visit=node=>{
+      if(node.nodeType===1&&/^H[1-6]$/.test(node.tagName)&&Number(node.tagName.slice(1))<=level){
+        flush();current={headingText:foliagePlainText(node),headingLevel:Number(node.tagName.slice(1)),contentNodes:[],index:sections.length};
+        // A heading can contain an image or widget too; retain those separately
+        // rather than dropping them when the heading becomes a slide title.
+        [...node.querySelectorAll(FOLIAGE_CONVERSION_SPECIAL)].filter(el=>!el.parentElement?.closest(FOLIAGE_CONVERSION_SPECIAL)).forEach(el=>current.contentNodes.push(el.cloneNode(true)));
+      }else if(node.nodeType===1&&!atomic(node)&&hasSplitHeading(node)){
+        [...node.childNodes].forEach(visit);
+      }else current.contentNodes.push(node.cloneNode(true));
+    };
+    [...doc.body.childNodes].forEach(visit);flush();sections.effectiveSplitLevel=level;return sections;
   }
   function foliageImageInfo(img,seq){
-    const mediaId=img.getAttribute("data-media-id")||img.dataset?.mediaId||"";if(!mediaId)return null;
-    const figure=img.closest?.("figure"),caption=foliageCleanText(figure?.querySelector?.("figcaption")?.textContent||img.getAttribute("alt")||"");
+    const mediaId=String(img.getAttribute("data-media-id")||img.dataset?.mediaId||"").trim();if(!mediaId)return null;
+    const figure=img.closest?.("figure"),caption=figure?.querySelector?.("figcaption")?foliagePlainText(figure.querySelector("figcaption")):"";
     return {mediaId,alt:foliageCleanText(img.getAttribute("alt")||caption),caption,seq};
   }
   function foliageTableRows(table,seqRef){
-    const rows=[...table.querySelectorAll("tr")],caption=foliageCleanText(table.querySelector("caption")?.textContent||"");if(!rows.length)return[];
-    const first=[...rows[0].querySelectorAll("th,td")],hasHeaders=first.some(c=>c.tagName.toLowerCase()==="th"),headers=hasHeaders?first.map(c=>foliageCleanText(c.textContent)||"Column"):[];
-    const dataRows=hasHeaders?rows.slice(1):rows,out=[];
-    dataRows.forEach((row,rowIndex)=>{const cells=[...row.querySelectorAll(":scope > th,:scope > td")].map(c=>foliageCleanText(c.textContent));if(!cells.some(Boolean))return;
-      const text=hasHeaders?cells.map((cell,i)=>cell?`${headers[i]||`Column ${i+1}`}: ${cell}`:"").filter(Boolean).join(" · "):cells.filter(Boolean).join(" · ");
-      if(text)out.push({kind:"table-row",text,indent:0,seq:seqRef.value++,tableCaption:caption,rowIndex});
+    const rows=[...table.querySelectorAll("tr")].filter(row=>row.closest("table")===table),caption=table.querySelector("caption")?foliagePlainText(table.querySelector("caption")):"";if(!rows.length)return[];
+    const cells=row=>[...row.querySelectorAll(":scope > th,:scope > td")],first=cells(rows[0]),hasHeaders=first.some(c=>c.tagName.toLowerCase()==="th"),headers=hasHeaders?first.map(foliagePlainText):[];
+    let dataRows=hasHeaders?rows.slice(1):rows;
+    // A header-only table is still content, not an empty table.
+    if(hasHeaders&&!dataRows.some(row=>cells(row).some(cell=>foliagePlainText(cell))))dataRows=[rows[0]];
+    const out=[];
+    dataRows.forEach((row,rowIndex)=>{const values=cells(row).map(foliagePlainText);if(!values.some(Boolean))return;
+      const text=hasHeaders&&row!==rows[0]?Array.from({length:Math.max(headers.length,values.length)},(_,i)=>{const cell=values[i]||"",header=headers[i]||"";return cell?`${header||`Column ${i+1}`}: ${cell}`:header}).filter(Boolean).join(" · "):values.filter(Boolean).join(" · ");
+      foliageSentenceGroups(text,28,44).forEach(part=>out.push({kind:"table-row",text:part,indent:0,seq:seqRef.value++,tableCaption:caption,rowIndex}));
     });return out;
   }
   function buildSlideContentFromSection(section,{convertTables=true}={}){
     const items=[],images=[],skipped=[],seqRef={value:0};
-    const addItem=(text,kind="bullet",indent=0)=>{const target=kind==="quote"?36:(kind==="prose"?30:28),hard=kind==="quote"?58:(kind==="prose"?48:44);foliageSentenceGroups(text,target,hard).forEach(part=>items.push({kind,text:part,indent:clamp(indent,0,3),seq:seqRef.value++}))};
-    const walkList=(list,depth=0)=>{[...list.children].forEach(li=>{if(li.tagName?.toLowerCase()!=="li")return;const clone=li.cloneNode(true);clone.querySelectorAll("ul,ol").forEach(x=>x.remove());addItem(clone.textContent,"bullet",depth);[...li.children].filter(c=>/^(UL|OL)$/.test(c.tagName)).forEach(child=>walkList(child,depth+1))})};
-    const walk=(node)=>{
-      if(node.nodeType===3){const t=foliageCleanText(node.textContent);if(t)addItem(t,"prose");return}
-      if(node.nodeType!==1)return;const tag=node.tagName.toLowerCase();
-      if(node.matches?.("[data-media-card],.media-card,video,audio")){skipped.push("media-attachment");return}
-      if(node.matches?.("[data-paperuss-widget],.leaf-toc")){skipped.push("widget");return}
-      if(tag==="figure"){[...node.querySelectorAll("img[data-media-id]")].forEach(img=>{const info=foliageImageInfo(img,seqRef.value++);if(info)images.push(info);else skipped.push("image-without-media-id")});const caption=foliageCleanText(node.querySelector("figcaption")?.textContent||"");if(caption)addItem(caption,"caption");return}
-      if(tag==="img"){const info=foliageImageInfo(node,seqRef.value++);if(info)images.push(info);else skipped.push("image-without-media-id");return}
-      if(/^h[1-6]$/.test(tag)){const t=foliageCleanText(node.textContent);if(t)items.push({kind:"subhead",text:t,indent:0,seq:seqRef.value++});return}
-      if(tag==="blockquote"){addItem(node.textContent,"quote");return}
-      if(tag==="ul"||tag==="ol"){walkList(node,0);return}
-      if(tag==="table"){if(!convertTables){skipped.push("table");return}const rows=foliageTableRows(node,seqRef);if(rows.length){const caption=foliageCleanText(node.querySelector("caption")?.textContent||"");if(caption)items.push({kind:"subhead",text:caption,indent:0,seq:Math.max(0,rows[0].seq-.1)});items.push(...rows)}else skipped.push("empty-table");return}
-      if(tag==="pre"||tag==="code"){const t=foliageCleanText(node.textContent);if(t)addItem(t,"code");return}
-      if(tag==="p"){const clone=node.cloneNode(true);clone.querySelectorAll("img,video,audio,[data-media-card],.media-card").forEach(x=>x.remove());const t=foliageCleanText(clone.textContent);if(t)addItem(t,"prose");[...node.querySelectorAll("img[data-media-id]")].forEach(img=>{const info=foliageImageInfo(img,seqRef.value++);if(info)images.push(info)});return}
-      if(tag==="hr"||tag==="br")return;[...node.childNodes].forEach(walk);
+    const addItem=(text,kind="bullet",indent=0,extra={})=>{
+      const target=kind==="quote"?36:(kind==="prose"?30:28),hard=kind==="quote"?58:(kind==="prose"?48:44),parts=kind==="subhead"?[foliageCleanText(text)]:foliageSentenceGroups(text,target,hard);
+      parts.filter(Boolean).forEach(part=>items.push({kind,text:part,indent:clamp(indent,0,3),seq:seqRef.value++,...extra}));
+    };
+    const addCode=node=>{
+      const copy=node.cloneNode(true);copy.querySelectorAll?.("br").forEach(br=>br.replaceWith("\n"));copy.querySelectorAll?.(`${FOLIAGE_CONVERSION_SPECIAL},script,style,noscript`).forEach(el=>el.remove());
+      const text=String(copy.textContent||"").replace(/\r\n?/g,"\n").replace(/^\n|\n$/g,"");if(!text.trim())return;
+      let lines=[],words=0;const flush=()=>{if(lines.length){items.push({kind:"code",text:lines.join("\n"),indent:0,seq:seqRef.value++});lines=[];words=0}};
+      text.split("\n").forEach(line=>{const wc=foliageWordCount(line);if(lines.length&&(lines.length>=8||words+wc>44))flush();lines.push(line);words+=wc});flush();
+    };
+    const addImage=img=>{const info=foliageImageInfo(img,seqRef.value++);if(!info){skipped.push("image-without-media-id");return}if(info.mediaId.length>1000||/^(?:http|data:|blob:)/i.test(info.mediaId)){skipped.push("invalid-image-id");return}images.push(info)};
+    const walkList=(list,depth=0)=>{
+      const entries=[...list.children].filter(li=>li.tagName?.toLowerCase()==="li"),ordered=list.tagName.toLowerCase()==="ol",reverse=list.hasAttribute("reversed");
+      let number=parseInt(list.getAttribute("start"),10);if(!Number.isFinite(number))number=reverse?entries.length:1;
+      entries.forEach(li=>{let marker="";if(ordered){const value=parseInt(li.getAttribute("value"),10);if(Number.isFinite(value))number=value;marker=`${number}. `;number+=reverse?-1:1}walkInline(li,"bullet",depth,marker?{marker}:{});});
+    };
+    const walkInline=(root,kind="prose",indent=0,extra={})=>{
+      let buffer="";const flush=()=>{addItem(buffer,kind,indent,extra);buffer=""};
+      const visit=node=>{
+        if(node.nodeType===3){buffer+=node.nodeValue||"";return}if(node.nodeType!==1)return;
+        const tag=node.tagName.toLowerCase();if(tag==="br"){buffer+=" ";return}if(tag==="script"||tag==="style"||tag==="noscript")return;
+        if(tag==="input"){if(String(node.getAttribute("type")||"").toLowerCase()==="checkbox")buffer+=node.checked?"[x] ":"[ ] ";else{flush();skipped.push("form-control")}return}
+        if(tag==="ul"||tag==="ol"){flush();walkList(node,indent+1);return}
+        if(node.matches(FOLIAGE_CONVERSION_SPECIAL)){flush();walk(node);return}
+        const block=node!==root&&node.matches(FOLIAGE_CONVERSION_BLOCKS);if(block)buffer+=" ";[...node.childNodes].forEach(visit);if(block)buffer+=" ";
+      };
+      visit(root);flush();
+    };
+    const walkSpecials=node=>{
+      [...node.children].forEach(child=>{if(child.tagName==="INPUT"&&String(child.getAttribute("type")||"").toLowerCase()==="checkbox")return;if(child.matches(FOLIAGE_CONVERSION_SPECIAL))walk(child);else walkSpecials(child)});
+    };
+    const walkContainer=node=>{
+      let inline=[];const flush=()=>{if(!inline.length)return;const holder=node.ownerDocument.createElement("span");inline.forEach(child=>holder.appendChild(child.cloneNode(true)));inline=[];walkInline(holder)};
+      [...node.childNodes].forEach(child=>{if(child.nodeType===1&&child.matches(FOLIAGE_CONVERSION_BLOCKS)){flush();walk(child)}else inline.push(child)});flush();
+    };
+    const walk=node=>{
+      if(node.nodeType===3){addItem(node.nodeValue,"prose");return}if(node.nodeType!==1)return;const tag=node.tagName.toLowerCase();
+      // Simple task lists remain readable and preserve checkbox state.
+      if((tag==="ul"||tag==="ol")&&node.matches('[data-paperuss-widget="todo-list"]')){walkList(node);return}
+      if(node.matches("[data-media-card],.media-card,video,audio")){skipped.push("media-attachment");return}
+      if(node.matches("[data-paperuss-widget],.leaf-toc")){skipped.push("widget");return}
+      if(node.matches("iframe,object,embed")){skipped.push("embedded-content");return}
+      if(node.matches("canvas,svg")){skipped.push("graphic");return}
+      if(tag==="input"){if(String(node.getAttribute("type")||"").toLowerCase()==="checkbox")addItem(node.checked?"[x]":"[ ]","bullet");else skipped.push("form-control");return}
+      if(node.matches("select,textarea,button")){skipped.push("form-control");return}
+      if(tag==="img"){addImage(node);return}
+      if(/^h[1-6]$/.test(tag)){walkInline(node,"subhead");return}
+      if(tag==="blockquote"){walkInline(node,"quote");return}
+      if(tag==="ul"||tag==="ol"){walkList(node);return}
+      if(tag==="table"){
+        if(!convertTables){skipped.push("table");return}
+        walkSpecials(node);const rows=foliageTableRows(node,seqRef);
+        const caption=node.querySelector("caption")?foliagePlainText(node.querySelector("caption")):"";
+        if(rows.length){if(caption)items.push({kind:"subhead",text:caption,indent:0,seq:Math.max(0,rows[0].seq-.1)});items.push(...rows)}else{if(caption)addItem(caption,"subhead");skipped.push("empty-table")}return;
+      }
+      if(tag==="pre"||tag==="code"){walkSpecials(node);addCode(node);return}
+      if(tag==="p"){walkInline(node,"prose");return}
+      if(tag==="figcaption"){walkInline(node,"caption");return}
+      if(tag==="hr"||tag==="br"||tag==="script"||tag==="style"||tag==="noscript")return;
+      walkContainer(node);
     };
     (section?.contentNodes||[]).forEach(walk);items.sort((a,b)=>a.seq-b.seq);images.sort((a,b)=>a.seq-b.seq);return {title:foliageCleanText(section?.headingText||""),items,images,skipped,headingLevel:Number(section?.headingLevel)||0};
   }
   function foliageChunkItems(items,maxBullets=5,maxWords=112){
     const chunks=[];let cur=[],words=0;
     const flush=()=>{if(cur.length){chunks.push(cur);cur=[];words=0}};
-    items.forEach(item=>{const wc=foliageWordCount(item.text),contentCount=cur.filter(x=>x.kind!=="subhead"&&x.kind!=="caption").length;
+    const special=kind=>["quote","table-row","code"].includes(kind);
+    items.forEach(item=>{const wc=foliageWordCount(item.text),existing=cur.filter(x=>x.kind!=="subhead"),contentCount=existing.length;
       if(item.kind==="subhead"&&cur.length)flush();
-      if((item.kind==="quote"||item.kind==="table-row"||item.kind==="code")&&cur.length&&cur.some(x=>x.kind!==item.kind&&x.kind!=="subhead"))flush();
-      if(cur.length&&(contentCount>=maxBullets||words+wc>maxWords))flush();cur.push(item);words+=wc;if(item.kind==="quote"&&cur.filter(x=>x.kind==="quote").length>=2)flush();
+      else if(existing.length&&((special(item.kind)&&existing.some(x=>x.kind!==item.kind))||(special(existing[0].kind)&&item.kind!==existing[0].kind)))flush();
+      if(cur.length&&(contentCount>=maxBullets||words+wc>maxWords||(item.kind==="table-row"&&cur.filter(x=>x.kind==="table-row").length>=6)))flush();
+      cur.push(item);words+=wc;if(item.kind==="quote"&&cur.filter(x=>x.kind==="quote").length>=2)flush();
     });flush();return chunks;
   }
-  function foliageAssignImages(chunks,images,imageMode="smart"){
-    const assigned=chunks.map(()=>[]),leftovers=[];if(imageMode==="none"||!images.length)return{assigned,leftovers};
-    if(imageMode==="first"){if(chunks.length)assigned[0]=images.slice(0,1);return{assigned,leftovers:images.slice(1)}}
-    if(!chunks.length)return{assigned,leftovers:images.slice()};
+  function foliageAssignImages(chunks,images){
+    const assigned=chunks.map(()=>[]),leftovers=[];if(!chunks.length)return{assigned,leftovers:images.slice()};
     const centers=chunks.map((chunk,i)=>chunk.length?chunk.reduce((s,x)=>s+Number(x.seq||0),0)/chunk.length:i*10);
     images.forEach(img=>{let best=0,dist=Infinity;centers.forEach((c,i)=>{const d=Math.abs(Number(img.seq||0)-c);if(d<dist){dist=d;best=i}});if(assigned[best].length<2)assigned[best].push(img);else leftovers.push(img)});return{assigned,leftovers};
   }
@@ -41340,13 +41460,15 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     const value=foliageCleanText(m[0]),label=foliageCleanText((clean.slice(0,m.index)+" "+clean.slice((m.index||0)+m[0].length)).replace(/^[-–—:;,\s]+|[-–—:;,\s]+$/g,""));return{value,label:label||clean,text:clean};
   }
   function foliagePlanKind(items,images,{composition="smart"}={}){
-    if(!items.length&&images.length)return"image";const content=items.filter(x=>x.kind!=="subhead"&&x.kind!=="caption");
-    if(content.length&&content.every(x=>x.kind==="quote"))return"quote";
-    if(content.length&&content.filter(x=>x.kind==="table-row").length>=Math.max(2,Math.ceil(content.length*.6)))return"table";
+    if(!items.length&&images.length)return"image";
+    // Specialized layouts must be able to render every item and every image in
+    // their chunk. Otherwise use the general text-and-image layout.
+    if(!images.length&&items.length&&items.every(x=>x.kind==="quote"))return"quote";
+    if(!images.length&&items.length<=6&&items.length&&items.every(x=>x.kind==="table-row"))return"table";
     if(composition!=="smart")return"content";
-    const metrics=content.map(x=>foliageExtractMetric(x.text)).filter(Boolean);if(!images.length&&metrics.length>=2&&metrics.length>=Math.ceil(content.length*.6)&&metrics.length<=4)return"metrics";
-    const prose=content.filter(x=>x.kind==="prose");if(!images.length&&content.length<=2&&prose.length===content.length&&content.reduce((s,x)=>s+foliageWordCount(x.text),0)<=46)return"statement";
-    const short=content.filter(x=>["bullet","prose"].includes(x.kind)&&foliageWordCount(x.text)<=24);if(!images.length&&content.length>=4&&content.length<=6&&short.length===content.length)return"two-column";
+    const metrics=items.map(x=>foliageExtractMetric(x.text)).filter(Boolean);if(!images.length&&items.every(x=>["bullet","prose"].includes(x.kind))&&!items.some(x=>x.marker)&&metrics.length>=2&&metrics.length===items.length&&metrics.length<=4)return"metrics";
+    const prose=items.filter(x=>x.kind==="prose");if(!images.length&&items.length&&items.length<=2&&prose.length===items.length&&items.reduce((s,x)=>s+foliageWordCount(x.text),0)<=46)return"statement";
+    const short=items.filter(x=>["bullet","prose"].includes(x.kind)&&foliageWordCount(x.text)<=24);if(!images.length&&items.length>=4&&items.length<=6&&short.length===items.length)return"two-column";
     return"content";
   }
   function foliageShouldSectionSlide(section,built,mode,effectiveSplitLevel,sectionCount){
@@ -41358,29 +41480,66 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     if(slide.kind==="content")return index%3===1?"band":"clean";
     if(slide.kind==="image")return slide.images?.length>1?"gallery":"hero";return slide.kind;
   }
-  function foliageBuildSlidesFromHtml(bodyHtml,{splitLevel="auto",density="balanced",maxBullets,maxWords,imageMode="smart",includeImages,convertTables=true,titleSlide="auto",sectionSlides="auto",composition="smart",fallbackTitle="Untitled"}={}){
-    if(includeImages===false)imageMode="none";const preset=foliageDensityPresets[density]||foliageDensityPresets.balanced;
-    const bulletCap=clamp(Number(maxBullets)||preset.maxBullets,2,10),wordCap=clamp(Number(maxWords)||preset.maxWords,40,240),sections=splitNoteIntoSections(bodyHtml,splitLevel),slides=[],skipped=[];
+  function foliageBuildSlidesFromHtml(bodyHtml,{splitLevel="auto",density="balanced",maxBullets,maxWords,imageMode="smart",includeImages,unavailableImageIds=[],convertTables=true,titleSlide="auto",sectionSlides="auto",composition="smart",fallbackTitle="Untitled"}={}){
+    if(includeImages===false)imageMode="none";if(!["smart","first","none"].includes(imageMode))imageMode="smart";
+    const preset=foliageDensityPresets[density]||foliageDensityPresets.balanced,bulletCap=clamp(Number(maxBullets)||preset.maxBullets,2,10),wordCap=clamp(Number(maxWords)||preset.maxWords,40,240),sections=splitNoteIntoSections(bodyHtml,splitLevel),slides=[],skipped=[],imageCandidates=[],unavailable=new Set(Array.isArray(unavailableImageIds)?unavailableImageIds.map(String):[]);let hasContent=false;
     sections.forEach((section,sectionIndex)=>{
-      const built=buildSlideContentFromSection(section,{convertTables});skipped.push(...built.skipped);const baseTitle=built.title||((sectionIndex===0)?fallbackTitle:`${fallbackTitle} ${sectionIndex+1}`);
+      const built=buildSlideContentFromSection(section,{convertTables});skipped.push(...built.skipped);const baseTitle=built.title||((sectionIndex===0)?fallbackTitle:`${fallbackTitle} ${sectionIndex+1}`),before=slides.length;
+      let images=built.images;
+      if(imageMode==="none"){images.forEach(()=>skipped.push("image-excluded"));images=[]}
+      else{
+        imageCandidates.push(...images);
+        images=images.filter(image=>{if(!unavailable.has(image.mediaId))return true;skipped.push("image-unavailable");return false});
+        if(imageMode==="first"){images.slice(1).forEach(()=>skipped.push("image-after-first"));images=images.slice(0,1)}
+      }
+      images.forEach(image=>{if(image.alt.length>1000)skipped.push("long-image-alt")});
+      if(built.title||built.items.length||images.length)hasContent=true;
       if(foliageShouldSectionSlide(section,built,String(sectionSlides||"auto"),sections.effectiveSplitLevel,sections.length))slides.push({kind:"section",title:baseTitle,subtitle:"",contextTitle:"",items:[],images:[],continuation:false,sectionIndex,sectionTitle:baseTitle,density,bodyFont:preset.bodyFont,headingLevel:built.headingLevel});
-      let chunks=foliageChunkItems(built.items,bulletCap,wordCap),images=imageMode==="none"?[]:built.images;if(!chunks.length&&images.length)chunks=[];
-      const imagePlan=foliageAssignImages(chunks,images,imageMode);
-      chunks.forEach((rawChunk,chunkIndex)=>{let chunk=rawChunk.slice(),title=baseTitle,contextTitle="";if(chunk[0]?.kind==="subhead"){contextTitle=baseTitle;title=chunk.shift().text||baseTitle}if(!title)title=fallbackTitle;
+      const chunks=foliageChunkItems(built.items,bulletCap,wordCap),imagePlan=foliageAssignImages(chunks,images);
+      chunks.forEach((rawChunk,chunkIndex)=>{const chunk=rawChunk.slice();let title=baseTitle,contextTitle="";if(chunk[0]?.kind==="subhead"){contextTitle=baseTitle;title=chunk.shift().text||baseTitle}if(!title)title=fallbackTitle;
         const assignedImages=imagePlan.assigned[chunkIndex]||[],kind=foliagePlanKind(chunk,assignedImages,{composition});slides.push({kind,title,contextTitle,items:chunk,images:assignedImages,continuation:chunkIndex>0&&!rawChunk.some(x=>x.kind==="subhead"),sectionIndex,sectionTitle:baseTitle,density,bodyFont:preset.bodyFont,headingLevel:built.headingLevel});
       });
       if(!chunks.length&&images.length){for(let i=0;i<images.length;i+=2)slides.push({kind:"image",title:baseTitle,contextTitle:"",items:[],images:images.slice(i,i+2),continuation:i>0,sectionIndex,sectionTitle:baseTitle,density,bodyFont:preset.bodyFont,headingLevel:built.headingLevel})}
-      else if(imageMode!=="none"&&imagePlan.leftovers.length){for(let i=0;i<imagePlan.leftovers.length;i+=2)slides.push({kind:"image",title:`${baseTitle}${imagePlan.leftovers.length>2?` — Images ${Math.floor(i/2)+1}`:" — Images"}`,contextTitle:baseTitle,items:[],images:imagePlan.leftovers.slice(i,i+2),continuation:false,sectionIndex,sectionTitle:baseTitle,density,bodyFont:preset.bodyFont,headingLevel:built.headingLevel})}
+      else if(imagePlan.leftovers.length){for(let i=0;i<imagePlan.leftovers.length;i+=2)slides.push({kind:"image",title:`${baseTitle}${imagePlan.leftovers.length>2?` — Images ${Math.floor(i/2)+1}`:" — Images"}`,contextTitle:baseTitle,items:[],images:imagePlan.leftovers.slice(i,i+2),continuation:false,sectionIndex,sectionTitle:baseTitle,density,bodyFont:preset.bodyFont,headingLevel:built.headingLevel})}
+      // A section with only a heading is still part of the source outline.
+      if(built.title&&slides.length===before)slides.push({kind:"content",title:baseTitle,contextTitle:"",items:[],images:[],continuation:false,sectionIndex,sectionTitle:baseTitle,density,bodyFont:preset.bodyFont,headingLevel:built.headingLevel});
     });
     if(!slides.length)slides.push({kind:"content",title:fallbackTitle,contextTitle:"",items:[],images:[],continuation:false,sectionIndex:0,sectionTitle:fallbackTitle,density,bodyFont:preset.bodyFont});
     const stats=foliageAnalyzeSourceHtml(bodyHtml),mode=String(titleSlide||"auto"),wantTitle=mode==="yes"||(mode==="auto"&&(slides.length>=2||stats.headings>=2||stats.words>=90));
     if(wantTitle){const firstProse=slides.flatMap(s=>s.items||[]).find(x=>["prose","bullet"].includes(x.kind)&&foliageWordCount(x.text)<=26)?.text||"",hero=imageMode!=="none"?(slides.find(s=>s.sectionIndex===0&&s.images?.length)?.images?.[0]||null):null;slides.unshift({kind:"title",title:fallbackTitle,subtitle:firstProse,contextTitle:"",items:[],images:hero?[hero]:[],continuation:false,sectionIndex:-1,sectionTitle:fallbackTitle,density,bodyFont:22})}
-    const firstNonTitle=slides.find(s=>s.kind!=="title"&&s.kind!=="section");if(wantTitle&&firstNonTitle&&foliageSameTitle(firstNonTitle.title,fallbackTitle)&&!firstNonTitle.contextTitle)firstNonTitle.title="Overview";
+    const firstNonTitle=slides.find(s=>s.kind!=="title"&&s.kind!=="section");if(wantTitle&&firstNonTitle&&!sections[firstNonTitle.sectionIndex]?.headingText&&foliageSameTitle(firstNonTitle.title,fallbackTitle)&&!firstNonTitle.contextTitle)firstNonTitle.title="Overview";
     slides.forEach((s,i)=>s.variant=foliageChooseVariant(s,i));
-    return {slides,skipped,sections,stats,effectiveSplitLevel:sections.effectiveSplitLevel,density,imageMode,convertTables,titleSlide:mode,sectionSlides:String(sectionSlides||"auto"),composition:String(composition||"smart")};
+    return {slides,skipped,sections,stats,imageCandidates,hasContent,effectiveSplitLevel:sections.effectiveSplitLevel,density,imageMode,convertTables,titleSlide:mode,sectionSlides:String(sectionSlides||"auto"),composition:String(composition||"smart")};
+  }
+  function foliageConversionProblem(plan){
+    if(!plan.hasContent)return "There is no supported content to compose with these settings.";
+    if(plan.slides.length>FOLIAGE_MAX_SLIDES)return `This plan needs ${plan.slides.length} slides, but a Foliage deck is limited to ${FOLIAGE_MAX_SLIDES}. Use fewer dividers, a shallower structure or higher density, or split the Leaf first.`;
+    const tooLong=plan.slides.some(slide=>[`${slide.title||""}${slide.continuation?" (cont.)":""}`,slide.contextTitle,slide.subtitle,["statement","quote"].includes(slide.kind)?foliageGeneratedBodyLines(slide.items):"",...(slide.items||[]).map(item=>`${item.kind==="bullet"?`${"   ".repeat(clamp(item.indent,0,3))}${item.marker||"• "}`:""}${item.text||""}`),...(slide.images||[]).map(image=>image.caption)].some(value=>String(value||"").length>12000));
+    if(tooLong)return "Some text exceeds the slide text-box limit. Shorten or split it in the source Leaf before composing.";
+    return "";
+  }
+  function foliageConversionWarnings(skipped){
+    const counts={};(skipped||[]).forEach(reason=>counts[reason]=(counts[reason]||0)+1);
+    const noun=(n,singular,plural)=>`${n} ${n===1?singular:plural}`;
+    const descriptions={
+      "image-without-media-id":n=>`${noun(n,"external or pasted image","external or pasted images")} without a stored media ID will be omitted.`,
+      "invalid-image-id":n=>`${noun(n,"image has","images have")} an invalid stored media ID and will be omitted.`,
+      "image-excluded":n=>`${noun(n,"stored image","stored images")} omitted by Text only.`,
+      "image-unavailable":n=>`${noun(n,"unavailable stored image","unavailable stored images")} will be omitted by your choice.`,
+      "image-after-first":n=>`${noun(n,"additional stored image","additional stored images")} omitted by First image per section.`,
+      "long-image-alt":n=>`${noun(n,"image has","images have")} alt text longer than 1,000 characters; it will be shortened.`,
+      "table":n=>`${noun(n,"table","tables")} omitted by Skip tables.`,
+      "empty-table":n=>`${noun(n,"table has","tables have")} no readable rows.`,
+      "media-attachment":n=>`${noun(n,"audio, video or attachment","audio, video or attachments")} will be omitted.`,
+      "widget":n=>`${noun(n,"widget or table of contents","widgets or tables of contents")} will be omitted.`,
+      "embedded-content":n=>`${noun(n,"embedded item","embedded items")} will be omitted.`,
+      "graphic":n=>`${noun(n,"canvas or vector graphic","canvas or vector graphics")} will be omitted.`,
+      "form-control":n=>`${noun(n,"form control","form controls")} will be omitted.`
+    };
+    return Object.entries(counts).map(([reason,count])=>descriptions[reason]?descriptions[reason](count):`${noun(count,"unsupported item","unsupported items")} will be omitted.`);
   }
   function foliageGeneratedBodyLines(items){
-    const marks=["•","◦","▪","–"];return(items||[]).filter(it=>it.kind!=="caption").map(it=>{if(it.kind==="table-row"||it.kind==="code"||it.kind==="quote"||it.kind==="subhead"||it.kind==="prose")return String(it.text||"");const indent=clamp(it.indent,0,3);return`${"   ".repeat(indent)}${marks[indent]} ${it.text}`}).join("\n");
+    const marks=["•","◦","▪","–"];return(items||[]).map(it=>{if(it.kind!=="bullet")return String(it.text||"");const indent=clamp(it.indent,0,3);return`${"   ".repeat(indent)}${it.marker||marks[indent]+" "}${it.text}`}).join("\n");
   }
   function foliageContrastText(hex){
     const h=safeHex(hex,"#315A45").slice(1),r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16),l=(.299*r+.587*g+.114*b)/255;return l>.62?"#172033":"#FFFFFF";
@@ -41391,8 +41550,8 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     const els=[],kind=plan.kind||"content",title=String(plan.title||"")+(plan.continuation?" (cont.)":""),imgs=Array.isArray(plan.images)?plan.images:[],font=clamp(plan.bodyFont||22,16,28),accent=theme.accent||"#315A45",titleColor=theme.titleColor||"#172033",bodyColor=theme.bodyColor||"#172033";
     const add=(raw)=>els.push(normalizeFoliageElement(raw,els.length));
     const addHeader=()=>{if(plan.contextTitle&&!foliageSameTitle(plan.contextTitle,plan.title))add({type:"text",role:"freeform",x:.07,y:.042,w:.86,h:.05,content:plan.contextTitle,style:{fontSize:11,bold:true,color:accent,autoFit:true}});if(title)add({type:"text",role:"title",x:.07,y:plan.contextTitle?.105:.07,w:.86,h:.17,content:title,style:{fontSize:34,bold:true,color:titleColor,autoFit:true,wrap:true}});add({type:"shape",shapeKind:"rectangle",x:.07,y:plan.contextTitle?.275:.245,w:.095,h:.008,style:{fill:accent,stroke:accent,strokeWidth:0,opacity:.95}})};
-    const addStack=(stack,x,y,w,h,baseFont=font)=>{const src=(stack||[]).filter(it=>it.kind!=="caption");if(!src.length)return;const gap=.012,weights=src.map(it=>Math.min(2.4,Math.max(.9,foliageWordCount(it.text)/15))),total=weights.reduce((a,b)=>a+b,0),usable=Math.max(.08,h-gap*Math.max(0,src.length-1));let cy=y;
-      src.forEach((it,i)=>{const ih=usable*(weights[i]/total),indent=clamp(it.indent,0,3),prefix=it.kind==="bullet"?["• ","◦ ","▪ ","– "][indent]:it.kind==="code"?"› ":"",isSub=it.kind==="subhead",isProse=it.kind==="prose",text=prefix+String(it.text||"");add({type:"text",role:"body",x:x+indent*.018,y:cy,w:Math.max(.08,w-indent*.018),h:ih,content:text,style:{fontSize:isSub?Math.min(22,baseFont):baseFont,bold:isSub||(!isProse&&it.kind==="bullet"&&foliageWordCount(it.text)<=6),italic:false,color:isSub?accent:bodyColor,autoFit:true,wrap:true}});cy+=ih+gap})};
+    const addStack=(stack,x,y,w,h,baseFont=font)=>{const src=stack||[];if(!src.length)return;const gap=.012,weights=src.map(it=>Math.min(2.4,Math.max(.9,foliageWordCount(it.text)/15))),total=weights.reduce((a,b)=>a+b,0),usable=Math.max(.08,h-gap*Math.max(0,src.length-1));let cy=y;
+      src.forEach((it,i)=>{const ih=usable*(weights[i]/total),indent=clamp(it.indent,0,3),prefix=it.kind==="bullet"?(it.marker||["• ","◦ ","▪ ","– "][indent]):"",isSub=it.kind==="subhead",isProse=it.kind==="prose",text=prefix+String(it.text||"");add({type:"text",role:"body",x:x+indent*.018,y:cy,w:Math.max(.08,w-indent*.018),h:ih,content:text,style:{fontSize:isSub?Math.min(22,baseFont):it.kind==="code"?Math.min(18,baseFont):baseFont,bold:isSub||(!isProse&&it.kind==="bullet"&&foliageWordCount(it.text)<=6),italic:it.kind==="quote",fontFamily:it.kind==="code"?"monospace":undefined,color:isSub?accent:bodyColor,autoFit:true,wrap:true}});cy+=ih+gap})};
     if(kind==="title"){
       if(imgs.length){add({type:"shape",shapeKind:"rectangle",x:0,y:0,w:.56,h:1,style:{fill:accent,stroke:accent,strokeWidth:0,opacity:1}});add({type:"text",role:"title",x:.075,y:.25,w:.40,h:.29,content:plan.title||"Untitled",style:{fontSize:42,bold:true,color:foliageContrastText(accent),autoFit:true,wrap:true}});if(plan.subtitle)add({type:"text",role:"body",x:.078,y:.57,w:.39,h:.16,content:plan.subtitle,style:{fontSize:18,color:foliageContrastText(accent),autoFit:true,wrap:true}});add({type:"image",x:.60,y:.16,w:.34,h:.68,mediaId:imgs[0].mediaId,alt:imgs[0].alt||imgs[0].caption||"",fit:"contain",style:{opacity:1,borderRadius:8,borderWidth:0}})}
       else {add({type:"shape",shapeKind:"rectangle",x:.09,y:.21,w:.012,h:.46,style:{fill:accent,stroke:accent,strokeWidth:0,opacity:1}});add({type:"text",role:"title",x:.14,y:.25,w:.72,h:.25,content:plan.title||"Untitled",style:{fontSize:44,bold:true,color:titleColor,autoFit:true,wrap:true}});if(plan.subtitle)add({type:"text",role:"body",x:.15,y:.53,w:.66,h:.16,content:plan.subtitle,style:{fontSize:20,color:bodyColor,autoFit:true,wrap:true}})}
@@ -41427,35 +41586,186 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     }else {if(variant==="band")add({type:"shape",shapeKind:"rectangle",x:.045,y:.285,w:.91,h:.61,style:{fill:accent,stroke:accent,strokeWidth:0,opacity:.045,borderRadius:14}});addStack(plan.items,.08,.31,.84,.56,font)}
     if(!(plan.items||[]).length&&!hasImages)add({type:"text",role:"body",x:.1,y:.34,w:.8,h:.28,content:"",style:{fontSize:font,color:bodyColor,autoFit:true}});return normalizeFoliageSlide({elements:els});
   }
+  function foliageConversionSource(noteId,sourceLeafId){
+    const note=getNote(noteId);if(!note)return null;
+    if(!paperussDocumentReadyForOutput(note))return null;
+    // Print typing is debounced. Only commit pending edits for this active
+    // source, so the preview and the created deck use the same live text.
+    if(note.id===state2.currentId&&note.activeLeafId===sourceLeafId)flushPendingPrintEditsForOutput();
+    ensureLeaves(note);const source=note.leaves.find(l=>l.id===sourceLeafId);
+    if(!paperussIsDocumentLeaf(source)){toast("Choose a document Leaf to generate slides from");return null}
+    return {note,source,bodyHtml:source.documentModel?.bodyHtml??source.content??""};
+  }
   function foliageGenerateFromLeaf(noteId,sourceLeafId,options={}){
-    const note=getNote(noteId);if(!note)return null;ensureLeaves(note);const source=note.leaves.find(l=>l.id===sourceLeafId);if(!source||isFoliageLeaf(source)){toast("Choose a document Leaf to generate slides from");return null}
-    const bodyHtml=source.documentModel?.bodyHtml||source.content||"",cfg={splitLevel:options.splitLevel||"auto",density:options.density||"balanced",imageMode:options.includeImages===false?"none":(options.imageMode||"smart"),convertTables:options.convertTables!==false,titleSlide:options.titleSlide||"auto",sectionSlides:options.sectionSlides||"auto",composition:options.composition||"smart",fallbackTitle:source.title||note.title||"Slides"};
-    const plan=foliageBuildSlidesFromHtml(bodyHtml,cfg),createdLeaf=createFoliage(note.id,`${source.title||note.title||"Untitled"} — Foliage`);if(!createdLeaf)return null;
+    const input=foliageConversionSource(noteId,sourceLeafId);if(!input)return null;
+    const {note,source,bodyHtml}=input,presentationTitle=typeof options.presentationTitle==="string"?options.presentationTitle.trim():String(source.title||note.title||"Slides").trim()||"Slides";
+    if(!presentationTitle){toast("Enter a presentation title before composing");return null}
+    const cfg={splitLevel:options.splitLevel||"auto",density:options.density||"balanced",maxBullets:options.maxBullets,maxWords:options.maxWords,imageMode:options.includeImages===false?"none":(options.imageMode||"smart"),unavailableImageIds:options.skipUnavailableImages===true&&Array.isArray(options.unavailableImageIds)?options.unavailableImageIds:[],convertTables:options.convertTables!==false,titleSlide:options.titleSlide||"auto",sectionSlides:options.sectionSlides||"auto",composition:options.composition||"smart",fallbackTitle:presentationTitle};
+    const plan=foliageBuildSlidesFromHtml(bodyHtml,cfg),problem=foliageConversionProblem(plan);
+    if(problem){toast(problem);return null}
+    const createdLeaf=createFoliage(note.id,`${presentationTitle} — Foliage`);if(!createdLeaf)return null;
     // createFoliage() saves + renders immediately. renderAll() calls ensureLeaves(), which
-    // normalizes note.leaves into fresh objects, so the object returned by createFoliage()
-    // can already be stale here. Reacquire the canonical Leaf before writing the generated deck.
+    // may normalize note.leaves into fresh objects; reacquire the canonical Leaf.
     ensureLeaves(note);const newLeaf=note.leaves.find(l=>l.id===createdLeaf.id)||createdLeaf;
-    const theme=normalizeFoliageTheme(newLeaf.slideDeck?.theme);newLeaf.slideDeck={version:FOLIAGE_MODEL_VERSION,theme,slides:plan.slides.slice(0,FOLIAGE_MAX_SLIDES).map(s=>foliageMakeGeneratedSlide(s,null,null,theme)),generatedFrom:{converterVersion:FOLIAGE_CONVERTER_VERSION,noteId:note.id,leafId:source.id,sourceUpdatedAt:source.updatedAt||null,generatedAt:Date.now(),splitLevel:plan.effectiveSplitLevel,requestedSplitLevel:cfg.splitLevel,density:cfg.density,imageMode:cfg.imageMode,convertTables:cfg.convertTables,titleSlide:cfg.titleSlide,sectionSlides:cfg.sectionSlides,composition:cfg.composition}};
-    if(!newLeaf.slideDeck.slides.length)newLeaf.slideDeck.slides=[foliageMakeGeneratedSlide({kind:"content",title:source.title||"Slides",items:[],images:[],bodyFont:22},null,null,theme)];newLeaf.slideDeck=normalizeFoliageDeck(newLeaf.slideDeck);newLeaf.updatedAt=note.updatedAt=Date.now();
-    state2.currentId=note.id;state2.currentLeafId=newLeaf.id;note.activeLeafId=newLeaf.id;syncActiveLeafProjection(note);const firstGeneratedSlideId=newLeaf.slideDeck.slides[0]?.id||null;if(firstGeneratedSlideId)foliageUiState.selectedSlideByLeaf.set(newLeaf.id,firstGeneratedSlideId);save();renderAll();
-    requestAnimationFrame(()=>{const cur=foliageCurrent();if(cur?.leaf.id===newLeaf.id){foliageAutoFitSlide(cur.slide,{persist:true});renderFoliageCanvas(cur);renderFoliageNavigator(cur)}});
-    const persistedLeaf=note.leaves.find(l=>l.id===newLeaf.id)||newLeaf,persistedCount=persistedLeaf.slideDeck?.slides?.length||0,skipped=plan.skipped.length?` · ${plan.skipped.length} unsupported item${plan.skipped.length===1?"":"s"} skipped`:"";toast(`Generated ${persistedCount} Foliage slide${persistedCount===1?"":"s"}${skipped}`);return persistedLeaf;
+    const theme=normalizeFoliageTheme(newLeaf.slideDeck?.theme);newLeaf.slideDeck={version:FOLIAGE_MODEL_VERSION,theme,slides:plan.slides.map(s=>foliageMakeGeneratedSlide(s,null,null,theme)),generatedFrom:{converterVersion:FOLIAGE_CONVERTER_VERSION,noteId:note.id,leafId:source.id,sourceUpdatedAt:source.updatedAt||null,generatedAt:Date.now(),splitLevel:plan.effectiveSplitLevel,requestedSplitLevel:cfg.splitLevel,density:cfg.density,imageMode:cfg.imageMode,convertTables:cfg.convertTables,titleSlide:cfg.titleSlide,sectionSlides:cfg.sectionSlides,composition:cfg.composition,presentationTitle,skipUnavailableImages:options.skipUnavailableImages===true,unavailableImagesOmitted:plan.skipped.filter(reason=>reason==="image-unavailable").length}};
+    newLeaf.slideDeck=normalizeFoliageDeck(newLeaf.slideDeck);newLeaf.updatedAt=note.updatedAt=Date.now();
+    state2.currentId=note.id;state2.currentLeafId=newLeaf.id;note.activeLeafId=newLeaf.id;syncActiveLeafProjection(note);const firstGeneratedSlideId=newLeaf.slideDeck.slides[0]?.id||null;if(firstGeneratedSlideId)foliageUiState.selectedSlideByLeaf.set(newLeaf.id,firstGeneratedSlideId);paperussRememberFoliageLink(note.id,source.id,newLeaf.id);save();renderAll();
+    const persistedLeaf=note.leaves.find(l=>l.id===newLeaf.id)||newLeaf,persistedCount=persistedLeaf.slideDeck?.slides?.length||0,skipped=plan.skipped.length?` · ${plan.skipped.length} item${plan.skipped.length===1?"":"s"} omitted or simplified`:"";
+    toast(`Generated ${persistedCount} Foliage slide${persistedCount===1?"":"s"}${skipped}`);
+    // Fit all generated slides, not just the initially selected slide. Text is
+    // kept in the model even when a box still needs manual resizing.
+    requestAnimationFrame(async()=>{
+      const cur=foliageCurrent();if(cur?.leaf.id!==newLeaf.id)return;
+      try{const fit=await foliageReflowDeckTypography(cur),latest=foliageCurrent();if(latest?.leaf.id!==newLeaf.id||latest.deck!==cur.deck)return;foliageTouch(cur.note,cur.leaf,{nav:true,immediate:true});renderFoliageCanvas(latest);renderFoliageNavigator(latest);if(fit.truncated)toast(`Generated ${persistedCount} slides · ${fit.truncated} text box${fit.truncated===1?" needs":"es need"} more room. Review and resize them.`)}catch(err){console.warn("Foliage conversion text fitting",err)}
+    });
+    return persistedLeaf;
   }
-  function foliageOpenGenerateDialog(noteId,leafId){
-    const note=getNote(noteId);if(!note)return;const source=ensureLeaves(note).find(x=>x.id===leafId);if(!source||isFoliageLeaf(source))return;const root=document.getElementById("modalRoot");if(!root)return;
-    const bodyHtml=source.documentModel?.bodyHtml||source.content||"",stats=foliageAnalyzeSourceHtml(bodyHtml),uid=`foliageConvert_${Date.now().toString(36)}`;
-    root.innerHTML=`<div class="modal-overlay"><form class="modal paperuss-form-dialog paperuss-form-dialog-wide foliage-converter-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}_title"><div class="paperuss-dialog-header"><span class="paperuss-dialog-icon" aria-hidden="true"><i data-lucide="presentation"></i></span><div class="paperuss-dialog-heading"><h3 id="${uid}_title">Generate Foliage</h3><p>Compose this Leaf into a presentation. Your source Leaf stays untouched.</p></div></div><div class="paperuss-dialog-fields"><div class="paperuss-form-field"><label for="${uid}_structure">Structure</label><select id="${uid}_structure" data-foliage-convert="splitLevel"><option value="auto">Auto — follow the document outline</option><option value="1">H1 sections</option><option value="2">H1 + H2 sections</option><option value="3">H1 + H2 + H3 sections</option></select><div class="paperuss-field-help">Auto chooses a useful heading depth from the Leaf.</div></div><div class="paperuss-form-field"><label for="${uid}_density">Slide density</label><select id="${uid}_density" data-foliage-convert="density"><option value="airy">Airy — fewer ideas, larger text</option><option value="balanced" selected>Balanced — presentation default</option><option value="detailed">Detailed — more source content per slide</option></select></div><div class="paperuss-form-field"><label for="${uid}_composition">Composition</label><select id="${uid}_composition" data-foliage-convert="composition"><option value="smart" selected>Smart — statements, metrics, columns, visual rhythm</option><option value="faithful">Faithful — straightforward source-to-slide layout</option></select></div><div class="paperuss-form-field"><label for="${uid}_sections">Section dividers</label><select id="${uid}_sections" data-foliage-convert="sectionSlides"><option value="auto" selected>Auto — when H1 groups deeper sections</option><option value="yes">Always for H1 sections</option><option value="no">No section dividers</option></select></div><div class="paperuss-form-field"><label for="${uid}_images">Images</label><select id="${uid}_images" data-foliage-convert="imageMode"><option value="smart" selected>Smart — place up to two nearby images</option><option value="first">First image per section</option><option value="none">Text only</option></select></div><div class="paperuss-form-field"><label for="${uid}_tables">Tables</label><select id="${uid}_tables" data-foliage-convert="tables"><option value="convert" selected>Convert readable rows into slide cards</option><option value="skip">Skip tables</option></select></div><div class="paperuss-form-field"><label for="${uid}_titleSlide">Title slide</label><select id="${uid}_titleSlide" data-foliage-convert="titleSlide"><option value="auto" selected>Auto</option><option value="yes">Always include</option><option value="no">Do not include</option></select></div><div class="paperuss-form-field foliage-converter-preview-field"><label>Conversion preview</label><div data-foliage-convert-preview style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--panel-2,rgba(127,127,127,.06));line-height:1.5"></div><div class="paperuss-field-help">${stats.words} words · ${stats.headings} headings · ${stats.images} images · ${stats.tables} tables · ${stats.quotes} quotes</div></div></div><div class="modal-actions"><button class="btn" type="button" data-foliage-convert-cancel>Cancel</button><button class="btn btn-primary" type="submit"><i data-lucide="presentation"></i>Compose Slides</button></div></form></div>`;
-    const form=root.querySelector("form"),overlay=root.querySelector(".modal-overlay"),preview=root.querySelector("[data-foliage-convert-preview]");
-    const values=()=>({splitLevel:form.querySelector('[data-foliage-convert="splitLevel"]').value,density:form.querySelector('[data-foliage-convert="density"]').value,composition:form.querySelector('[data-foliage-convert="composition"]').value,sectionSlides:form.querySelector('[data-foliage-convert="sectionSlides"]').value,imageMode:form.querySelector('[data-foliage-convert="imageMode"]').value,convertTables:form.querySelector('[data-foliage-convert="tables"]').value!=="skip",titleSlide:form.querySelector('[data-foliage-convert="titleSlide"]').value,fallbackTitle:source.title||note.title||"Slides"});
-    const updatePreview=()=>{try{const p=foliageBuildSlidesFromHtml(bodyHtml,values()),counts={};p.slides.forEach(s=>counts[s.kind]=(counts[s.kind]||0)+1);const labels={title:"title",section:"section",statement:"statement",metrics:"metrics","two-column":"columns",content:"content",image:"image",quote:"quote",table:"table"},mix=Object.entries(counts).map(([k,v])=>`${v} ${labels[k]||k}`).join(" · ");preview.innerHTML=`<strong>${p.slides.length} slide${p.slides.length===1?"":"s"}</strong> planned from ${p.sections.length} section${p.sections.length===1?"":"s"}.<br><span style="color:var(--fg-muted)">Heading depth: H${p.effectiveSplitLevel} · ${mix||"content"}${p.skipped.length?` · ${p.skipped.length} unsupported item${p.skipped.length===1?"":"s"} skipped`:""}</span>`}catch(err){preview.textContent="Could not preview this Leaf.";console.warn("Foliage conversion preview",err)}};
-    form.querySelectorAll("select").forEach(el=>el.addEventListener("change",updatePreview));form.querySelector("[data-foliage-convert-cancel]").onclick=()=>root.innerHTML="";overlay.onclick=e=>{if(e.target===overlay)root.innerHTML=""};form.onsubmit=e=>{e.preventDefault();const cfg=values();root.innerHTML="";foliageGenerateFromLeaf(noteId,leafId,cfg)};updatePreview();paperussPrepareDialog?.(form,{preferred:form.querySelector('[data-foliage-convert="splitLevel"]')});refreshIcons?.();
-  }
-
+  async function foliageStoredImageAvailable(id){
+    try{
+      const record=await mediaGet(id),blob=record?.blob;if(!blob||!blob.size)return false;
+      const url=URL.createObjectURL(blob);
+      try{return await new Promise(resolve=>{
+        const image=new Image(),timer=setTimeout(()=>done(false),5000);let settled=false;
+        const done=ok=>{if(settled)return;settled=true;clearTimeout(timer);image.onload=image.onerror=null;resolve(ok)};
+        image.onload=()=>done(image.naturalWidth>0&&image.naturalHeight>0);image.onerror=()=>done(false);image.src=url;
+      })}finally{URL.revokeObjectURL(url)}
+    }catch(_){return false}
+  }
+  function foliageOpenGenerateDialog(noteId,leafId){
+    const input=foliageConversionSource(noteId,leafId);if(!input)return;const {note,source}=input,root=document.getElementById("modalRoot");if(!root)return;
+    let bodyHtml=input.bodyHtml,sourceTitle=String(source.title||note.title||"").trim()||"Slides",stats=foliageAnalyzeSourceHtml(bodyHtml),previewSeq=0,previewReady=false,previewIndex=0,titleDirty=false,titleTimer=0,skipUnavailable=false,currentPlan=null,lastPreview=null,outlineMarkup="";
+    const uid=`foliageConvert_${Date.now().toString(36)}`,availabilityCache=new Map(),previewTheme=normalizeFoliageTheme({bg:"#FFFFFF",accent:"#315A45",fontFamily:"sans"});
+    root.innerHTML=`<div class="modal-overlay foliage-converter-overlay"><form class="modal paperuss-form-dialog paperuss-form-dialog-wide foliage-converter-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}_title">
+      <div class="paperuss-dialog-header"><span class="paperuss-dialog-icon" aria-hidden="true"><i data-lucide="presentation"></i></span><div class="paperuss-dialog-heading"><h3 id="${uid}_title">Generate Foliage</h3><p>Preview editable slides before composing. Your source Leaf stays untouched.</p></div></div>
+      <div class="paperuss-dialog-fields">
+        <div class="foliage-converter-options">
+          <div class="paperuss-form-field foliage-converter-wide"><label for="${uid}_name">Presentation title</label><input id="${uid}_name" data-foliage-convert="presentationTitle" type="text" autocomplete="off" aria-describedby="${uid}_nameHelp ${uid}_nameError" required><div class="paperuss-field-help" id="${uid}_nameHelp">The new Foliage is named from this title; the source name does not change.</div><div class="paperuss-field-error" id="${uid}_nameError" data-foliage-convert-title-error hidden>Enter a presentation title.</div></div>
+          <div class="paperuss-form-field foliage-converter-wide"><label for="${uid}_density">Slide density</label><select id="${uid}_density" data-foliage-convert="density"><option value="airy">Airy — fewer, larger ideas</option><option value="balanced" selected>Balanced — recommended</option><option value="detailed">Detailed — more per slide</option></select></div>
+          <div class="paperuss-form-field foliage-converter-wide"><label for="${uid}_images">Images</label><select id="${uid}_images" data-foliage-convert="imageMode"><option value="smart" selected>Smart — place stored images</option><option value="first">First stored image per section</option><option value="none">Text only</option></select></div>
+          <details class="foliage-converter-advanced foliage-converter-wide" data-foliage-convert-advanced><summary>More options</summary><div class="foliage-converter-advanced-grid">
+            <div class="paperuss-form-field"><label for="${uid}_structure">Structure</label><select id="${uid}_structure" data-foliage-convert="splitLevel"><option value="auto">Auto — use document headings</option><option value="1">H1 sections</option><option value="2">H1 + H2 sections</option><option value="3">H1 + H2 + H3 sections</option></select><div class="paperuss-field-help">Auto chooses a useful heading depth.</div></div>
+            <div class="paperuss-form-field"><label for="${uid}_composition">Composition</label><select id="${uid}_composition" data-foliage-convert="composition"><option value="smart" selected>Smart — varied layouts</option><option value="faithful">Faithful — straightforward layouts</option></select></div>
+            <div class="paperuss-form-field"><label for="${uid}_sections">Section dividers</label><select id="${uid}_sections" data-foliage-convert="sectionSlides"><option value="auto" selected>Auto — group sections</option><option value="yes">Always for H1 sections</option><option value="no">No section dividers</option></select></div>
+            <div class="paperuss-form-field"><label for="${uid}_tables">Tables</label><select id="${uid}_tables" data-foliage-convert="tables"><option value="convert" selected>Convert rows into slide cards</option><option value="skip">Skip tables</option></select></div>
+            <div class="paperuss-form-field"><label for="${uid}_titleSlide">Title slide</label><select id="${uid}_titleSlide" data-foliage-convert="titleSlide"><option value="auto" selected>Auto</option><option value="yes">Always include</option><option value="no">Do not include</option></select></div>
+          </div></details>
+          <p class="foliage-converter-hint">Formatting, links and tables are simplified into editable slide text. Review and resize dense text after composing.</p>
+        </div>
+        <section class="foliage-converter-preview-panel" aria-label="Slide preview">
+          <div class="foliage-converter-preview-heading"><strong>Slide preview</strong><span class="foliage-converter-swipe-hint" id="${uid}_swipeHint">Swipe or use arrows</span><span data-foliage-convert-counter></span></div>
+          <div class="foliage-live-preview foliage-converter-slide" data-foliage-convert-slide role="img" tabindex="0" aria-label="Slide preview" aria-describedby="${uid}_swipeHint"></div>
+          <div class="foliage-converter-navigation"><button type="button" data-foliage-convert-prev aria-label="Previous slide">‹</button><span data-foliage-convert-slide-title></span><button type="button" data-foliage-convert-next aria-label="Next slide">›</button><span class="sr-only" data-foliage-convert-navigation-status aria-live="polite" aria-atomic="true"></span></div>
+          <details class="foliage-converter-readable" data-foliage-convert-readable><summary>Read slide text</summary><div data-foliage-convert-slide-text></div></details>
+          <details class="foliage-converter-outline" data-foliage-convert-outline><summary data-foliage-convert-outline-summary>Slide outline</summary><ol data-foliage-convert-outline-list></ol><p data-foliage-convert-outline-more hidden></p></details>
+          <div data-foliage-convert-preview role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></div>
+          <div class="foliage-converter-image-actions" data-foliage-convert-image-actions hidden><button class="btn" type="button" data-foliage-convert-skip-unavailable aria-pressed="false">Skip unavailable images</button><button class="btn" type="button" data-foliage-convert-recheck>Check again</button></div>
+          <div class="foliage-converter-stats" data-foliage-convert-stats></div>
+        </section>
+      </div>
+      <div class="modal-actions"><button class="foliage-converter-review" type="button" data-foliage-convert-review hidden>Review notices</button><span class="foliage-converter-footer-status" data-foliage-convert-footer-status hidden></span><button class="btn" type="button" data-foliage-convert-cancel>Cancel</button><button class="btn btn-primary" type="submit" disabled><i data-lucide="presentation"></i>Compose Slides</button></div>
+    </form></div>`;
+    const form=root.querySelector("form"),overlay=root.querySelector(".modal-overlay"),preview=form.querySelector("[data-foliage-convert-preview]"),statsNode=form.querySelector("[data-foliage-convert-stats]"),submit=form.querySelector('button[type="submit"]'),titleInput=form.querySelector('[data-foliage-convert="presentationTitle"]'),stage=form.querySelector("[data-foliage-convert-slide]"),slideText=form.querySelector("[data-foliage-convert-slide-text]"),counter=form.querySelector("[data-foliage-convert-counter]"),slideTitle=form.querySelector("[data-foliage-convert-slide-title]"),prev=form.querySelector("[data-foliage-convert-prev]"),next=form.querySelector("[data-foliage-convert-next]"),outline=form.querySelector("[data-foliage-convert-outline-list]"),outlineSummary=form.querySelector("[data-foliage-convert-outline-summary]"),outlineMore=form.querySelector("[data-foliage-convert-outline-more]"),imageActions=form.querySelector("[data-foliage-convert-image-actions]"),skipButton=form.querySelector("[data-foliage-convert-skip-unavailable]"),navStatus=form.querySelector("[data-foliage-convert-navigation-status]"),reviewButton=form.querySelector("[data-foliage-convert-review]"),footerStatus=form.querySelector("[data-foliage-convert-footer-status]");
+    titleInput.value=sourceTitle;
+    const labels={title:"title",section:"section",statement:"statement",metrics:"metrics","two-column":"columns",content:"content",image:"image",quote:"quote",table:"table"};
+    const updateStats=()=>{statsNode.textContent=`Source: ${stats.words} words · ${stats.headings} headings · ${stats.images} images · ${stats.tables} tables`};
+    const updateTitleValidity=()=>{const invalid=!titleInput.value.trim();titleInput.setAttribute("aria-invalid",String(invalid));titleInput.closest(".paperuss-form-field").classList.toggle("has-error",invalid);form.querySelector("[data-foliage-convert-title-error]").hidden=!invalid};
+    const values=()=>({splitLevel:form.querySelector('[data-foliage-convert="splitLevel"]').value,density:form.querySelector('[data-foliage-convert="density"]').value,composition:form.querySelector('[data-foliage-convert="composition"]').value,sectionSlides:form.querySelector('[data-foliage-convert="sectionSlides"]').value,imageMode:form.querySelector('[data-foliage-convert="imageMode"]').value,convertTables:form.querySelector('[data-foliage-convert="tables"]').value!=="skip",titleSlide:form.querySelector('[data-foliage-convert="titleSlide"]').value,presentationTitle:titleInput.value.trim(),fallbackTitle:titleInput.value.trim()||sourceTitle});
+    const slideLabel=slide=>`${slide.title||"Untitled"}${slide.continuation?" (cont.)":""}`;
+    const showSlide=(announce=false)=>{
+      if(!currentPlan?.slides.length){slideText.textContent="No slide text available.";return}
+      previewIndex=clamp(previewIndex,0,currentPlan.slides.length-1);const slide=currentPlan.slides[previewIndex],label=slideLabel(slide),count=currentPlan.slides.length;
+      counter.textContent=`${previewIndex+1} / ${count}`;slideTitle.textContent=label;slideTitle.title=label;prev.disabled=previewIndex===0;next.disabled=previewIndex>=count-1;
+      outline.querySelectorAll("[data-foliage-convert-slide-index]").forEach(button=>{if(Number(button.dataset.foliageConvertSlideIndex)===previewIndex)button.setAttribute("aria-current","true");else button.removeAttribute("aria-current")});
+      if(announce)navStatus.textContent=`Slide ${previewIndex+1} of ${count}: ${label}`;
+      try{
+        const model=foliageMakeGeneratedSlide(slide,null,null,previewTheme),parts=model.elements.map(el=>el.type==="text"?el.content:el.type==="image"?`Image: ${el.alt||"no description"}`:"").filter(Boolean),description=parts.join(". ");
+        slideText.textContent=parts.join("\n\n")||"No text or images on this slide.";
+        stage.setAttribute("aria-label",`Slide ${previewIndex+1} of ${count} (${labels[slide.kind]||"content"}). ${description}`);
+        foliageRenderRealDesignPreview(stage,{slide:model,deck:{theme:previewTheme}},previewTheme,{recolor:false});
+      }catch(err){stage.setAttribute("aria-label",`Slide ${previewIndex+1} of ${count}: ${label}. Preview unavailable.`);stage.textContent="Slide preview unavailable";slideText.textContent="Slide text unavailable.";console.warn("Foliage slide preview",err)}
+    };
+    const setPlan=plan=>{
+      currentPlan=plan;previewIndex=Math.min(previewIndex,Math.max(0,plan.slides.length-1));outlineSummary.textContent=`Slide outline (${plan.slides.length})`;
+      const markup=plan.slides.slice(0,100).map((slide,index)=>{const label=slideLabel(slide),short=label.length>180?`${label.slice(0,177)}…`:label;return `<li><button type="button" data-foliage-convert-slide-index="${index}" title="${esc(short)}"><span>${index+1}</span><strong>${esc(short)}</strong><small>${esc(labels[slide.kind]||"content")}</small></button></li>`}).join("");
+      if(markup!==outlineMarkup){const focused=outline.contains(document.activeElement),focusedIndex=Number(document.activeElement?.dataset?.foliageConvertSlideIndex)||0;outline.innerHTML=markup;outlineMarkup=markup;if(focused)(outline.querySelector(`[data-foliage-convert-slide-index="${Math.min(focusedIndex,plan.slides.length-1,99)}"]`)||outlineSummary).focus()};
+      outlineMore.hidden=plan.slides.length<=100;outlineMore.textContent=plan.slides.length>100?`Showing the first 100 of ${plan.slides.length} slides in the outline.`:"";showSlide();
+    };
+    prev.onclick=()=>{previewIndex--;showSlide(true)};next.onclick=()=>{previewIndex++;showSlide(true)};outline.addEventListener("click",e=>{const button=e.target.closest("[data-foliage-convert-slide-index]");if(!button)return;previewIndex=Number(button.dataset.foliageConvertSlideIndex)||0;showSlide(true)});
+    // A horizontal finger or stylus swipe changes the preview, while vertical
+    // panning and pinch-zoom remain native. Buttons are always an alternative.
+    let swipeStart=null;
+    stage.addEventListener("pointerdown",e=>{
+      if(e.pointerType!=="touch"&&e.pointerType!=="pen")return;
+      if(!e.isPrimary){swipeStart=null;return}
+      swipeStart={id:e.pointerId,x:e.clientX,y:e.clientY};try{stage.setPointerCapture(e.pointerId)}catch(_){}
+    });
+    stage.addEventListener("pointerup",e=>{
+      if(!swipeStart||swipeStart.id!==e.pointerId)return;
+      const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
+      if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5||!currentPlan?.slides.length)return;
+      const target=clamp(previewIndex+(dx<0?1:-1),0,currentPlan.slides.length-1);
+      if(target!==previewIndex){previewIndex=target;showSlide(true)}
+    });
+    stage.addEventListener("pointercancel",e=>{if(swipeStart?.id===e.pointerId)swipeStart=null});
+    reviewButton.onclick=()=>{(imageActions.hidden?preview:imageActions).scrollIntoView({block:"end"});preview.focus({preventScroll:true})};
+    const renderStatus=(plan,{notice="",checking=false,missingIds=[],titleProblem=""}={})=>{
+      const counts={};plan.slides.forEach(slide=>counts[slide.kind]=(counts[slide.kind]||0)+1);const mix=Object.entries(counts).map(([kind,count])=>`${count} ${labels[kind]||kind}`).join(" · "),warnings=foliageConversionWarnings(plan.skipped),problem=titleProblem||foliageConversionProblem(plan),details=[...warnings];
+      if(problem)details.unshift(problem);if(missingIds.length&&!skipUnavailable)details.unshift(`${missingIds.length} stored image${missingIds.length===1?" is":"s are"} unavailable locally. Restore ${missingIds.length===1?"it":"them"} or skip only unavailable images; available images will be kept.`);
+      preview.innerHTML=`<strong>${plan.slides.length} slide${plan.slides.length===1?"":"s"}</strong> planned from ${plan.sections.length} section${plan.sections.length===1?"":"s"}.<br><span class="foliage-converter-muted">Heading depth: H${plan.effectiveSplitLevel} · ${esc(mix||"content")}</span>${notice?`<p class="foliage-converter-notice">${esc(notice)}</p>`:""}${checking?'<p class="foliage-converter-muted">Checking stored images locally…</p>':""}${details.length?`<ul class="foliage-converter-warnings">${details.map(text=>`<li>${esc(text)}</li>`).join("")}</ul>`:""}`;
+      // Keep the recovery controls in place while a check is pending so an
+      // asynchronous preview refresh cannot throw keyboard focus out of them.
+      if(!checking){const wasFocused=imageActions.contains(document.activeElement);imageActions.hidden=plan.imageMode==="none"||(!missingIds.length&&!skipUnavailable);if(wasFocused&&imageActions.hidden)form.querySelector('[data-foliage-convert="imageMode"]').focus()}
+      skipButton.setAttribute("aria-pressed",String(skipUnavailable));
+      footerStatus.hidden=!checking;footerStatus.textContent=checking?"Checking images…":"";
+      reviewButton.hidden=checking||!details.length;reviewButton.textContent=problem?"Review issue":missingIds.length&&!skipUnavailable?"Review unavailable images":`${plan.skipped.length} item${plan.skipped.length===1?"":"s"} omitted or simplified · Review`;
+    };
+    const imageAvailable=(id,force)=>{if(force||!availabilityCache.has(id))availabilityCache.set(id,foliageStoredImageAvailable(id));return availabilityCache.get(id)};
+    const updatePreview=async({notice="",forceMedia=false}={})=>{
+      const seq=++previewSeq;previewReady=false;submit.disabled=true;lastPreview=null;
+      try{
+        updateTitleValidity();const cfg=values(),titleProblem=cfg.presentationTitle?"":"Enter a presentation title before composing.",base=foliageBuildSlidesFromHtml(bodyHtml,cfg),baseProblem=titleProblem||foliageConversionProblem(base),sourceImages=skipUnavailable?base.imageCandidates:base.slides.flatMap(slide=>slide.images||[]),ids=[...new Set(sourceImages.map(image=>image.mediaId).filter(Boolean))];
+        const checkImages=ids.length>0&&!titleProblem;setPlan(base);renderStatus(base,{notice,checking:checkImages,titleProblem});
+        if(baseProblem&&!checkImages)return null;
+        // Cached checks keep typing and option changes responsive. Submit and
+        // the explicit retry always re-read the local files before composing.
+        const available=[];let nextImage=0;
+        const checkNext=async()=>{while(seq===previewSeq&&form.isConnected){const index=nextImage++;if(index>=ids.length)return;available[index]=await imageAvailable(ids[index],forceMedia)}};
+        if(checkImages)await Promise.all(Array.from({length:Math.min(ids.length,8)},checkNext));
+        if(seq!==previewSeq||!form.isConnected)return null;
+        const missingIds=checkImages?ids.filter((_,index)=>!available[index]):[],plan=skipUnavailable&&missingIds.length?foliageBuildSlidesFromHtml(bodyHtml,{...cfg,unavailableImageIds:missingIds}):base,problem=titleProblem||foliageConversionProblem(plan);
+        setPlan(plan);renderStatus(plan,{notice,missingIds,titleProblem});previewReady=!problem&&(!missingIds.length||skipUnavailable);submit.disabled=!previewReady;
+        lastPreview={plan,missingIds,signature:JSON.stringify({cfg,skipUnavailable,missingIds:missingIds.slice().sort()})};return lastPreview;
+      }catch(err){if(seq!==previewSeq||!form.isConnected)return null;preview.textContent="Could not preview this Leaf. Change a setting to retry, or cancel and reopen.";footerStatus.hidden=true;reviewButton.hidden=false;reviewButton.textContent="Review issue";console.warn("Foliage conversion preview",err);return null}
+    };
+    const cancelTitleTimer=()=>{if(titleTimer){clearTimeout(titleTimer);titleTimer=0}};
+    const updateForSettings=()=>{cancelTitleTimer();updatePreview()};
+    form.querySelectorAll("select").forEach(el=>el.addEventListener("change",updateForSettings));
+    titleInput.addEventListener("input",()=>{titleDirty=titleInput.value!==sourceTitle;updateTitleValidity();cancelTitleTimer();previewSeq++;previewReady=false;submit.disabled=true;preview.textContent="Updating preview…";reviewButton.hidden=true;footerStatus.hidden=false;footerStatus.textContent="Updating preview…";titleTimer=setTimeout(()=>{titleTimer=0;updatePreview()},180)});
+    titleInput.addEventListener("change",()=>{if(titleTimer){cancelTitleTimer();updatePreview()}});
+    skipButton.onclick=()=>{skipUnavailable=!skipUnavailable;updateForSettings()};form.querySelector("[data-foliage-convert-recheck]").onclick=()=>{cancelTitleTimer();updatePreview({notice:"Image availability refreshed. Review the preview before composing.",forceMedia:true})};
+    const close=()=>{cancelTitleTimer();previewSeq++;root.innerHTML=""};form.querySelector("[data-foliage-convert-cancel]").onclick=close;overlay.onclick=e=>{if(e.target===overlay)close()};
+    const refreshChangedSource=()=>{
+      const fresh=foliageConversionSource(noteId,leafId);if(!fresh)return true;const nextTitle=String(fresh.source.title||fresh.note.title||"").trim()||"Slides";
+      if(fresh.bodyHtml===bodyHtml&&nextTitle===sourceTitle)return false;
+      bodyHtml=fresh.bodyHtml;sourceTitle=nextTitle;if(!titleDirty)titleInput.value=sourceTitle;stats=foliageAnalyzeSourceHtml(bodyHtml);availabilityCache.clear();updateStats();updatePreview({notice:"The source changed. Review the updated preview before composing."});return true;
+    };
+    form.onsubmit=async e=>{
+      e.preventDefault();if(!previewReady||submit.disabled||refreshChangedSource())return;
+      // The choice to skip applies only to the availability just previewed. If
+      // a file changes before submit, show the revised plan and ask for review.
+      const approved=lastPreview?.signature,checkSeq=previewSeq+1,checked=await updatePreview({forceMedia:true});
+      if(checkSeq!==previewSeq||!form.isConnected||!previewReady||submit.disabled||!checked||refreshChangedSource())return;
+      if(checked.signature!==approved){renderStatus(checked.plan,{missingIds:checked.missingIds,notice:"Image availability changed. Review the updated preview before composing."});return}
+      const created=foliageGenerateFromLeaf(noteId,leafId,{...values(),skipUnavailableImages:skipUnavailable,unavailableImageIds:skipUnavailable?checked.missingIds:[]});if(created)close();
+    };
+    updateStats();updatePreview();paperussPrepareDialog?.(form,{preferred:form.querySelector('[data-foliage-convert="density"]')});refreshIcons?.();
+  }
+
   if(typeof showLeafContextMenu==="function"){
     const baseShowLeafContextMenu=showLeafContextMenu;
     showLeafContextMenu=function showLeafContextMenuWithFoliageGenerator(noteId,leafId,anchor){
       baseShowLeafContextMenu(noteId,leafId,anchor);const note=getNote(noteId);if(!note)return;const leaf=ensureLeaves(note).find(x=>x.id===leafId),menu=document.getElementById("leafContextMenu");if(!leaf||!menu||isFoliageLeaf(leaf))return;
-      if(!menu.querySelector('[data-foliage-generate-slides]')){const btn=document.createElement("button");btn.type="button";btn.dataset.foliageGenerateSlides="1";btn.setAttribute("data-foliage-generate-slides","");btn.innerHTML='<i data-lucide="presentation"></i>Generate Foliage…';const sep=document.createElement("div");sep.className="branch-menu-sep";menu.appendChild(sep);menu.appendChild(btn);
+      if(paperussIsDocumentLeaf(leaf)&&!menu.querySelector('[data-foliage-generate-slides]')){const btn=document.createElement("button");btn.type="button";btn.dataset.foliageGenerateSlides="1";btn.setAttribute("data-foliage-generate-slides","");btn.innerHTML='<i data-lucide="presentation"></i>Generate Foliage…';const sep=document.createElement("div");sep.className="branch-menu-sep";menu.appendChild(sep);menu.appendChild(btn);
       btn.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();menu.classList.remove("show");foliageOpenGenerateDialog(noteId,leafId)});}
       if(!menu.querySelector('[data-leaf-action="grove-site"]')){const groveBtn=document.createElement("button");groveBtn.type="button";groveBtn.setAttribute("data-leaf-action","grove-site");groveBtn.innerHTML='<i data-lucide="trees"></i>Convert Note to Grove Site';groveBtn.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();menu.classList.remove("show");convertNoteToGroveSite(noteId)});menu.appendChild(groveBtn);}
       if(!menu.querySelector('[data-leaf-menu="lock"]')){const rep=paperussLeafRepresentation(leaf),lockBtn=document.createElement("button");lockBtn.type="button";lockBtn.setAttribute("data-leaf-menu","lock");lockBtn.innerHTML=`<i data-lucide="${leaf.leafViewLocked?"lock-open":"lock-keyhole"}"></i>${leaf.leafViewLocked?"Unlock":"Lock"} ${rep.label} View`;lockBtn.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();menu.classList.remove("show");toggleLeafViewLock(noteId,leafId)});menu.appendChild(lockBtn);}
@@ -43318,7 +43628,20 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
   function normalizeFoliageZoom(value){const n=Number(value);if(!Number.isFinite(n))return 100;return Math.max(50,Math.min(250,Math.round(n/5)*5))}
   function getFoliageZoom(){appSettings.foliageZoom=normalizeFoliageZoom(appSettings.foliageZoom??100);return appSettings.foliageZoom}
   function foliageUpdateZoomUi(){const zoom=getFoliageZoom(),label=document.getElementById("foliageScaleLabel");if(label)label.textContent=`${zoom}%`;document.querySelectorAll("[data-foliage-scale]").forEach(el=>el.classList.toggle("active",el.dataset.foliageScale===String(zoom)))}
-  function foliageStageBaseWidth(){const scroll=document.querySelector("#foliageWorkspace .foliage-stage-scroll");if(!scroll)return 960;const cs=getComputedStyle(scroll),pl=parseFloat(cs.paddingLeft)||0,pr=parseFloat(cs.paddingRight)||0,available=Math.max(280,scroll.clientWidth-pl-pr);return Math.min(960,available)}
+  function foliageStageBaseWidth(){
+    const scroll=document.querySelector("#foliageWorkspace .foliage-stage-scroll");if(!scroll)return 960;
+    const cs=getComputedStyle(scroll),pl=parseFloat(cs.paddingLeft)||0,pr=parseFloat(cs.paddingRight)||0,available=Math.max(280,scroll.clientWidth-pl-pr);
+    let width=Math.min(960,available);
+    // Fit the whole slide and its caption in short tablet landscapes at 100%.
+    // The existing zoom control can still enlarge it beyond the available area.
+    const touch=window.matchMedia?.("(any-pointer: coarse)").matches;
+    if(window.innerWidth>640&&window.innerWidth>window.innerHeight&&(document.body.classList.contains("paperuss-tablet-mode")||touch)){
+      const top=parseFloat(cs.paddingTop)||0,caption=scroll.querySelector(".foliage-stage-caption")?.getBoundingClientRect().height||28,height=scroll.clientHeight-top-caption-8;
+      const size=foliageCurrent()?.deck?.slideSize||{},ratio=(Number(size.widthIn)||13.333333)/(Number(size.heightIn)||7.5);
+      if(height>=180&&Number.isFinite(ratio)&&ratio>0)width=Math.min(width,Math.max(220,height*ratio));
+    }
+    return width;
+  }
   function applyFoliageZoom(){const zoom=getFoliageZoom(),shell=document.querySelector("#foliageWorkspace .foliage-stage-shell");if(shell){const target=Math.max(220,Math.round(foliageStageBaseWidth()*zoom/100));shell.style.width=`${target}px`;shell.style.maxWidth="none";shell.dataset.foliageZoom=String(zoom)}foliageUpdateZoomUi();return zoom}
   function setFoliageZoom(value,{persist=true}={}){appSettings.foliageZoom=normalizeFoliageZoom(value);applyFoliageZoom();if(persist&&typeof saveSettings==="function")saveSettings();return appSettings.foliageZoom}
   function positionFoliageScaleDropdown(){const btn=document.getElementById("foliageScaleBtn"),drop=document.getElementById("foliageScaleDropdown");if(!btn||!drop||!drop.classList.contains("show"))return;const br=btn.getBoundingClientRect(),dr=drop.getBoundingClientRect(),safe=8,vw=window.visualViewport?.width||innerWidth;let left=Math.min(Math.max(safe,br.left),Math.max(safe,vw-dr.width-safe));let top=Math.max(safe,br.top-dr.height-6);drop.style.left=`${Math.round(left)}px`;drop.style.top=`${Math.round(top)}px`;drop.style.right="auto";drop.style.bottom="auto"}
@@ -43360,6 +43683,29 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
   updateFoliageFooter=foliageInstallRuntimeDispatcher("footer","updateFoliageFooter",updateFoliageFooter);
   /* END FOLIAGE RUNTIME DISPATCHER CONTRACT */
 
+  // The slide navigator lives in a drawer that can be hidden on tablets. Keep
+  // previous/next within reach without placing swipe gestures over editable text.
+  function foliageSyncTabletSlideNavigation(cur=foliageCurrent()){
+    const toolbar=document.getElementById("foliageToolbar");if(!toolbar)return;
+    let nav=toolbar.querySelector(".foliage-tablet-slide-nav");
+    if(!nav){
+      nav=document.createElement("div");nav.className="foliage-tablet-slide-nav";nav.setAttribute("role","group");nav.setAttribute("aria-label","Slide navigation");
+      nav.innerHTML='<button type="button" data-foliage-tablet-prev aria-label="Previous slide" title="Previous slide">‹</button><span data-foliage-tablet-count aria-live="polite" aria-atomic="true">1 / 1</span><button type="button" data-foliage-tablet-next aria-label="Next slide" title="Next slide">›</button>';
+      nav.addEventListener("click",e=>{const button=e.target.closest("[data-foliage-tablet-prev],[data-foliage-tablet-next]");if(!button||button.disabled)return;e.preventDefault();e.stopPropagation();foliageMoveSelection(button.hasAttribute("data-foliage-tablet-prev")?-1:1)});
+      toolbar.insertBefore(nav,toolbar.firstChild);
+    }
+    const index=cur?.slide?cur.deck.slides.findIndex(slide=>slide.id===cur.slide.id):-1,total=cur?.deck?.slides.length||0,prev=nav.querySelector("[data-foliage-tablet-prev]"),next=nav.querySelector("[data-foliage-tablet-next]"),counter=nav.querySelector("[data-foliage-tablet-count]");
+    prev.disabled=index<=0;next.disabled=index<0||index>=total-1;
+    const text=`${Math.max(0,index+1)} / ${total}`,label=`Slide ${Math.max(0,index+1)} of ${total}`;
+    if(counter.textContent!==text)counter.textContent=text;if(counter.getAttribute("aria-label")!==label)counter.setAttribute("aria-label",label);
+  }
+  paperussModules.require("foliage.runtime").after("toolbar","tablet-slide-navigation",95,(result,cur=foliageCurrent())=>{foliageSyncTabletSlideNavigation(cur);return result});
+  paperussModules.require("foliage.runtime").after("canvas","tablet-slide-fit",60,(result,cur=foliageCurrent())=>{
+    const shell=document.querySelector("#foliageWorkspace .foliage-stage-shell"),size=cur?.deck?.slideSize||{},ratio=`${Number(size.widthIn)||13.333333}/${Number(size.heightIn)||7.5}`;
+    if(shell&&shell.dataset.tabletFitRatio!==ratio){shell.dataset.tabletFitRatio=ratio;requestAnimationFrame(()=>{if(foliageCurrent()?.leaf.id===cur?.leaf.id)applyFoliageZoom()})}
+    return result;
+  });
+
   paperussModules.require("foliage.runtime").after("toolbar","footer-status",10,(result,cur=foliageCurrent())=>{updateFoliageFooter(cur);return result});
   paperussModules.require("foliage.runtime").after("editorMode","footer-status",10,(result,active)=>{requestAnimationFrame(()=>{if(active){applyFoliageZoom();updateFoliageFooter(foliageCurrent())}else{const c=document.getElementById("foliageFooterControls");if(c)c.style.display="none"}});return result});
   let foliageFooterResizeRaf=0;
@@ -63152,7 +63498,8 @@ Finalize budget & deliverables</textarea>
       if (before < 0) plan.slides.push(slide); else plan.slides.splice(before, 0, slide);
       if (plan.slides.length > FOLIAGE_MAX_SLIDES) break;
     }
-    const tooLong = plan.slides.some(slide => [slide.title, slide.contextTitle, slide.subtitle,
+    const tooLong = plan.slides.some(slide => [`${slide.title || ""}${slide.continuation ? " (cont.)" : ""}`, slide.contextTitle, slide.subtitle,
+      ...(["statement", "quote"].includes(slide.kind) ? [(slide.items || []).map(item => item.text || "").join("\n")] : []),
       ...(slide.items || []).map(item => item.text)].some(value => String(value || "").length > 12000));
     if (plan.slides.length > FOLIAGE_MAX_SLIDES || tooLong) {
       return { ok: false, message: "This response is too long for one Foliage deck. Split it into smaller sections first." };
