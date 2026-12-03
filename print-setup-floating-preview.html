@@ -231,6 +231,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748b;ma
 
 </style></head><body>
 <h1>Page setup as a floating toolbar</h1>
+<p class="sub" style="color:#991b1b"><b>What was actually broken:</b> the first attempt hid the old inline row with <code style="font-size:10.5px">#printRibbon:not(.in-modal)</code> — specificity (1,2,0) — while four other layers turn that row on with <code style="font-size:10.5px">#editor.layout-print #printRibbon</code>, (2,1,0). Every rule involved is <code style="font-size:10.5px">!important</code>, so the row stayed on screen in exactly the mode page setup is used. The fix is a state class the enablers respect, not a bigger selector.</p>
 <p class="sub">The control set is unchanged — same eight settings, same options, same handlers. What changes is the container: a modal that hid the page behind a scrim and a Done button, or a 42px bar that sits over the page so a paper-size change can be seen as it is made.</p>
 
 <div class="pair">

@@ -1093,7 +1093,7 @@ body.zen-mode .all-notes-popover{
   background:var(--subtle);border-bottom:1px solid var(--border);
   flex-shrink:0;flex-wrap:wrap;z-index:20;transition:all .2s ease;
 }
-.print-ribbon.show{
+.print-ribbon.show:not(.is-retired){
   display:flex;
 }
 .ribbon-dropdown-wrap{
@@ -25290,8 +25290,8 @@ body.paperuss-zen-mode .herbarium-grid {
   padding: 4px 0 6px !important;
 }
 /* Print Ribbon Horizontal Scaling (Only when active/shown) */
-.print-ribbon.show,
-#printRibbon.show {
+.print-ribbon.show:not(.is-retired),
+#printRibbon:not(.is-retired).show {
   align-items: center !important;
   gap: 6px !important;
   width: 100% !important;
@@ -26084,14 +26084,14 @@ body.paperuss-zen-mode .direct-tool-sep {
   display: none !important;
 }
 /* 2. Print Ribbon ONLY shows when in Leaf Print Mode (.layout-print / .is-paginated-sheet / .show) */
-#editor.layout-print .print-ribbon,
-#editor.layout-print #printRibbon,
-#editor.is-paginated-sheet .print-ribbon,
-#editor.is-paginated-sheet #printRibbon,
-.editor.layout-print .print-ribbon,
-.editor.is-paginated-sheet .print-ribbon,
-.print-ribbon.show,
-#printRibbon.show {
+#editor.layout-print .print-ribbon:not(.is-retired),
+#editor.layout-print #printRibbon:not(.is-retired),
+#editor.is-paginated-sheet .print-ribbon:not(.is-retired),
+#editor.is-paginated-sheet #printRibbon:not(.is-retired),
+.editor.layout-print .print-ribbon:not(.is-retired),
+.editor.is-paginated-sheet .print-ribbon:not(.is-retired),
+.print-ribbon.show:not(.is-retired),
+#printRibbon:not(.is-retired).show {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -29547,10 +29547,10 @@ body.paperuss-zen-mode .butterflai-notification-hub.active {
    PAPERUSS v58.520.0: STRICT RIBBON ISOLATION (CANOPY vs LEAF PRINT)
    ========================================================================== */
 /* 1. Leaf Print Documents (layout-print / data-representation="leaf") */
-#editor.layout-print .print-ribbon,
-#editor[data-representation="leaf"] .print-ribbon,
-#editor.is-paginated-sheet .print-ribbon,
-.editor.layout-print .print-ribbon {
+#editor.layout-print .print-ribbon:not(.is-retired),
+#editor[data-representation="leaf"] .print-ribbon:not(.is-retired),
+#editor.is-paginated-sheet .print-ribbon:not(.is-retired),
+.editor.layout-print .print-ribbon:not(.is-retired) {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -29607,10 +29607,10 @@ body.paperuss-zen-mode .butterflai-notification-hub.active {
   pointer-events: none !important;
 }
 /* Print Ribbon is ONLY displayed in discrete Leaf Print mode */
-#editor.layout-print.is-paginated-sheet .print-ribbon,
-#editor.layout-print.is-paginated-sheet #printRibbon,
-#editor[data-representation="leaf"].layout-print .print-ribbon,
-#editor[data-representation="leaf"].layout-print #printRibbon {
+#editor.layout-print.is-paginated-sheet .print-ribbon:not(.is-retired),
+#editor.layout-print.is-paginated-sheet #printRibbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print .print-ribbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print #printRibbon:not(.is-retired) {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -29643,10 +29643,10 @@ body.paperuss-zen-mode .butterflai-notification-hub.active {
   pointer-events: none !important;
 }
 /* 2. PRINT RIBBON: ONLY in Discrete Leaf Print Mode */
-#editor.layout-print.is-paginated-sheet .print-ribbon,
-#editor.layout-print.is-paginated-sheet #printRibbon,
-#editor[data-representation="leaf"].layout-print .print-ribbon,
-#editor[data-representation="leaf"].layout-print #printRibbon {
+#editor.layout-print.is-paginated-sheet .print-ribbon:not(.is-retired),
+#editor.layout-print.is-paginated-sheet #printRibbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print .print-ribbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print #printRibbon:not(.is-retired) {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -36106,12 +36106,23 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiCompanion .bu
 }
 
 /* PapeRuss v60.6.1 · PAGE SETUP LEAVES THE MODAL
-   The inline ribbon row is retired: page setup now lives in a floating
-   toolbar (v61.11.0 at the end of this file) that reads its labels from these
-   controls and forwards clicks to them. The ribbon keeps existing, because the
-   setters are wired to it — it must stay in the document, not on screen. */
-#printRibbon:not(.in-modal),
-#printRibbon.in-modal {
+   The inline ribbon row is retired: page setup now lives in a floating toolbar
+   (v61.11.0 at the end of this file) that reads its labels from these controls
+   and forwards clicks to them. The ribbon keeps existing, because the setters
+   are wired to it — it must stay in the document, not on screen.
+
+   Specificity, not intent, is what hides it. The isolation layer above turns the
+   row on with `#editor.layout-print #printRibbon` — one id and a class, (2,1,0)
+   — and every rule here is !important, so anything less loses and the row stays
+   on screen in exactly the mode where page setup is used. `html body` is added
+   only to reach id-into-class weight, (1,2,0) → (2,2,0), and a state class does
+   the rest: the element can be retired while remaining in the document. */
+html body .print-ribbon,
+html body #printRibbon {
+  display: none !important;
+}
+html body #printRibbon.is-retired,
+html body .print-ribbon.is-retired {
   display: none !important;
 }
 #openPrintRibbonModalBtn {

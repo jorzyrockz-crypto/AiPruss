@@ -76532,6 +76532,25 @@ function bootstrap(){installLazyGate()}
   function bindPrintSetupToolbar() {
     printSetupDefaults();
     const printRibbon = document.getElementById("printRibbon");
+    // Retire the inline row for good. Page setup is the floating bar now, and the
+    // row's enablers are guarded by this class in the stylesheet rather than by
+    // being out-specified — four separate layers turn that row on, and racing
+    // them with a bigger selector is how it ended up on screen last time.
+    const retireRibbonRow = () => {
+      document.querySelectorAll(".print-ribbon, #printRibbon").forEach((el) => {
+        if (!el.classList.contains("is-retired")) el.classList.add("is-retired");
+      });
+    };
+    retireRibbonRow();
+    // A re-render can put the row back; the class is the only thing that keeps it
+    // off screen, so it is re-applied rather than assumed.
+    if (document.body && typeof MutationObserver !== "undefined") {
+      let queued = 0;
+      new MutationObserver(() => {
+        if (queued) return;
+        queued = requestAnimationFrame(() => { queued = 0; retireRibbonRow(); });
+      }).observe(document.body, { childList: true, subtree: true });
+    }
     // Follow the ribbon's visibility instead of deciding independently: the
     // ribbon is shown for print layout and Herbarium, and nowhere else.
     const editor = document.getElementById("editor");
