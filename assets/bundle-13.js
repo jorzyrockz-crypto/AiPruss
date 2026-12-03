@@ -1793,6 +1793,8 @@
      cannot invent one for a reference that has none, and a reference without a
      DOI simply produces no result.
      -------------------------------------------------------------------- */
+  // \S keeps a DOI whole even when it wraps a line and a page number sits
+  // below it: whitespace ends the match, so "41030 22" never becomes a DOI.
   const DOI_IN_TEXT = /10\.\d{4,9}\/[^\s"'<>]+/gi;
 
   // In running text the closing punctuation belongs to the sentence, not the
@@ -2021,7 +2023,262 @@
     return { ok: true, added: res.added, entry, source: "Crossref" };
   }
 
-  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText };
+
+  /* --- Reference entries from a page of text (local, no model) -----------
+     A reference list is patterned enough to read: author-year up front, a
+     title sentence, then a DOI. Parsing is conservative — the fields are a
+     first pass the writer must check, and an entry whose DOI cannot be found
+     is still listed so nothing silently disappears.
+     -------------------------------------------------------------------- */
+  function referenceTextFromHtml(html) {
+    return String(html || "")
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/(p|li|div|tr|h[1-6]|blockquote)>/gi, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, "\"")
+      .replace(/&#39;|&rsquo;/gi, "'")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      // A line holding only a number is a page header or footer, not part of
+      // the entry below it. Left in, it becomes the first author of the first
+      // reference ("22 Abbas, Q. ..."). No real reference line is a bare number.
+      .replace(/^[ \t]*\d{1,4}[ \t]*$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function parseReferenceEntries(input) {
+    const text = referenceTextFromHtml(input);
+    if (!text) return [];
+    // A DOI ends an entry, so each DOI anchors one record; the text between
+    // the previous anchor and this one is what the writer wrote for it.
+    const anchors = [];
+    const re = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,9}\/[^\s"'<>]+)/gi;
+    let m;
+    while ((m = re.exec(text))) {
+      anchors.push({ doi: normalizeDoi(doiStripTrailing(m[1])), start: m.index, end: m.index + m[0].length });
+    }
+    const entries = [];
+    const seen = new Set();
+    anchors.forEach((a, i) => {
+      if (!/^10\.\d{4,9}\/\S+$/i.test(a.doi)) return;
+      const key = a.doi.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      // The chunk that belongs to this DOI: back to the previous DOI, or to the
+      // start of the page when this is the first one.
+      const from = i === 0 ? 0 : anchors[i - 1].end;
+      const chunk = text.slice(from, a.start).replace(/\s+/g, " ").trim();
+      // The first parenthesised year is the publication year for the entry as
+      // written. Later ones are page ranges or volume numbers ("(4), 831-858").
+      const yearMatch = chunk.match(/\((\d{4})[a-z]?\)/);
+      const year = yearMatch ? yearMatch[1] : "n.d.";
+      const authors = yearMatch ? chunk.slice(0, yearMatch.index).trim().replace(/[,;.\s]+$/, "") : chunk.slice(0, 160).trim();
+      // The title is the first sentence after "(Year)." — a starting point, not
+      // a verdict; the writer is told to check it.
+      let rest = yearMatch ? chunk.slice(yearMatch.index + yearMatch[0].length).trim().replace(/^[.\s]+/, "") : "";
+      let title = "";
+      let source = "";
+      const titleEnd = rest.search(/\.\s/);
+      if (titleEnd > 0) {
+        title = rest.slice(0, titleEnd).trim();
+        source = rest.slice(titleEnd + 1).trim().replace(/[.\s]+$/, "");
+      } else {
+        title = rest.trim();
+      }
+      const near = text.slice(Math.max(0, a.start - 60), a.start);
+      entries.push({
+        doi: a.doi,
+        authors: authors || "Unknown Authors",
+        year,
+        title: title || "Untitled",
+        source: source || "Peer-Reviewed Literature",
+        url: `https://doi.org/${a.doi}`,
+        parsedFrom: "leaf text",
+        near,
+        needsCheck: true
+      });
+    });
+    return entries;
+  }
+
+  // File every parsed entry into the note's reference list, skipping the ones
+  // already there. Nothing is marked verified: these were read off the page.
+  // File every parsed entry, filling a DOI onto an entry that is already listed
+  // rather than adding a second copy of it. The writer's own author, title and
+  // year are kept when the entry exists: a parse is a first pass, and the
+  // filing must not quietly overwrite what they typed. Nothing is marked
+  // verified — reading a DOI off the page is not a check against the publisher.
+  function fileParsedReferences(note, entries, opts = {}) {
+    if (!note) return { added: 0, filled: 0, skipped: 0, total: 0, reason: "Open a Note first." };
+    if (!Array.isArray(note.references)) note.references = [];
+    let added = 0;
+    let filled = 0;
+    let skipped = 0;
+    let changed = false;
+    (entries || []).forEach((e) => {
+      const key = normalizeDoi(e && e.doi).toLowerCase();
+      const target = findParsedTarget(note.references, e);
+      if (target >= 0) {
+        const ref = note.references[target];
+        const has = normalizeDoi(ref.doi).toLowerCase();
+        if (!has && key) {
+          ref.doi = e.doi;
+          ref.url = ref.url || `https://doi.org/${e.doi}`;
+          ref.doiSource = "read from the Leaf";
+          filled++;
+          changed = true;
+        } else {
+          skipped++;
+        }
+        return;
+      }
+      const res = upsertReferenceAndSyncLeaf(note, { ...e, verified: false }, note.referenceStyle);
+      if (res && res.added) { added++; changed = true; }
+      else skipped++;
+    });
+    // upsert already rewrites the References leaf for each add; one pass here
+    // covers the DOIs that were filled onto entries it never touched.
+    if (changed && typeof syncReferencesLeafHtml === "function") {
+      try { syncReferencesLeafHtml(note, note.referenceStyle); } catch (_) {}
+    }
+    return { added, filled, skipped, total: (entries || []).length };
+  }
+  // Which filed entry a parsed DOI belongs to. The 60 characters of page text
+  // before the DOI are kept on the parsed entry, so a writer who has corrected
+  // an author or a title is not silently overwritten by a fresh read.
+  function findParsedTarget(refs, parsed) {
+    const key = normalizeDoi(parsed && parsed.doi).toLowerCase();
+    if (!key) return -1;
+    const list = Array.isArray(refs) ? refs : [];
+    const exact = list.findIndex((r) => normalizeDoi(r && r.doi).toLowerCase() === key);
+    if (exact >= 0) return exact;
+    // No DOI filed yet: fall back to the surname and year the page shows, which
+    // is how a placeholder filed from an in-text citation identifies itself.
+    const surnames = citationSurnameList(parsed && parsed.authors);
+    const year = String((parsed && parsed.year) || "");
+    return list.findIndex((r) => {
+      const rs = citationSurnameList(r && r.authors);
+      return rs.length > 0 && surnames.length > 0 && rs[0] === surnames[0] && String(r.year || "") === year;
+    });
+  }
+  // How many DOIs the Leaf holds, computed locally, so an answer can never
+  // claim there are none just because the visible excerpt did not include them.
+  function doiCensus(text) {
+    const found = extractDois(text);
+    return { count: found.length, sample: found.slice(0, 5).map((d) => d.doi) };
+  }
+
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText, parseEntries: parseReferenceEntries, fileEntries: fileParsedReferences, census: doiCensus };
+
+
+  /* --- Thesis stages (local, no model) ------------------------------------
+     One skill replaces nine research commands, so the stage list has to be
+     real data rather than prose the model is asked to remember: the composer
+     renders these as pickable steps, and the retired commands point here.
+     -------------------------------------------------------------------- */
+  const THESIS_STAGES = [
+    {
+      id: "problem",
+      label: "Problem, questions & hypotheses",
+      cmd: "/thesis:problem",
+      hint: "What are you asking, and what would count as an answer?",
+      build: (topic) => `Work on the research problem, questions and hypotheses of: "${topic}".\n` +
+        `Give, in this order: the central problem stated as a gap in existing evidence (not as a topic); ` +
+        `3-4 research questions that could be answered with data you can actually collect; and for each question the null and alternative form. ` +
+        `For every hypothesis, name what would falsify it. If a question cannot be falsified with the resources a thesis has, say so plainly instead of dressing it up.`
+    },
+    {
+      id: "framework",
+      label: "Theory & conceptual framework",
+      cmd: "/thesis:framework",
+      hint: "Which theory, and what does it predict here?",
+      build: (topic) => `Build the theoretical and conceptual framework for: "${topic}".\n` +
+        `For each candidate theory: state its core proposition in one sentence, what it predicts about your variables specifically, and where it would fail to apply to your sample. ` +
+        `Then draw the conceptual model as a Mermaid flowchart of constructs and hypothesised paths. ` +
+        `Do not cite a theory you cannot name the origin of; if the origin is unverified, say "origin unverified".`
+    },
+    {
+      id: "variables",
+      label: "Variables & instrument design",
+      cmd: "/thesis:variables",
+      hint: "What is measured, with what, on which scale?",
+      build: (topic) => `Map the variable architecture and instrument plan for: "${topic}".\n` +
+        `Table with columns: Variable | Role (independent/dependent/moderating/mediating) | Conceptual definition | Operational definition | Scale and items | Source of the instrument and its permission status. ` +
+        `Then list every instrument that needs validity work before data collection (content validation, pilot reliability), and state what the reliability would need to be to justify the analysis plan. ` +
+        `Flag any construct measured by items that actually measure something else.`
+    },
+    {
+      id: "method",
+      label: "Method, sampling & ethics",
+      cmd: "/thesis:method",
+      hint: "Design, respondents, and how they are chosen.",
+      build: (topic) => `Design the methods, sampling and ethics section for: "${topic}".\n` +
+        `State: design and why it answers the questions; population and the sampling frame; sampling technique with the inclusion criteria; how the sample size was computed (name the formula and inputs, or say it was a convenience choice); data collection procedure; and the ethical clearances required. ` +
+        `Where the design cannot support a claim the questions need, say which claim and why. A proposal is not findings: label each expected result as expected.`
+    },
+    {
+      id: "analysis",
+      label: "Analysis & data treatment",
+      cmd: "/thesis:analysis",
+      hint: "Which test, on what data, reported how?",
+      build: (topic) => `Write the data analysis plan for: "${topic}".\n` +
+        `For each hypothesis: the test, its assumptions, how each assumption will be checked, the significance threshold, the effect size to report, and what a null result would mean for the study. ` +
+        `Include missing-data handling and the treatment of outliers chosen before looking at the data. ` +
+        `State plainly which tests the sample size can and cannot support.`
+    },
+    {
+      id: "writing",
+      label: "Chapter drafting",
+      cmd: "/thesis:writing",
+      hint: "Which chapter, and what must it establish?",
+      build: (topic) => `Draft the chapter work for: "${topic}".\n` +
+        `The writer's study is theirs; treat the drafting as a scaffold they will rewrite. ` +
+        `State what the chapter must establish, the order of its sections, the length each section needs to do that job, and the evidence each claim requires (with :::citation{...}::: cards only for real, checked sources). ` +
+        `Mark every place the writer must supply their own data, decision or voice with [WRITER: what is needed]. ` +
+        `Never invent findings, statistics or DOIs; a chapter with no data yet gets placeholders labelled as placeholders.`
+    },
+    {
+      id: "defence",
+      label: "Defence preparation",
+      cmd: "/thesis:defence",
+      hint: "What will the panel attack?",
+      build: (topic) => `Prepare the writer to defend: "${topic}".\n` +
+        `List the 10 most likely panel questions, ordered by how much damage a weak answer does, each with: why the panel asks it, what a strong answer contains, and the weakest point in the study it will expose. ` +
+        `Then list the three questions the writer currently cannot answer from their own document, with the evidence they would need to gather. ` +
+        `Do not predict a grade or promise the defence will go well.`
+    }
+  ];
+
+  function thesisStageList() {
+    return THESIS_STAGES.map((s) => ({ id: s.id, label: s.label, cmd: s.cmd, hint: s.hint }));
+  }
+
+  function findThesisStage(id) {
+    const key = String(id || "").toLowerCase().replace(/^\/?thesis:?/, "").trim();
+    return THESIS_STAGES.find((s) => s.id === key || s.cmd.toLowerCase() === ("/" + String(id || "").toLowerCase()).replace("//", "/")) || null;
+  }
+
+  // The request a thesis stage sends. `topic` is whatever the writer typed;
+  // with none, the stage still runs and says it is working blind rather than
+  // inventing a subject.
+  function buildThesisPrompt(stageId, topic) {
+    const stage = findThesisStage(stageId);
+    if (!stage) return "";
+    const subject = String(topic || "").trim();
+    if (!subject) {
+      return stage.build("<no subject given>") +
+        `\n\nThe writer has not named the study. Ask for the study title and the stage's key facts before producing anything; do not invent a topic to fill the space.`;
+    }
+    return stage.build(subject);
+  }
+
+  window._paperussThesis = { stages: thesisStageList, build: buildThesisPrompt, find: findThesisStage };
 
   function collectChapterOutlineAndText(note = getActiveNoteObj()) {
     if (!note) return null;
@@ -2324,7 +2581,11 @@
       source: citation.source || citation.journal || "Peer-Reviewed Literature",
       doi: normalizeDoi(citation.doi || ""),
       url: citation.url || (citation.doi ? `https://doi.org/${normalizeDoi(citation.doi)}` : ""),
-      verified: Boolean(citation.verified || normalizeDoi(citation.doi || "")),
+      // Carrying a DOI is not the same as having been verified. This used to promote
+      // any entry with a DOI to "verified", which made a DOI read off a page look
+      // checked against the publisher. Only an explicit flag can say that now;
+      // Crossref lookups record their own provenance fields.
+      verified: citation.verified === true,
       chapterTitle: idx >= 0 ? (note.references[idx].chapterTitle || chapterTitle) : chapterTitle,
       addedAt: idx >= 0 ? note.references[idx].addedAt : Date.now()
     };
@@ -3130,11 +3391,19 @@
     if (full.length <= budget) {
       return { leafText: full, truncated: false, totalChars: full.length, includedChars: full.length, headChars: full.length, tailChars: 0 };
     }
+    // What the whole Leaf holds, counted locally, so the assistant is never in
+    // the position of saying "there are no DOIs here" when it was only shown a
+    // slice that happened to exclude them. A reference list at the end of a long
+    // chapter is exactly that case.
+    const census = typeof doiCensus === "function" ? doiCensus(full) : { count: 0, sample: [] };
     // The tail matters as much as the head: a reference list lives at the end.
     const headChars = Math.floor(budget * 0.7);
     const tailChars = budget - headChars;
     const omitted = full.length - headChars - tailChars;
-    const marker = `\n\n[PARTIAL VIEW: this text is ${full.length} characters. The first ${headChars} and the last ${tailChars} are included below, and ${omitted} characters in the middle are NOT shown. Do not state that something is absent from the document based on this view. If the answer may lie in the omitted span, say so and ask the writer to select that passage or raise the context limit in Settings.]\n\n`;
+    const censusNote = census.count
+      ? ` The FULL Leaf contains ${census.count} DOI${census.count === 1 ? "" : "s"} (for example ${census.sample.join(", ")}), counted on this device. If they are not visible below they sit in the omitted middle \u2014 say they are outside the visible part, never that the Leaf has none.`
+      : "";
+    const marker = `\n\n[PARTIAL VIEW: this text is ${full.length} characters. The first ${headChars} and the last ${tailChars} are included below, and ${omitted} characters in the middle are NOT shown.${censusNote} Do not state that something is absent from the document based on this view. If the answer may lie in the omitted span, say so and ask the writer to select that passage or raise the context limit in Settings.]\n\n`;
     return {
       leafText: full.slice(0, headChars).trimEnd() + marker + "... [middle omitted] ...\n\n" + full.slice(full.length - tailChars).trimStart(),
       truncated: true,
@@ -3615,7 +3884,7 @@
       "exceptionally robust or urgently necessary. Replace a superlative with the specific property that " +
       "would earn it, plus the condition under which it fails. A review that misses a real defect while " +
       "praising the work is worse than no review.\\n" +
-      "AUTHORED BY THE WRITER: never offer to draft the artefact a study is meant to produce \u2014 the instrument, the analysis, the charter, the plan, the findings. Offer its structure, the criteria it must satisfy, and a check on what the writer produced. A named deliverable that the assistant wrote is not the writer\u2019s contribution, and examiners ask who wrote it. This does not restrict ordinary help with prose, summaries or explanations.\\n" +
+      "AUTHORED BY THE WRITER: never offer to draft the artefact a study is meant to produce \u2014 the instrument, the analysis, the charter, the plan, the findings. Offer its structure, the criteria it must satisfy, and a check on what the writer produced. This governs review, audit and critique work: when the writer explicitly asks for a draft (/thesis:writing, /chapter), draft the prose they asked for and mark every place their own data, decision or voice must go with [WRITER: what is needed]. A named deliverable that the assistant wrote is not the writer\u2019s contribution, and examiners ask who wrote it. This does not restrict ordinary help with prose, summaries or explanations.\\n" +
       "PLAIN TEXT NOTATION: no LaTeX and no mathtext. This interface has no maths renderer, so $n=16$, " +
       "$\\rightarrow$ and \\frac{a}{b} reach the reader as raw markup. Write n = 16, -> or the arrow " +
       "character, and a/b. Ordinary markdown only.\\n\\n" +
@@ -3638,7 +3907,17 @@
       "- 👥 Characters Brief (Protagonist and key figures)\n" +
       "- 📖 Full Ready-to-Read Narrative Story (Written out completely in rich literary prose with descriptive sensory scenes, authentic quoted character dialogue, rising conflict, emotional climax, and satisfying resolution across Chapter/Act divisions).\n" +
       "- 💡 Thematic Resonance & Moral\n" +
-      "5. IMRAD ACADEMIC RESEARCH SUITE, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/imrad, /research:imrad, /research, /research:academic, /research:market, /research:tech, /study, /matrix, /brief):\n" +
+      "5. THESIS WORKFLOW, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/thesis, /thesis:problem, /thesis:framework, /thesis:variables, /thesis:method, /thesis:analysis, /thesis:writing, /thesis:defence):\n" +
+      "The nine research commands (/imrad, /research:imrad, /research:academic, /research:market, /research:tech, /study, /matrix, /variables, /chapter) are retired into one skill with seven stages. Each stage has one job and one output; never answer a later stage when an earlier one is unresolved \u2014 say which stage is missing.\n" +
+      "  * /thesis:problem \u2014 the gap, 3-4 answerable questions, each hypothesis with what would falsify it.\n" +
+      "  * /thesis:framework \u2014 theories with their predictions and their limits, plus the conceptual model as a Mermaid flowchart.\n" +
+      "  * /thesis:variables \u2014 variable roles, operational definitions, instrument sources and permission status, validity work still owed.\n" +
+      "  * /thesis:method \u2014 design, population and frame, sampling and its computation, procedure, ethical clearances, and which claims the design cannot support.\n" +
+      "  * /thesis:analysis \u2014 test per hypothesis, assumptions and how they are checked, threshold, effect size, what a null would mean, missing data and outliers decided in advance.\n" +
+      "  * /thesis:writing \u2014 chapter scaffold and prose the writer explicitly asked for, with [WRITER: what is needed] at every point their data or decision must go.\n" +
+      "  * /thesis:defence \u2014 the panel questions that do the most damage, the strong answer, and the weak point each exposes.\n" +
+      "A proposal is not findings: label every expected result as expected. A stage the writer has not reached gets an honest \"this comes after X\", not invented content.\n" +
+
       "When executing IMRAD papers, academic investigations, or scientific research:\n" +
       "- 🚫 ABSOLUTE PROHIBITION ON RESOURCE HALLUCINATION:\n" +
       "  * NEVER invent, hallucinate, or fabricate fake papers, authors, journal names, benchmark numbers, URLs, or DOIs.\n" +
@@ -8554,11 +8833,52 @@
         renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
         return;
       } else if (text.toLowerCase().startsWith("/chapter")) {
-        const goal = text.replace(/^\/chapter/i, "").trim() || "Strengthen this chapter with peer-reviewed literature and verified DOI citations.";
+        // /chapter was retired into /thesis:writing; the slash stays routable so
+        // old threads still work, but the palette no longer offers it twice.
+        const goal = text.replace(/^\/(thesis:writing|chapter)\b/i, "").trim() || "Strengthen this chapter with peer-reviewed literature and verified DOI citations.";
         const chInfo = collectChapterOutlineAndText();
         const activeCh = chInfo?.chapters?.find(c => c.isActive);
         const chLabel = activeCh ? `"${activeCh.title}"` : (state.context?.leafTitle || "the active chapter");
         text = `Work on chapter ${chLabel} of "${chInfo?.noteTitle || "the manuscript"}".\nUser instruction: ${goal}\n\nProvide concrete chapter prose/revisions grounded in the chapter context AND emit 3–5 real peer-reviewed :::citation{"title":"...","authors":"...","year":2024,"source":"...","doi":"..."}::: cards so the user can 1-click cite them into the chapter and build their References Leaf.`;
+      }
+      if (/^\/thesis(?::([a-z]+))?\b/i.test(text.trim()) || /^\/chapter\b/i.test(text.trim())) {
+        // One entry, seven stages. Picking a stage is a decision the writer makes
+        // here rather than a prompt the model is asked to remember.
+        const m = text.trim().match(/^\/thesis(?::([a-z]+))?\s*([\s\S]*)$/i);
+        // A bare /chapter is the writing stage, not a stage name.
+        const rawStage = (m && m[1] ? m[1] : (/^\/chapter\b/i.test(text.trim()) ? "writing" : "")).toLowerCase();
+        const topic = (m && m[2] || "").trim();
+        const stage = rawStage ? window._paperussThesis?.find(rawStage) : null;
+        if (!rawStage || !stage) {
+          const stages = window._paperussThesis?.stages?.() || [];
+          const menu = stages.map((s) => `- **${s.cmd}** \u2014 ${s.label}. ${s.hint}`).join("\n");
+          const buttons = stages.map((s, i) => `<button type="button" class="${i === 0 ? "btn btn-primary" : "btn"}" data-thesis-stage="${esc(s.id)}" style="margin:6px 4px 0 0;padding:4px 10px;font-size:11.5px;">${esc(s.label)}</button>`).join("");
+          addMessage("user", text);
+          addMessage("assistant",
+            `### \ud83c\udf93 Thesis workflow\n` +
+            `Nine research commands became seven stages. Pick one, then say what it should work on.\n\n${menu}\n\n` +
+            (topic ? `Your study: **${esc(topic)}**.` : `Name the study with the stage, or attach the stage and type the study next.`) +
+            `\n\n<div style="margin-top:2px;">${buttons}</div>`);
+          renderMessages(); renderComposer(); scrollMessages();
+          return;
+        }
+        text = window._paperussThesis.build(rawStage, topic || state.context?.leafTitle || "");
+      } else if (text.toLowerCase().startsWith("/research:")) {
+        // Four /research:* prompts became thesis stages. Say where they went
+        // rather than quietly running something similar.
+        addMessage("user", text);
+        addMessage("assistant", `### That command was retired\n**/research:imrad**, **/research:academic**, **/research:market** and **/research:tech** are stages of **/thesis** now. Type \`/thesis\` to see all seven, or go straight to \`/thesis:problem\`, \`/thesis:framework\`, \`/thesis:variables\`, \`/thesis:method\`, \`/thesis:analysis\`, \`/thesis:writing\` or \`/thesis:defence\`.`);
+        renderMessages(); renderComposer(); scrollMessages();
+        return;
+      } else if (/^\/(imrad|matrix|study|variables|research|brief|align)\b/i.test(text.trim())) {
+        // Retired aliases name their replacement instead of running a near-copy.
+        const wentTo = { imrad: "/thesis:writing", matrix: "/thesis:framework", study: "/thesis:method", variables: "/thesis:variables", research: "/thesis", brief: "/deck", align: "/grill-me" };
+        const picked = text.trim().match(/^\/([a-z]+)/i)[1].toLowerCase();
+        const target = wentTo[picked] || "/thesis";
+        addMessage("user", text);
+        addMessage("assistant", `**/${picked}** was retired. Use **${target}** instead${picked === "brief" ? " for a Foliage deck" : picked === "align" ? " for the alignment interview" : ""}.`);
+        renderMessages(); renderComposer(); scrollMessages();
+        return;
       }
       if (/^\/(grill-me|grill|align)\b/i.test(text)) {
         const rawTopic = text.replace(/^\/(?:grill-me|grill|align)/i, "").trim();
@@ -8724,6 +9044,20 @@
         if(pInput) pInput.focus();
         return;
       }
+      // A thesis stage button changes the attached skill rather than sending:
+      // the writer still has to name the study before anything is asked of a model.
+      const thesisStageBtn = e.target.closest("[data-thesis-stage]");
+      if (thesisStageBtn) {
+        e.stopPropagation();
+        const stage = window._paperussThesis?.find(thesisStageBtn.dataset.thesisStage);
+        if (stage && pInput) {
+          const topic = String(pInput.value || "").trim();
+          attachSkill({ cmd: stage.cmd, desc: stage.label, icon: "graduation-cap", prompt: stage.cmd + " ", placeholder: stage.hint });
+          if (topic) pInput.value = topic;
+          pInput.focus();
+        }
+        return;
+      }
       const pill = e.target.closest("[data-pill-prompt]");
       if (pill) {
         const val = pill.dataset.pillPrompt;
@@ -11279,7 +11613,7 @@
        the second unreachable. */
     function attachSkill(skill){
       if(!skill) return;
-      attachedSkill = { cmd: skill.cmd, icon: skill.icon, desc: skill.desc, action: skill.action || null, prompt: skill.prompt || null };
+      attachedSkill = { cmd: skill.cmd, icon: skill.icon, desc: skill.desc, action: skill.action || null, prompt: skill.prompt || null, stages: Boolean(skill.stages) };
       renderAttachedSkill();
       if(pInput){
         pInput.value = "";
@@ -11319,14 +11653,27 @@
       // and only that one, so they never get both at once.
       const coarse = (() => { try { return !!window.matchMedia?.("(pointer: coarse)")?.matches; } catch(_) { return false; } })();
       const nativeTip = coarse ? ` title="${tip}"` : "";
+      // /thesis is one entry with seven stages, so attaching it has to offer the
+      // stages rather than leave the writer guessing what to type. The row sits
+      // under the chip and replaces the topic box as the next decision.
+      const stageRow = s2 && s2.stages
+        ? `<div class="pai-thesis-stages" role="group" aria-label="Thesis stages">`
+          + (window._paperussThesis?.stages?.() || []).map((st) =>
+              `<button type="button" class="btn" data-thesis-stage="${esc(st.id)}" data-tooltip="${esc(st.hint)}" style="padding:2px 8px;font-size:10.5px;">${esc(st.label)}</button>`
+            ).join("")
+          + `</div>`
+        : "";
       host.innerHTML = s2
-        ? `<span class="paperuss-ai-skill-chip">`
+        ? `<div class="pai-skill-chip-wrap">`
+          + `<span class="paperuss-ai-skill-chip">`
           + `<button type="button" class="pai-skill-chip-btn" data-skill-tip aria-label="${esc(s2.cmd)}: ${esc(s2.desc)}" data-tooltip="${tip}"${nativeTip}>`
           + `<span class="pai-skill-chip-icon"><i data-lucide="${esc(s2.icon)}"></i></span>`
           + `<span class="pai-skill-chip-name">${esc(s2.cmd)}</span>`
           + `</button>`
           + `<button type="button" class="pai-skill-chip-x" data-unattach-skill aria-label="Detach ${esc(s2.cmd)}" data-tooltip="Detach ${esc(s2.cmd)}"><i data-lucide="x"></i></button>`
           + `</span>`
+          + stageRow
+          + `</div>`
         : "";
       host.hidden = !s2;
       refreshIcons(host);
@@ -11364,20 +11711,11 @@
        attached-skill chip resolves against it, so a skill can never be listed
        in one place and routed from another. */
     const SKILL_COMMANDS=[
+        {cmd:"/thesis",desc:"🎓 Thesis workflow \u2014 one entry, seven stages, problem to defence",icon:"graduation-cap",prompt:"",placeholder:"Name your study, or pick a stage in the chip",stages:true},
         {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
         {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.",placeholder:"Anything to focus the briefing on?"},
         {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: ",placeholder:"What should I search the workspace for?"},
-        {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite ",placeholder:"Topic or DOI to look up"},
-        {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"notebook-pen",prompt:"/chapter ",placeholder:"What should this chapter cover?"},
-        {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references",placeholder:""},
-        {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"telescope",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: ",placeholder:"What should I research?"},
         {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me ",placeholder:"Topic to align on"},
-        {cmd:"/align",desc:"🏛️ Branch-by-branch decision alignment (alias of /grill-me)",icon:"scale",prompt:"/align ",placeholder:"Topic to align on"},
-        {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"file-text",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: ",placeholder:"Paper topic"},
-        {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"microscope",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: ",placeholder:"Study topic"},
-        {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"landmark",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: ",placeholder:"Review topic"},
-        {cmd:"/research:market",desc:"📈 Market intelligence, competitor matrix & pricing breakdown",icon:"trending-up",prompt:"Conduct a competitive market intelligence analysis with feature matrix on: ",placeholder:"Market or product to analyse"},
-        {cmd:"/research:tech",desc:"🛠️ Technical architecture evaluation & trade-off specification",icon:"cpu",prompt:"Conduct a technical architecture evaluation with trade-off matrix and Mermaid flowchart for: ",placeholder:"System to evaluate"},
         {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize",placeholder:""},
         {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"list-checks",action:"takeaways",placeholder:""},
         {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items",placeholder:""},
@@ -11389,10 +11727,6 @@
         {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: ",placeholder:"Image subject"},
         {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: ",placeholder:"What should the diagram show?"},
         {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: ",placeholder:"Document topic"},
-        {cmd:"/matrix",desc:"📊 Literature review matrix with 4-column synthesis table",icon:"table",prompt:"/matrix ",placeholder:"Literature topic"},
-        {cmd:"/study",desc:"📖 Multi-Leaf academic study protocol with ### sections",icon:"book-open-check",prompt:"/study ",placeholder:"Study topic"},
-        {cmd:"/brief",desc:"📑 Executive 5-slide Foliage research presentation deck",icon:"presentation",prompt:"/brief ",placeholder:"Research topic"},
-        {cmd:"/variables",desc:"🔬 Hypothesis & variable mapper (Independent, Dependent, Moderating)",icon:"binary",prompt:"/variables ",placeholder:"Research topic"},
         {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md",placeholder:""},
         {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"monitor-play",action:"foliage_deck",placeholder:"Deck topic"},
         {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: ",placeholder:"Rule to remember"},

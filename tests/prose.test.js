@@ -280,7 +280,10 @@ function loadContextBlock() {
   const i = BUNDLE.indexOf("  function buildLeafContextBlock(");
   assert.ok(i > 0, "buildLeafContextBlock not found");
   const j = BUNDLE.indexOf("  function trimText(", i);
-  const ctx = {};
+  // The census helper is defined elsewhere in the bundle; give the slice the
+  // same shape it would find at runtime rather than reaching across the file.
+  const census = loadDoi().census;
+  const ctx = { doiCensus: census };
   vm.createContext(ctx);
   vm.runInContext(BUNDLE.slice(i, j).replace(/\r/g, "") + "\nthis.build = buildLeafContextBlock;", ctx);
   return ctx.build;
@@ -505,7 +508,7 @@ function loadDoi() {
   };
   vm.createContext(ctx);
   vm.runInContext(prelude + BUNDLE.slice(start, end).replace(/\r/g, "") +
-    "\nthis.D={lookup:doiLookup,compare:compareDoiRecord,verifyList:verifyReferenceList,extract:extractDois,pull:pullDoiRecord,verifyPasted:verifyPastedDois,file:fileReferenceFromDoi,referenceLeafText};this.filed=[];", ctx);
+    "\nthis.D={lookup:doiLookup,compare:compareDoiRecord,verifyList:verifyReferenceList,extract:extractDois,pull:pullDoiRecord,verifyPasted:verifyPastedDois,file:fileReferenceFromDoi,referenceLeafText,parseEntries:parseReferenceEntries,fileEntries:fileParsedReferences,census:doiCensus};this.filed=[];", ctx);
   return ctx.D;
 }
 
@@ -700,4 +703,197 @@ test("filing needs an open note rather than silently dropping the entry", async 
   const res = await DOI.file("10.1000/abc", { note: null, fetchImpl: registryFetch() });
   assert.equal(res.ok, false);
   assert.match(res.reason, /Open a Note/);
+});
+
+// ── One thesis skill instead of nine research commands ──────────────────
+function loadThesis() {
+  const brand = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-13.js"), "utf8");
+  const start = brand.indexOf("  const THESIS_STAGES = [");
+  const end = brand.indexOf("  window._paperussThesis =", start);
+  assert.ok(start > 0 && end > start, "THESIS_STAGES not found");
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(src(start, end) + ";this.T={stages:thesisStageList,build:buildThesisPrompt,find:findThesisStage};", ctx);
+  function src(a, b) { return brand.slice(a, b).replace(/\r/g, ""); }
+  return { T: ctx.T, brand };
+}
+const THESIS = loadThesis();
+
+test("the thesis skill has seven stages with distinct commands", () => {
+  const stages = THESIS.T.stages();
+  assert.equal(stages.length, 7, JSON.stringify(stages.map((s) => s.id)));
+  assert.equal(stages.map((s) => s.id).join(","), "problem,framework,variables,method,analysis,writing,defence");
+  const cmds = new Set(stages.map((s) => s.cmd));
+  assert.equal(cmds.size, 7, "a duplicate command would be two entries for one stage");
+  stages.forEach((s) => assert.ok(s.hint && s.label, `${s.id} needs a label and a hint`));
+});
+
+test("each stage asks for the thing that stage owns", () => {
+  const p = (id) => THESIS.T.build(id, "Teacher workload in SIIF schools");
+  assert.match(p("problem"), /what would falsify it/);
+  assert.match(p("method"), /how the sample size was computed/);
+  assert.match(p("analysis"), /what a null result would mean/);
+  assert.match(p("defence"), /Do not predict a grade/);
+  assert.match(p("framework"), /origin unverified/);
+  // The study topic must actually reach the prompt.
+  assert.match(p("variables"), /Teacher workload in SIIF schools/);
+});
+
+test("the drafting stage keeps the writer's data theirs", () => {
+  const p = THESIS.T.build("writing", "A study of X");
+  assert.match(p, /\[WRITER: what is needed\]/, "a draft must mark where the writer's own material goes");
+  assert.match(p, /Never invent findings, statistics or DOIs/);
+});
+
+test("a stage with no subject asks for one instead of inventing a study", () => {
+  const p = THESIS.T.build("method", "");
+  assert.match(p, /has not named the study/);
+  assert.doesNotMatch(p, /Research Topic/, "no placeholder subject may be substituted");
+});
+
+test("an unknown stage builds nothing rather than guessing", () => {
+  assert.equal(THESIS.T.build("conclusion", "X"), "");
+  assert.equal(THESIS.T.find("nonsense"), null);
+  assert.equal(THESIS.T.find("thesis:method").id, "method");
+});
+
+test("the palette offers one thesis entry and no retired research commands", () => {
+  const src = THESIS.brand.replace(/\r/g, "");
+  const commands = [...src.matchAll(/\{cmd:"(\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(commands.includes("/thesis"), "the thesis entry must be in the palette");
+  for (const gone of ["/imrad", "/study", "/matrix", "/variables", "/align", "/chapter", "/research", "/research:imrad", "/research:academic", "/research:market", "/research:tech"]) {
+    assert.ok(!commands.includes(gone), `${gone} is still offered in the palette`);
+  }
+  // The stage commands live in the stage table, not as separate palette entries.
+  THESIS.T.stages().forEach((s) => assert.ok(!commands.includes(s.cmd), `${s.cmd} is both a stage and a palette entry`));
+});
+
+test("a retired command names its replacement instead of running a near-copy", () => {
+  const src = THESIS.brand.replace(/\r/g, "");
+  assert.match(src, /That command was retired/);
+  assert.match(src, /const wentTo = \{ imrad: "\/thesis:writing"/);
+  assert.match(src, /matrix: "\/thesis:framework"/);
+  assert.match(src, /align: "\/grill-me"/);
+});
+
+test("the authoring rule no longer forbids the draft the writer asked for", () => {
+  assert.match(PROMPT, /This governs review, audit and critique work/);
+  assert.match(PROMPT, /when the writer explicitly asks for a draft/);
+  // The original prohibition must still be present for review work.
+  assert.match(PROMPT, /never offer to draft the artefact a study is meant to produce/);
+  assert.match(PROMPT, /THESIS WORKFLOW/);
+  assert.doesNotMatch(PROMPT, /IMRAD ACADEMIC RESEARCH SUITE/, "the retired suite paragraph must be replaced, not duplicated");
+});
+
+// ── Reference entries read off the page, and the DOI census ─────────────
+test("reference entries are split out of real pages of a reference list", () => {
+  // The shape from a real thesis reference leaf: wrapped lines, a letter-spaced
+  // URL, a page number (22) sitting just above the first entry.
+  const html = `<p>22</p>
+    <p>Abbas, Q., Zulfiqar, A., Gavrishyk, E., &amp; Gilani, N. (2025). Navigating leadership challenges: Stress and coping strategies among secondary school principals. <em>The Knowledge, 4</em>(1), 37–47. https://doi.org/10.63062/tk/2k25a.41030</p>
+    <p>Abinales, R. S., &amp; Callo, E. C. (2025). The impact of school heads' digital leadership competence and readiness to Education 4.0 in promoting elementary schools' digital transformation. <em>International Journal of Social Science, Humanity &amp; Management Research, 4</em>(12). https://doi.org/10.58806/ijsshmr.2025.v4i12n10</p>
+    <p>Ayyagari, R., Grover, V., &amp; Purvis, R. (2011). Technostress: Technological antecedents and implications. <em>MIS Quarterly, 35</em>(4), 831–858. https://doi.org/10.2307/41409963</p>`;
+  const entries = DOI.parseEntries(html);
+  assert.equal(entries.length, 3, JSON.stringify(entries.map((e) => e.doi)));
+  assert.equal(entries[0].doi, "10.63062/tk/2k25a.41030", "a page number above must not be glued onto the DOI");
+  assert.equal(entries[0].year, "2025");
+  assert.match(entries[0].authors, /^Abbas/);
+  assert.match(entries[0].title, /Navigating leadership challenges/);
+  assert.match(entries[0].source, /The Knowledge/);
+  assert.equal(entries[2].year, "2011");
+  assert.match(entries[2].authors, /Ayyagari/);
+});
+
+test("a parsed entry is flagged for checking and never marked verified", () => {
+  const entries = DOI.parseEntries("<p>Cruz, C. (2020). A title that is long enough here. Journal, 1(2). https://doi.org/10.1000/abc</p>");
+  assert.equal(entries[0].needsCheck, true);
+  assert.equal(entries[0].verified, undefined, "parsing is not verification");
+});
+
+test("an entry with no DOI is not invented, and parsing an empty page is quiet", () => {
+  assert.equal(DOI.parseEntries("<p>Cruz, C. (2020). A book with no identifier. Manila: Press.</p>").length, 0);
+  assert.equal(DOI.parseEntries("").length, 0);
+  assert.equal(DOI.parseEntries(null).length, 0);
+});
+
+test("the DOI census counts the whole leaf, not the visible excerpt", () => {
+  const page = "One reference. https://doi.org/10.1000/a\nSecond. https://doi.org/10.1000/b\nThird. 10.1000/c";
+  const c = DOI.census(page);
+  assert.equal(c.count, 3);
+  assert.equal(c.sample.length, 3);
+  assert.equal(DOI.census("No identifiers at all.").count, 0);
+});
+
+test("filing parsed entries skips what is already listed", () => {
+  const note = { references: [{ title: "Existing", authors: "Cruz, C.", year: "2020", doi: "10.1000/abc" }], referenceStyle: "apa" };
+  const entries = [
+    { doi: "10.1000/abc", authors: "Cruz, C.", year: "2020", title: "Existing" },
+    { doi: "10.1000/new", authors: "Reyes, A.", year: "2019", title: "New" }
+  ];
+  const res = DOI.fileEntries(note, entries);
+  assert.equal(res.added, 1);
+  assert.equal(res.skipped, 1);
+  assert.equal(note.references.length, 2, "no duplicate was filed");
+  const filed = note.references.find((r) => r.doi === "10.1000/new");
+  assert.equal(filed.verified, false, "reading a DOI off the page is not verification");
+});
+
+test("a truncated leaf says how many DOIs exist in the part it cannot show", () => {
+  // The failure from the screenshot: a reference page full of DOIs, a model
+  // shown only a slice, answering "there are no DOIs".
+  const body = "Chapter text. ".repeat(2000) +
+    "Abbas, Q. (2025). A title. Journal. https://doi.org/10.63062/tk/2k25a.41030\n" +
+    "Ayyagari, R. (2011). Technostress. MIS Quarterly. https://doi.org/10.2307/41409963";
+  const block = buildBlock({ text: body, limit: 4000 });
+  assert.equal(block.truncated, true);
+  assert.match(block.leafText, /The FULL Leaf contains 2 DOIs/);
+  assert.match(block.leafText, /never that the Leaf has none/);
+  // With no DOIs, no claim is made in either direction.
+  const plain = buildBlock({ text: "Chapter text. ".repeat(3000), limit: 4000 });
+  assert.doesNotMatch(plain.leafText, /contains 0 DOI/);
+});
+
+test("re-reading the page fills a missing DOI instead of duplicating the entry", () => {
+  // A placeholder filed from an in-text citation, then the reference page read.
+  const note = {
+    references: [{ title: "Needs details", authors: "Reyes, A.", year: "2019", doi: "", verified: false }],
+    referenceStyle: "apa"
+  };
+  const entries = DOI.parseEntries("<p>Reyes, A. (2019). Teacher workload and retention in public schools. <em>Journal of Policy, 4</em>(2), 1-20. https://doi.org/10.1000/reyes2019</p>");
+  const res = DOI.fileEntries(note, entries);
+  assert.equal(res.filled, 1, JSON.stringify(res));
+  assert.equal(res.added, 0, "the entry already existed; it must not be duplicated");
+  assert.equal(note.references.length, 1);
+  assert.equal(note.references[0].doi, "10.1000/reyes2019");
+  assert.equal(note.references[0].title, "Needs details", "a parse must not overwrite what the writer typed");
+  assert.equal(note.references[0].verified, false);
+});
+
+test("re-reading the same page twice adds nothing the second time", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const html = "<p>Cruz, C. (2020). A title that is long enough here. <em>Journal, 1</em>(2). https://doi.org/10.1000/cruz2020</p>";
+  const first = DOI.fileEntries(note, DOI.parseEntries(html));
+  assert.equal(first.added, 1);
+  const second = DOI.fileEntries(note, DOI.parseEntries(html));
+  assert.equal(second.added, 0);
+  assert.equal(second.filled, 0);
+  assert.equal(note.references.length, 1);
+});
+
+test("an entry whose author is mistyped is not confused with another author", () => {
+  const note = { references: [{ title: "Something", authors: "Santos, B.", year: "2019", doi: "" }], referenceStyle: "apa" };
+  const entries = DOI.parseEntries("<p>Reyes, A. (2019). A different paper entirely here. <em>Journal, 1</em>(2). https://doi.org/10.1000/reyes2019</p>");
+  const res = DOI.fileEntries(note, entries);
+  assert.equal(res.added, 1, "a different surname and year is a different reference");
+  assert.equal(note.references[0].doi, "", "the other author's entry is left alone");
+});
+
+test("carrying a DOI is not the same as being verified", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const entries = DOI.parseEntries("<p>Cruz, C. (2020). A title that is long enough. <em>Journal, 1</em>(2). https://doi.org/10.1000/cruz2020</p>");
+  DOI.fileEntries(note, entries);
+  assert.equal(note.references[0].verified, false, "a DOI read off the page was never checked against the publisher");
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-13.js"), "utf8");
+  assert.match(src, /verified: citation\.verified === true/);
+  assert.doesNotMatch(src, /verified: Boolean\(citation\.verified \|\| normalizeDoi/);
 });

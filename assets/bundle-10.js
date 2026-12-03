@@ -28267,6 +28267,7 @@ ${bodyText}
                   '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">' +
                     '<button type="button" class="btn" id="aiMeterDoiExtractBtn" style="padding:4px 10px;font-size:11.5px;">Extract</button>' +
                     '<button type="button" class="btn" id="aiMeterDoiLeafBtn" style="padding:4px 10px;font-size:11.5px;">Use References leaf</button>' +
+                    '<button type="button" class="btn" id="aiMeterDoiReadLeafBtn" style="padding:4px 10px;font-size:11.5px;" title="Read the active Leaf on this device and split it into reference entries">Read DOIs from open Leaf</button>' +
                     '<button type="button" class="btn btn-primary" id="aiMeterDoiPullBtn" style="padding:4px 10px;font-size:11.5px;" disabled>Resolve at Crossref</button>' +
                   '</div>' +
                   '<div class="plagiarism-list" id="aiMeterDoiPulled" style="max-height:300px;margin-top:6px;"></div>' +
@@ -28593,6 +28594,42 @@ ${bodyText}
             if (!extractedDois.length) notify("The References leaf holds no DOI.", true);
           };
         }
+        const doiReadLeafBtn = root.querySelector("#aiMeterDoiReadLeafBtn");
+        if (doiReadLeafBtn) {
+          // The whole Leaf, not the page in view: the reference list is often
+          // pages past the part on screen, and reading only the viewport was
+          // why the assistant kept insisting there were no DOIs.
+          doiReadLeafBtn.onclick = () => {
+            if (!window._paperussDoi?.parseEntries) return;
+            const leaf = (note?.leaves || []).find((l) => l.id === (note?.activeLeafId || "")) || {};
+            const html = String(leaf.documentModel?.bodyHtml || leaf.content || leaf.body || "");
+            const entries = window._paperussDoi.parseEntries(html);
+            extractedDois = entries.map((e) => ({ doi: e.doi, url: e.url }));
+            if (doiPullBtn) doiPullBtn.disabled = !extractedDois.length;
+            if (!doiPulledEl) return;
+            if (!entries.length) {
+              doiPulledEl.innerHTML = '<div class="plagiarism-empty">No DOI found anywhere in this Leaf. A reference list without DOIs cannot be extracted \u2014 nothing is invented to fill the gap.</div>';
+              return;
+            }
+            const header = `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">${entries.length} reference entr${entries.length === 1 ? "y" : "ies"} read from this Leaf, counted on this device. Author, year and title are a first pass \u2014 check them before filing.</div></div>` +
+              `<button type="button" class="btn btn-primary" id="aiMeterDoiFileAll" style="margin:0 0 6px;padding:4px 10px;font-size:11.5px;">Add all ${entries.length} to references</button>`;
+            doiPulledEl.innerHTML = header + entries.map((e) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Read</span><strong>${esc(String(e.authors).slice(0, 60))} (${esc(e.year)})</strong></div><div style="margin-top:4px;">${esc(String(e.title).slice(0, 140))}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(e.doi)}</div></div>`).join("");
+            const fileAll = doiPulledEl.querySelector("#aiMeterDoiFileAll");
+            if (fileAll) {
+              fileAll.onclick = () => {
+                const res = window._paperussDoi.fileEntries(note, entries);
+                fileAll.disabled = true;
+                const bits = [];
+                if (res.added) bits.push(`added ${res.added}`);
+                if (res.filled) bits.push(`filled a DOI on ${res.filled} existing entr${res.filled === 1 ? "y" : "ies"}`);
+                if (!bits.length) notify(`Nothing changed \u2014 ${res.skipped} entr${res.skipped === 1 ? "y was" : "ies were"} already listed with a DOI.`, true);
+                else notify(`Reference list updated: ${bits.join(", ")}${res.skipped ? `, ${res.skipped} already listed` : ""}. Every entry stays unverified until you check it against the source.`);
+                rerunAudit();
+              };
+            }
+          };
+        }
+
         if (doiPullBtn) {
           doiPullBtn.onclick = async () => {
             if (!window._paperussDoi?.verifyPasted || !extractedDois.length) return;
