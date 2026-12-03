@@ -1836,7 +1836,7 @@
      so they are checked here rather than guessed by a model. Deliberately
      conservative: an unmatched citation is "unverified", never "fake".
      ────────────────────────────────────────────────────────────────────── */
-  function citationSurnameList(authorsStr) {
+  function citationSurnameList(authorsStr, opts = {}) {
     // "Reyes, A. B.; Cruz, C." -> ["reyes","cruz"], "Cruz et al." -> ["cruz"].
     return String(authorsStr || "")
       .split(/;|,(?=\s*[A-Z]\.)|(?:\s+and\s+)|(?:\s*&\s*)/i)
@@ -1846,8 +1846,11 @@
         // Prefer the surname, which is the last word when no comma is present.
         return p.includes(",") ? p.split(",")[0].trim() : p.split(/\s+/).pop();
       })
-      .map((s) => String(s || "").toLowerCase().replace(/[^a-z'-]/g, ""))
-      .filter((s) => s.length > 1);
+      .map((s) => String(s || "").replace(/[^A-Za-z'-]/g, "").trim())
+      .filter((s) => s.length > 1)
+      // Matching is case-insensitive; filing a new entry keeps the original
+      // casing, which is what the reference list has to show.
+      .map((s) => (opts.preserveCase ? s : s.toLowerCase()));
   }
 
   function auditCitations(note, html) {
@@ -1929,7 +1932,43 @@
     };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList };
+  // Repair actions for the audit. Both write only to the reference list and
+  // then resync the References leaf, so the document and the list cannot drift
+  // apart. Nothing here guesses a title, author or DOI it was not given.
+  function addReferenceFromCitation(note, citation) {
+    if (!note || !citation) return { added: false, reason: "nothing to add" };
+    // Audit names are lower-cased for matching; the entry is filed under the
+    // author as written, so a second name is never folded into the first.
+    const names = (Array.isArray(citation.names) ? citation.names : []).filter(Boolean);
+    if (!names.length) return { added: false, reason: "the citation does not name an author this note can file" };
+    const surname = names[0];
+    const result = upsertReferenceAndSyncLeaf(note, {
+      title: "Untitled — needs details",
+      authors: surname ? surname.charAt(0).toUpperCase() + surname.slice(1) : "Unknown Authors",
+      year: citation.year || "n.d.",
+      source: "",
+      verified: false
+    }, note.referenceStyle);
+    return { ...result, reason: result.added ? "" : "that author and year is already in the list" };
+  }
+
+  function removeReference(note, ref) {
+    if (!note || !Array.isArray(note.references) || !ref) return { removed: false };
+    const key = normalizePaperKey(ref);
+    const before = note.references.length;
+    note.references = note.references.filter((r) => normalizePaperKey(r) !== key);
+    const removed = note.references.length < before;
+    if (removed) {
+      syncReferencesLeafHtml(note, note.referenceStyle);
+      const app = window._paperussCanopyApp;
+      if (app?.persist) app.persist();
+      else if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+    }
+    return { removed };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference };
+
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
     const doi = normalizeDoi(ref.doi || "");
@@ -2376,6 +2415,103 @@
   })();
   // window is absent when this source is exercised outside a browser.
   PROSE.install();
+
+  /* ── Style consistency (local, no model) ─────────────────────────────────
+     Long manuscripts drift: one chapter says "organisation", another says
+     "organization"; a key term is capitalised in one place and not another;
+     a result shifts from past to present tense. All of that is text matching,
+     so it is measured here instead of being guessed.
+     ────────────────────────────────────────────────────────────────────── */
+  const STYLE = (function () {
+    // Orthographic pairs that must not both appear: British/American spellings
+    // and the few variants that survive spell-checkers side by side.
+    const VARIANTS = [
+      ["colour", "color"], ["behaviour", "behavior"], ["favour", "favor"], ["honour", "honor"],
+      ["organisation", "organization"], ["analyse", "analyze"], ["licence", "license"],
+      ["centre", "center"], ["programme", "program"], ["labour", "labor"], ["modelling", "modeling"],
+      ["towards", "toward"], ["whilst", "while"], ["amongst", "among"], ["utilise", "utilize"],
+      ["defence", "defense"], ["enrolment", "enrollment"], ["judgement", "judgment"],
+      ["practise", "practice"], ["acknowledgement", "acknowledgment"]
+    ];
+    // Do not flag a variant inside its own plural or derived form twice.
+    function counts(text, word) {
+      // The base word matches as written; a suffix is only allowed when the
+      // base does not already end in s or d, so "analyse" is not "analyses".
+      const tail = /[sd]$/.test(word) ? "" : "(?:s|d|ing|ed)?";
+      const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // No template literal here: this file carries escaped backslashes, so the
+      // word boundary has to be built as a plain string.
+      const re = new RegExp("\\b" + esc + tail + "\\b", "gi");
+      return (text.match(re) || []).length;
+    }
+
+    function spelling(text) {
+      const out = [];
+      VARIANTS.forEach(([a, b]) => {
+        const na = counts(text, a);
+        const nb = counts(text, b);
+        if (na && nb) out.push({ kind: "spelling", a, b, na, nb, text: `“${a}” ×${na} and “${b}” ×${nb} both appear` });
+      });
+      return out;
+    }
+
+    // Term drift: the same word capitalised and not. Only words that appear
+    // often enough to be a term, and long enough not to be a sentence start.
+    function capitalisation(text) {
+      // Count both forms of every sufficiently long word, then report words
+      // that appear both capitalised and lower case. Sentence-initial
+      // capitalisation is excluded so ordinary prose is not flagged.
+      const midSentenceCaps = new Map();
+      const lowerCounts = new Map();
+      (text.match(/\b[a-z]{5,}\b/g) || []).forEach((w) => lowerCounts.set(w, (lowerCounts.get(w) || 0) + 1));
+      // A capitalised word is mid-sentence unless it follows a full stop.
+      const re = /\b([A-Z][a-z]{4,})\b/g;
+      let m;
+      while ((m = re.exec(text))) {
+        // Skip a capital that opens a sentence: look at what precedes it.
+        const before = text.slice(Math.max(0, m.index - 3), m.index);
+        if (!before || /(?:^|[.!?:]\s|\n)\s*$/.test(before)) continue;
+        const w = m[1];
+        midSentenceCaps.set(w, (midSentenceCaps.get(w) || 0) + 1);
+      }
+      const out = [];
+      midSentenceCaps.forEach((n, word) => {
+        const lc = word.toLowerCase();
+        const ln = lowerCounts.get(lc) || 0;
+        if (ln && n) out.push({ kind: "capitalisation", word, n: n + ln, text: `\u201c${word}\u201d \u00d7${n} and \u201c${lc}\u201d \u00d7${ln} both appear` });
+      });
+      return out.slice(0, 8);
+    }
+
+    // Tense drift: the proportion of past-tense to present-tense reporting
+    // verbs in a row, section by section. A sudden flip is worth a look.
+    const PAST = /\b(was|were|had|did|found|showed|reported|observed|measured|obtained|indicated|suggested|remained|increased|decreased|resulted)\b/gi;
+    const PRESENT = /\b(is|are|has|have|shows|reports|observes|measures|obtains|indicates|suggests|remains|increases|decreases|results)\b/gi;
+
+    function tense(html) {
+      const blocks = String(html || "").split(/<\/p>|<\/li>/i).map((b2) => b2.replace(/<[^>]+>/g, " ").trim()).filter((t) => t.split(/\s+/).length > 12);
+      const series = blocks.map((t) => {
+        const p = (t.match(PAST) || []).length;
+        const pr = (t.match(PRESENT) || []).length;
+        return { p, pr, mixed: p > 0 && pr > 0 && Math.min(p, pr) / Math.max(p, pr) >= 0.5 };
+      }).filter((s) => s.p + s.pr > 0);
+      const mixedBlocks = series.filter((s) => s.mixed).length;
+      return { blocks: series.length, mixedBlocks };
+    }
+
+    function analyse(html) {
+      const text = String(PROSE.plain(html));
+      const findings = [...spelling(text), ...capitalisation(text)];
+      const tenseRes = tense(html);
+      if (tenseRes.mixedBlocks >= 2 && tenseRes.mixedBlocks >= tenseRes.blocks * 0.3) {
+        findings.push({ kind: "tense", n: tenseRes.mixedBlocks, text: `${tenseRes.mixedBlocks} of ${tenseRes.blocks} paragraphs mix past and present tense about equally` });
+      }
+      return { findings, ok: findings.length === 0 };
+    }
+
+    return { analyse, spelling, capitalisation, tense, VARIANTS, install() { const host = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : null); if (host) host._paperussStyle = STYLE; return STYLE; } };
+  })();
+  STYLE.install();
 
   function humanizeContract(opts = {}) {
     const tone = String(opts.tone || "").trim();

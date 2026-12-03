@@ -28233,6 +28233,10 @@ ${bodyText}
                 '</div>' +
                 '<div class="ai-meter-stats" id="aiMeterProseStats"></div>' +
                 '<div class="ai-meter-evidence" id="aiMeterProseNotes"></div>' +
+                '<div class="plagiarism-head" style="margin-top:12px;">' +
+                  '<div><strong>Style consistency</strong><small>Spelling variants, capitalisation and tense drift, matched on this device. Nothing is changed \u2014 you choose what to fix.</small></div>' +
+                '</div>' +
+                '<div class="plagiarism-list" id="aiMeterStyleList" style="max-height:200px;"></div>' +
                 '<div style="display:flex;gap:6px;margin-top:10px;">' +
                   '<button type="button" class="btn" id="aiMeterProseHeatBtn" title="Highlight long sentences in violet and passive constructions in amber">Toggle heatmap</button>' +
                 '</div>' +
@@ -28373,11 +28377,14 @@ ${bodyText}
         }
         if (citeListEl && audit) {
           const rows = [];
+          // The rows carry their data so the buttons can act on the exact item
+          // without a second audit pass (the note may have changed since render).
+          const citeRows = audit.unverified.slice(0, 12).concat(audit.uncited.slice(0, 12));
           audit.unverified.slice(0, 12).forEach((u) => {
-            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Unverified</span><strong>${esc(u.raw)}</strong></div><div style="margin-top:4px;">${esc(u.reason)}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.passage || "").slice(0, 150))}</div></div>`);
+            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Unverified</span><strong>${esc(u.raw)}</strong></div><div style="margin-top:4px;">${esc(u.reason)}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.passage || "").slice(0, 150))}</div>${Array.isArray(u.names) && u.names.length ? `<button type="button" class="btn" data-cite-add="${citeRows.indexOf(u)}" style="margin-top:6px;padding:3px 8px;font-size:11px;">Add reference entry</button>` : ""}</div>`);
           });
           audit.uncited.slice(0, 12).forEach((u) => {
-            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Uncited</span><strong>${esc(u.authors || "Unknown")} (${esc(String(u.year || "n.d."))})</strong></div><div style="margin-top:4px;">In the reference list, but no in-text citation in this note points to it.</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.title || "").slice(0, 150))}</div></div>`);
+            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Uncited</span><strong>${esc(u.authors || "Unknown")} (${esc(String(u.year || "n.d."))})</strong></div><div style="margin-top:4px;">In the reference list, but no in-text citation in this note points to it.</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.title || "").slice(0, 150))}</div><button type="button" class="btn" data-cite-remove="${citeRows.indexOf(u)}" style="margin-top:6px;padding:3px 8px;font-size:11px;">Remove entry</button></div>`);
           });
           citeListEl.innerHTML = rows.length
             ? rows.join("")
@@ -28408,6 +28415,52 @@ ${bodyText}
             .join("") +
             '<div class="ai-meter-evidence-empty" style="margin-top:6px;">Passive voice and sentence length are patterns, not faults. Academic writing uses both on purpose.</div>';
         }
+        // Repair actions. Both resync the References leaf, so the list and the
+        // document cannot drift; the audit is re-run afterwards so the panel
+        // shows the result of the repair rather than a stale count.
+        const rerunAudit = () => {
+          const rerun = window._paperussCitations?.audit?.(note, getDocumentBodyHtml(note) || html);
+          if (!rerun) return;
+          if (citeStatsEl) {
+            const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
+            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length)].join("");
+          }
+        };
+        root.querySelectorAll("[data-cite-add]").forEach((btn) => {
+          btn.onclick = () => {
+            const item = citeRows[Number(btn.dataset.citeAdd)];
+            if (!item) return;
+            const res = window._paperussCitations?.addFromCitation?.(note, item) || {};
+            if (res.added) notify("Added a placeholder entry for " + item.names[0] + ". Fill in the title and source before submitting.");
+            else notify(res.reason || "That entry is already in the list.", true);
+            btn.disabled = true;
+            rerunAudit();
+          };
+        });
+        root.querySelectorAll("[data-cite-remove]").forEach((btn) => {
+          btn.onclick = () => {
+            const item = citeRows[Number(btn.dataset.citeRemove)];
+            if (!item) return;
+            const ref = (note.references || []).find((r) => String(r.authors || "") === String(item.authors || "") && String(r.year || "") === String(item.year || "") && String(r.title || "") === String(item.title || ""));
+            if (!ref) return;
+            const res = window._paperussCitations?.removeReference?.(note, ref) || {};
+            if (res.removed) notify("Removed the uncited entry.");
+            btn.disabled = true;
+            rerunAudit();
+          };
+        });
+
+        // Style consistency rides along with the prose panel: same source, same
+        // rules, no network.
+        const styleListEl = root.querySelector("#aiMeterStyleList");
+        if (styleListEl) {
+          const styleRes = window._paperussStyle?.analyse?.(html);
+          const items = styleRes?.findings || [];
+          styleListEl.innerHTML = items.length
+            ? items.map((f) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${f.kind === "spelling" ? "Spelling" : f.kind === "tense" ? "Tense" : "Capitalisation"}</span><strong>${esc(f.text)}</strong></div></div>`).join("")
+            : '<div class="plagiarism-empty">No spelling variants, capitalisation conflicts or tense drift found in this Leaf.</div>';
+        }
+
         const proseHeatBtn = root.querySelector("#aiMeterProseHeatBtn");
         if (proseHeatBtn) {
           proseHeatBtn.onclick = () => {

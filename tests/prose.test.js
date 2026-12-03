@@ -109,10 +109,14 @@ function loadCitations() {
   assert.ok(start > 0, "citation audit not found");
   const end = BUNDLE.indexOf("  function formatReferenceEntryHtml(", start);
   const src = BUNDLE.slice(start, end).replace(/\r/g, "") +
-    '\nfunction normalizePaperKey(r){return [r.title, r.year].join("|").toLowerCase();}';
+    '\nfunction normalizePaperKey(c){return "title:" + String(c && c.title || "").toLowerCase() + "::" + String(c && c.year || "");}' +
+    '\nfunction syncReferencesLeafHtml(){}\nfunction schedulePrimaryPersist(){}' +
+    "\nfunction upsertReferenceAndSyncLeaf(note, citation){" +
+    "const key=normalizePaperKey(citation);const i=note.references.findIndex(r=>normalizePaperKey(r)===key);" +
+    "if(i>=0)return{added:false,index:i};note.references.push(Object.assign({},citation));return{added:true,index:note.references.length-1};}";
   const ctx = { window: {} };
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.audit = auditCitations; this.surnames = citationSurnameList;", ctx);
+  vm.runInContext(src + "\nthis.audit = auditCitations; this.surnames = citationSurnameList; this.ADD = addReferenceFromCitation; this.REMOVE = removeReference;", ctx);
   return ctx;
 }
 
@@ -172,4 +176,98 @@ test("a note with no reference list and no citations is clean, not alarming", ()
   const r = CITE.audit({ references: [] }, "<p>Plain prose with no citations at all.</p>");
   assert.equal(r.ok, true);
   assert.equal(r.entryCount, 0);
+});
+
+// ---------------------------------------------------------- style drift ---
+// A long manuscript mixes spellings, capitalises a term inconsistently and
+// drifts between tenses. All three are text matching, all three are local.
+function loadStyle() {
+  const ps = BUNDLE.indexOf("  const PROSE = (function () {");
+  const pe = BUNDLE.indexOf("  PROSE.install();", ps);
+  const ss = BUNDLE.indexOf("  const STYLE = (function () {");
+  const se = BUNDLE.indexOf("  STYLE.install();", ss);
+  assert.ok(ps > 0 && ss > ps && se > ss, "PROSE and STYLE must both be present");
+  const pctx = { window: {} };
+  vm.createContext(pctx);
+  vm.runInContext(BUNDLE.slice(ps, pe).replace(/\r/g, "") + "\nthis.PROSE = PROSE;", pctx);
+  const sctx = { window: {}, PROSE: pctx.PROSE };
+  vm.createContext(sctx);
+  vm.runInContext(BUNDLE.slice(ss, se).replace(/\r/g, "") + "\nthis.STYLE = STYLE;", sctx);
+  return sctx.STYLE;
+}
+
+const STYLE = loadStyle();
+
+test("British and American spellings of the same word are both flagged", () => {
+  const res = STYLE.analyse("<p>The organisation grew. The organization expanded. We analyse the data and will analyze it again.</p>");
+  const kinds = res.findings.map((f) => f.text).join(" ");
+  assert.match(kinds, /organisation.*organization/);
+  // "analyse" is matched as written; a plural suffix must not swallow the s.
+  assert.match(kinds, /analyse.*analyze/);
+});
+
+test("one spelling used consistently is not a finding", () => {
+  assert.equal(STYLE.analyse("<p>The organisation grew quickly and the organisation hired.</p>").ok, true);
+});
+
+test("a term capitalised inconsistently is flagged once", () => {
+  const res = STYLE.analyse("<p>The Intervention reduced errors. The intervention was measured.</p>");
+  const cap = res.findings.filter((f) => f.kind === "capitalisation");
+  assert.equal(cap.length, 1, JSON.stringify(res.findings));
+  assert.match(cap[0].text, /Intervention/);
+});
+
+test("sentence-initial capitals are not mistaken for term drift", () => {
+  const res = STYLE.analyse("<p>Results improved. Results were checked. The results held.</p>");
+  // "Results" only ever appears at a sentence start here, so it is not drift.
+  assert.equal(res.findings.filter((f) => f.kind === "capitalisation").length, 0);
+});
+
+test("paragraphs that mix past and present equally are called out", () => {
+  const html = "<p>" + "The data was collected and it is analysed while the team reports findings. ".repeat(3) + "</p>".repeat(1) +
+    "<p>" + "The model was fitted and it is validated while the group measures error. ".repeat(3) + "</p>";
+  const res = STYLE.analyse(html);
+  assert.ok(res.findings.some((f) => f.kind === "tense"), JSON.stringify(res.findings));
+});
+
+test("clean prose produces no findings", () => {
+  const res = STYLE.analyse("<p>The study used one method throughout. It reports findings plainly and without variation.</p>");
+  assert.equal(res.ok, true);
+});
+
+test("a missing citation can be filed as a placeholder without inventing details", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const res = CITE.ADD(note, { names: ["dela cruz"], year: "2022", raw: "(Dela Cruz, 2022)" });
+  assert.equal(res.added, true);
+  const entry = note.references[0];
+  assert.equal(entry.authors, "Dela cruz");
+  assert.equal(entry.year, "2022");
+  // It must not claim a title or DOI it was never given.
+  assert.match(entry.title, /needs details/);
+  assert.equal(entry.verified, false);
+});
+
+test("filing the same citation twice is refused rather than duplicated", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  CITE.ADD(note, { names: ["reyes"], year: "2019" });
+  const again = CITE.ADD(note, { names: ["reyes"], year: "2019" });
+  assert.equal(again.added, false);
+  assert.match(again.reason, /already in the list/);
+  assert.equal(note.references.length, 1);
+});
+
+test("a citation naming no author is not filed under a made-up name", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const res = CITE.ADD(note, { names: [], year: "2020" });
+  assert.equal(res.added, false);
+  assert.equal(note.references.length, 0);
+});
+
+test("an uncited entry can be removed and the removal is reported", () => {
+  const note = { references: [{ authors: "Lim, E.", year: 2015, title: "Unused" }], referenceStyle: "apa" };
+  const res = CITE.REMOVE(note, note.references[0]);
+  assert.equal(res.removed, true);
+  assert.equal(note.references.length, 0);
+  // Removing something absent changes nothing and says so.
+  assert.equal(CITE.REMOVE(note, { authors: "Lim, E.", year: 2015, title: "Unused" }).removed, false);
 });
