@@ -76226,6 +76226,371 @@ function bootstrap(){installLazyGate()}
   }
   window.openCanopyBlogPublisherModal = openCanopyBlogPublisherModal;
 
+  // src/js/components/PrintSetupToolbar.js
+  /* ═══════════════════════════════════════════════════════════════════════════
+     v61.11.0 · PAGE SETUP AS A FLOATING TOOLBAR
+
+     Page setup used to be a modal whose only job was to relocate #printRibbon
+     into itself, while a stylesheet made that same ribbon invisible everywhere
+     else. The controls were never the problem; the container was. So this is a
+     second face of the ribbon rather than a second copy of it:
+
+       • labels are read from the live #ribbonSizeLabel, #ribbonOrientLabel, …
+       • popovers are built from the ribbon's own panels, and a choice dispatches
+         a click on the real .ribbon-opt button, so setPageSize() and friends run
+         exactly once, from exactly one place
+       • an `empty` slot covers ribbon actions that only mean something when a
+         header/footer block is selectable; it explains instead of doing nothing
+
+     No scrim, no title, no Done. A toolbar is identified by what it contains.
+     ═══════════════════════════════════════════════════════════════════════════ */
+  const PRINT_SETUP_VERSION = "1.0";
+  const PRINT_SETUP_SLOTS = [
+    { id: "size", label: "ribbonSizeLabel", icon: "file" },
+    { id: "orient", label: "ribbonOrientLabel", icon: "rotate-cw" },
+    { id: "margin", label: "ribbonMarginLabel", icon: "maximize-2" },
+    { id: "tone", label: "ribbonToneLabel", icon: "palette" },
+    { id: "spread", label: "ribbonSpreadLabel", icon: "book-open" },
+    { id: "watermark", label: "ribbonWatermarkLabel", icon: "stamp" },
+    { id: "header", label: "ribbonHeaderLabel", icon: "panel-top" },
+    { id: "footer", label: "ribbonFooterLabel", icon: "panel-bottom" },
+    { id: "print", icon: "printer", action: "ribbonPrintBtn", text: "Export PDF", primary: true }
+  ];
+  const printSetupRuntime = { root: null, lastFocus: null, position: null, drag: null, wired: false };
+
+  function printSetupSource(id) {
+    return document.getElementById("ribbon" + id.charAt(0).toUpperCase() + id.slice(1) + "Btn");
+  }
+  function printSetupPanel(id) {
+    return document.getElementById("ribbon" + id.charAt(0).toUpperCase() + id.slice(1) + "Dropdown");
+  }
+  function printSetupIcon(name) {
+    // Same placeholder the rest of the shell uses; lucide swaps it in place and
+    // keeps the class, which is what holds the 14px size.
+    return '<i class="paperuss-print-setup-icon" data-lucide="' + name + '" aria-hidden="true"></i>';
+  }
+
+  function ensurePrintSetupToolbar() {
+    let bar = document.getElementById("paperussPrintSetupBar");
+    if (bar) return bar;
+    bar = document.createElement("div");
+    bar.id = "paperussPrintSetupBar";
+    bar.className = "paperuss-print-setup";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Page setup");
+    bar.innerHTML =
+      '<button type="button" class="paperuss-print-setup-grip" id="printSetupGrip" aria-label="Drag page setup toolbar" title="Drag to move · double-click to reset">' +
+        '<svg viewBox="0 0 10 16" aria-hidden="true"><circle cx="3" cy="3.2" r="1.15"/><circle cx="7" cy="3.2" r="1.15"/><circle cx="3" cy="8" r="1.15"/><circle cx="7" cy="8" r="1.15"/><circle cx="3" cy="12.8" r="1.15"/><circle cx="7" cy="12.8" r="1.15"/></svg>' +
+      '</button>' +
+      '<div class="paperuss-print-setup-row">' +
+        PRINT_SETUP_SLOTS.map((slot) => slot.action
+          ? '<button type="button" class="paperuss-print-setup-btn is-action' + (slot.primary ? " is-primary" : "") + '" data-print-setup-action="' + slot.action + '">' + printSetupIcon(slot.icon) + '<span>' + slot.text + "</span></button>"
+          : '<button type="button" class="paperuss-print-setup-btn" data-print-setup-menu="' + slot.id + '" aria-haspopup="true" aria-expanded="false">' + printSetupIcon(slot.icon) + '<span class="paperuss-print-setup-label"></span></button>'
+        ).join("") +
+      "</div>";
+    document.body.appendChild(bar);
+    bar.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+    // The bar is created before lucide has necessarily run over it; a second
+    // pass once the frame is painted is cheaper than guessing at timing.
+    requestAnimationFrame(() => { try { refreshIcons?.(); } catch (_) {} });
+    wirePrintSetupToolbar(bar);
+    return bar;
+  }
+
+  function wirePrintSetupToolbar(bar) {
+    if (printSetupRuntime.wired) return;
+    printSetupRuntime.wired = true;
+    const close = () => closePrintSetupMenu();
+    document.addEventListener("pointerdown", (e) => {
+      if (!printSetupRuntime.root) return;
+      if (e.target.closest("#paperussPrintSetupBar")) return;
+      if (e.target.closest(".paperuss-print-setup-pop")) return;
+      // A menu opened from the bar is dismissible; the bar itself is not a dialog
+      // and stays put when you click through to the page.
+      if (document.querySelector(".paperuss-print-setup-pop")) close();
+    }, true);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".paperuss-print-setup-pop")) close(); });
+    window.addEventListener("resize", () => { if (isPrintSetupOpen()) placePrintSetupToolbar(); }, { passive: true });
+
+    const grip = bar.querySelector("#printSetupGrip");
+    if (grip) {
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        const r = bar.getBoundingClientRect();
+        printSetupRuntime.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+        grip.setPointerCapture?.(e.pointerId);
+        bar.classList.add("is-dragging");
+        close();
+      });
+      grip.addEventListener("pointermove", (e) => {
+        const d = printSetupRuntime.drag;
+        if (!d || d.id !== e.pointerId) return;
+        const w = bar.offsetWidth, h = bar.offsetHeight;
+        const left = Math.max(8, Math.min(d.left + (e.clientX - d.x), window.innerWidth - w - 8));
+        const top = Math.max(8, Math.min(d.top + (e.clientY - d.y), window.innerHeight - h - 8));
+        bar.style.left = left + "px";
+        bar.style.top = top + "px";
+        bar.style.right = "auto";
+        bar.style.marginLeft = "0";
+        printSetupRuntime.position = { x: left / Math.max(1, window.innerWidth), y: top / Math.max(1, window.innerHeight) };
+      });
+      const drop = (e) => {
+        const d = printSetupRuntime.drag;
+        if (!d || d.id !== e.pointerId) return;
+        printSetupRuntime.drag = null;
+        bar.classList.remove("is-dragging");
+        if (printSetupRuntime.position) {
+          try { localStorage.setItem("paperuss_print_setup_pos", JSON.stringify(printSetupRuntime.position)); } catch (_) {}
+        }
+      };
+      grip.addEventListener("pointerup", drop);
+      grip.addEventListener("pointercancel", drop);
+      grip.addEventListener("dblclick", () => {
+        printSetupRuntime.position = null;
+        try { localStorage.removeItem("paperuss_print_setup_pos"); } catch (_) {}
+        placePrintSetupToolbar();
+        toast("Page setup toolbar reset", null, { tone: "success" });
+      });
+    }
+
+    bar.addEventListener("click", (e) => {
+      const menuBtn = e.target.closest("[data-print-setup-menu]");
+      if (menuBtn) {
+        e.stopPropagation();
+        const id = menuBtn.getAttribute("data-print-setup-menu");
+        const open = document.querySelector(".paperuss-print-setup-pop");
+        if (open && open.dataset.printSetupMenu === id) { close(); return; }
+        openPrintSetupMenu(id, menuBtn);
+        return;
+      }
+      const act = e.target.closest("[data-print-setup-action]");
+      if (act) {
+        // Re-dispatch on the ribbon's own control: one handler, one place.
+        document.getElementById(act.getAttribute("data-print-setup-action"))?.click();
+        close();
+      }
+    });
+  }
+
+  function printSetupSlot(id) { return PRINT_SETUP_SLOTS.find((s) => s.id === id); }
+
+  function openPrintSetupMenu(id, anchor) {
+    closePrintSetupMenu();
+    const slot = printSetupSlot(id);
+    const source = printSetupPanel(id);
+    if (!slot || !anchor) return;
+    const pop = document.createElement("div");
+    pop.className = "paperuss-print-setup-pop";
+    pop.dataset.printSetupMenu = id;
+    pop.setAttribute("role", "menu");
+    pop.setAttribute("aria-label", slot.id + " options");
+    if (source) {
+      // The options are the ribbon's options. Not a copy — the same buttons,
+      // cloned, whose clicks are forwarded to the originals.
+      pop.innerHTML = source.innerHTML;
+      pop.querySelectorAll(".ribbon-opt").forEach((opt, i) => {
+        const real = source.querySelectorAll(".ribbon-opt")[i];
+        opt.addEventListener("click", () => {
+          real?.click();
+          closePrintSetupMenu();
+          syncPrintSetupLabels();
+        });
+      });
+      pop.dataset.printSetupSource = source.id;
+    } else {
+      pop.innerHTML = '<div class="paperuss-print-setup-empty">No controls on this page.</div>';
+    }
+    document.body.appendChild(pop);
+    positionPrintSetupMenu(pop, anchor);
+    document.querySelectorAll(".paperuss-print-setup-btn[aria-expanded]").forEach((b) => b.setAttribute("aria-expanded", b === anchor ? "true" : "false"));
+    anchor.classList.add("is-open");
+    requestAnimationFrame(() => pop.classList.add("is-open"));
+  }
+
+  function positionPrintSetupMenu(pop, anchor) {
+    const r = anchor.getBoundingClientRect();
+    const w = pop.offsetWidth || 200;
+    const h = pop.offsetHeight || 200;
+    let left = r.left + r.width / 2 - w / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function closePrintSetupMenu() {
+    const pop = document.querySelector(".paperuss-print-setup-pop");
+    if (pop) pop.remove();
+    document.querySelectorAll(".paperuss-print-setup-btn[aria-expanded]").forEach((b) => {
+      b.setAttribute("aria-expanded", "false");
+      b.classList.remove("is-open");
+    });
+  }
+
+  function syncPrintSetupLabels() {
+    const bar = printSetupRuntime.root;
+    if (!bar) return;
+    PRINT_SETUP_SLOTS.forEach((slot) => {
+      if (!slot.label) return;
+      const src = document.getElementById(slot.label);
+      const dst = bar.querySelector('[data-print-setup-menu="' + slot.id + '"] .paperuss-print-setup-label');
+      if (!dst) return;
+      const text = src ? src.textContent.trim() : "";
+      if (dst.textContent !== text) dst.textContent = text;
+      const btn = dst.closest("button");
+      const srcBtn = printSetupSource(slot.id);
+      if (btn && srcBtn) {
+        btn.classList.toggle("pf-enabled", srcBtn.classList.contains("pf-enabled"));
+        btn.classList.toggle("is-empty", srcBtn.classList.contains("is-empty"));
+      }
+    });
+  }
+
+  function printSetupDefaults() {
+    const saved = (() => { try { return JSON.parse(localStorage.getItem("paperuss_print_setup_pos") || "null"); } catch (_) { return null; } })();
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+      printSetupRuntime.position = saved;
+      return;
+    }
+    printSetupRuntime.position = null;
+  }
+
+  function placePrintSetupToolbar() {
+    const bar = printSetupRuntime.root;
+    if (!bar) return;
+    if (window.innerWidth <= 640) { bar.removeAttribute("style"); return; }
+    const pos = printSetupRuntime.position;
+    if (pos) {
+      const w = bar.offsetWidth, h = bar.offsetHeight;
+      bar.style.top = Math.round(Math.min(Math.max(8, pos.y * window.innerHeight), window.innerHeight - h - 8)) + "px";
+      bar.style.left = Math.round(Math.min(Math.max(8, pos.x * window.innerWidth), window.innerWidth - w - 8)) + "px";
+      bar.style.right = "auto";
+      bar.style.marginLeft = "0";
+      return;
+    }
+    // Centre over the page column, not the viewport: the sidebar and note list
+    // would otherwise pull the bar off the thing it configures.
+    const page = document.getElementById("editorScrollContainer")?.querySelector(".print-sheet, .page-sheet, .note-editor") || document.getElementById("editorScrollContainer") || document.getElementById("editor");
+    const box = page?.getBoundingClientRect();
+    // Sit in the gutter the ribbon row used to occupy, under the formatting bar.
+    const headerBottom = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+    const formatBar = document.getElementById("formatBar");
+    // Docked at the thumb on phones, so it is not a ceiling there.
+    const formatBottom = !formatBar || window.innerWidth <= 640 ? 0 : (formatBar.getBoundingClientRect().bottom || 0);
+    const host = Math.max(headerBottom, formatBottom, 40);
+    bar.style.marginLeft = "0";
+    bar.style.right = "auto";
+    bar.style.top = Math.round(Math.max(8, host + 10)) + "px";
+    if (box && box.width > 0) {
+      const w = bar.offsetWidth || 520;
+      const centre = box.left + box.width / 2;
+      bar.style.left = Math.round(Math.max(8, Math.min(centre - w / 2, window.innerWidth - w - 8))) + "px";
+    } else {
+      bar.style.left = "50%";
+      bar.style.marginLeft = "-" + (bar.offsetWidth || 520) / 2 + "px";
+    }
+  }
+
+  function isPrintSetupOpen() {
+    const bar = printSetupRuntime.root || document.getElementById("paperussPrintSetupBar");
+    return !!bar && bar.classList.contains("is-open");
+  }
+
+  function showPrintSetupToolbar(reason) {
+    const bar = ensurePrintSetupToolbar();
+    printSetupRuntime.root = bar;
+    if (!bar.classList.contains("is-open")) {
+      bar.classList.add("is-open");
+      bar.style.display = "flex";
+      // Width is needed before placement; display:flex + a frame is enough.
+      placePrintSetupToolbar();
+      requestAnimationFrame(() => placePrintSetupToolbar());
+    }
+    syncPrintSetupLabels();
+    if (typeof refreshIcons === "function") refreshIcons();
+    return bar;
+  }
+
+  function hidePrintSetupToolbar() {
+    closePrintSetupMenu();
+    const bar = printSetupRuntime.root || document.getElementById("paperussPrintSetupBar");
+    if (!bar) return;
+    bar.classList.remove("is-open");
+  }
+
+  function togglePrintSetupToolbar() {
+    return isPrintSetupOpen() ? (hidePrintSetupToolbar(), false) : (showPrintSetupToolbar("toggle"), true);
+  }
+
+  // The app's own launcher (☰ ▸ settings in the footer) still points at the old
+  // modal function; keep the name, change what it does.
+  function openPrintRibbonModal() {
+    return showPrintSetupToolbar("legacy-call");
+  }
+
+  function bindPrintSetupToolbar() {
+    printSetupDefaults();
+    const printRibbon = document.getElementById("printRibbon");
+    // Follow the ribbon's visibility instead of deciding independently: the
+    // ribbon is shown for print layout and Herbarium, and nowhere else.
+    const editor = document.getElementById("editor");
+    // Mirror the stylesheet's own rule (v58.520.0 "airtight ribbon isolation"):
+    // shown for print layout and paginated sheets, whatever .show says, and for
+    // Herbarium. Asking the DOM rather than re-deriving appSettings means the
+    // bar cannot disagree with the layout it belongs to.
+    const follow = () => {
+      const editorShowsIt = !!editor && (editor.classList.contains("layout-print") || editor.classList.contains("is-paginated-sheet") || editor.dataset.representation === "herbarium");
+      const shouldShow = !!printRibbon && (printRibbon.classList.contains("show") || editorShowsIt);
+      if (shouldShow) showPrintSetupToolbar("layout"); else hidePrintSetupToolbar();
+    };
+    if (printRibbon && typeof MutationObserver !== "undefined") {
+      new MutationObserver(follow).observe(printRibbon, { attributes: true, attributeFilter: ["class"] });
+    }
+    if (editor && typeof MutationObserver !== "undefined") {
+      new MutationObserver(follow).observe(editor, { attributes: true, attributeFilter: ["class", "data-representation"] });
+    }
+    // Labels are updated by the app's own setters; watch them rather than
+    // duplicating the mapping tables.
+    const labelHost = document.getElementById("printRibbon")?.parentElement || document.body;
+    if (labelHost && typeof MutationObserver !== "undefined") {
+      const mo = new MutationObserver(() => { if (isPrintSetupOpen()) syncPrintSetupLabels(); });
+      PRINT_SETUP_SLOTS.forEach((slot) => {
+        const el = slot.label ? document.getElementById(slot.label) : null;
+        if (el) mo.observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      });
+    }
+    const psBtn = document.getElementById("openPrintRibbonModalBtn");
+    if (psBtn) {
+      psBtn.style.display = "inline-flex";
+      psBtn.title = "Page setup toolbar";
+      psBtn.setAttribute("aria-label", "Page setup toolbar");
+      psBtn.setAttribute("aria-pressed", "false");
+      psBtn.onclick = () => {
+        const open = togglePrintSetupToolbar();
+        psBtn.setAttribute("aria-pressed", open ? "true" : "false");
+      };
+    }
+    follow();
+  }
+
+  window._paperussPrintSetup = {
+    version: PRINT_SETUP_VERSION,
+    show: () => showPrintSetupToolbar("api"),
+    hide: () => hidePrintSetupToolbar(),
+    toggle: () => togglePrintSetupToolbar(),
+    isOpen: () => isPrintSetupOpen(),
+    position: () => (printSetupRuntime.position ? { ...printSetupRuntime.position } : null),
+    resetPosition: () => { printSetupRuntime.position = null; try { localStorage.removeItem("paperuss_print_setup_pos"); } catch (_) {} placePrintSetupToolbar(); },
+    labels: () => Object.fromEntries(PRINT_SETUP_SLOTS.filter((s) => s.label).map((s) => [s.id, document.getElementById(s.label)?.textContent.trim() ?? null]))
+  };
+  window.openPrintRibbonModal = openPrintRibbonModal;
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(bindPrintSetupToolbar, 180));
+  } else {
+    setTimeout(bindPrintSetupToolbar, 180);
+  }
+
   if (typeof window !== "undefined") {
     window._paperussCanopyApp = {
       getNotes: () => (typeof notes2 !== "undefined" ? notes2 : []),

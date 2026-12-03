@@ -1335,13 +1335,13 @@ function getProceduralHeroBanner(title, style, accentHex) {
 
 
 
-<link rel="stylesheet" href="assets/paperuss-docs.css?v=6236" id="paperuss-consolidated-styles-link" />
+<link rel="stylesheet" href="assets/paperuss-docs.css?v=6237" id="paperuss-consolidated-styles-link" />
 </head>
 <body>
   <div id="app"></div>
 
   <!-- Inlined Application Logic Bundle -->
-  <script src="assets/bundle-10.js?v=6236"></script>
+  <script src="assets/bundle-10.js?v=6237"></script>
   <script src="assets/canopy-blog.js?v=6086"></script>
   <script src="assets/doc-surface-adapter.js?v=6110"></script>
 
@@ -1493,7 +1493,7 @@ function getProceduralHeroBanner(title, style, accentHex) {
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});else bind();
 })();
 </script>
-<script src="assets/bundle-13.js?v=6236"></script>
+<script src="assets/bundle-13.js?v=6237"></script>
 
 
 
@@ -3351,53 +3351,6 @@ function getProceduralHeroBanner(title, style, accentHex) {
 
 <script id="paperuss-declutter-toggles-script">
 (function() {
-  function openPrintRibbonModal() {
-    const pr = document.getElementById("printRibbon");
-    const root = document.getElementById("modalRoot");
-    if (!pr || !root) return;
-
-    // Leave a home anchor so #printRibbon always returns to its exact original slot
-    let anchor = document.getElementById("printRibbonHomeAnchor");
-    if (!anchor) {
-      anchor = document.createElement("span");
-      anchor.id = "printRibbonHomeAnchor";
-      anchor.style.display = "none";
-      pr.parentNode?.insertBefore(anchor, pr);
-    }
-
-    root.innerHTML =
-      '<div class="modal-overlay" id="paperussPageSetupOverlay">' +
-        '<div class="modal paperuss-page-setup-modal" role="dialog" aria-modal="true" aria-label="Page Setup">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">' +
-            '<div>' +
-              '<h3 style="margin:0 0 2px 0;">Page Setup & Print Ribbon</h3>' +
-              '<p style="margin:0;font-size:12.5px;opacity:.75;">Configure paper size, orientation, margins, tone, watermark, headers & footers.</p>' +
-            '</div>' +
-            '<button class="btn" id="ppCloseSetupBtn" type="button">Done</button>' +
-          '</div>' +
-          '<div id="ppPrintRibbonHost"></div>' +
-        '</div>' +
-      '</div>';
-
-    const host = root.querySelector("#ppPrintRibbonHost");
-    pr.classList.add("in-modal");
-    host.appendChild(pr);
-
-    const closeModal = () => {
-      pr.classList.remove("in-modal");
-      if (anchor.parentNode) {
-        anchor.parentNode.insertBefore(pr, anchor.nextSibling);
-      }
-      root.innerHTML = "";
-    };
-
-    root.querySelector("#ppCloseSetupBtn").onclick = closeModal;
-    root.querySelector("#paperussPageSetupOverlay").onclick = (e) => {
-      if (e.target === e.currentTarget) closeModal();
-    };
-    if (typeof refreshIcons === "function") refreshIcons();
-  }
-
   function ensureDeclutterControls() {
     const fb = document.getElementById("formatBar");
     if (fb && !document.getElementById("formatOverflowBtn")) {
@@ -3412,14 +3365,20 @@ function getProceduralHeroBanner(title, style, accentHex) {
       fb.appendChild(btn);
     }
 
+    // Page setup is a floating toolbar now (assets/bundle-10.js), not a modal.
+    // The launcher stays where it was so the muscle memory does too.
     const qp = document.getElementById("quickPrintBtn");
     if (qp && qp.parentNode && !document.getElementById("openPrintRibbonModalBtn")) {
       const psBtn = document.createElement("button");
       psBtn.type = "button";
       psBtn.id = "openPrintRibbonModalBtn";
-      psBtn.title = "Open Page Setup & Print Ribbon";
-      psBtn.innerHTML = '<i data-lucide="settings" class="w-3.5 h-3.5"></i>'; if (typeof refreshIcons === "function") refreshIcons();
-      psBtn.onclick = openPrintRibbonModal;
+      psBtn.title = "Page setup toolbar";
+      psBtn.setAttribute("aria-label", "Page setup toolbar");
+      psBtn.innerHTML = '<i data-lucide="settings" class="w-3.5 h-3.5"></i>';
+      if (typeof refreshIcons === "function") refreshIcons();
+      psBtn.onclick = () => {
+        if (typeof window.openPrintRibbonModal === "function") window.openPrintRibbonModal();
+      };
       qp.parentNode.insertBefore(psBtn, qp);
     }
   }
@@ -3430,7 +3389,6 @@ function getProceduralHeroBanner(title, style, accentHex) {
     setTimeout(ensureDeclutterControls, 120);
   }
   document.addEventListener("click", () => setTimeout(ensureDeclutterControls, 80), { passive: true });
-  window.openPrintRibbonModal = openPrintRibbonModal;
 })();
 </script>
 </body>

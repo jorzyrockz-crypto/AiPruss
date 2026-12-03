@@ -36105,37 +36105,14 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiCompanion .bu
   display: none !important;
 }
 
-/* PapeRuss v60.6.1 Print Ribbon Modal */
-#editor#editor #printRibbon:not(.in-modal),
-html body #editor #printRibbon:not(.in-modal),
-#printRibbon:not(.in-modal) {
-  display: none !important;
-}
+/* PapeRuss v60.6.1 · PAGE SETUP LEAVES THE MODAL
+   The inline ribbon row is retired: page setup now lives in a floating
+   toolbar (v61.11.0 at the end of this file) that reads its labels from these
+   controls and forwards clicks to them. The ribbon keeps existing, because the
+   setters are wired to it — it must stay in the document, not on screen. */
+#printRibbon:not(.in-modal),
 #printRibbon.in-modal {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  gap: 10px !important;
-  padding: 14px !important;
-  background: var(--subtle, #f4f1ea) !important;
-  border: 1px solid var(--border, #e5e0d5) !important;
-  border-radius: 12px !important;
-  position: static !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-  overflow: visible !important;
-}
-#printRibbon.in-modal #printRibbonSetupBtn {
   display: none !important;
-}
-#printRibbon.in-modal .ribbon-dropdown-panel.show {
-  z-index: 200060 !important;
-}
-.paperuss-page-setup-modal {
-  width: min(680px, 92vw) !important;
-  background: var(--surface, #ffffff) !important;
-  color: var(--fg, #1c1b18) !important;
-  overflow: visible !important;
 }
 #openPrintRibbonModalBtn {
   display: none;
@@ -36151,8 +36128,14 @@ html body #editor #printRibbon:not(.in-modal),
   cursor: pointer;
   margin-left: 4px;
 }
-.editor.layout-print #openPrintRibbonModalBtn {
+.editor.layout-print #openPrintRibbonModalBtn,
+.editor[data-representation="herbarium"] #openPrintRibbonModalBtn {
   display: inline-flex !important;
+}
+#openPrintRibbonModalBtn[aria-pressed="true"] {
+  background: var(--accent-soft, rgba(45,106,79,.12)) !important;
+  border-color: var(--accent, #2D6A4F) !important;
+  color: var(--accent, #2D6A4F) !important;
 }
 
 /* PapeRuss Legacy White (Antigravity) Sidebar, NoteList & Chrome */
@@ -36348,14 +36331,6 @@ html[data-theme="light"] .paperuss-ai-drawer,
   opacity: 1;
 }
 
-/* PapeRuss v60.6.5 Center Page Setup Modal */
-#paperussPageSetupOverlay {
-  align-items: center !important;
-  justify-content: center !important;
-}
-.paperuss-page-setup-modal {
-  margin: auto !important;
-}
 
 /* PapeRuss v60.6.9 UI Typography & Font Optimization */
 :root {
@@ -37945,27 +37920,8 @@ body.zen-mode #editorFooter {
   border: 1px solid color-mix(in srgb, var(--border) 75%, transparent) !important;
 }
 
-/* === PapeRuss v60.3.5 Page Setup Modal Right-Dock & No-Blur === */
-#paperussPageSetupOverlay {
-  justify-content: flex-end !important;
-  align-items: flex-start !important;
-  padding: 98px 20px 16px !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(0, 0, 0, 0.14) !important;
-}
-#paperussPageSetupOverlay .paperuss-page-setup-modal {
-  margin: 0 !important;
-  max-width: 400px !important;
-}
-#paperussPageSetupOverlay .ribbon-dropdown-wrap {
-  position: relative !important;
-}
-#paperussPageSetupOverlay .ribbon-dropdown-wrap > [id^="ribbon"] {
-  top: calc(100% + 4px) !important;
-  left: 0 !important;
-  right: auto !important;
-}
+/* Page setup no longer has an overlay to dock to; the floating toolbar
+   positions itself. Kept as a note so the rule is not re-introduced. */
 
 #paperussZenControlsOverlay{justify-content:flex-end!important;align-items:flex-start!important;padding:98px 20px 16px!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,0.14)!important}
 #paperussZenControlsOverlay .paperuss-page-setup-modal{margin:0!important;max-width:400px!important}
@@ -38536,10 +38492,11 @@ html:not([data-theme="dark"]):is([data-workspace-theme="redwood"],[data-workspac
     right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
     transition: right 220ms cubic-bezier(.22, 1, .36, 1) !important;
   }
-  body:has(#paperussAiDrawer.open) #paperussPageSetupOverlay,
   body:has(#paperussAiDrawer.open) #paperussZenControlsOverlay {
     padding-right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
   }
+  /* The page setup toolbar keeps its own x; it is not an overlay, so it is not
+     padded out of the drawer's way the way the Zen overlay is. */
 }
 
 /* === PapeRuss v60.6.4 Zero-Mutation Ctrl+A Selection UI === */
@@ -42249,4 +42206,187 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
 .paperuss-ai-staged-strip,
 .paperuss-ai-skill-slot {
   border-bottom-color: color-mix(in srgb, var(--bf-fg, #0f172a) 7%, transparent) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.11.0 · PAGE SETUP AS A FLOATING TOOLBAR
+   Page setup was a modal that existed only to hold the print ribbon while a
+   second rule hid that ribbon everywhere else. The controls were never the
+   problem. This is a real toolbar: no scrim, no title, no Done, and the page
+   stays live underneath it so a paper-size change can be seen as it is made.
+
+   It is a second face of #printRibbon, not a copy: labels are read from the
+   ribbon's own spans and each popover forwards its click to the real option.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-print-setup {
+  position: fixed;
+  z-index: 1500;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  height: 42px;
+  padding: 0 5px 0 3px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 72%, transparent);
+  background: color-mix(in srgb, var(--surface, #ffffff) 88%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  color: var(--fg, #0f172a);
+  font-family: var(--ui-font, inherit);
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.paperuss-print-setup.is-open {
+  display: flex;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.paperuss-print-setup.is-dragging {
+  transition: none;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+.paperuss-print-setup-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.paperuss-print-setup-row::-webkit-scrollbar { display: none; }
+
+/* Grip: the one place in the bar that does not act on the document. */
+.paperuss-print-setup-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 30px;
+  margin-right: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg-muted, #64748b) 62%, transparent);
+  cursor: grab;
+  touch-action: none;
+}
+.paperuss-print-setup-grip svg { width: 7px; height: 13px; fill: currentColor; }
+.paperuss-print-setup-grip:hover { background: var(--hover, rgba(0, 0, 0, 0.05)); color: var(--fg-muted, #64748b); }
+.paperuss-print-setup.is-dragging .paperuss-print-setup-grip { cursor: grabbing; }
+
+.paperuss-print-setup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg, #0f172a);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.paperuss-print-setup-btn:hover { background: var(--hover, rgba(0, 0, 0, 0.05)); }
+.paperuss-print-setup-btn.is-open,
+.paperuss-print-setup-btn.pf-enabled {
+  background: var(--accent-soft, rgba(45, 106, 79, 0.1));
+  color: var(--accent, #2d6a4f);
+}
+/* Both shapes: <i> before lucide runs, <svg> after it swaps. */
+.paperuss-print-setup-btn .paperuss-print-setup-icon,
+.paperuss-print-setup-btn svg.paperuss-print-setup-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+.paperuss-print-setup-btn svg.paperuss-print-setup-icon { stroke-width: 1.9; }
+.paperuss-print-setup-label { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+/* A trailing chevron, drawn rather than built: the bar must not depend on the
+   icon registry finishing before it can show its own affordance. */
+.paperuss-print-setup-btn[aria-haspopup]::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  margin-left: 1px;
+  border-right: 1.4px solid currentColor;
+  border-bottom: 1.4px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  opacity: 0.55;
+}
+.paperuss-print-setup-btn.is-primary {
+  margin-left: 4px;
+  padding: 0 11px;
+  background: var(--accent, #2d6a4f);
+  color: #fff;
+}
+.paperuss-print-setup-btn.is-primary:hover { background: var(--accent-emphasis, #235b42); }
+.paperuss-print-setup-btn.is-primary .paperuss-print-setup-icon { opacity: 1; }
+
+/* Popovers belong to the button that opened them: same material as the bar,
+   six pixels below it, so the two read as one object rather than as a dialog
+   that lost its frame. */
+.paperuss-print-setup-pop {
+  position: fixed;
+  z-index: 1501;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 196px;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
+  background: color-mix(in srgb, var(--surface, #ffffff) 97%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18), 0 3px 8px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.paperuss-print-setup-pop.is-open { opacity: 1; transform: none; }
+.paperuss-print-setup-pop .ribbon-opt {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--fg, #0f172a);
+  cursor: pointer;
+}
+.paperuss-print-setup-pop .ribbon-opt:hover { background: var(--hover, rgba(0, 0, 0, 0.05)); }
+.paperuss-print-setup-pop .ribbon-opt.active { background: var(--accent-soft, rgba(45, 106, 79, 0.1)); color: var(--accent, #2d6a4f); }
+.paperuss-print-setup-empty {
+  padding: 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--fg-muted, #64748b);
+}
+
+@media (max-width: 640px) {
+  /* Phone layouts dock the formatting tools at the thumb instead. */
+  .paperuss-print-setup { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paperuss-print-setup,
+  .paperuss-print-setup-pop { transition: none; }
 }
