@@ -27475,6 +27475,7 @@ ${bodyText}
     "data-task",
     "data-ai-origin",
     "data-ai-humanized",
+    "data-ai-heuristic",
     "data-img-size",
     "data-img-wrap",
     "data-img-margin",
@@ -28021,6 +28022,71 @@ ${bodyText}
         window._paperussAiMeter?.applyHighlights?.(true);
       }
     }
+    // Resetting discards provenance, and provenance cannot be recomputed. Snapshot
+    // the exact HTML before and after so Undo restores the document precisely,
+    // rather than trying to re-tag nodes after a re-render.
+    function resetAiProvenance(note, refresh) {
+      if (!note) return false;
+      const before = getDocumentBodyHtml(note);
+      const tmp = document.createElement("div");
+      tmp.innerHTML = before;
+      let cleared = 0;
+      tmp.querySelectorAll("[data-ai-origin]").forEach((el) => {
+        if (el.getAttribute("data-ai-origin") === "butterflai") {
+          el.removeAttribute("data-ai-origin");
+          cleared++;
+        }
+      });
+      const dismissed = tmp.querySelectorAll('[data-ai-heuristic="dismissed"]').length;
+      tmp.querySelectorAll('[data-ai-heuristic="dismissed"]').forEach((el) => el.removeAttribute("data-ai-heuristic"));
+      if (!cleared && !dismissed) {
+        if (typeof toast === "function") toast("Nothing to reset — this Leaf has no AI provenance", null, { tone: "info" });
+        return false;
+      }
+      const after = tmp.innerHTML;
+      const apply = (html) => {
+        setDocumentBodyHtml(note, html, { touch: true });
+        save();
+        renderEditor?.();
+        try { refresh?.(); } catch (_) {}
+      };
+      apply(after);
+      const bits = [];
+      if (cleared) bits.push(`${cleared} provenance span${cleared === 1 ? "" : "s"}`);
+      if (dismissed) bits.push(`${dismissed} dismissal${dismissed === 1 ? "" : "s"}`);
+      if (typeof toast === "function") {
+        toast(`AI provenance reset for this Leaf (${bits.join(", ")})`, () => {
+          apply(before);
+          if (typeof toast === "function") toast("AI provenance restored", null, { tone: "success" });
+        }, { actionLabel: "Undo", tone: "warning" });
+      }
+      return true;
+    }
+
+    // "Not AI" on an evidence row. The estimate is a guess, so the person who
+    // wrote the text gets the last word: the block is marked dismissed and stays
+    // dismissed across saves.
+    function dismissAiEvidence(note, snippet, refresh) {
+      if (!note || !snippet) return false;
+      const probe = String(snippet).replace(/\s+/g, " ").trim().slice(0, 48).toLowerCase();
+      if (!probe) return false;
+      const tmp = document.createElement("div");
+      tmp.innerHTML = getDocumentBodyHtml(note);
+      const blocks = [...tmp.querySelectorAll("p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, figcaption, pre")];
+      const hit = blocks.find((el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase().startsWith(probe));
+      if (!hit) {
+        if (typeof toast === "function") toast("Could not find that passage — it may have changed", null, { tone: "warning" });
+        return false;
+      }
+      hit.setAttribute("data-ai-heuristic", "dismissed");
+      setDocumentBodyHtml(note, tmp.innerHTML, { touch: true });
+      save();
+      renderEditor?.();
+      try { refresh?.(); } catch (_) {}
+      if (typeof toast === "function") toast("Marked as not AI — the meter will ignore that passage", null, { tone: "success" });
+      return true;
+    }
+
     // The meter reports two different things, and the wording has to keep them
     // apart. Tracked words are ground truth: the app knows ButterflAI produced
     // them. Style evidence is a guess, and a guess must never be dressed up as
@@ -28061,12 +28127,14 @@ ${bodyText}
         return '<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">Add some text and the meter will list any passage that scored.</div></div>';
       }
       if (!items.length) {
-        return '<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.</div></div>';
+        const dismissed = res.dismissedBlocks | 0;
+        const note = dismissed ? ` ${dismissed} passage${dismissed === 1 ? " was" : "s were"} marked not AI.` : "";
+        return `<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.${note}</div></div>`;
       }
       const esc2 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
       const rows = items.slice(0, 6).map((e) => {
         const sig = (e.signals || []).map((sig2) => `<span class="ai-meter-signal ${e.tone === "strong" ? "strong" : "weak"}">${esc2(sig2)}</span>`).join("");
-        return `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“${esc2(e.text)}”</div><div class="ai-meter-evidence-meta"><span>${e.words}/${e.blockWords} words</span>${sig}</div></div>`;
+        return `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“${esc2(e.text)}”</div><div class="ai-meter-evidence-meta"><span>${e.words}/${e.blockWords} words</span>${sig}<button type="button" class="ai-meter-dismiss" data-ai-dismiss="${esc2(e.text)}" title="The estimate is a guess — mark this passage as human and stop counting it">Not AI</button></div></div>`;
       }).join("");
       const more = items.length > 6 ? `<div class="ai-meter-evidence-more">and ${items.length - 6} more flagged passage${items.length - 6 === 1 ? "" : "s"}</div>` : "";
       return `<div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div>${rows}${more}</div>`;
@@ -28173,18 +28241,40 @@ ${bodyText}
           if (typeof toast === "function") toast("Copied AI Meter report", null, { tone: "success" });
         };
         root.querySelector("#aiMeterResetBtn").onclick = () => {
-          if (note) {
-            const tmp = document.createElement("div");
-            tmp.innerHTML = getDocumentBodyHtml(note);
-            tmp.querySelectorAll("[data-ai-origin]").forEach((el) => el.removeAttribute("data-ai-origin"));
-            setDocumentBodyHtml(note, tmp.innerHTML, { touch: true });
-            save();
-            renderEditor?.();
-            updateFooterAiMeter();
-          }
+          // Resetting is destructive: it discards the record of which words came
+          // from ButterflAI, and that record cannot be reconstructed afterwards.
+          // Ask first, and keep the removed marker so the action can be undone
+          // from the toast.
           close();
-          if (typeof toast === "function") toast("AI provenance reset for this Leaf");
+          if (!note) return;
+          if (typeof confirmDialog !== "function") return;
+          confirmDialog(
+            "Reset AI provenance?",
+            "This removes the record of which text came from ButterflAI in this Leaf. The text itself is not changed, but provenance cannot be recovered later — except through the Undo offered right afterwards.",
+            "Reset provenance",
+            () => resetAiProvenance(note, updateFooterAiMeter)
+          );
         };
+        // One delegated listener: the evidence rows are re-rendered whenever the
+        // score changes, so per-row handlers would be dropped on every refresh.
+        root.addEventListener("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-ai-dismiss]");
+          if (!btn) return;
+          ev.preventDefault();
+          dismissAiEvidence(note, btn.getAttribute("data-ai-dismiss"), updateFooterAiMeter);
+          const cur = window._paperussAiMeter?.analyze?.(note ? getDocumentBodyHtml(note) : "") || res;
+          const pane = root.querySelector('[data-ai-modal-pane="meter"]');
+          const holder = pane?.querySelector(".ai-meter-evidence");
+          if (holder && typeof meterEvidenceHtml === "function") {
+            holder.outerHTML = meterEvidenceHtml(cur);
+          }
+          const grid = pane?.querySelector(".ai-meter-grid");
+          if (grid) {
+            const stats = grid.querySelectorAll(".ai-meter-stat strong");
+            if (stats[1]) stats[1].textContent = `${cur.aiHeuristicWords}w (${cur.heuristicPct}%)`;
+            if (stats[2]) stats[2].textContent = `${cur.humanWords}w`;
+          }
+        });
         let hasScannedPlag = false;
         root.querySelectorAll("[data-ai-modal-tab]").forEach((tabBtn) => {
           tabBtn.onclick = () => {

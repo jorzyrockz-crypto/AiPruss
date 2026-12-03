@@ -38823,6 +38823,24 @@ html:not([data-theme="dark"]):is([data-workspace-theme="redwood"],[data-workspac
 .ai-meter-evidence-more {
   padding-top: 6px;
 }
+
+.ai-meter-dismiss {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ai-meter-dismiss:hover,
+.ai-meter-dismiss:focus-visible {
+  border-color: color-mix(in srgb, var(--fg) 34%, transparent);
+  color: var(--fg);
+}
 body.paperuss-highlight-ai-origin [data-ai-origin="butterflai"] {
   background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
   border-bottom: 1.5px dashed var(--accent) !important;

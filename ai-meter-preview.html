@@ -833,6 +833,19 @@ form.v47-task-modal {
 .modal-overlay .modal {
   animation: paperussModalIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+  .sec { font-size:17px; margin:30px 0 4px; letter-spacing:-0.01em; }
+  table.cal { width:100%%; border-collapse:collapse; font-size:12.5px; }
+  table.cal th { text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:0.04em;
+                 color:var(--fg-muted); font-weight:600; padding:0 10px 8px 0; border-bottom:1px solid var(--border); }
+  table.cal td { padding:8px 10px 8px 0; border-bottom:1px solid rgba(231,239,232,0.07); vertical-align:top; }
+  table.cal td.id { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; color:var(--fg-muted); white-space:nowrap; }
+  table.cal td.num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  table.cal td.note { color:var(--fg-muted); }
+  .lab { padding:1px 7px; border-radius:999px; font-size:10.5px; border:1px solid var(--border); }
+  .lab.human { color:#8fd0a8; border-color:rgba(143,208,168,0.35); }
+  .lab.ai { color:#f0b46a; border-color:rgba(240,180,106,0.35); }
+  code { background:rgba(231,239,232,0.06); padding:1px 5px; border-radius:4px; font-size:11.5px; }
   .paperuss-ai-meter-modal { position:static !important; transform:none !important; inset:auto !important;
     width:100% !important; max-width:none !important; margin:0 !important; }
 </style></head>
@@ -857,7 +870,7 @@ form.v47-task-modal {
             <div class="ai-meter-sub" style="margin:3px 0 0;">0% Human · 34 words in Leaf</div>
           </div>
         </div>
-        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:100%"></div></div>
+        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:100%"><button type="button" class="ai-meter-dismiss">Not AI</button></div></div>
         <div class="ai-meter-legend"><span><i style="background:var(--accent)"></i>Tracked</span><span><i style="background:#f59e0b"></i>Estimated</span><span><i style="background:rgba(231,239,232,0.22)"></i>Human</span></div>
       </div>
       <div class="ai-meter-grid">
@@ -865,7 +878,7 @@ form.v47-task-modal {
         <div class="ai-meter-stat"><span>Estimated AI-Style</span><strong>100w (100%)</strong></div>
         <div class="ai-meter-stat"><span>Human Written</span><strong>0w</strong></div>
       </div>
-      <div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.</div></div>
+      <div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.<button type="button" class="ai-meter-dismiss">Not AI</button></div></div>
     </div>
   </section>
   <section class="card">
@@ -885,7 +898,7 @@ form.v47-task-modal {
             <div class="ai-meter-sub" style="margin:3px 0 0;">34 words in Leaf · style is a guess, not proof</div>
           </div>
         </div>
-        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:100%"></div></div>
+        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:100%"><button type="button" class="ai-meter-dismiss">Not AI</button></div></div>
         <div class="ai-meter-legend"><span><i style="background:var(--accent)"></i>Tracked</span><span><i style="background:#f59e0b"></i>Estimated</span><span><i style="background:rgba(231,239,232,0.22)"></i>Human</span></div>
       </div>
       <div class="ai-meter-grid">
@@ -893,7 +906,7 @@ form.v47-task-modal {
         <div class="ai-meter-stat"><span>Estimated AI-Style</span><strong>100w (100%)</strong></div>
         <div class="ai-meter-stat"><span>Human Written</span><strong>0w</strong></div>
       </div>
-      <div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div><div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“In today's fast-paced landscape, it is important to note that organizations must leverage robust and comprehensive strategies to foster seamless collaboration.”</div><div class="ai-meter-evidence-meta"><span>22/22 words</span><span class="ai-meter-signal strong">cliché: "in today's"</span><span class="ai-meter-signal strong">cliché: "it is important to note"</span><span class="ai-meter-signal strong">AI-ish wording: "leverage", "robust"</span><span class="ai-meter-signal strong">uniform sentence length (σ 3.1)</span></div></div><div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“Furthermore, a holistic approach underscores the pivotal role of nuanced leadership.”</div><div class="ai-meter-evidence-meta"><span>12/12 words</span><span class="ai-meter-signal strong">cliché: "holistic"</span><span class="ai-meter-signal strong">cliché: "underscores"</span><span class="ai-meter-signal strong">cliché: "pivotal role"</span><span class="ai-meter-signal strong">cliché: "nuanced"</span></div></div></div>
+      <div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div><div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“In today's fast-paced landscape, it is important to note that organizations must leverage robust and comprehensive strategies to foster seamless collaboration.”</div><div class="ai-meter-evidence-meta"><span>22/22 words</span><span class="ai-meter-signal strong">cliché: "in today's"</span><span class="ai-meter-signal strong">cliché: "it is important to note"</span><span class="ai-meter-signal strong">AI-ish wording: "leverage", "robust"</span><span class="ai-meter-signal strong">uniform sentence length (σ 3.1)</span><button type="button" class="ai-meter-dismiss">Not AI</button></div></div><div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“Furthermore, a holistic approach underscores the pivotal role of nuanced leadership.”</div><div class="ai-meter-evidence-meta"><span>12/12 words</span><span class="ai-meter-signal strong">cliché: "holistic"</span><span class="ai-meter-signal strong">cliché: "underscores"</span><span class="ai-meter-signal strong">cliché: "pivotal role"</span><span class="ai-meter-signal strong">cliché: "nuanced"</span><button type="button" class="ai-meter-dismiss">Not AI</button></div></div></div>
     </div>
   </section>
   <section class="card">
@@ -913,7 +926,7 @@ form.v47-task-modal {
             <div class="ai-meter-sub" style="margin:3px 0 0;">75% no AI-style evidence · style is a guess, not proof · 48 words in Leaf</div>
           </div>
         </div>
-        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:25%"></div></div>
+        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:25%"><button type="button" class="ai-meter-dismiss">Not AI</button></div></div>
         <div class="ai-meter-legend"><span><i style="background:var(--accent)"></i>Tracked</span><span><i style="background:#f59e0b"></i>Estimated</span><span><i style="background:rgba(231,239,232,0.22)"></i>Human</span></div>
       </div>
       <div class="ai-meter-grid">
@@ -921,7 +934,7 @@ form.v47-task-modal {
         <div class="ai-meter-stat"><span>Estimated AI-Style</span><strong>25w (25%)</strong></div>
         <div class="ai-meter-stat"><span>Human Written</span><strong>75w</strong></div>
       </div>
-      <div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div><div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“It is important to note that comprehensive planning plays a crucial role.”</div><div class="ai-meter-evidence-meta"><span>12/12 words</span><span class="ai-meter-signal strong">cliché: "it is important to note"</span><span class="ai-meter-signal strong">cliché: "crucial role"</span></div></div></div>
+      <div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div><div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“It is important to note that comprehensive planning plays a crucial role.”</div><div class="ai-meter-evidence-meta"><span>12/12 words</span><span class="ai-meter-signal strong">cliché: "it is important to note"</span><span class="ai-meter-signal strong">cliché: "crucial role"</span><button type="button" class="ai-meter-dismiss">Not AI</button></div></div></div>
     </div>
   </section>
   <section class="card">
@@ -941,7 +954,7 @@ form.v47-task-modal {
             <div class="ai-meter-sub" style="margin:3px 0 0;">24 words in Leaf · no AI provenance or AI-style evidence found</div>
           </div>
         </div>
-        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:0%"></div></div>
+        <div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:0%"></div><div class="ai-meter-bar-heuristic" style="width:0%"><button type="button" class="ai-meter-dismiss">Not AI</button></div></div>
         <div class="ai-meter-legend"><span><i style="background:var(--accent)"></i>Tracked</span><span><i style="background:#f59e0b"></i>Estimated</span><span><i style="background:rgba(231,239,232,0.22)"></i>Human</span></div>
       </div>
       <div class="ai-meter-grid">
@@ -949,7 +962,14 @@ form.v47-task-modal {
         <div class="ai-meter-stat"><span>Estimated AI-Style</span><strong>0w (0%)</strong></div>
         <div class="ai-meter-stat"><span>Human Written</span><strong>100w</strong></div>
       </div>
-      <div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.</div></div>
+      <div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.<button type="button" class="ai-meter-dismiss">Not AI</button></div></div>
     </div>
   </section></div>
+
+  <h2 class="sec">Calibration corpus</h2>
+  <p class="lede" style="margin-bottom:14px;">Fifteen samples, with the reality written down next to each one, in <code>tests/calibration/ai-meter-corpus.json</code>. Bands: human samples must stay at or below <strong>19%</strong>, generated samples at or above <strong>60%</strong>. The last row is a single generated sentence inside a human paragraph, which is graded separately because the correct answer is a proportion, not a verdict.</p>
+  <table class="cal">
+    <thead><tr><th>sample</th><th>actually</th><th>reported</th><th>why this sample is here</th></tr></thead>
+    <tbody><tr><td class="id">human-market</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">plain first-person narrative, short sentences</td></tr><tr><td class="id">human-update</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">concrete engineering update, mixed sentence length</td></tr><tr><td class="id">human-migration</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">uses ordinary technical vocabulary without clichés</td></tr><tr><td class="id">human-furthermore-dash</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">a formal connective AND two em dashes — the worst case that used to score 75%</td></tr><tr><td class="id">human-colon-lead</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">label-style colon opening, used to score 57% on its own</td></tr><tr><td class="id">human-single-dash</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">one em dash in otherwise plain prose</td></tr><tr><td class="id">human-esl-simple</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">short, simple, low lexical variety — the profile detectors are known to over-flag</td></tr><tr><td class="id">human-esl-family</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">simple declaratives, repeated sentence shape</td></tr><tr><td class="id">human-repetition</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">uniform rhythm but no clichés: short simple sentences with a shared subject</td></tr><tr><td class="id">human-academic</td><td><span class="lab human">human</span></td><td class="num"><strong>0%</strong></td><td class="note">formal academic register, citation-shaped</td></tr><tr><td class="id">ai-linkedin</td><td><span class="lab ai">ai</span></td><td class="num"><strong>100%</strong></td><td class="note">generic corporate boilerplate</td></tr><tr><td class="id">ai-academic</td><td><span class="lab ai">ai</span></td><td class="num"><strong>100%</strong></td><td class="note">generated academic abstract</td></tr><tr><td class="id">ai-single-sentence</td><td><span class="lab ai">ai</span></td><td class="num"><strong>100%</strong></td><td class="note">one generated sentence, the shortest case worth catching</td></tr><tr><td class="id">ai-product</td><td><span class="lab ai">ai</span></td><td class="num"><strong>100%</strong></td><td class="note">generated product copy</td></tr><tr><td class="id">ai-mixed-single</td><td><span class="lab ai">ai</span></td><td class="num"><strong>25%</strong></td><td class="note">one generated sentence inside an otherwise plain human paragraph: must score proportionally, not 93%</td></tr></tbody>
+  </table>
 </body></html>

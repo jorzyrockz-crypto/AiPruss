@@ -12646,6 +12646,9 @@
         if (blk.closest('[data-ai-humanized="1"]') || blk.querySelector('[data-ai-humanized="1"]')) return;
         const text = blk.textContent || "";
         remainingSignatures.push(blockSignature(text));
+        // A passage the user dismissed as "not AI" stays dismissed across saves,
+        // otherwise the style estimate would just recompute the same block.
+        if (blk.closest('[data-ai-heuristic="dismissed"]')) return;
         const attr = attributeBlockText(text, blk.tagName);
         if (!attr.evidence.length || !attr.covered || !attr.spanWords) return;
         // Weak-only evidence never attributes on its own; it is reported as a
@@ -12672,8 +12675,10 @@
       // the heuristic could actually see rather than against tracked spans.
       const combinedPct = Math.min(100, Math.round(((aiTrackedWords + aiHeuristicWords) / totalWords) * 100));
       evidence.sort((a, b) => b.words - a.words);
+      const dismissedBlocks = body.querySelectorAll('[data-ai-heuristic="dismissed"]').length;
       const out = {
         totalWords,
+        dismissedBlocks,
         aiTrackedWords,
         aiHeuristicWords,
         humanWords,

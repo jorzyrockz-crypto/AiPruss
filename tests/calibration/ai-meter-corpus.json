@@ -1,0 +1,99 @@
+{
+  "about": "Calibration corpus for the AI Generated Meter. 'label' is who wrote the sample in reality; 'expected' is the band the meter must report. human samples are deliberately adversarial: formal connectives, em dashes, colon leads, and short simple sentences of the kind second-language writers produce, because those are what a style heuristic misreads. Keep this file plain data so the targets can be argued about and edited without touching code.",
+  "bands": {
+    "human-max": 19,
+    "ai-min": 60
+  },
+  "samples": [
+    {
+      "id": "human-market",
+      "label": "human",
+      "note": "plain first-person narrative, short sentences",
+      "text": "I went to the market this morning and bought too many oranges. The vendor laughed at me. I carried them home in a bag that broke halfway."
+    },
+    {
+      "id": "human-update",
+      "label": "human",
+      "note": "concrete engineering update, mixed sentence length",
+      "text": "We shipped the new billing flow on Tuesday. Two customers reported a rounding error in the invoice total, so we rolled it back the same evening and spent Wednesday fixing the parser. The fix is live now and the numbers reconcile."
+    },
+    {
+      "id": "human-migration",
+      "label": "human",
+      "note": "uses ordinary technical vocabulary without clichés",
+      "text": "The migration script kept timing out at about forty thousand rows. I cut the batch size to five thousand and it completed in nine minutes. No data was lost, but the staging database needs a refresh before the next run."
+    },
+    {
+      "id": "human-furthermore-dash",
+      "label": "human",
+      "note": "a formal connective AND two em dashes — the worst case that used to score 75%",
+      "text": "Furthermore, the committee met twice — once in March and again in June — and could not agree on the budget. They postponed the vote until the autumn meeting, which nobody expects to settle it either."
+    },
+    {
+      "id": "human-colon-lead",
+      "label": "human",
+      "note": "label-style colon opening, used to score 57% on its own",
+      "text": "Recipe notes: I use twice the garlic and half the salt. The oven runs hot, so I drop the temperature by twenty degrees."
+    },
+    {
+      "id": "human-single-dash",
+      "label": "human",
+      "note": "one em dash in otherwise plain prose",
+      "text": "I finally finished the report — it took three weekends. My neighbour kept asking about the fence, which I still have not fixed."
+    },
+    {
+      "id": "human-esl-simple",
+      "label": "human",
+      "note": "short, simple, low lexical variety — the profile detectors are known to over-flag",
+      "text": "I like my new job very much. The people are kind. The office is near my house so I walk there every day. I am learning new things each week and I feel happy."
+    },
+    {
+      "id": "human-esl-family",
+      "label": "human",
+      "note": "simple declaratives, repeated sentence shape",
+      "text": "My sister lives in the city. She works in a bank. She takes the bus to work every morning and comes home in the evening. On Sunday we cook together at my mother's house."
+    },
+    {
+      "id": "human-repetition",
+      "label": "human",
+      "note": "uniform rhythm but no clichés: short simple sentences with a shared subject",
+      "text": "The garden needs water. The fence needs paint. The shed roof leaks when it rains. The path is muddy in winter and nobody has fixed it yet."
+    },
+    {
+      "id": "human-academic",
+      "label": "human",
+      "note": "formal academic register, citation-shaped",
+      "text": "The study enrolled 412 participants across three sites. According to the authors, the effect size was modest but consistent with prior work. No adverse events were reported in either arm."
+    },
+    {
+      "id": "ai-linkedin",
+      "label": "ai",
+      "note": "generic corporate boilerplate",
+      "text": "In today's fast-paced landscape, it is important to note that organizations must leverage robust and comprehensive strategies to foster seamless collaboration. Furthermore, a holistic approach underscores the pivotal role of nuanced leadership. Moreover, this multifaceted paradigm elevates team performance."
+    },
+    {
+      "id": "ai-academic",
+      "label": "ai",
+      "note": "generated academic abstract",
+      "text": "This study delves into the intricate relationship between urban density and transit use. The findings underscore the crucial role of multimodal infrastructure in shaping commute patterns. Consequently, the results provide a testament to the importance of holistic planning."
+    },
+    {
+      "id": "ai-single-sentence",
+      "label": "ai",
+      "note": "one generated sentence, the shortest case worth catching",
+      "text": "It is important to note that this comprehensive framework leverages seamless integration."
+    },
+    {
+      "id": "ai-product",
+      "label": "ai",
+      "note": "generated product copy",
+      "text": "Our comprehensive solution empowers teams to streamline workflows and foster seamless collaboration across departments. It is a testament to our commitment to delivering robust, multifaceted value at scale."
+    },
+    {
+      "id": "ai-mixed-single",
+      "label": "ai",
+      "note": "one generated sentence inside an otherwise plain human paragraph: must score proportionally, not 93%",
+      "text": "The vendor laughed at me when I asked about the price of oranges. I carried them home in a bag that broke halfway, which was a mess, and I still have not bought a new one. It is important to note that comprehensive planning plays a crucial role."
+    }
+  ]
+}
