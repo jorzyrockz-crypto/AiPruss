@@ -1,0 +1,273 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+// Local prose analysis: the honest, offline alternative to asking a model to
+// judge whether writing is clear. These tests pin the arithmetic and the
+// sentence splitting, because a splitter that breaks on "e.g." marks the wrong
+// sentences and the numbers become fiction.
+
+const BUNDLE = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-13.js"), "utf8");
+
+function loadProse() {
+  const start = BUNDLE.indexOf("  const PROSE = (function () {");
+  assert.ok(start > 0, "PROSE module not found");
+  const end = BUNDLE.indexOf("PROSE.install();", start);
+  assert.ok(end > start);
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "");
+  const ctx = { window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\nthis.PROSE = PROSE;", ctx);
+  return ctx.PROSE;
+}
+
+const PROSE = loadProse();
+
+test("HTML is stripped without splitting words", () => {
+  const plain = PROSE.plain("<p>Hello <strong>there</strong>, world &amp; all.</p>");
+  assert.equal(plain, "Hello there , world & all.");
+  assert.ok(!/[<>]/.test(PROSE.plain("<p>x</p><script>y()</script>")));
+});
+
+test("abbreviations and decimals do not split sentences", () => {
+  // Compared as a joined string: arrays built inside a vm have a different
+  // prototype, so deepEqual would fail on identity rather than content.
+  assert.equal(
+    PROSE.sentences("See Fig. 3 for details. The mean was 2.5 in 2024. Results, e.g. latency, improved.").join("|"),
+    ["See Fig. 3 for details.", "The mean was 2.5 in 2024.", "Results, e.g. latency, improved."].join("|")
+  );
+  assert.equal(PROSE.sentences("Reyes et al. reported a gain. Castro agreed.").length, 2);
+  assert.equal(PROSE.sentences("Dr. Cruz wrote it.").join("|"), "Dr. Cruz wrote it.");
+});
+
+test("syllables are counted well enough for a grade band", () => {
+  assert.equal(PROSE.syllables("the"), 1);
+  assert.equal(PROSE.syllables("data"), 2);
+  assert.ok(PROSE.syllables("methodology") >= 4);
+});
+
+test("the grade is a band, not a false precision", () => {
+  const simple = PROSE.readingGrade("The cat sat on the mat. It was warm. The sun was out.");
+  const dense = PROSE.readingGrade("The methodological operationalisation of institutional frameworks necessitates comprehensive consideration of structural determinants.");
+  assert.ok(simple < dense, `simple (${simple}) must score below dense (${dense})`);
+  assert.equal(PROSE.readingGrade(""), null);
+});
+
+test("passive constructions are found, actives are not", () => {
+  const passive = PROSE.analyse("<p>The data was collected in 2024.</p>");
+  assert.equal(passive.passiveCount, 1);
+  assert.match(passive.passiveExamples[0], /was collected/);
+  // Adverbs between the auxiliary and the participle still count.
+  assert.equal(PROSE.analyse("<p>It has been carefully reviewed.</p>").passiveCount, 1);
+  assert.equal(PROSE.analyse("<p>The committee collected the data in 2024.</p>").passiveCount, 0);
+  assert.equal(PROSE.analyse("<p>The results are consistent with prior work.</p>").passiveCount, 0);
+});
+
+test("hedges and nominalisations are counted, not judged", () => {
+  const res = PROSE.analyse("<p>It is perhaps somewhat unclear whether the implementation was effective.</p>");
+  assert.ok(res.hedgeCount >= 2, `expected hedges, got ${res.hedgeCount}`);
+  assert.ok(res.nominalisations >= 1, `expected nominalisations, got ${res.nominalisations}`);
+  assert.match(res.nominalExamples.join(","), /implementation/);
+});
+
+test("repeated openings are detected", () => {
+  const res = PROSE.analyse("<p>The study ran. The study failed. The study ended. It was late.</p>");
+  assert.ok(res.repeatedOpeners.some(([k]) => k === "the study"), JSON.stringify(res.repeatedOpeners));
+});
+
+test("long sentences are counted at the documented threshold", () => {
+  const long = "word ".repeat(25).trim();
+  const short = "A short sentence.";
+  const res = PROSE.analyse(`<p>${short} ${long}.</p>`);
+  assert.equal(res.longSentences, 1);
+  assert.equal(res.longestSentence, 25);
+});
+
+test("notes describe shape without claiming authorship", () => {
+  const res = PROSE.analyse("<p>The data was collected. " + "word ".repeat(26) + ".</p>");
+  const text = PROSE.notes(res).map((n) => n.text).join(" ");
+  assert.match(text, /passive/i);
+  assert.match(text, /over 24 words/);
+  assert.doesNotMatch(text, /AI|generated|authorship/i, "structure is not evidence of authorship");
+});
+
+test("an empty document says so rather than reporting zeroes as a finding", () => {
+  const res = PROSE.analyse("<p></p>");
+  assert.equal(res.words, 0);
+  assert.equal(PROSE.notes(res)[0].text, "Nothing to read yet.");
+});
+
+// ------------------------------------------------------------ citations ---
+// A thesis fails on a citation that names a source with no entry, or an entry
+// nothing cites. Both are text matching, so they are checked locally. The
+// finding is "unverified", never "fake": a name missing from one note's list
+// says nothing about whether the source exists.
+function loadCitations() {
+  const start = BUNDLE.indexOf("  function citationSurnameList(");
+  assert.ok(start > 0, "citation audit not found");
+  const end = BUNDLE.indexOf("  function formatReferenceEntryHtml(", start);
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "") +
+    '\nfunction normalizePaperKey(c){return "title:" + String(c && c.title || "").toLowerCase() + "::" + String(c && c.year || "");}' +
+    '\nfunction syncReferencesLeafHtml(){}\nfunction schedulePrimaryPersist(){}' +
+    "\nfunction upsertReferenceAndSyncLeaf(note, citation){" +
+    "const key=normalizePaperKey(citation);const i=note.references.findIndex(r=>normalizePaperKey(r)===key);" +
+    "if(i>=0)return{added:false,index:i};note.references.push(Object.assign({},citation));return{added:true,index:note.references.length-1};}";
+  const ctx = { window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\nthis.audit = auditCitations; this.surnames = citationSurnameList; this.ADD = addReferenceFromCitation; this.REMOVE = removeReference;", ctx);
+  return ctx;
+}
+
+const CITE = loadCitations();
+const refs = [
+  { authors: "Reyes, A. B.", year: 2019, title: "Coastal change" },
+  { authors: "Cruz, C.; Santos, D.", year: 2021, title: "Emissions" },
+  { authors: "Lim, E.", year: 2015, title: "Never cited anywhere" }
+];
+
+test("surnames are extracted from the shapes reference lists actually use", () => {
+  assert.equal(CITE.surnames("Reyes, A. B.").join(","), "reyes");
+  assert.equal(CITE.surnames("Cruz, C.; Santos, D.").join(","), "cruz,santos");
+  assert.equal(CITE.surnames("Reyes and Cruz").join(","), "reyes,cruz");
+  assert.equal(CITE.surnames("Cruz et al.").join(","), "cruz");
+});
+
+test("a matching citation is accepted and marks its entry as cited", () => {
+  const r = CITE.audit({ references: [refs[0]] }, "<p>Documented elsewhere (Reyes, 2019).</p>");
+  assert.equal(r.unverified.length, 0, JSON.stringify(r.unverified));
+  assert.equal(r.uncited.length, 0);
+  assert.equal(r.ok, true);
+});
+
+test("a citation with no entry is reported as unverified, not as fake", () => {
+  const r = CITE.audit({ references: [refs[0]] }, "<p>A claim rests on (Dela Cruz, 2022).</p>");
+  assert.equal(r.unverified.length, 1);
+  assert.match(r.unverified[0].reason, /no entry in this note matches/);
+  assert.doesNotMatch(r.unverified[0].reason, /fake|fabricat|invalid/i);
+});
+
+test("a year mismatch is distinguished from a missing source", () => {
+  const r = CITE.audit({ references: [refs[0]] }, "<p>Earlier work (Reyes, 2020) disagreed.</p>");
+  assert.equal(r.unverified.length, 1);
+  assert.match(r.unverified[0].reason, /entry says 2019, citation says 2020/);
+});
+
+test("an entry nothing cites is reported separately", () => {
+  const r = CITE.audit({ references: refs }, "<p>(Reyes, 2019) and (Cruz et al., 2021).</p>");
+  assert.equal(r.uncited.length, 1);
+  assert.equal(r.uncited[0].authors, "Lim, E.");
+});
+
+test("numeric citations resolve by position or are flagged", () => {
+  const r = CITE.audit({ references: refs }, "<p>Prior work [1] and [2] agrees.</p><p>Also see [7].</p>");
+  assert.equal(r.unverified.length, 1);
+  assert.match(r.unverified[0].reason, /\[7\] has no entry at that position/);
+});
+
+test("parenthetical prose is not mistaken for a citation", () => {
+  const r = CITE.audit({ references: refs }, "<p>The sample (n = 120) was small (see above).</p>");
+  assert.equal(r.citationCount, 0);
+  assert.equal(r.unverified.length, 0);
+});
+
+test("a note with no reference list and no citations is clean, not alarming", () => {
+  const r = CITE.audit({ references: [] }, "<p>Plain prose with no citations at all.</p>");
+  assert.equal(r.ok, true);
+  assert.equal(r.entryCount, 0);
+});
+
+// ---------------------------------------------------------- style drift ---
+// A long manuscript mixes spellings, capitalises a term inconsistently and
+// drifts between tenses. All three are text matching, all three are local.
+function loadStyle() {
+  const ps = BUNDLE.indexOf("  const PROSE = (function () {");
+  const pe = BUNDLE.indexOf("  PROSE.install();", ps);
+  const ss = BUNDLE.indexOf("  const STYLE = (function () {");
+  const se = BUNDLE.indexOf("  STYLE.install();", ss);
+  assert.ok(ps > 0 && ss > ps && se > ss, "PROSE and STYLE must both be present");
+  const pctx = { window: {} };
+  vm.createContext(pctx);
+  vm.runInContext(BUNDLE.slice(ps, pe).replace(/\r/g, "") + "\nthis.PROSE = PROSE;", pctx);
+  const sctx = { window: {}, PROSE: pctx.PROSE };
+  vm.createContext(sctx);
+  vm.runInContext(BUNDLE.slice(ss, se).replace(/\r/g, "") + "\nthis.STYLE = STYLE;", sctx);
+  return sctx.STYLE;
+}
+
+const STYLE = loadStyle();
+
+test("British and American spellings of the same word are both flagged", () => {
+  const res = STYLE.analyse("<p>The organisation grew. The organization expanded. We analyse the data and will analyze it again.</p>");
+  const kinds = res.findings.map((f) => f.text).join(" ");
+  assert.match(kinds, /organisation.*organization/);
+  // "analyse" is matched as written; a plural suffix must not swallow the s.
+  assert.match(kinds, /analyse.*analyze/);
+});
+
+test("one spelling used consistently is not a finding", () => {
+  assert.equal(STYLE.analyse("<p>The organisation grew quickly and the organisation hired.</p>").ok, true);
+});
+
+test("a term capitalised inconsistently is flagged once", () => {
+  const res = STYLE.analyse("<p>The Intervention reduced errors. The intervention was measured.</p>");
+  const cap = res.findings.filter((f) => f.kind === "capitalisation");
+  assert.equal(cap.length, 1, JSON.stringify(res.findings));
+  assert.match(cap[0].text, /Intervention/);
+});
+
+test("sentence-initial capitals are not mistaken for term drift", () => {
+  const res = STYLE.analyse("<p>Results improved. Results were checked. The results held.</p>");
+  // "Results" only ever appears at a sentence start here, so it is not drift.
+  assert.equal(res.findings.filter((f) => f.kind === "capitalisation").length, 0);
+});
+
+test("paragraphs that mix past and present equally are called out", () => {
+  const html = "<p>" + "The data was collected and it is analysed while the team reports findings. ".repeat(3) + "</p>".repeat(1) +
+    "<p>" + "The model was fitted and it is validated while the group measures error. ".repeat(3) + "</p>";
+  const res = STYLE.analyse(html);
+  assert.ok(res.findings.some((f) => f.kind === "tense"), JSON.stringify(res.findings));
+});
+
+test("clean prose produces no findings", () => {
+  const res = STYLE.analyse("<p>The study used one method throughout. It reports findings plainly and without variation.</p>");
+  assert.equal(res.ok, true);
+});
+
+test("a missing citation can be filed as a placeholder without inventing details", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const res = CITE.ADD(note, { names: ["dela cruz"], year: "2022", raw: "(Dela Cruz, 2022)" });
+  assert.equal(res.added, true);
+  const entry = note.references[0];
+  assert.equal(entry.authors, "Dela cruz");
+  assert.equal(entry.year, "2022");
+  // It must not claim a title or DOI it was never given.
+  assert.match(entry.title, /needs details/);
+  assert.equal(entry.verified, false);
+});
+
+test("filing the same citation twice is refused rather than duplicated", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  CITE.ADD(note, { names: ["reyes"], year: "2019" });
+  const again = CITE.ADD(note, { names: ["reyes"], year: "2019" });
+  assert.equal(again.added, false);
+  assert.match(again.reason, /already in the list/);
+  assert.equal(note.references.length, 1);
+});
+
+test("a citation naming no author is not filed under a made-up name", () => {
+  const note = { references: [], referenceStyle: "apa" };
+  const res = CITE.ADD(note, { names: [], year: "2020" });
+  assert.equal(res.added, false);
+  assert.equal(note.references.length, 0);
+});
+
+test("an uncited entry can be removed and the removal is reported", () => {
+  const note = { references: [{ authors: "Lim, E.", year: 2015, title: "Unused" }], referenceStyle: "apa" };
+  const res = CITE.REMOVE(note, note.references[0]);
+  assert.equal(res.removed, true);
+  assert.equal(note.references.length, 0);
+  // Removing something absent changes nothing and says so.
+  assert.equal(CITE.REMOVE(note, { authors: "Lim, E.", year: 2015, title: "Unused" }).removed, false);
+});

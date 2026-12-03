@@ -339,11 +339,12 @@
             <i data-lucide="sliders-horizontal"></i><span>Tone</span><i data-lucide="chevron-down" style="width:11px;height:11px;opacity:.75;"></i>
           </button>
           <div class="floating-ai-more-dropdown floating-ai-tone-dropdown" id="floatingAiToneDropdown">
-            <button type="button" data-floating-action="academic_tone"><i data-lucide="graduation-cap"></i><span>Academic</span></button>
-            <button type="button" data-floating-prompt="Rewrite in a crisp, polished, executive professional tone"><i data-lucide="briefcase"></i><span>Professional</span></button>
-            <button type="button" data-floating-prompt="Rewrite in a warm, natural, conversational tone"><i data-lucide="smile"></i><span>Casual</span></button>
-            <button type="button" data-floating-prompt="Rewrite in a clear, confident, direct tone without hedging"><i data-lucide="zap"></i><span>Confident &amp; Direct</span></button>
-            <button type="button" data-floating-prompt="Rewrite in an approachable, friendly, empathetic tone"><i data-lucide="heart"></i><span>Friendly &amp; Warm</span></button>
+            <button type="button" data-humanize-tone=""><i data-lucide="user-check"></i><span>No register step</span></button>
+            <button type="button" data-humanize-tone="academic"><i data-lucide="graduation-cap"></i><span>Academic</span></button>
+            <button type="button" data-humanize-tone="professional"><i data-lucide="briefcase"></i><span>Professional</span></button>
+            <button type="button" data-humanize-tone="casual"><i data-lucide="smile"></i><span>Casual</span></button>
+            <button type="button" data-humanize-tone="confident"><i data-lucide="zap"></i><span>Confident &amp; Direct</span></button>
+            <button type="button" data-humanize-tone="friendly"><i data-lucide="heart"></i><span>Friendly &amp; Warm</span></button>
           </div>
         </div>
         <button type="button" class="floating-chip" data-floating-action="humanize" title="Make text sound naturally human">
@@ -354,6 +355,9 @@
             <i data-lucide="arrow-left-right"></i><span>Length</span><i data-lucide="chevron-down" style="width:11px;height:11px;opacity:.75;"></i>
           </button>
           <div class="floating-ai-more-dropdown floating-ai-tone-dropdown" id="floatingAiLengthDropdown">
+            <button type="button" data-humanize-length="shorter"><i data-lucide="user-check"></i><span>Humanize, shorter</span></button>
+            <button type="button" data-humanize-length="same"><i data-lucide="equal"></i><span>Humanize, same length</span></button>
+            <button type="button" data-humanize-length="longer"><i data-lucide="user-check"></i><span>Humanize, longer</span></button>
             <button type="button" data-floating-action="shorten"><i data-lucide="minimize-2"></i><span>Shorten</span></button>
             <button type="button" data-floating-prompt="Condense the selection into one crisp, clear sentence preserving the core point"><i data-lucide="minus"></i><span>One Sentence</span></button>
             <button type="button" data-floating-action="expand"><i data-lucide="maximize-2"></i><span>Expand</span></button>
@@ -579,6 +583,36 @@
         return;
       }
 
+      // Tone and length are modifiers on the humanize contract, not separate
+      // actions. Previously choosing "Professional" discarded the humanize
+      // instruction entirely, so register and de-AI-ification fought each other.
+      const toneChip = e.target.closest("[data-humanize-tone]");
+      const lengthChip = e.target.closest("[data-humanize-length]");
+      if (toneChip || lengthChip) {
+        e.stopPropagation();
+        if (toneDropdown) toneDropdown.classList.remove("show");
+        if (lengthDropdown) lengthDropdown.classList.remove("show");
+        if (toneChip) window._paperussHumanizeTone = toneChip.dataset.humanizeTone || "";
+        if (lengthChip) window._paperussHumanizeLength = lengthChip.dataset.humanizeLength || "";
+        const snap = snapshotSelectionFromLiveOrCache();
+        if (!snap.selRange || !snap.selText) {
+          notify("Select text in the note first to edit inline.", true);
+          return;
+        }
+        hideFloatingAiBar(true);
+        announceHumanizeDestination();
+        void runAction("humanize", "", {
+          inlineOnly: true,
+          selectionRange: snap.selRange,
+          originalText: snap.selText,
+          originalHtml: snap.selHtml,
+          targetRoot: snap.selRoot,
+          tone: window._paperussHumanizeTone || "",
+          length: window._paperussHumanizeLength || ""
+        });
+        return;
+      }
+
       const promptBtn = e.target.closest("[data-floating-prompt]");
       if (promptBtn) {
         e.stopPropagation();
@@ -618,12 +652,15 @@
           notify("Select text in the note first to edit inline.", true);
           return;
         }
+        if (act === "humanize" && !announceHumanizeDestination()) return;
         void runAction(act, "", {
           inlineOnly: true,
           selectionRange: snap.selRange,
           originalText: snap.selText,
           originalHtml: snap.selHtml,
-          targetRoot: snap.selRoot
+          targetRoot: snap.selRoot,
+          tone: act === "humanize" ? (window._paperussHumanizeTone || "") : "",
+          length: act === "humanize" ? (window._paperussHumanizeLength || "") : ""
         });
       }
     });
@@ -1793,6 +1830,146 @@
     return `(${surname}${hasMultiple ? " et al." : ""}, ${ref.year || "n.d."})`;
   }
 
+  /* ── Citation audit (local, no model) ────────────────────────────────────
+     A thesis fails a submission for a citation that names a source with no
+     entry, or an entry nothing cites. Both are text matching, not judgement,
+     so they are checked here rather than guessed by a model. Deliberately
+     conservative: an unmatched citation is "unverified", never "fake".
+     ────────────────────────────────────────────────────────────────────── */
+  function citationSurnameList(authorsStr, opts = {}) {
+    // "Reyes, A. B.; Cruz, C." -> ["reyes","cruz"], "Cruz et al." -> ["cruz"].
+    return String(authorsStr || "")
+      .split(/;|,(?=\s*[A-Z]\.)|(?:\s+and\s+)|(?:\s*&\s*)/i)
+      .map((part) => {
+        const p = part.replace(/\bet al\.?/i, "").trim();
+        if (!p) return "";
+        // Prefer the surname, which is the last word when no comma is present.
+        return p.includes(",") ? p.split(",")[0].trim() : p.split(/\s+/).pop();
+      })
+      .map((s) => String(s || "").replace(/[^A-Za-z'-]/g, "").trim())
+      .filter((s) => s.length > 1)
+      // Matching is case-insensitive; filing a new entry keeps the original
+      // casing, which is what the reference list has to show.
+      .map((s) => (opts.preserveCase ? s : s.toLowerCase()));
+  }
+
+  function auditCitations(note, html) {
+    const refs = Array.isArray(note?.references) ? note.references : [];
+    const text = String(html || "").replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ");
+    const plain = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ");
+
+    const entries = refs.map((ref, index) => {
+      const surnames = citationSurnameList(ref.authors);
+      const year = String(ref.year == null ? "" : ref.year).trim();
+      return { ref, index, surnames, year, cited: false, key: normalizePaperKey(ref) };
+    });
+
+    // Split into passages so a match can be attributed to a nearby year rather
+    // than anywhere in the document.
+    const passages = plain.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const citations = [];
+    const parenRe = /\(([^()]{2,140})\)/g;
+    const bracketRe = /\[(\d{1,3}[,\s\-–\d]*)\]/g;
+
+    passages.forEach((passage) => {
+      let m;
+      parenRe.lastIndex = 0;
+      while ((m = parenRe.exec(passage))) {
+        const inner = m[1];
+        const yearMatch = inner.match(/\b(1[5-9]\d{2}|20\d{2}|n\.d\.)\b/i);
+        if (!yearMatch) continue;
+        const year = /n\.d\./i.test(yearMatch[1]) ? "n.d." : yearMatch[1];
+        const names = citationSurnameList(inner.replace(/\b(1[5-9]\d{2}|20\d{2}|n\.d\.)\b/gi, "").replace(/\bet al\.?/gi, "").replace(/\bp{1,2}\.\s*\d+/gi, ""));
+        citations.push({ raw: m[0], names, year, index: m.index, passage, numeric: null });
+      }
+      bracketRe.lastIndex = 0;
+      while ((m = bracketRe.exec(passage))) {
+        citations.push({ raw: m[0], names: [], year: "", index: m.index, passage, numeric: m[1] });
+      }
+    });
+
+    const unverified = [];
+    citations.forEach((cite) => {
+      if (cite.numeric) {
+        const nums = (cite.numeric.match(/\d+/g) || []).map(Number);
+        const resolved = nums.map((n) => entries[n - 1]).filter(Boolean);
+        if (resolved.length === nums.length && nums.length) {
+          resolved.forEach((e) => { e.cited = true; });
+        } else {
+          cite.reason = `[${cite.numeric}] has no entry at that position`;
+          unverified.push(cite);
+        }
+        return;
+      }
+      // Match on surname first, then judge the year. A year mismatch is a
+      // different finding from a missing source, so they read differently.
+      const byName = entries.filter((e) =>
+        e.surnames.some((s) => cite.names.includes(s)) ||
+        (!cite.names.length && e.surnames.some((s) => cite.raw.toLowerCase().includes(s)))
+      );
+      const match = byName.find((e) => !e.year || !cite.year || e.year === cite.year || e.year === "n.d.") || byName[0];
+      if (match) {
+        match.cited = true;
+        if (match.year && cite.year && match.year !== cite.year && match.year !== "n.d.") {
+          cite.reason = `entry says ${match.year}, citation says ${cite.year}`;
+          unverified.push(cite);
+        }
+      } else {
+        cite.reason = "no entry in this note matches this citation";
+        unverified.push(cite);
+      }
+    });
+
+    const uncited = entries.filter((e) => !e.cited).map((e) => ({ index: e.index, authors: e.ref.authors, year: e.ref.year, title: e.ref.title }));
+
+    return {
+      entryCount: entries.length,
+      citationCount: citations.length,
+      citedCount: citations.length - unverified.length,
+      unverified,
+      uncited,
+      ok: unverified.length === 0 && uncited.length === 0
+    };
+  }
+
+  // Repair actions for the audit. Both write only to the reference list and
+  // then resync the References leaf, so the document and the list cannot drift
+  // apart. Nothing here guesses a title, author or DOI it was not given.
+  function addReferenceFromCitation(note, citation) {
+    if (!note || !citation) return { added: false, reason: "nothing to add" };
+    // Audit names are lower-cased for matching; the entry is filed under the
+    // author as written, so a second name is never folded into the first.
+    const names = (Array.isArray(citation.names) ? citation.names : []).filter(Boolean);
+    if (!names.length) return { added: false, reason: "the citation does not name an author this note can file" };
+    const surname = names[0];
+    const result = upsertReferenceAndSyncLeaf(note, {
+      title: "Untitled — needs details",
+      authors: surname ? surname.charAt(0).toUpperCase() + surname.slice(1) : "Unknown Authors",
+      year: citation.year || "n.d.",
+      source: "",
+      verified: false
+    }, note.referenceStyle);
+    return { ...result, reason: result.added ? "" : "that author and year is already in the list" };
+  }
+
+  function removeReference(note, ref) {
+    if (!note || !Array.isArray(note.references) || !ref) return { removed: false };
+    const key = normalizePaperKey(ref);
+    const before = note.references.length;
+    note.references = note.references.filter((r) => normalizePaperKey(r) !== key);
+    const removed = note.references.length < before;
+    if (removed) {
+      syncReferencesLeafHtml(note, note.referenceStyle);
+      const app = window._paperussCanopyApp;
+      if (app?.persist) app.persist();
+      else if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
+    }
+    return { removed };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference };
+
+
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
     const doi = normalizeDoi(ref.doi || "");
     const doiLink = doi ? ` <a href="https://doi.org/${esc(doi)}" target="_blank" rel="noopener noreferrer">https://doi.org/${esc(doi)}</a>` : (ref.url ? ` <a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${esc(ref.url)}</a>` : "");
@@ -2077,11 +2254,460 @@
   state.sessionToken=resolveProviderToken(state.settings,state.sessionTokens[state.settings.provider]);
   const BUILTIN_PROVIDER="builtin";
 
+  // Structured rewrite contract, shared by the humanize action. The previous
+  // version was a list of banned words; substituting synonyms satisfies it
+  // while changing nothing the reader perceives. These are moves a reader can
+  // check and a rule can verify, and the meter already measures every one.
+  // ── Local prose analysis (no model, no network) ─────────────────────────
+  // Everything here is arithmetic over the text already in the Leaf. It is the
+  // honest alternative to asking a model to guess whether writing is clear:
+  // sentence length distribution, passive constructions, nominalisations, hedges
+  // and repeated sentence openings are all measurable.
+  const PROSE = (function () {
+    const HEDGES = /\b(?:perhaps|possibly|maybe|arguably|somewhat|fairly|rather|quite|relatively|presumably|apparently|seemingly|it seems|it appears|may well|might well|could be argued|to some extent|in some sense|more or less|generally speaking|largely|tend to|tends to)\b/gi;
+    const NOMINALISATIONS = /\b\w{4,}(?:tion|sion|ment|ance|ence|ity|ness|isation|ization)\b/gi;
+    // Be + participle, with up to three adverbs between them: "was quickly
+    // approved", "has been carefully reviewed". Deliberately noun-agnostic.
+    const PASSIVE = /\b(?:is|are|was|were|be|been|being|am|get|got|gets)\s+(?:(?:not|never|also|then|still|already|carefully|quickly|widely|generally|often|usually|fully|partly|largely|heavily|clearly|frequently|rarely)\s+){0,3}(\w+(?:ed|en))\b/gi;
+    const WEAK_OPENERS = /^(?:it is|it was|there is|there are|there were|this is|this was|these are|those were|in order to|as a result|due to the fact|it should be noted|it can be seen)\b/i;
+
+    // Strip HTML without parsing: only tags and entities, so inline formatting
+    // never splits a word.
+    function plain(html) {
+      return String(html || "")
+        .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    // Sentence splitting that survives abbreviations and decimals, which is
+    // where a naive /[.!?]/ split mangles academic prose.
+    function sentences(text) {
+      const src = String(text || "").replace(/\s+/g, " ").trim();
+      if (!src) return [];
+      const out = [];
+      let buf = "";
+      for (let i = 0; i < src.length; i++) {
+        const ch = src[i];
+        buf += ch;
+        if (ch !== "." && ch !== "!" && ch !== "?") continue;
+        const rest = src.slice(i + 1);
+        const next = rest.match(/^\s+(\S)/);
+        if (!next) continue;
+        // Skip a full stop inside an abbreviation, an initial or a decimal.
+        if (/\b(?:e\.g|i\.e|et al|cf|vs|Fig|Eq|Dr|Mr|Mrs|Ms|Prof|St|No|Vol|pp|p)\.$/.test(buf.slice(-6))) continue;
+        if (/\b[A-Z]\.$/.test(buf)) continue;
+        if (/\d\.$/.test(buf) && /\d/.test(rest.trim()[0] || "")) continue;
+        // A new sentence may start with any letter: lowercase is legitimate
+        // (product names, code identifiers, quoted fragments).
+       out.push(buf.trim());
+        buf = "";
+      }
+      if (buf.trim()) out.push(buf.trim());
+      return out;
+    }
+
+    function words(text) {
+      return (String(text || "").match(/\S+/g) || []).length;
+    }
+
+    function syllables(word) {
+      const w = String(word || "").toLowerCase().replace(/[^a-z]/g, "");
+      if (!w) return 0;
+      if (w.length <= 3) return 1;
+      const trimmed = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "").replace(/^y/, "");
+      const groups = trimmed.match(/[aeiouy]{1,2}/g);
+      return Math.max(1, groups ? groups.length : 1);
+    }
+
+    // Flesch-Kincaid grade. Reported as a band, because a single decimal on a
+    // 300-word section implies a precision the formula does not have.
+    function readingGrade(text) {
+      const ws = String(text || "").match(/[A-Za-z][A-Za-z'-]*/g) || [];
+      const sents = sentences(text);
+      if (!ws.length || !sents.length) return null;
+      const syl = ws.reduce((sum, w) => sum + syllables(w), 0);
+      const grade = 0.39 * (ws.length / sents.length) + 11.8 * (syl / ws.length) - 15.59;
+      return Math.max(1, Math.round(grade * 10) / 10);
+    }
+
+    function median(nums) {
+      if (!nums.length) return 0;
+      const s = nums.slice().sort((a, b) => a - b);
+      const mid = Math.floor(s.length / 2);
+      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    }
+
+    function analyse(html) {
+      const text = plain(html);
+      const sents = sentences(text);
+      const allWords = text.match(/\S+/g) || [];
+      const lengths = sents.map(words).filter((n) => n > 0);
+      const passive = (text.match(PASSIVE) || []);
+      const hedges = (text.match(HEDGES) || []);
+      const nominal = (text.match(NOMINALISATIONS) || []);
+      const openers = new Map();
+      let weakOpeners = 0;
+      sents.forEach((s) => {
+        const head = (s.replace(/^[\s"'“(\[]+/, "").match(/^(\S+\s+\S+)/) || [""])[0].toLowerCase();
+        if (head) openers.set(head, (openers.get(head) || 0) + 1);
+        if (WEAK_OPENERS.test(s.trim())) weakOpeners++;
+      });
+      const repeatedOpeners = [...openers.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+      const longest = lengths.length ? Math.max(...lengths) : 0;
+      return {
+        words: allWords.length,
+        sentenceCount: lengths.length,
+        grade: readingGrade(text),
+        medianSentence: median(lengths),
+        longestSentence: longest,
+        // A "long" sentence is one a reader has to hold in working memory past
+        // roughly two lines; 24 words was the old threshold and it stays.
+        longSentences: lengths.filter((n) => n > 24).length,
+        veryShort: lengths.filter((n) => n < 6).length,
+        passiveCount: passive.length,
+        passiveExamples: [...new Set(passive.map((p) => p.trim()))].slice(0, 4),
+        hedgeCount: hedges.length,
+        nominalisations: nominal.length,
+        nominalExamples: [...new Set(nominal.map((n) => n.toLowerCase()))].slice(0, 6),
+        repeatedOpeners: repeatedOpeners.slice(0, 4),
+        weakOpeners,
+        sentences: sents
+      };
+    }
+
+    // Plain-language read of the numbers. No verdict on authorship, because
+    // shape is not authorship.
+    function notes(res) {
+      const out = [];
+      if (!res.words) return [{ tone: "muted", text: "Nothing to read yet." }];
+      if (res.sentenceCount >= 3) {
+        if (res.grade !== null && res.grade > 16) out.push({ tone: "warn", text: `Reading grade ${res.grade} — long sentences and long words. Consider splitting the densest ones.` });
+        else if (res.grade !== null) out.push({ tone: "ok", text: `Reading grade ${res.grade} — within range for academic prose.` });
+      }
+      if (res.longSentences) out.push({ tone: "warn", text: `${res.longSentences} sentence${res.longSentences === 1 ? "" : "s"} over 24 words (longest ${res.longestSentence}).` });
+      if (res.passiveCount) out.push({ tone: "warn", text: `${res.passiveCount} passive construction${res.passiveCount === 1 ? "" : "s"}${res.passiveExamples.length ? `, e.g. “${res.passiveExamples[0]}”` : ""}.` });
+      if (res.nominalisations) out.push({ tone: "muted", text: `${res.nominalisations} nominalisation${res.nominalisations === 1 ? "" : "s"}${res.nominalExamples.length ? ` (${res.nominalExamples.slice(0, 3).join(", ")})` : ""} — a verb often reads better.` });
+      if (res.hedgeCount) out.push({ tone: "muted", text: `${res.hedgeCount} hedge${res.hedgeCount === 1 ? "" : "s"} — fine in moderation; check they are deliberate.` });
+      if (res.weakOpeners) out.push({ tone: "muted", text: `${res.weakOpeners} sentence${res.weakOpeners === 1 ? " opens" : "s open"} with a filler phrase.` });
+      if (res.repeatedOpeners.length) out.push({ tone: "muted", text: `${res.repeatedOpeners.length} sentence opening${res.repeatedOpeners.length === 1 ? "" : "s"} repeat${res.repeatedOpeners.length === 1 ? "s" : ""} (${res.repeatedOpeners.map(([k, n]) => `“${k}” ×${n}`).join(", ")}).` });
+      if (!out.length) out.push({ tone: "ok", text: "No structural issues found at this length." });
+      return out;
+    }
+
+    // Bound through a method so the module can be exercised in a bare vm
+    // context (the provider tests do exactly that) and still expose itself
+    // in a browser.
+    function install() {
+      const host = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : null);
+      if (host) host._paperussProse = PROSE;
+      return PROSE;
+    }
+
+    return { plain, sentences, words, syllables, readingGrade, analyse, notes, install, PASSIVE, HEDGES, NOMINALISATIONS };
+  })();
+  // window is absent when this source is exercised outside a browser.
+  PROSE.install();
+
+  /* ── Style consistency (local, no model) ─────────────────────────────────
+     Long manuscripts drift: one chapter says "organisation", another says
+     "organization"; a key term is capitalised in one place and not another;
+     a result shifts from past to present tense. All of that is text matching,
+     so it is measured here instead of being guessed.
+     ────────────────────────────────────────────────────────────────────── */
+  const STYLE = (function () {
+    // Orthographic pairs that must not both appear: British/American spellings
+    // and the few variants that survive spell-checkers side by side.
+    const VARIANTS = [
+      ["colour", "color"], ["behaviour", "behavior"], ["favour", "favor"], ["honour", "honor"],
+      ["organisation", "organization"], ["analyse", "analyze"], ["licence", "license"],
+      ["centre", "center"], ["programme", "program"], ["labour", "labor"], ["modelling", "modeling"],
+      ["towards", "toward"], ["whilst", "while"], ["amongst", "among"], ["utilise", "utilize"],
+      ["defence", "defense"], ["enrolment", "enrollment"], ["judgement", "judgment"],
+      ["practise", "practice"], ["acknowledgement", "acknowledgment"]
+    ];
+    // Do not flag a variant inside its own plural or derived form twice.
+    function counts(text, word) {
+      // The base word matches as written; a suffix is only allowed when the
+      // base does not already end in s or d, so "analyse" is not "analyses".
+      const tail = /[sd]$/.test(word) ? "" : "(?:s|d|ing|ed)?";
+      const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // No template literal here: this file carries escaped backslashes, so the
+      // word boundary has to be built as a plain string.
+      const re = new RegExp("\\b" + esc + tail + "\\b", "gi");
+      return (text.match(re) || []).length;
+    }
+
+    function spelling(text) {
+      const out = [];
+      VARIANTS.forEach(([a, b]) => {
+        const na = counts(text, a);
+        const nb = counts(text, b);
+        if (na && nb) out.push({ kind: "spelling", a, b, na, nb, text: `“${a}” ×${na} and “${b}” ×${nb} both appear` });
+      });
+      return out;
+    }
+
+    // Term drift: the same word capitalised and not. Only words that appear
+    // often enough to be a term, and long enough not to be a sentence start.
+    function capitalisation(text) {
+      // Count both forms of every sufficiently long word, then report words
+      // that appear both capitalised and lower case. Sentence-initial
+      // capitalisation is excluded so ordinary prose is not flagged.
+      const midSentenceCaps = new Map();
+      const lowerCounts = new Map();
+      (text.match(/\b[a-z]{5,}\b/g) || []).forEach((w) => lowerCounts.set(w, (lowerCounts.get(w) || 0) + 1));
+      // A capitalised word is mid-sentence unless it follows a full stop.
+      const re = /\b([A-Z][a-z]{4,})\b/g;
+      let m;
+      while ((m = re.exec(text))) {
+        // Skip a capital that opens a sentence: look at what precedes it.
+        const before = text.slice(Math.max(0, m.index - 3), m.index);
+        if (!before || /(?:^|[.!?:]\s|\n)\s*$/.test(before)) continue;
+        const w = m[1];
+        midSentenceCaps.set(w, (midSentenceCaps.get(w) || 0) + 1);
+      }
+      const out = [];
+      midSentenceCaps.forEach((n, word) => {
+        const lc = word.toLowerCase();
+        const ln = lowerCounts.get(lc) || 0;
+        if (ln && n) out.push({ kind: "capitalisation", word, n: n + ln, text: `\u201c${word}\u201d \u00d7${n} and \u201c${lc}\u201d \u00d7${ln} both appear` });
+      });
+      return out.slice(0, 8);
+    }
+
+    // Tense drift: the proportion of past-tense to present-tense reporting
+    // verbs in a row, section by section. A sudden flip is worth a look.
+    const PAST = /\b(was|were|had|did|found|showed|reported|observed|measured|obtained|indicated|suggested|remained|increased|decreased|resulted)\b/gi;
+    const PRESENT = /\b(is|are|has|have|shows|reports|observes|measures|obtains|indicates|suggests|remains|increases|decreases|results)\b/gi;
+
+    function tense(html) {
+      const blocks = String(html || "").split(/<\/p>|<\/li>/i).map((b2) => b2.replace(/<[^>]+>/g, " ").trim()).filter((t) => t.split(/\s+/).length > 12);
+      const series = blocks.map((t) => {
+        const p = (t.match(PAST) || []).length;
+        const pr = (t.match(PRESENT) || []).length;
+        return { p, pr, mixed: p > 0 && pr > 0 && Math.min(p, pr) / Math.max(p, pr) >= 0.5 };
+      }).filter((s) => s.p + s.pr > 0);
+      const mixedBlocks = series.filter((s) => s.mixed).length;
+      return { blocks: series.length, mixedBlocks };
+    }
+
+    function analyse(html) {
+      const text = String(PROSE.plain(html));
+      const findings = [...spelling(text), ...capitalisation(text)];
+      const tenseRes = tense(html);
+      if (tenseRes.mixedBlocks >= 2 && tenseRes.mixedBlocks >= tenseRes.blocks * 0.3) {
+        findings.push({ kind: "tense", n: tenseRes.mixedBlocks, text: `${tenseRes.mixedBlocks} of ${tenseRes.blocks} paragraphs mix past and present tense about equally` });
+      }
+      return { findings, ok: findings.length === 0 };
+    }
+
+    return { analyse, spelling, capitalisation, tense, VARIANTS, install() { const host = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : null); if (host) host._paperussStyle = STYLE; return STYLE; } };
+  })();
+  STYLE.install();
+
+  function humanizeContract(opts = {}) {
+    const tone = String(opts.tone || "").trim();
+    const length = String(opts.length || "").trim();
+    let text = "Rewrite the provided text so it reads like a person wrote it, not a model. Work on structure, not synonyms.";
+    text += " Length and rhythm: vary sentence length so the standard deviation stays above 6 words; put at least one sentence under 8 words and one over 20. Never let three consecutive sentences be within 2 words of each other in length.";
+    text += " Openings: never begin with a label-and-colon (\"Topic: ...\"), \"It is important to note\", \"In today's ...\", or a restatement of the prompt.";
+    text += " Lists and punctuation: break any three-item list into a sentence that names the real items; use at most one em dash per 150 words; do not let a sentence carry more than two clauses.";
+    text += " Diction: prefer concrete nouns and active verbs; cut abstract framing (\"comprehensive\", \"robust\", \"holistic\", \"seamless\", \"pivotal\", \"leverage\").";
+    // The old prompt banned "furthermore", "moreover", "additionally" outright.
+    // Those are ordinary formal connectives, and forbidding them produced text
+    // that no longer matched the register the user asked for.
+    text += " Ordinary formality is fine: use \"furthermore\", \"moreover\" or \"additionally\" sparingly (at most one per 200 words) and never as a paragraph opener to smooth a transition.";
+    text += " Preserve: every fact, number, date, name, quotation and citation, in the same order, with the same meaning. Do not add claims, hedging or examples that were not there. Keep the paragraph structure and any links.";
+    if (tone) {
+      const toneText = ({
+        academic: "Use a formal, objective, third-person scholarly register. No contractions. Keep hedging where the evidence is uncertain.",
+        professional: "Use a crisp, polished, executive register. Direct sentences, minimal ceremony, no filler.",
+        casual: "Use a warm, conversational register. Contractions and first person are welcome where the original allowed them.",
+        confident: "Use a clear, confident, direct register. Remove hedging that the original did not need.",
+        friendly: "Use an approachable, empathetic register without becoming informal or gushing."
+      })[tone] || `Use a ${tone} register.`;
+      text += " Register: " + toneText + " The register instruction wins over the rhythm instruction where they conflict.";
+    }
+    if (length === "shorter") text += " Length: keep the meaning but cut the word count by roughly a third.";
+    else if (length === "longer") text += " Length: expand where it clarifies, by roughly a third, without inventing facts.";
+    else if (length === "same") text += " Length: match the original word count within about ten percent.";
+    text += " Output only the rewritten text, with no preamble, notes, explanation or quotation marks.";
+    return text;
+  }
+
+  // Facts that a rewrite must not lose: numbers, years, percentages, currency,
+  // dates, DOIs and quoted strings. Compared as multisets, because reordering a
+  // paragraph legitimately reorders them.
+  function humanizeFactTokens(text) {
+    const str = String(text || "");
+    const out = [];
+    const add = (value) => { const v = String(value).trim(); if (v) out.push(v.toLowerCase()); };
+    const trim = (v) => String(v || "").replace(/[.,;:)\]]+$/, "");
+    for (const m of str.matchAll(/[\u201c"]([^"\u201d"]{3,120})[\u201d"]/g)) add(trim(m[1]));
+    // DOIs and links first, so "10.1000/xyz" is not also read as the number 10.1000.
+    for (const m of str.matchAll(/\bdoi:\s*\S+|\b10\.\d{4,9}\/\S+/gi)) add(trim(m[0]));
+    for (const m of str.matchAll(/\bhttps?:\/\/[^\s)]+/g)) add(trim(m[0]));
+    const withoutLinks = str.replace(/\bdoi:\s*\S+|\b10\.\d{4,9}\/\S+|\bhttps?:\/\/[^\s)]+/gi, " ");
+    for (const m of withoutLinks.matchAll(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?%?|\b\d+(?:\.\d+)?%?/g)) add(m[0]);
+    return out;
+  }
+
+  // Everything the meter knows about a single piece of text, phrased for a
+  // person: still-flagged signals, lost facts, and what to do about it.
+  function humanizeVerify(originalText, newText, opts = {}) {
+    const before = String(originalText || "");
+    const after = String(newText || "");
+    // analyze() and countWords() live inside the meter module; use the public seam.
+    const meter = typeof window !== "undefined" ? window._paperussAiMeter : undefined;
+    const res = meter?.analyze?.("<p>" + after.replace(/<\/?[a-z][^>]*>/gi, "") + "</p>")
+      || { combinedPct: 0, evidence: [] };
+    const words = (s) => (String(s || "").trim().match(/\S+/g) || []).length;
+    const beforeTokens = humanizeFactTokens(before);
+    const afterTokens = humanizeFactTokens(after);
+    const pool = new Map();
+    afterTokens.forEach((t) => pool.set(t, (pool.get(t) || 0) + 1));
+    const lost = [];
+    for (const token of beforeTokens) {
+      const n = pool.get(token) || 0;
+      if (n > 0) pool.set(token, n - 1);
+      else if (!lost.includes(token)) lost.push(token);
+    }
+    const beforeWords = words(before);
+    const afterWords = words(after);
+    const ratio = beforeWords ? afterWords / beforeWords : 1;
+    const reasons = [];
+    if (res.combinedPct >= 20) {
+      const strong = (res.evidence || []).filter((e) => e.tone === "strong").length;
+      reasons.push(strong
+        ? `${strong} cliché phrase${strong === 1 ? "" : "s"} survived`
+        : `still scores ${res.combinedPct}% AI-style`);
+    }
+    if (lost.length) reasons.push(`lost ${lost.length} fact${lost.length === 1 ? "" : "s"} (${lost.slice(0, 3).join(", ")}${lost.length > 3 ? "…" : ""})`);
+    if (opts.length === "same" && (ratio < 0.75 || ratio > 1.25)) reasons.push(`length moved from ${beforeWords} to ${afterWords} words`);
+    if (!afterWords) reasons.push("came back empty");
+    return {
+      ok: reasons.length === 0,
+      reasons,
+      afterPct: res.combinedPct,
+      lost,
+      beforeWords,
+      afterWords
+    };
+  }
+
+  // Where may an in-place rewrite land? Text blocks take an inline span; cells,
+  // captions and headings take block content; code and pre must be refused
+  // outright. The old humanize path used closest("p, li, blockquote"), so a
+  // heading flagged by the meter resolved to the <h2> itself and a rewritten
+  // <span> was inserted inside it. Same for <td> and <pre>.
+  // F: the selected text leaves the machine for whichever provider is configured.
+  // Saying so once, in the same place the action starts, is the difference
+  // between a feature and a surprise. Demo/offline mode also no longer fails
+  // silently: it says why nothing will happen.
+  function humanizeDestinationLabel() {
+    try {
+      const provider = aiWindow()._paperussAI?.state?.provider;
+      if (!provider) return "";
+      if (typeof PROVIDER_PRESETS !== "undefined" && PROVIDER_PRESETS[provider]?.label) return PROVIDER_PRESETS[provider].label;
+      return String(provider);
+    } catch (_) {
+      return "";
+    }
+  }
+  function announceHumanizeDestination() {
+    if (!window._paperussAiDisclosedHumanize) window._paperussAiDisclosedHumanize = {};
+    const label = humanizeDestinationLabel();
+    if (!label) {
+      if (typeof notify === "function") notify("No AI provider is configured, so the rewrite cannot run. Open AI Settings to choose one.", true);
+      return false;
+    }
+    if (window._paperussAiDisclosedHumanize[label]) return true;
+    window._paperussAiDisclosedHumanize[label] = true;
+    if (typeof notify === "function") notify(`Sending the selected text to ${label} to rewrite it.`);
+    return true;
+  }
+
+  const HUMANIZE_INLINE_TAGS = new Set(["p", "li", "blockquote", "figcaption"]);
+  const HUMANIZE_BLOCK_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "dd", "dt"]);
+  const HUMANIZE_REFUSED_TAGS = new Set(["pre", "code", "kbd", "samp", "script", "style"]);
+  function humanizeTargetMode(el) {
+    if (!el || !el.tagName) return { ok: false, reason: "No passage to rewrite." };
+    const tag = String(el.tagName).toLowerCase();
+    if (HUMANIZE_REFUSED_TAGS.has(tag) || el.closest?.("pre, code, kbd, samp")) {
+      return { ok: false, reason: "Code is left alone: rewriting it would break it." };
+    }
+    if (HUMANIZE_INLINE_TAGS.has(tag)) return { ok: true, mode: "inline" };
+    if (HUMANIZE_BLOCK_TAGS.has(tag)) return { ok: true, mode: "block", tag };
+    return { ok: true, mode: "inline" };
+  }
+  // Walk the passages the meter flagged, one at a time. Each step selects the
+  // next block, clears the queue head, and lets the normal humanize path run; the
+  // approval bar's Keep/Try again/Revert stays in control of each one.
+  // window is absent when the source is exercised outside a browser (the provider
+  // tests run this slice in a bare vm context), so every seam is optional.
+  const aiWindow = () => (typeof window !== "undefined" ? window : (globalThis.window = globalThis.window || {}));
+  aiWindow()._paperussHumanizeNextInQueue = function () {
+    const w = aiWindow();
+    const queue = Array.isArray(w._paperussHumanizeQueue) ? w._paperussHumanizeQueue : [];
+    if (!queue.length) {
+      notify("Every flagged passage has been handled.");
+      return false;
+    }
+    const snippet = String(queue.shift()).replace(/\s+/g, " ").trim().slice(0, 60).toLowerCase();
+    const roots = document.querySelectorAll("#noteBody, #pagesContainer .page-content-slot");
+    let block = null;
+    roots.forEach((root) => {
+      if (block) return;
+      const candidates = root.querySelectorAll("p, li, blockquote, figcaption, h1, h2, h3, h4, h5, h6, td, th, pre, code");
+      for (const el of candidates) {
+        if (block) break;
+        if ((el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase().startsWith(snippet)) block = el;
+      }
+    });
+    if (!block) {
+      if (queue.length) return w._paperussHumanizeNextInQueue();
+      notify("Those passages changed while the meter was open.", true);
+      return false;
+    }
+    const where = humanizeTargetMode(block);
+    if (!where.ok) {
+      notify(where.reason, true);
+      return queue.length ? w._paperussHumanizeNextInQueue() : false;
+    }
+    try { block.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    if (w._paperussAI && typeof w._paperussAI.action === "function") {
+      w._paperussAI.action("humanize", "", {
+        inlineOnly: true,
+        selectionRange: range,
+        originalText: (block.textContent || "").trim(),
+        targetRoot: block.closest("#noteBody, .page-content-slot") || block,
+        tone: window._paperussHumanizeTone || "",
+        length: window._paperussHumanizeLength || ""
+      });
+      return true;
+    }
+    return false;
+  };
+
+  function humanizeTargetFor(node) {
+    if (!node) return null;
+    return node.closest?.("p, li, blockquote, figcaption, h1, h2, h3, h4, h5, h6, td, th, dd, dt, pre, code") || node;
+  }
   const ACTIONS={
     research:{label:"Deep Research Brief",icon:"book-open-check",mode:"text",prompt:"Perform a comprehensive, rigorous research brief on the provided topic or document. Structure your report into clear sections:\n1. Executive Summary & Core Findings\n2. Context & Problem Landscape\n3. Key Arguments & Evidence Analysis\n4. Comparative Tradeoffs & Alternatives\n5. Methodologies & Implementation Roadmap\n6. Actionable Recommendations & Key Takeaways\nFormat with clean markdown headings, bold highlights, and structured bullet lists."},
     rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
     academic_tone:{label:"Academic Tone",icon:"graduation-cap",mode:"text",prompt:"Rewrite the provided content in a formal, objective, peer-reviewed scholarly tone. Eliminate contractions, slang, colloquialisms, and casual second-person/first-person phrasing (unless inside a direct quote); replace vague qualifiers with precise academic verbs and clear logical transitions; preserve all original facts, figures, proper nouns, citations, and structural formatting (headings, lists, paragraphs) without adding commentary or unsupported claims. Return only the revised content."},
-    humanize:{label:"Humanize",icon:"user-check",mode:"text",prompt:"Rewrite the provided text so it reads like authentic, thoughtful human writing rather than AI output. Use natural burstiness (mix crisp 5-9 word sentences with fuller explanatory ones), active voice, and concrete everyday verbs. Strictly eliminate AI clichés and filler (never use 'furthermore', 'moreover', 'additionally', 'consequently', 'in conclusion', 'delve', 'tapestry', 'pivotal', 'underscores', 'leverage', 'streamline', 'multifaceted', 'nuanced', 'comprehensive', 'holistic', 'robust', 'landscape', 'paradigm', or 'it is important to note'), avoid excessive em-dashes and repetitive three-item lists, and preserve every original fact, number, citation, and structural format without adding preamble. Return only the revised content."},
+    humanize:{label:"Humanize",icon:"user-check",mode:"text",prompt:humanizeContract()},
     shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
     expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
     summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
@@ -2767,13 +3393,35 @@
       "- EXECUTABLE CARDS: Every event gets a standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: on its own line. Never place cards inside table cells.\n" +
       "Always format responses with clean, structured markdown and clickable action cards.";
 
+    // The persona cards in Settings used to save a value nothing ever read, so
+    // picking "Executive" changed the toast and nothing else. Resolve it here so
+    // the choice reaches every request, and fall back cleanly when it is unset.
+    const persona = (() => {
+      try {
+        return String(typeof appSettings !== "undefined" && appSettings?.ai?.persona
+          || (typeof localStorage !== "undefined" ? localStorage.getItem("paperuss_ai_persona") : "")
+          || "").trim().toLowerCase();
+      } catch (_) { return ""; }
+    })();
+    const PERSONA_LINES = {
+      architect: "You are in Studio Architect mode: build structured Leaves, CalcuLeaf tables and project breakdowns, and break work into parts the person can start today.",
+      editorial: "You are in Editorial Stylist mode: attend to rhythm, cadence and word choice, and prefer prose that sounds written by a person over prose that sounds assembled.",
+      technical: "You are in Technical Analyst mode: define terms on first use, state assumptions, show the reasoning step by step, and prefer precision over fluency.",
+      executive: "You are in Executive Brief mode: lead with the decision or headline, keep sentences short, cut ceremony, and put numbers where numbers belong."
+    };
+    if (PERSONA_LINES[persona]) s += "\n" + PERSONA_LINES[persona];
+
     if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     if (mode === "deck_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     if (mode === "chart_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     return s;
   }
-  function requestPrompt(actionId,custom=""){
-    const a=ACTIONS[actionId];return a?`${a.prompt}${custom?`\n\nAdditional instruction from the user: ${custom}`:""}`:String(custom||"").trim();
+  function requestPrompt(actionId,custom="",options={}){
+    const a=ACTIONS[actionId];
+    // Humanize composes its instruction from a contract; tone and length are
+    // modifiers on that contract rather than separate actions that discard it.
+    const base=(actionId==="humanize"&&typeof humanizeContract==="function")?humanizeContract({tone:options.tone,length:options.length}):(a?a.prompt:"");
+    return a?`${base}${custom?`\n\nAdditional instruction from the user: ${custom}`:""}`:String(custom||"").trim();
   }
   function responseMode(actionId){return ACTIONS[actionId]?.mode||"text"}
   function stripFence(text){const t=String(text||"").trim();const m=t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);return(m?m[1]:t).trim()}
@@ -3012,9 +3660,11 @@
     if(actionId==="foliage_deck")return JSON.stringify({deckTitle:"PapeRuss AI Demo Deck",slides:[{title:"Demo composition",body:["Connect a Bridge or local model endpoint","ButterflAI will compose real slides from your context"],notes:"This is a wiring preview; no AI model was called.",layout:"title-content"}]});
     if(actionId==="foliage_slide")return JSON.stringify({title:"Demo next slide",body:["Context captured successfully","Preview-before-apply is working"],notes:"No AI model was called in Demo mode.",layout:"title-content"});
     if(actionId==="fly_type")return JSON.stringify({kind:"column",reason:"Demo mode uses Column as a safe comparison default."});
-    if(actionId==="foliage_notes")return`Speaker notes demo:\n\n${source||"The current slide context was captured successfully."}\n\nConnect an AI provider for generated speaking guidance.`;
-    if(actionId==="bullets")return(source||"Context captured successfully").split(/[.!?]\s+/).filter(Boolean).slice(0,6).map(x=>`• ${x.trim()}`).join("\n");
-    if(actionId==="shorten"||actionId==="foliage_short")return(source.split(/\s+/).slice(0,Math.max(8,Math.ceil(source.split(/\s+/).length*.55))).join(" ")||"Context captured successfully")+"…";
+    if(actionId==="foliage_notes")return`Demo mode - no AI model was called. Your slide text is echoed below, not drafted into speaker notes.\n\n${source||"The current slide context was captured successfully."}\n\nConnect an AI provider for generated speaking guidance.`;
+    // These three used to look like AI output. They are plain text operations,
+    // so they say so rather than passing a shape off as a result.
+    if(actionId==="bullets")return`Offline split - no AI model was called.\n\nEach sentence is now its own bullet. Rewrite the wording yourself, or connect a provider for real summarising.\n\n`+(source||"Context captured successfully").split(/[.!?]\s+/).filter(Boolean).slice(0,6).map(x=>`\u2022 ${x.trim()}`).join("\n");
+    if(actionId==="shorten"||actionId==="foliage_short")return`Offline trim - no AI model was called. This is the first 55% of the words, cut where it lands, not a rewrite.\n\n`+(source.split(/\s+/).slice(0,Math.max(8,Math.ceil(source.split(/\s+/).length*.55))).join(" ")||"Context captured successfully")+"…";
     return`Demo mode — no AI model was called.\n\nContext received: ${source.slice(0,700)||contextLabel()}\n\nConnect PapeRuss AI in Settings to generate a real response.`;
   }
   function getBrowserPromptApi(){
@@ -4184,6 +4834,28 @@
       '<button type="button" class="approval-accept-btn" title="Accept & keep in note">✓ Keep</button>' +
       '<button type="button" class="approval-retry-btn" title="Regenerate inline edit">↻ Try again</button>' +
       '<button type="button" class="approval-revert-btn" title="Restore original text & formatting">↩ Revert</button>';
+    // Verification. The contract asks for structural changes; this checks that
+    // they actually happened, that no fact went missing, and that the result no
+    // longer trips the meter. Before this the rewrite was asserted, never seen.
+    if (actionId === "humanize" && typeof humanizeVerify === "function") {
+      try {
+        const verdict = humanizeVerify(originalText, cleanText, { length: window._paperussHumanizeLength || "" });
+        approvalBar.setAttribute("data-humanize-ok", verdict.ok ? "1" : "0");
+        const label = approvalBar.querySelector(".approval-label span");
+        if (label) {
+          label.textContent = verdict.ok
+            ? `Replaced inline \u00b7 ${verdict.afterPct}% AI-style`
+            : `Replaced inline \u00b7 needs another pass: ${verdict.reasons.join("; ")}`;
+        }
+        if (!verdict.ok) {
+          approvalBar.classList.add("needs-work");
+          const retryBtn = approvalBar.querySelector(".approval-retry-btn");
+          if (retryBtn) retryBtn.textContent = "\u21bb Try again";
+        }
+      } catch (err) {
+        console.warn("ButterflAI humanize verification failed:", err);
+      }
+    }
     document.body.appendChild(approvalBar);
     positionFloatingPill(approvalBar, pillRect);
 
@@ -4321,7 +4993,9 @@
         selectionRange: retryRange,
         originalText: originalText,
         originalHtml: savedOrigHtml,
-        targetRoot: activeRoot
+        targetRoot: activeRoot,
+        tone: window._paperussHumanizeTone || "",
+        length: window._paperussHumanizeLength || ""
       });
     };
 
@@ -4387,7 +5061,7 @@
       return requestAIImageGeneration(promptText, options);
     }
     const mode = responseMode(actionId);
-    let prompt = requestPrompt(actionId, customPrompt);
+    let prompt = requestPrompt(actionId, customPrompt, options);
     if (!prompt) return;
 
     if (isInline) {
@@ -5609,12 +6283,53 @@
       if (!txt || txt.length < 8) return;
 
       // 1. Live Spell & Grammar Radar
-      const typoMatches = txt.match(/\b(the the|and and|is is|in in|teh|recieve|seperate|untill|wierd|occured|definately|tommorrow|accommodate|alot)\b/i) || txt.match(/\b(i)\s+[a-z]+/);
-      if (typoMatches) {
-        this.nudge("Spotted a spelling/grammar slip 🪄", "Fix with AI", () => {
-          openDrawer();
-          void runAction("rewrite");
-        });
+      // A spelling slip gets a spelling fix. The old handler opened the drawer
+      // and ran the full Rewrite action, which rewrites whole sentences to
+      // correct "recieve". Correct the known slip in place instead, touching
+      // only the text nodes so formatting and cards survive.
+      const TYPO_FIXES = {
+        "the the": "the", "and and": "and", "is is": "is", "in in": "in",
+        "teh": "the", "recieve": "receive", "seperate": "separate",
+        "untill": "until", "wierd": "weird", "occured": "occurred",
+        "definately": "definitely", "tommorrow": "tomorrow",
+        "alot": "a lot",
+        "i": "I"
+      };
+      const typoPattern = new RegExp(`\\b(${Object.keys(TYPO_FIXES).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi");
+      // A standalone "i" only counts when it is a lower-case pronoun: "i.e." and
+      // "i" inside a citation abbreviation must survive untouched.
+      const isStandalonePronoun = (text, index, length) => text[index] === "i" && text[index + length] !== ".";
+      const typoHits = [...txt.matchAll(typoPattern)]
+        .filter((m) => (m[0].toLowerCase() === "i" ? isStandalonePronoun(txt, m.index, 1) : true))
+        .map((m) => m[0]);
+      if (typoHits.length) {
+        const fixTypos = () => {
+          const root = document.getElementById("noteBody") || editor;
+          if (!root) return;
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+          const nodes = [];
+          let node;
+          while ((node = walker.nextNode())) {
+            if (node.parentElement && /^(SCRIPT|STYLE)$/.test(node.parentElement.tagName)) continue;
+            if (typoPattern.test(node.nodeValue)) nodes.push(node);
+            typoPattern.lastIndex = 0;
+          }
+          nodes.forEach((textNode) => {
+            textNode.nodeValue = textNode.nodeValue.replace(typoPattern, (match, _key, offset, whole) => {
+              const key = match.toLowerCase();
+              const fixed = TYPO_FIXES[key];
+              if (!fixed) return match;
+              if (key === "i" && !isStandalonePronoun(whole, offset, match.length)) return match;
+              // A pronoun "i" mid-sentence becomes "I"; keep capitalisation.
+              if (/^[A-Z]/.test(match)) return fixed.charAt(0).toUpperCase() + fixed.slice(1);
+              return fixed;
+            });
+          });
+          root.dispatchEvent(new Event("input", { bubbles: true }));
+          notify(`Corrected ${typoHits.length} spelling slip${typoHits.length === 1 ? "" : "s"} in place.`);
+        };
+        const preview = typoHits.slice(0, 3).map((h) => h.toLowerCase()).join(", ");
+        this.nudge(`Spotted a spelling slip: ${preview}${typoHits.length > 3 ? "…" : ""}`, "Fix spelling", fixTypos);
         return;
       }
 
@@ -12429,87 +13144,287 @@
 
   // === Paperuss AI Generated Meter Engine (Provenance + Per-Block Heuristic) ===
   window._paperussAiMeter = (function() {
-    const AI_PHRASES = [
-      "delve into", "it is important to note", "in conclusion", "furthermore",
-      "moreover", "additionally", "consequently", "in summary", "comprehensive",
-      "crucial role", "pivotal", "tapestry", "testament to", "underscores",
-      "leverage", "streamline", "seamless", "foster", "multifaceted", "nuanced",
-      "notably", "essentially", "in today's", "landscape", "paradigm", "robust",
-      "meticulous", "holistic", "elevate", "intricate", "paramount", "endeavor"
+    // Two tiers. Multi-word, distinctive constructions are strong evidence on
+    // their own; single common words ("furthermore", "robust", "landscape") are
+    // ordinary in formal human writing and only count as weak corroboration.
+    // The previous flat list treated both identically, which is why a human
+    // essay containing "Furthermore" once scored 75% AI.
+    const AI_PHRASES_STRONG = [
+      "it is important to note", "delve into", "delve", "testament to", "rich tapestry",
+      "tapestry", "crucial role", "pivotal role", "underscores", "underscore",
+      "multifaceted", "holistic", "nuanced", "paradigm", "meticulous", "endeavor",
+      "in today's fast-paced", "in today's", "in the realm of", "when it comes to",
+      "plays a vital role", "serves as a"
     ];
+    const AI_PHRASES_WEAK = [
+      "furthermore", "moreover", "additionally", "consequently", "in conclusion",
+      "in summary", "comprehensive", "leverage", "streamline", "seamless", "foster",
+      "notably", "essentially", "landscape", "robust", "elevate", "intricate", "paramount"
+    ];
+    const AI_PHRASES = AI_PHRASES_STRONG.concat(AI_PHRASES_WEAK);
     function countWords(str) {
       const m = String(str || "").trim().match(/\S+/g);
       return m ? m.length : 0;
     }
-    function scoreBlockText(text) {
-      const words = countWords(text);
-      if (words < 8) return 0;
-      const lower = text.toLowerCase();
-      let hits = 0;
-      for (let i = 0; i < AI_PHRASES.length; i++) {
-        if (lower.includes(AI_PHRASES[i])) hits++;
-      }
-      const hasEmDash = (text.match(/—/g) || []).length >= 1;
-      const hasColonLead = /^[A-Z][^:.]{2,32}:\s/.test(text.trim());
-      const sents = text.split(/[.!?]+/).map((s) => countWords(s)).filter((n) => n > 2);
-      let uniformity = 0;
-      if (sents.length >= 2) {
-        const avg = sents.reduce((a, b) => a + b, 0) / sents.length;
-        const variance = sents.reduce((a, b) => a + Math.pow(b - avg, 2), 0) / sents.length;
-        const std = Math.sqrt(variance);
-        if (std < 4.5) uniformity = 0.25;
-        else if (std < 7) uniformity = 0.12;
-      }
-      const raw = hits * 0.22 + (hasEmDash ? 0.14 : 0) + (hasColonLead ? 0.16 : 0) + uniformity;
-      return Math.min(0.85, raw);
+    // Blocks worth scoring. The original list covered only paragraphs, list
+    // items and quotes, so a generated heading, table cell or caption scored
+    // nothing at all. Neutral containers (div/section) are excluded on purpose:
+    // they usually wrap other blocks, and scoring both would double-count.
+    const AI_BLOCK_SELECTOR = "p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, figcaption, pre";
+    // Headings are short by design, so the 8-word floor that guards prose would
+    // silently skip every one of them.
+    const AI_SHORT_BLOCK_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6", "TH", "FIGCAPTION"]);
+    const AI_MIN_WORDS = 8;
+    const AI_MIN_WORDS_SHORT = 4;
+    // Coverage is already bounded by the sentences that carry evidence, so no
+    // extra share gate is needed: one AI sentence inside a human paragraph
+    // scores the fraction of words it actually occupies.
+
+    function countOccurrences(haystack, needle) {
+      let n = 0;
+      let i = haystack.indexOf(needle);
+      while (i !== -1) { n++; i = haystack.indexOf(needle, i + needle.length); }
+      return n;
     }
+
+    // Split a block into sentences, keeping each one's word count so coverage can
+    // be attributed to the sentences that actually carry evidence rather than to
+    // the whole block.
+    function splitSentences(text) {
+      const parts = String(text || "").split(/(?<=[.!?])\s+(?=[A-Z"'(])/);
+      return parts.map((s) => ({ text: s, words: countWords(s) })).filter((s) => s.words > 0);
+    }
+
+    // Score a block from evidence it can point at, and say whether that evidence
+    // is enough to attribute its words.
+    //   strong — a multi-word cliché ("it is important to note", "delve into").
+    //            Conclusive on the sentence that contains it.
+    //   weak   — a single common word ("furthermore", "robust"), an em dash, or a
+    //            colon lead. Ordinary in human writing; needs company.
+    // Coverage is the sum of the words of sentences that carry evidence, so one
+    // machine-flavoured sentence inside a human paragraph cannot claim the
+    // paragraph. That was the original bug: a 228-word paragraph reported 93%
+    // because a single cliché scored the entire block.
+    function attributeBlockText(text, tagName) {
+      const str = String(text || "");
+      const words = countWords(str);
+      const minWords = AI_SHORT_BLOCK_TAGS.has(tagName) ? AI_MIN_WORDS_SHORT : AI_MIN_WORDS;
+      const none = { covered: 0, spanWords: words, evidence: [], level: "none", std: null };
+      if (words < minWords) return none;
+      const lower = str.toLowerCase();
+
+      // Longest-match phrase detection, done once over the whole block so a
+      // phrase is never counted twice ("delve into" vs "delve").
+      const matchedStrong = [];
+      const matchedWeak = [];
+      for (const phrase of AI_PHRASES_STRONG) if (lower.includes(phrase)) matchedStrong.push(phrase);
+      for (const phrase of AI_PHRASES_WEAK) if (lower.includes(phrase)) matchedWeak.push(phrase);
+      for (const s of matchedStrong.slice()) {
+        if (matchedStrong.some((o) => o !== s && o.length > s.length && o.includes(s))) {
+          matchedStrong.splice(matchedStrong.indexOf(s), 1);
+        }
+      }
+      for (const w of matchedWeak.slice()) {
+        if (matchedStrong.some((s) => s.includes(w))) matchedWeak.splice(matchedWeak.indexOf(w), 1);
+      }
+
+      const sents = splitSentences(str);
+      let std = null;
+      let uniform = false;
+      if (sents.length >= 3) {
+        const avg = sents.reduce((a, b) => a + b.words, 0) / sents.length;
+        const variance = sents.reduce((a, b) => a + Math.pow(b.words - avg, 2), 0) / sents.length;
+        std = Math.sqrt(variance);
+        uniform = std < 5;
+      }
+      const hasColonLead = /^[A-Z][^:.]{2,32}:\s/.test(str.trim());
+      const emDashes = (str.match(/—/g) || []).length;
+
+      let strongSentences = 0;
+      let weakSentences = 0;
+      let covered = 0;
+      for (const sent of sents) {
+        const sl = sent.text.toLowerCase();
+        const hasStrong = matchedStrong.some((p) => sl.includes(p));
+        const hasWeak = matchedWeak.some((p) => sl.includes(p));
+        const hasDash = sent.text.includes("—");
+        if (hasStrong) {
+          strongSentences++;
+          covered += sent.words;
+        } else if (hasWeak || hasDash) {
+          weakSentences++;
+          // A lone "furthermore" or em dash in a sentence is not enough to call
+          // that sentence machine-written; it needs company in its block.
+          if (matchedStrong.length || hasColonLead || uniform) covered += sent.words;
+        }
+      }
+      if (hasColonLead) covered = Math.max(covered, Math.round(words * 0.5));
+
+      const evidence = [];
+      matchedStrong.forEach((p) => evidence.push({ label: `cliché: "${p}"`, tone: "strong" }));
+      if (matchedWeak.length) {
+        evidence.push({
+          label: `AI-ish wording: ${matchedWeak.slice(0, 5).map((w) => `"${w}"`).join(", ")}${matchedWeak.length > 5 ? "…" : ""}`,
+          tone: "weak"
+        });
+      }
+      if (emDashes) evidence.push({ label: `em dash${emDashes > 1 ? " ×" + emDashes : ""}`, tone: "weak" });
+      if (hasColonLead) evidence.push({ label: "label-style colon lead", tone: "weak" });
+      if (uniform) evidence.push({ label: `uniform sentence length (σ ${std.toFixed(1)})`, tone: "clause" });
+      if (!evidence.length) return none;
+
+      // Conclusive only when a strong phrase is present, or several weak signals
+      // converge (repetitive wording plus uniform rhythm).
+      const level = matchedStrong.length
+        ? "strong"
+        : (weakSentences >= 2 && (uniform || matchedWeak.length >= 3))
+          ? "clause"
+          : "weak";
+      covered = Math.max(0, Math.min(words, covered));
+      return { covered, spanWords: words, evidence, level, std };
+    }
+
+    // Lexical signature of a block: word count plus a position-independent sketch
+    // of its vocabulary. Immune to block reordering and to container tags.
+    function blockSignature(text) {
+      const words = countWords(text);
+      const lower = String(text || "").toLowerCase();
+      let sketch = 0;
+      for (let i = 0; i < lower.length; i++) {
+        const c = lower.charCodeAt(i);
+        if (c <= 32) continue;
+        sketch = (Math.imul(sketch, 31) + c) | 0;
+      }
+      return words + ":" + (sketch >>> 0).toString(36);
+    }
+
+    // Cheap 32-bit hash over the whole source. The previous key was
+    // `length|first120|last120`, which returned a stale result for any edit of
+    // the same length in the middle of the document.
+    function sourceHash(str) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return (h >>> 0).toString(16) + ":" + str.length;
+    }
+
+    // Paragraph endings are not part of the per-block multiset, but they change
+    // when two blocks merge or one splits — the only structural edits the
+    // multiset cannot see. Counted so a merge is never mistaken for "unchanged".
+    function countUnterminatedBlocks(html) {
+      const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+      let n = 0;
+      doc.body.querySelectorAll(AI_BLOCK_SELECTOR).forEach((blk) => {
+        const t = (blk.textContent || "").trim();
+        if (t && !/[.!?:"')\]]$/.test(t)) n++;
+      });
+      return n;
+    }
+
     let _aiAnalyzeKey = "";
     let _aiAnalyzeRes = null;
+    function emptyResult() {
+      return { totalWords: 0, aiTrackedWords: 0, aiHeuristicWords: 0, humanWords: 0, trackedPct: 0, heuristicPct: 0, combinedPct: 0, aiStylePct: 0, signatures: [], evidence: [] };
+    }
     function analyze(html) {
       const src = String(html || "");
-      const cacheKey = `${src.length}|${src.slice(0, 120)}|${src.slice(-120)}`;
+      const cacheKey = sourceHash(src);
       if (cacheKey === _aiAnalyzeKey && _aiAnalyzeRes) return _aiAnalyzeRes;
       const doc = new DOMParser().parseFromString(src, "text/html");
       const body = doc.body;
       const totalWords = countWords(body.textContent || "");
       if (!totalWords) {
-        return { totalWords: 0, aiTrackedWords: 0, aiHeuristicWords: 0, humanWords: 0, trackedPct: 0, heuristicPct: 0, combinedPct: 0 };
+        _aiAnalyzeKey = cacheKey;
+        _aiAnalyzeRes = emptyResult();
+        return _aiAnalyzeRes;
       }
       let aiTrackedWords = 0;
-      body.querySelectorAll('[data-ai-origin="butterflai"]').forEach((el) => {
-        if (el.parentElement?.closest('[data-ai-origin="butterflai"]')) return;
+      const trackedSignatures = [];
+      const trackedBlocks = [...body.querySelectorAll('[data-ai-origin="butterflai"]')]
+        .filter((el) => !el.parentElement?.closest('[data-ai-origin="butterflai"]'));
+      trackedBlocks.forEach((el) => {
+        if (el.querySelector('[data-ai-origin="butterflai"]')) return; // an ancestor owns these words
         aiTrackedWords += countWords(el.textContent || "");
-        el.remove();
+        trackedSignatures.push(blockSignature(el.textContent));
       });
+      // Remove tracked spans after collecting. Leaving them in place would let
+      // the heuristic below credit the same words a second time.
+      trackedBlocks.forEach((el) => el.remove());
       aiTrackedWords = Math.min(totalWords, aiTrackedWords);
+
       let aiHeuristicWords = 0;
-      body.querySelectorAll("p, li, blockquote").forEach((blk) => {
+      const remainingSignatures = [];
+      const evidence = [];
+      body.querySelectorAll(AI_BLOCK_SELECTOR).forEach((blk) => {
         if (blk.closest('[data-ai-humanized="1"]') || blk.querySelector('[data-ai-humanized="1"]')) return;
-        const w = countWords(blk.textContent || "");
-        const sc = scoreBlockText(blk.textContent || "");
-        if (sc >= 0.34) aiHeuristicWords += Math.round(w * Math.min(1, sc + 0.15));
+        const text = blk.textContent || "";
+        remainingSignatures.push(blockSignature(text));
+        // A passage the user dismissed as "not AI" stays dismissed across saves,
+        // otherwise the style estimate would just recompute the same block.
+        if (blk.closest('[data-ai-heuristic="dismissed"]')) return;
+        const attr = attributeBlockText(text, blk.tagName);
+        if (!attr.evidence.length || !attr.covered || !attr.spanWords) return;
+        // Weak-only evidence never attributes on its own; it is reported as a
+        // hint in the modal but does not move the number.
+        if (attr.level === "weak") return;
+        aiHeuristicWords += attr.covered;
+        evidence.push({
+          kind: blk.tagName.toLowerCase(),
+          text: text.trim().replace(/\s+/g, " ").slice(0, 180),
+          words: attr.covered,
+          blockWords: attr.spanWords,
+          signals: attr.evidence.map((e) => e.label),
+          tone: attr.evidence.some((e) => e.tone === "strong") ? "strong" : "weak"
+        });
       });
       const remainingWords = Math.max(0, totalWords - aiTrackedWords);
       aiHeuristicWords = Math.min(remainingWords, aiHeuristicWords);
       const humanWords = Math.max(0, totalWords - aiTrackedWords - aiHeuristicWords);
       const trackedPct = Math.round((aiTrackedWords / totalWords) * 100);
       const heuristicPct = Math.round((aiHeuristicWords / totalWords) * 100);
+      // `combinedPct` keeps its historical meaning (tracked + estimated) so
+      // existing callers behave the same. `aiStylePct` is the honest read: how
+      // much of the text carries stylistic evidence, measured against the text
+      // the heuristic could actually see rather than against tracked spans.
       const combinedPct = Math.min(100, Math.round(((aiTrackedWords + aiHeuristicWords) / totalWords) * 100));
-      const out = { totalWords, aiTrackedWords, aiHeuristicWords, humanWords, trackedPct, heuristicPct, combinedPct };
+      evidence.sort((a, b) => b.words - a.words);
+      const dismissedBlocks = body.querySelectorAll('[data-ai-heuristic="dismissed"]').length;
+      const out = {
+        totalWords,
+        dismissedBlocks,
+        aiTrackedWords,
+        aiHeuristicWords,
+        humanWords,
+        trackedPct,
+        heuristicPct,
+        combinedPct,
+        aiStylePct: remainingWords ? Math.min(100, Math.round((aiHeuristicWords / remainingWords) * 100)) : 0,
+        signatures: trackedSignatures.concat(remainingSignatures),
+        evidence: evidence.slice(0, 12)
+      };
       _aiAnalyzeKey = cacheKey;
       _aiAnalyzeRes = out;
       return out;
     }
+
+    function blocksEqual(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    }
+
     function applyHighlights(enable) {
       const roots = document.querySelectorAll("#noteBody, #pagesContainer .page-content-slot");
       roots.forEach((root) => {
         root.querySelectorAll("[data-ai-heuristic]").forEach((el) => el.removeAttribute("data-ai-heuristic"));
         if (!enable) return;
-        root.querySelectorAll("p, li, blockquote").forEach((blk) => {
+        root.querySelectorAll(AI_BLOCK_SELECTOR).forEach((blk) => {
           if (blk.closest('[data-ai-origin="butterflai"], [data-ai-humanized="1"]') || blk.querySelector('[data-ai-origin="butterflai"], [data-ai-humanized="1"]')) return;
-          if (scoreBlockText(blk.textContent || "") >= 0.34) {
-            blk.setAttribute("data-ai-heuristic", "1");
-          }
+          const attr = attributeBlockText(blk.textContent || "", blk.tagName);
+          if (!attr.evidence.length || !attr.covered || attr.level === "weak") return;
+          blk.setAttribute("data-ai-heuristic", "1");
         });
       });
     }
@@ -12595,7 +13510,12 @@
         if (typeof notify === "function") notify("No AI-flagged passages found to humanize.", true);
         return false;
       }
-      const blockTarget = target.closest("p, li, blockquote") || target;
+      const blockTarget = humanizeTargetFor(target);
+      const where = humanizeTargetMode(blockTarget);
+      if (!where.ok) {
+        if (typeof notify === "function") notify(where.reason, true);
+        return false;
+      }
       const root = blockTarget.closest("#noteBody, .page-content-slot");
       if (root && typeof root.focus === "function") {
         try { root.focus({ preventScroll: true }); } catch (_) {}
@@ -12606,13 +13526,36 @@
       const sel = window.getSelection?.();
       if (sel) { sel.removeAllRanges(); sel.addRange(r); }
       const txt = (blockTarget.textContent || "").trim();
+      if (typeof announceHumanizeDestination === "function" && !announceHumanizeDestination()) return false;
       if (window._paperussAI && typeof window._paperussAI.action === "function") {
-        window._paperussAI.action("humanize", "", { inlineOnly: true, selectionRange: r, originalText: txt, targetRoot: root });
+        window._paperussAI.action("humanize", "", {
+          inlineOnly: true,
+          selectionRange: r,
+          originalText: txt,
+          targetRoot: root,
+          tone: window._paperussHumanizeTone || "",
+          length: window._paperussHumanizeLength || ""
+        });
         return true;
       }
       return false;
     }
     if (document.body.classList.contains("paperuss-highlight-ai-origin")) { try { applyHighlights(true); } catch(_) {} }
-    return { analyze, applyHighlights, scanPlagiarism, applyPlagiarismHighlights, humanizeNextFlagged };
+    // Block-level signatures let the caller tell a cosmetic change (a <div>
+    // becoming a <p>, or two blocks swapping order) from a textual one without
+    // comparing whole documents.
+    function summarize(html) {
+      const src = String(html || "");
+      const res = analyze(src);
+      const signatures = res.signatures.slice();
+      return { signatures, endings: countUnterminatedBlocks(src) };
+    }
+    function equal(a, b) {
+      if (!a || !b) return false;
+      if (a.endings !== b.endings) return false;
+      return blocksEqual(a.signatures, b.signatures);
+    }
+    function summarizeAndEqual(before, after) { return equal(summarize(before), summarize(after)); }
+    return { analyze, applyHighlights, scanPlagiarism, applyPlagiarismHighlights, humanizeNextFlagged, summarize, equal, summarizeAndEqual };
   })();
 })();

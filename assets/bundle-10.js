@@ -4090,6 +4090,18 @@
               <strong class="dip-val" id="inspReadingTime">~1 min</strong>
             </div>
             <div class="dip-item">
+              <span class="dip-label">Reading grade</span>
+              <strong class="dip-val" id="inspGrade">-</strong>
+            </div>
+            <div class="dip-item">
+              <span class="dip-label">Long sentences</span>
+              <strong class="dip-val" id="inspLongSentences">-</strong>
+            </div>
+            <div class="dip-item">
+              <span class="dip-label" title="Be + participle, counted locally">Passive voice</span>
+              <strong class="dip-val" id="inspPassive">-</strong>
+            </div>
+            <div class="dip-item">
               <span class="dip-label">Paragraphs</span>
               <strong class="dip-val" id="inspParagraphs">0</strong>
             </div>
@@ -4544,7 +4556,7 @@
       <div class="settings-row">
         <div class="settings-label">
           <span>🎭 AI Assistant Persona &amp; Tone</span>
-          <small>Defines how ButterflAI structures responses, writing voice &amp; default templates</small>
+          <small>Adds one instruction line to every request. It changes how ButterflAI writes and structures a response; it is not a separate model or a stored memory.</small>
         </div>
       </div>
 
@@ -12755,7 +12767,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           }
           updatePersonaUI(val);
           if (typeof saveSettings === "function") saveSettings();
-          if (typeof toast === "function") toast(`🎭 AI Persona set to: ${card.querySelector('.ai-options-persona-title').innerText}`);
+          if (typeof toast === "function") toast(`Persona applied to new requests: ${card.querySelector('.ai-options-persona-title').innerText}`);
         }
       };
     });
@@ -16821,6 +16833,13 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspChars", charsWithSpaces.toLocaleString());
     setVal("inspCharsNoSpace", charsNoSpaces.toLocaleString());
     setVal("inspReadingTime", `~${readMinutes} min read`);
+    // Reading grade and sentence shape are computed locally, so they are
+    // available even with no provider configured and never leave the device.
+    const prose = window._paperussProse?.analyse?.(getDocumentBodyHtml(n));
+    setVal("inspGrade", prose && prose.grade !== null ? `Grade ${prose.grade}` : "-");
+    setVal("inspPassive", prose ? `${prose.passiveCount} in ${prose.sentenceCount || 0} sentences` : "-");
+    const longEl = document.getElementById("inspLongSentences");
+    if (longEl) longEl.textContent = prose ? (prose.longSentences ? `${prose.longSentences} over 24 words` : "none over 24 words") : "-";
     setVal("inspParagraphs", paragraphs.toLocaleString());
     setVal("inspHeadings", headings.toString());
     setVal("inspTasks", tasks.toString());
@@ -18913,22 +18932,29 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     },
 
     highlight(container) {
-      const paragraphs = container.querySelectorAll("p, li, blockquote");
-      paragraphs.forEach(p => {
-        const text = p.innerText || p.textContent;
-        const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
-        
-        let newHtml = "";
-        sentences.forEach(s => {
+      const prose = window._paperussProse;
+      if (!prose) return;
+      container.querySelectorAll("p, li, blockquote").forEach((p) => {
+        const text = p.innerText || p.textContent || "";
+        if (!text.trim()) return;
+        // Only touch blocks that contain no elements: wrapping a sentence span
+        // around markup would flatten bold, links and citations.
+        if (p.querySelector("*")) return;
+        const marked = prose.sentences(text).map((s) => {
           const trimmed = s.trim();
-          const words = trimmed.split(/\s+/).filter(Boolean);
-          if (words.length > 24) {
-            newHtml += `<span class="zen-hemingway-complex" title="Complex sentence (${words.length} words)">${esc(s)} </span>`;
-          } else {
-            newHtml += esc(s) + " ";
+          if (!trimmed) return "";
+          const n = prose.words(trimmed);
+          if (n > 24) return `<span class="zen-hemingway-complex" title="Long sentence (${n} words) — split it or cut a clause">${esc(trimmed)}</span>`;
+          // The passive class existed in the stylesheet but nothing ever
+          // applied it, so the heatmap only ever showed length.
+          if (prose.PASSIVE.test(trimmed)) {
+            prose.PASSIVE.lastIndex = 0;
+            return `<span class="zen-hemingway-passive" title="Passive construction — name the actor">${esc(trimmed)}</span>`;
           }
-        });
-        p.innerHTML = newHtml || esc(text);
+          prose.PASSIVE.lastIndex = 0;
+          return esc(trimmed);
+        }).filter(Boolean);
+        p.innerHTML = marked.join(" ");
       });
     },
 
@@ -27475,6 +27501,7 @@ ${bodyText}
     "data-task",
     "data-ai-origin",
     "data-ai-humanized",
+    "data-ai-heuristic",
     "data-img-size",
     "data-img-wrap",
     "data-img-margin",
@@ -28021,6 +28048,135 @@ ${bodyText}
         window._paperussAiMeter?.applyHighlights?.(true);
       }
     }
+    // Resetting discards provenance, and provenance cannot be recomputed. Snapshot
+    // the exact HTML before and after so Undo restores the document precisely,
+    // rather than trying to re-tag nodes after a re-render.
+    function resetAiProvenance(note, refresh) {
+      if (!note) return false;
+      const before = getDocumentBodyHtml(note);
+      const tmp = document.createElement("div");
+      tmp.innerHTML = before;
+      let cleared = 0;
+      tmp.querySelectorAll("[data-ai-origin]").forEach((el) => {
+        if (el.getAttribute("data-ai-origin") === "butterflai") {
+          el.removeAttribute("data-ai-origin");
+          cleared++;
+        }
+      });
+      const dismissed = tmp.querySelectorAll('[data-ai-heuristic="dismissed"]').length;
+      tmp.querySelectorAll('[data-ai-heuristic="dismissed"]').forEach((el) => el.removeAttribute("data-ai-heuristic"));
+      if (!cleared && !dismissed) {
+        if (typeof toast === "function") toast("Nothing to reset — this Leaf has no AI provenance", null, { tone: "info" });
+        return false;
+      }
+      const after = tmp.innerHTML;
+      const apply = (html) => {
+        setDocumentBodyHtml(note, html, { touch: true });
+        save();
+        renderEditor?.();
+        try { refresh?.(); } catch (_) {}
+      };
+      apply(after);
+      const bits = [];
+      if (cleared) bits.push(`${cleared} provenance span${cleared === 1 ? "" : "s"}`);
+      if (dismissed) bits.push(`${dismissed} dismissal${dismissed === 1 ? "" : "s"}`);
+      if (typeof toast === "function") {
+        toast(`AI provenance reset for this Leaf (${bits.join(", ")})`, () => {
+          apply(before);
+          if (typeof toast === "function") toast("AI provenance restored", null, { tone: "success" });
+        }, { actionLabel: "Undo", tone: "warning" });
+      }
+      return true;
+    }
+
+    // "Not AI" on an evidence row. The estimate is a guess, so the person who
+    // wrote the text gets the last word: the block is marked dismissed and stays
+    // dismissed across saves.
+    function dismissAiEvidence(note, snippet, refresh) {
+      if (!note || !snippet) return false;
+      const probe = String(snippet).replace(/\s+/g, " ").trim().slice(0, 48).toLowerCase();
+      if (!probe) return false;
+      const tmp = document.createElement("div");
+      tmp.innerHTML = getDocumentBodyHtml(note);
+      const blocks = [...tmp.querySelectorAll("p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, figcaption, pre")];
+      const hit = blocks.find((el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase().startsWith(probe));
+      if (!hit) {
+        if (typeof toast === "function") toast("Could not find that passage — it may have changed", null, { tone: "warning" });
+        return false;
+      }
+      hit.setAttribute("data-ai-heuristic", "dismissed");
+      setDocumentBodyHtml(note, tmp.innerHTML, { touch: true });
+      save();
+      renderEditor?.();
+      try { refresh?.(); } catch (_) {}
+      if (typeof toast === "function") toast("Marked as not AI — the meter will ignore that passage", null, { tone: "success" });
+      return true;
+    }
+
+    // The meter reports two different things, and the wording has to keep them
+    // apart. Tracked words are ground truth: the app knows ButterflAI produced
+    // them. Style evidence is a guess, and a guess must never be dressed up as
+    // high-confidence AI — that is the mislabelling risk that made the old
+    // verdict misleading on ordinary formal writing.
+    function meterVerdictLabel(res) {
+      if (res.aiTrackedWords > 0) {
+        if (res.trackedPct >= 60) return "Mostly AI-generated";
+        if (res.trackedPct >= 20) return "Partly AI-generated";
+        return "Some AI-generated text";
+      }
+      if (res.combinedPct >= 60) return "Possibly AI-style";
+      if (res.combinedPct >= 20) return "Some AI-style passages";
+      return "Mostly Human";
+    }
+    function meterVerdictTone(res) {
+      if (res.aiTrackedWords > 0) return res.trackedPct >= 60 ? "high" : res.trackedPct >= 20 ? "mid" : "low";
+      return res.combinedPct >= 20 ? "mid" : "low";
+    }
+    function meterSubLabel(res) {
+      if (!res.totalWords) return "This Leaf is empty — there is nothing to score yet";
+      const bare = Math.max(0, 100 - res.combinedPct);
+      if (res.aiTrackedWords > 0) {
+        const guess = res.heuristicPct > 0 ? ` · +${res.heuristicPct}% AI-style (estimate)` : "";
+        return `${100 - res.trackedPct}% without AI provenance${guess} · ${res.totalWords} words in Leaf`;
+      }
+      if (res.combinedPct > 0) {
+        return `${bare}% no AI-style evidence · style is a guess, not proof · ${res.totalWords} words in Leaf`;
+      }
+      return `${res.totalWords} words in Leaf · no AI provenance or AI-style evidence found`;
+    }
+    // Show what made a block look machine-written. The plagiarism tab lists its
+    // matches; the meter showed only a number, which is an accusation the reader
+    // could not inspect or dispute.
+    function meterEvidenceHtml(res) {
+      const items = Array.isArray(res.evidence) ? res.evidence : [];
+      if (!res.totalWords) {
+        return '<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">Add some text and the meter will list any passage that scored.</div></div>';
+      }
+      if (!items.length) {
+        const dismissed = res.dismissedBlocks | 0;
+        const note = dismissed ? ` ${dismissed} passage${dismissed === 1 ? " was" : "s were"} marked not AI.` : "";
+        return `<div class="ai-meter-evidence"><div class="ai-meter-evidence-empty">No AI-style passages found. Nothing scored on wording, rhythm or punctuation.${note}</div></div>`;
+      }
+      const esc2 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const rows = items.slice(0, 6).map((e) => {
+        const sig = (e.signals || []).map((sig2) => `<span class="ai-meter-signal ${e.tone === "strong" ? "strong" : "weak"}">${esc2(sig2)}</span>`).join("");
+        return `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">“${esc2(e.text)}”</div><div class="ai-meter-evidence-meta"><span>${e.words}/${e.blockWords} words</span>${sig}<button type="button" class="ai-meter-dismiss" data-ai-dismiss="${esc2(e.text)}" title="The estimate is a guess — mark this passage as human and stop counting it">Not AI</button></div></div>`;
+      }).join("");
+      const more = items.length > 6 ? `<div class="ai-meter-evidence-more">and ${items.length - 6} more flagged passage${items.length - 6 === 1 ? "" : "s"}</div>` : "";
+      return `<div class="ai-meter-evidence"><div class="ai-meter-evidence-head">Why this score</div>${rows}${more}</div>`;
+    }
+    // A copied report must not read like a verdict. Provenance is stated as
+    // fact; style evidence is labelled as an estimate and never presented as
+    // proof that a person did not write the text.
+    function meterCopySummary(res, leafTitle) {
+      const parts = [`AI Generated Meter (${leafTitle}): ${res.combinedPct}% flagged`];
+      parts.push(`${res.aiTrackedWords}w (${res.trackedPct}%) ButterflAI provenance`);
+      if (res.aiHeuristicWords > 0) {
+        parts.push(`${res.aiHeuristicWords}w (${res.heuristicPct}%) estimated AI-style — a stylistic guess, not proof of authorship`);
+      }
+      parts.push(`${res.humanWords}w of ${res.totalWords}w with no evidence`);
+      return parts.join(" · ");
+    }
     window._updateFooterAiMeter = updateFooterAiMeter;
     const footerAiMeterBtn = document.getElementById("footerAiMeterBtn");
     if (footerAiMeterBtn) {
@@ -28040,15 +28196,17 @@ ${bodyText}
               '</div>' +
               '<div class="ai-meter-tabs" role="tablist">' +
                 '<button type="button" class="ai-meter-tab active" data-ai-modal-tab="meter">AI Meter</button>' +
-                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Plagiarism &amp; Originality</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="prose">Prose Structure</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="citations">Citations</button>' +
               '</div>' +
               '<div class="ai-meter-tab-pane active" data-ai-modal-pane="meter">' +
               '<div class="ai-meter-hero">' +
                 '<div style="display:flex;align-items:center;gap:14px;margin-bottom:8px;">' +
                   `<svg width="54" height="54" viewBox="0 0 36 36" style="flex-shrink:0;transform:rotate(-90deg);"><circle cx="18" cy="18" r="15.5" fill="none" stroke="color-mix(in srgb,var(--fg) 10%,transparent)" stroke-width="3.2"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-dasharray="${res.combinedPct}, 100" stroke-linecap="round"/></svg>` +
                   '<div style="flex:1;min-width:0;">' +
-                    `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;"><div class="ai-meter-pct">${res.combinedPct}% <span>AI</span></div><span class="ai-meter-verdict ${res.combinedPct >= 60 ? "high" : (res.combinedPct >= 20 ? "mid" : "low")}">${res.combinedPct >= 60 ? "High AI" : (res.combinedPct >= 20 ? "Blended" : "Mostly Human")}</span></div>` +
-                    `<div class="ai-meter-sub" style="margin:3px 0 0;">${100 - res.combinedPct}% Human · ${res.totalWords} words in Leaf</div>` +
+                    `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;"><div class="ai-meter-pct">${res.combinedPct}% <span>AI</span></div><span class="ai-meter-verdict ${meterVerdictTone(res)}">${meterVerdictLabel(res)}</span></div>` +
+                    `<div class="ai-meter-sub" style="margin:3px 0 0;">${meterSubLabel(res)}</div>` +
                   '</div>' +
                 '</div>' +
                 `<div class="ai-meter-bar"><div class="ai-meter-bar-tracked" style="width:${res.trackedPct}%"></div><div class="ai-meter-bar-heuristic" style="width:${res.heuristicPct}%"></div></div>` +
@@ -28059,17 +28217,42 @@ ${bodyText}
                 `<div class="ai-meter-stat"><span>Estimated AI-Style</span><strong>${res.aiHeuristicWords}w (${res.heuristicPct}%)</strong></div>` +
                 `<div class="ai-meter-stat"><span>Human Written</span><strong>${res.humanWords}w</strong></div>` +
               '</div>' +
+              meterEvidenceHtml(res) +
               '<div class="ai-meter-actions">' +
                 `<button type="button" class="btn${isHl ? " btn-primary" : ""}" id="aiMeterHighlightBtn"><i data-lucide="highlighter" class="w-4 h-4"></i><span>${isHl ? "Highlighting AI Text" : "Highlight AI in Leaf"}</span></button>` +
                 `<button type="button" class="btn btn-primary" id="aiMeterHumanizeBtn"${res.combinedPct === 0 ? " disabled" : ""} title="Humanize AI-flagged passage inline"><i data-lucide="user-check" class="w-4 h-4"></i><span>Humanize</span></button>` +
+                '<button type="button" class="btn" id="aiMeterHumanizeAllBtn" title="Work through every flagged passage, one at a time"><i data-lucide="list-checks" class="w-4 h-4"></i><span>Humanize all</span></button>' +
                 '<button type="button" class="btn" id="aiMeterCopyBtn" title="Copy AI summary report"><i data-lucide="clipboard-copy" class="w-4 h-4"></i><span>Copy</span></button>' +
                 '<button type="button" class="btn" id="aiMeterResetBtn"><i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Reset</span></button>' +
               '</div>' +
               '</div>' +
+
+              '<div class="ai-meter-tab-pane" data-ai-modal-pane="prose">' +
+                '<div class="plagiarism-head">' +
+                  '<div><strong>Prose Structure</strong><small>Measured on this device from the text in this Leaf. It describes shape, not authorship.</small></div>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterProseStats"></div>' +
+                '<div class="ai-meter-evidence" id="aiMeterProseNotes"></div>' +
+                '<div class="plagiarism-head" style="margin-top:12px;">' +
+                  '<div><strong>Style consistency</strong><small>Spelling variants, capitalisation and tense drift, matched on this device. Nothing is changed \u2014 you choose what to fix.</small></div>' +
+                '</div>' +
+                '<div class="plagiarism-list" id="aiMeterStyleList" style="max-height:200px;"></div>' +
+                '<div style="display:flex;gap:6px;margin-top:10px;">' +
+                  '<button type="button" class="btn" id="aiMeterProseHeatBtn" title="Highlight long sentences in violet and passive constructions in amber">Toggle heatmap</button>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="ai-meter-tab-pane" data-ai-modal-pane="citations">' +
+                '<div class="plagiarism-head">' +
+                  '<div><strong>Citations</strong><small>Matches in-text citations against this note\u2019s reference list. Local text matching \u2014 it cannot tell whether a source exists or whether you read it.</small></div>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterCiteStats"></div>' +
+                '<div class="plagiarism-list" id="aiMeterCiteList" style="max-height:260px;"></div>' +
+              '</div>' +
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="plagiarism">' +
               '<div class="plagiarism-section" style="margin-top:0;padding-top:0;border-top:0;">' +
                 '<div class="plagiarism-head">' +
-                  '<div><strong>Plagiarism &amp; Originality Check</strong><small id="aiMeterPlagiarismStatus">Scan against workspace notes &amp; citations</small></div>' +
+                  '<div><strong>Repeated Passages</strong><small id="aiMeterPlagiarismStatus">Compares this Leaf with your other notes, on this device. It is not a web, database or institutional similarity check.</small></div>' +
                   '<div style="display:flex;gap:6px;align-items:center;">' +
                     '<button type="button" class="btn" id="aiMeterPlagiarismHighlightBtn" style="display:none;padding:4px 8px;font-size:11px;">Highlight</button>' +
                     '<button type="button" class="btn btn-primary" id="aiMeterPlagiarismScanBtn" style="padding:4px 10px;font-size:11.5px;">Run Scan</button>' +
@@ -28097,6 +28280,26 @@ ${bodyText}
             }
           }
         };
+        // E: a whole-leaf pass. The meter already ranks evidence, so the order is
+        // free; each passage still goes through the normal rewrite + verification
+        // bar, and the next one waits for that to settle.
+        const humAllBtn = root.querySelector("#aiMeterHumanizeAllBtn");
+        if (humAllBtn) {
+          humAllBtn.onclick = () => {
+            const queue = (Array.isArray(res.evidence) ? res.evidence : [])
+              .map((e) => String(e.text || "").trim())
+              .filter(Boolean);
+            if (!queue.length) {
+              toast("Nothing flagged to humanize", null, { tone: "info" });
+              return;
+            }
+            close();
+            window._paperussHumanizeQueue = queue.slice(0, 20);
+            window._paperussHumanizeQueueStep = 0;
+            if (typeof window._paperussHumanizeNextInQueue === "function") window._paperussHumanizeNextInQueue();
+            else toast("Open the Humanize chip to work through these passages", null, { tone: "info" });
+          };
+        }
         const humBtn = root.querySelector("#aiMeterHumanizeBtn");
         if (humBtn) {
           humBtn.onclick = () => {
@@ -28105,23 +28308,45 @@ ${bodyText}
           };
         }
         root.querySelector("#aiMeterCopyBtn").onclick = async () => {
-          const summary = `AI Generated Meter (${getActiveLeafTitle?.(note) || "Leaf"}): ${res.combinedPct}% AI (${res.aiTrackedWords}w ButterflAI tracked, ${res.aiHeuristicWords}w estimated AI-style, ${res.humanWords}w human / ${res.totalWords}w total)`;
+          const summary = meterCopySummary(res, getActiveLeafTitle?.(note) || "Leaf");
           try { await navigator.clipboard.writeText(summary); } catch (_) {}
           if (typeof toast === "function") toast("Copied AI Meter report", null, { tone: "success" });
         };
         root.querySelector("#aiMeterResetBtn").onclick = () => {
-          if (note) {
-            const tmp = document.createElement("div");
-            tmp.innerHTML = getDocumentBodyHtml(note);
-            tmp.querySelectorAll("[data-ai-origin]").forEach((el) => el.removeAttribute("data-ai-origin"));
-            setDocumentBodyHtml(note, tmp.innerHTML, { touch: true });
-            save();
-            renderEditor?.();
-            updateFooterAiMeter();
-          }
+          // Resetting is destructive: it discards the record of which words came
+          // from ButterflAI, and that record cannot be reconstructed afterwards.
+          // Ask first, and keep the removed marker so the action can be undone
+          // from the toast.
           close();
-          if (typeof toast === "function") toast("AI provenance reset for this Leaf");
+          if (!note) return;
+          if (typeof confirmDialog !== "function") return;
+          confirmDialog(
+            "Reset AI provenance?",
+            "This removes the record of which text came from ButterflAI in this Leaf. The text itself is not changed, but provenance cannot be recovered later — except through the Undo offered right afterwards.",
+            "Reset provenance",
+            () => resetAiProvenance(note, updateFooterAiMeter)
+          );
         };
+        // One delegated listener: the evidence rows are re-rendered whenever the
+        // score changes, so per-row handlers would be dropped on every refresh.
+        root.addEventListener("click", (ev) => {
+          const btn = ev.target?.closest?.("[data-ai-dismiss]");
+          if (!btn) return;
+          ev.preventDefault();
+          dismissAiEvidence(note, btn.getAttribute("data-ai-dismiss"), updateFooterAiMeter);
+          const cur = window._paperussAiMeter?.analyze?.(note ? getDocumentBodyHtml(note) : "") || res;
+          const pane = root.querySelector('[data-ai-modal-pane="meter"]');
+          const holder = pane?.querySelector(".ai-meter-evidence");
+          if (holder && typeof meterEvidenceHtml === "function") {
+            holder.outerHTML = meterEvidenceHtml(cur);
+          }
+          const grid = pane?.querySelector(".ai-meter-grid");
+          if (grid) {
+            const stats = grid.querySelectorAll(".ai-meter-stat strong");
+            if (stats[1]) stats[1].textContent = `${cur.aiHeuristicWords}w (${cur.heuristicPct}%)`;
+            if (stats[2]) stats[2].textContent = `${cur.humanWords}w`;
+          }
+        });
         let hasScannedPlag = false;
         root.querySelectorAll("[data-ai-modal-tab]").forEach((tabBtn) => {
           tabBtn.onclick = () => {
@@ -28135,19 +28360,130 @@ ${bodyText}
           };
         });
         let lastPlagMatches = [];
+        // Citation audit: same rule, everything local. Findings are phrased as
+        // "unverified", because a name this note's list does not contain is not
+        // evidence that the source is invented.
+        const citeStatsEl = root.querySelector("#aiMeterCiteStats");
+        const citeListEl = root.querySelector("#aiMeterCiteList");
+        const audit = window._paperussCitations?.audit?.(note, html);
+        if (citeStatsEl && audit) {
+          const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
+          citeStatsEl.innerHTML = [
+            stat("Entries", audit.entryCount),
+            stat("In-text citations", audit.citationCount),
+            stat("Unverified", audit.unverified.length),
+            stat("Uncited entries", audit.uncited.length)
+          ].join("");
+        }
+        if (citeListEl && audit) {
+          const rows = [];
+          // The rows carry their data so the buttons can act on the exact item
+          // without a second audit pass (the note may have changed since render).
+          const citeRows = audit.unverified.slice(0, 12).concat(audit.uncited.slice(0, 12));
+          audit.unverified.slice(0, 12).forEach((u) => {
+            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Unverified</span><strong>${esc(u.raw)}</strong></div><div style="margin-top:4px;">${esc(u.reason)}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.passage || "").slice(0, 150))}</div>${Array.isArray(u.names) && u.names.length ? `<button type="button" class="btn" data-cite-add="${citeRows.indexOf(u)}" style="margin-top:6px;padding:3px 8px;font-size:11px;">Add reference entry</button>` : ""}</div>`);
+          });
+          audit.uncited.slice(0, 12).forEach((u) => {
+            rows.push(`<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Uncited</span><strong>${esc(u.authors || "Unknown")} (${esc(String(u.year || "n.d."))})</strong></div><div style="margin-top:4px;">In the reference list, but no in-text citation in this note points to it.</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(u.title || "").slice(0, 150))}</div><button type="button" class="btn" data-cite-remove="${citeRows.indexOf(u)}" style="margin-top:6px;padding:3px 8px;font-size:11px;">Remove entry</button></div>`);
+          });
+          citeListEl.innerHTML = rows.length
+            ? rows.join("")
+            : '<div class="plagiarism-empty">Every in-text citation has a matching entry, and every entry is cited at least once.</div>';
+        }
+
+        // Prose structure is computed locally, so this tab works with no
+        // provider configured and no text leaving the device.
+        const prose = window._paperussProse?.analyse?.(html);
+        const proseStatsEl = root.querySelector("#aiMeterProseStats");
+        const proseNotesEl = root.querySelector("#aiMeterProseNotes");
+        if (proseStatsEl && prose) {
+          const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+          proseStatsEl.innerHTML = [
+            stat("Words", prose.words.toLocaleString()),
+            stat("Sentences", prose.sentenceCount.toLocaleString()),
+            stat("Median length", prose.medianSentence ? `${prose.medianSentence} words` : "-"),
+            stat("Reading grade", prose.grade !== null ? `${prose.grade}` : "-", "Flesch-Kincaid, rounded. A band, not a precise score."),
+            stat("Long sentences", `${prose.longSentences}`, "Over 24 words"),
+            stat("Passive", `${prose.passiveCount}`, "Be + participle, counted by pattern"),
+            stat("Hedges", `${prose.hedgeCount}`),
+            stat("Nominalisations", `${prose.nominalisations}`)
+          ].join("");
+        }
+        if (proseNotesEl && prose) {
+          proseNotesEl.innerHTML = window._paperussProse.notes(prose)
+            .map((n) => `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">${esc(n.text)}</div></div>`)
+            .join("") +
+            '<div class="ai-meter-evidence-empty" style="margin-top:6px;">Passive voice and sentence length are patterns, not faults. Academic writing uses both on purpose.</div>';
+        }
+        // Repair actions. Both resync the References leaf, so the list and the
+        // document cannot drift; the audit is re-run afterwards so the panel
+        // shows the result of the repair rather than a stale count.
+        const rerunAudit = () => {
+          const rerun = window._paperussCitations?.audit?.(note, getDocumentBodyHtml(note) || html);
+          if (!rerun) return;
+          if (citeStatsEl) {
+            const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
+            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length)].join("");
+          }
+        };
+        root.querySelectorAll("[data-cite-add]").forEach((btn) => {
+          btn.onclick = () => {
+            const item = citeRows[Number(btn.dataset.citeAdd)];
+            if (!item) return;
+            const res = window._paperussCitations?.addFromCitation?.(note, item) || {};
+            if (res.added) notify("Added a placeholder entry for " + item.names[0] + ". Fill in the title and source before submitting.");
+            else notify(res.reason || "That entry is already in the list.", true);
+            btn.disabled = true;
+            rerunAudit();
+          };
+        });
+        root.querySelectorAll("[data-cite-remove]").forEach((btn) => {
+          btn.onclick = () => {
+            const item = citeRows[Number(btn.dataset.citeRemove)];
+            if (!item) return;
+            const ref = (note.references || []).find((r) => String(r.authors || "") === String(item.authors || "") && String(r.year || "") === String(item.year || "") && String(r.title || "") === String(item.title || ""));
+            if (!ref) return;
+            const res = window._paperussCitations?.removeReference?.(note, ref) || {};
+            if (res.removed) notify("Removed the uncited entry.");
+            btn.disabled = true;
+            rerunAudit();
+          };
+        });
+
+        // Style consistency rides along with the prose panel: same source, same
+        // rules, no network.
+        const styleListEl = root.querySelector("#aiMeterStyleList");
+        if (styleListEl) {
+          const styleRes = window._paperussStyle?.analyse?.(html);
+          const items = styleRes?.findings || [];
+          styleListEl.innerHTML = items.length
+            ? items.map((f) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${f.kind === "spelling" ? "Spelling" : f.kind === "tense" ? "Tense" : "Capitalisation"}</span><strong>${esc(f.text)}</strong></div></div>`).join("")
+            : '<div class="plagiarism-empty">No spelling variants, capitalisation conflicts or tense drift found in this Leaf.</div>';
+        }
+
+        const proseHeatBtn = root.querySelector("#aiMeterProseHeatBtn");
+        if (proseHeatBtn) {
+          proseHeatBtn.onclick = () => {
+            close();
+            window.paperussZenHemingway?.toggle?.();
+          };
+        }
+
         const scanBtn = root.querySelector("#aiMeterPlagiarismScanBtn");
         const plagHlBtn = root.querySelector("#aiMeterPlagiarismHighlightBtn");
         const plagListEl = root.querySelector("#aiMeterPlagiarismList");
         const plagStatusEl = root.querySelector("#aiMeterPlagiarismStatus");
         if (scanBtn) {
           scanBtn.onclick = () => {
-            const scanRes = window._paperussAiMeter?.scanPlagiarism?.(note?.id || "", html, notes2 || []) || { originalityPct: 100, similarityPct: 0, matches: [] };
+            const scanRes = window._paperussAiMeter?.scanPlagiarism?.(note?.id || "", html, notes2 || []) || { originalityPct: null, similarityPct: null, matches: [], unavailable: true };
             lastPlagMatches = scanRes.matches || [];
-            if (plagStatusEl) plagStatusEl.textContent = `${scanRes.originalityPct}% Original · ${scanRes.similarityPct}% Similarity (${lastPlagMatches.length} flagged)`;
+            if (plagStatusEl) plagStatusEl.textContent = scanRes.unavailable
+              ? "The workspace scan could not run, so nothing was compared."
+              : `${lastPlagMatches.length} internal match${lastPlagMatches.length === 1 ? "" : "es"} · ${scanRes.similarityPct}% of this Leaf repeats another note`;
             if (plagHlBtn) plagHlBtn.style.display = lastPlagMatches.length ? "inline-flex" : "none";
             if (!plagListEl) return;
             if (!lastPlagMatches.length) {
-              plagListEl.innerHTML = '<div class="plagiarism-empty">No cross-note overlaps, duplicates, or citation risks found.</div>';
+              plagListEl.innerHTML = '<div class="plagiarism-empty">No passage in this Leaf repeats another note in this workspace. That says nothing about sources outside it.</div>';
               return;
             }
             plagListEl.innerHTML = lastPlagMatches.map((m, idx) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${esc(m.sourceLabel)} · ${m.matchPct}%</span></div><div class="plagiarism-snippet">${esc(m.text.slice(0, 150))}${m.text.length > 150 ? "…" : ""}</div><div class="plagiarism-actions"><button type="button" class="plagiarism-act-btn" data-plag-web="${idx}">🔍 Verify on Web</button><button type="button" class="plagiarism-act-btn" data-plag-cite="${idx}">🎓 Paraphrase / Cite</button></div></div>`).join("");
@@ -52773,7 +53109,7 @@ window._paperussFoliage={...(window._paperussFoliage||{}),version:FOLIAGE_MODEL_
           }
         });
         if (typeof renderAll === "function") renderAll();
-        notify("⚡ Condensed slide text into punchy bullets!");
+        notify("Offline trim: kept the first 3 lines of each text box and cut the rest. No AI model was called.");
         ButterflaiEmotion?.set?.("victory", 2000);
         return;
       }
@@ -52788,7 +53124,7 @@ window._paperussFoliage={...(window._paperussFoliage||{}),version:FOLIAGE_MODEL_
           }
         });
         if (typeof renderAll === "function") renderAll();
-        notify("💼 Applied executive polish to slide!");
+        notify("Offline word swap: want to \u2192 aim to, good \u2192 optimal, bad/nice \u2192 strategic. No AI model was called \u2014 review it before presenting.");
         ButterflaiEmotion?.set?.("inspired", 2000);
         return;
       }
@@ -72332,14 +72668,14 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
       
       var studioHtml = '<div class="cw-hero-ai-studio-panel">' +
         '<div class="cw-panel-title" style="margin-top:0;display:flex;align-items:center;justify-content:space-between;">' +
-          '<span>✨ ButterflAI Cover Studio</span>' +
-          '<small style="font-size:10px;color:#7c5ce6;font-weight:700;">LIVE PREVIEW</small>' +
+          '<span>✨ Cover Studio</span>' +
+          '<small style="font-size:10px;color:#7c5ce6;font-weight:700;" title="The instant preview is drawn locally. The high-resolution image comes from a free external service.">INSTANT PREVIEW</small>' +
         '</div>' +
         '<div class="cw-hero-ai-preview-box" id="cwHeroAiPreviewBox">' +
           '<img id="cwHeroAiPreviewImg" src="' + (initialCoverSrc || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='150' viewBox='0 0 400 150'><rect width='400' height='150' fill='%231e1b4b'/><text x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%2364748b' font-family='system-ui' font-size='12'>No cover banner set</text></svg>") + '" alt="Hero Preview" />' +
         '</div>' +
         '<div class="cw-hero-ai-grid">' +
-          '<button type="button" class="cw-hero-ai-btn primary" data-cw-drawer-ai-cover="auto">✨ 1-Click AI Cover (From Title)</button>' +
+          '<button type="button" class="cw-hero-ai-btn primary" data-cw-drawer-ai-cover="auto" title="Free illustration service (pollinations.ai) \xe2\x80\x94 your note title is sent in the request">�\xa8 1-Click Cover (From Title)</button>' +
           '<button type="button" class="cw-hero-ai-btn" data-cw-drawer-ai-cover="watercolor">🌸 Watercolor</button>' +
           '<button type="button" class="cw-hero-ai-btn" data-cw-drawer-ai-cover="cosmic">🌌 Cosmic</button>' +
           '<button type="button" class="cw-hero-ai-btn" data-cw-drawer-ai-cover="cyberpunk">⚡ Cyberpunk</button>' +
@@ -74024,7 +74360,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
         '</div>' +
       '</div>' +
       '<div class="cw-context-section">' +
-        '<div class="cw-context-label">✨ 1-Click AI Covers</div>' +
+        '<div class="cw-context-label" title="Illustrations come from the free pollinations.ai service; your note title is sent in the request">�\xa8 1-Click Covers</div>' +
         '<div class="cw-context-pill-grid">' +
           '<button type="button" class="cw-context-pill" data-cw-ai-cover="auto">✨ Auto</button>' +
           '<button type="button" class="cw-context-pill" data-cw-ai-cover="watercolor">🌸 Watercolor</button>' +
