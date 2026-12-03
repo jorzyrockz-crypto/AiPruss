@@ -701,3 +701,83 @@ test("filing needs an open note rather than silently dropping the entry", async 
   assert.equal(res.ok, false);
   assert.match(res.reason, /Open a Note/);
 });
+
+// ── One thesis skill instead of nine research commands ──────────────────
+function loadThesis() {
+  const brand = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-13.js"), "utf8");
+  const start = brand.indexOf("  const THESIS_STAGES = [");
+  const end = brand.indexOf("  window._paperussThesis =", start);
+  assert.ok(start > 0 && end > start, "THESIS_STAGES not found");
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(src(start, end) + ";this.T={stages:thesisStageList,build:buildThesisPrompt,find:findThesisStage};", ctx);
+  function src(a, b) { return brand.slice(a, b).replace(/\r/g, ""); }
+  return { T: ctx.T, brand };
+}
+const THESIS = loadThesis();
+
+test("the thesis skill has seven stages with distinct commands", () => {
+  const stages = THESIS.T.stages();
+  assert.equal(stages.length, 7, JSON.stringify(stages.map((s) => s.id)));
+  assert.equal(stages.map((s) => s.id).join(","), "problem,framework,variables,method,analysis,writing,defence");
+  const cmds = new Set(stages.map((s) => s.cmd));
+  assert.equal(cmds.size, 7, "a duplicate command would be two entries for one stage");
+  stages.forEach((s) => assert.ok(s.hint && s.label, `${s.id} needs a label and a hint`));
+});
+
+test("each stage asks for the thing that stage owns", () => {
+  const p = (id) => THESIS.T.build(id, "Teacher workload in SIIF schools");
+  assert.match(p("problem"), /what would falsify it/);
+  assert.match(p("method"), /how the sample size was computed/);
+  assert.match(p("analysis"), /what a null result would mean/);
+  assert.match(p("defence"), /Do not predict a grade/);
+  assert.match(p("framework"), /origin unverified/);
+  // The study topic must actually reach the prompt.
+  assert.match(p("variables"), /Teacher workload in SIIF schools/);
+});
+
+test("the drafting stage keeps the writer's data theirs", () => {
+  const p = THESIS.T.build("writing", "A study of X");
+  assert.match(p, /\[WRITER: what is needed\]/, "a draft must mark where the writer's own material goes");
+  assert.match(p, /Never invent findings, statistics or DOIs/);
+});
+
+test("a stage with no subject asks for one instead of inventing a study", () => {
+  const p = THESIS.T.build("method", "");
+  assert.match(p, /has not named the study/);
+  assert.doesNotMatch(p, /Research Topic/, "no placeholder subject may be substituted");
+});
+
+test("an unknown stage builds nothing rather than guessing", () => {
+  assert.equal(THESIS.T.build("conclusion", "X"), "");
+  assert.equal(THESIS.T.find("nonsense"), null);
+  assert.equal(THESIS.T.find("thesis:method").id, "method");
+});
+
+test("the palette offers one thesis entry and no retired research commands", () => {
+  const src = THESIS.brand.replace(/\r/g, "");
+  const commands = [...src.matchAll(/\{cmd:"(\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(commands.includes("/thesis"), "the thesis entry must be in the palette");
+  for (const gone of ["/imrad", "/study", "/matrix", "/variables", "/align", "/chapter", "/research", "/research:imrad", "/research:academic", "/research:market", "/research:tech"]) {
+    assert.ok(!commands.includes(gone), `${gone} is still offered in the palette`);
+  }
+  // The stage commands live in the stage table, not as separate palette entries.
+  THESIS.T.stages().forEach((s) => assert.ok(!commands.includes(s.cmd), `${s.cmd} is both a stage and a palette entry`));
+});
+
+test("a retired command names its replacement instead of running a near-copy", () => {
+  const src = THESIS.brand.replace(/\r/g, "");
+  assert.match(src, /That command was retired/);
+  assert.match(src, /const wentTo = \{ imrad: "\/thesis:writing"/);
+  assert.match(src, /matrix: "\/thesis:framework"/);
+  assert.match(src, /align: "\/grill-me"/);
+});
+
+test("the authoring rule no longer forbids the draft the writer asked for", () => {
+  assert.match(PROMPT, /This governs review, audit and critique work/);
+  assert.match(PROMPT, /when the writer explicitly asks for a draft/);
+  // The original prohibition must still be present for review work.
+  assert.match(PROMPT, /never offer to draft the artefact a study is meant to produce/);
+  assert.match(PROMPT, /THESIS WORKFLOW/);
+  assert.doesNotMatch(PROMPT, /IMRAD ACADEMIC RESEARCH SUITE/, "the retired suite paragraph must be replaced, not duplicated");
+});
