@@ -76,3 +76,15 @@ test("an unavailable scan is reported as unavailable, not clean", () => {
   assert.match(head, /scanRes\.unavailable\s*\?/, "the status line must branch on it");
   assert.match(head, /could not run/, "and say so in words");
 });
+
+// The Foliage dock's "Condense Bullets" and "Make Executive" sit under a
+// ButterflAI mascot and never call a model: one truncates, the other swaps
+// three words. They are honest about that now.
+test("the slide dock's AI buttons disclose that they are offline", () => {
+  assert.doesNotMatch(EDITOR, /Condensed slide text into punchy bullets/, "truncation framed as condensing");
+  assert.doesNotMatch(EDITOR, /Applied executive polish to slide/, "a three-word swap framed as polish");
+  assert.match(EDITOR, /Offline trim: kept the first 3 lines/);
+  assert.match(EDITOR, /Offline word swap/);
+  const dock = EDITOR.slice(EDITOR.indexOf("foliage-ai-floating-dock"), EDITOR.indexOf("data-foliage-ai-theme]"));
+  assert.doesNotMatch(dock, /data-foliage-ai-(condense|executive)[^>]*title="[^"]*\bAI\b/i, "no title may imply a model call");
+});

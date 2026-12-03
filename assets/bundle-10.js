@@ -52949,7 +52949,7 @@ window._paperussFoliage={...(window._paperussFoliage||{}),version:FOLIAGE_MODEL_
           }
         });
         if (typeof renderAll === "function") renderAll();
-        notify("⚡ Condensed slide text into punchy bullets!");
+        notify("Offline trim: kept the first 3 lines of each text box and cut the rest. No AI model was called.");
         ButterflaiEmotion?.set?.("victory", 2000);
         return;
       }
@@ -52964,7 +52964,7 @@ window._paperussFoliage={...(window._paperussFoliage||{}),version:FOLIAGE_MODEL_
           }
         });
         if (typeof renderAll === "function") renderAll();
-        notify("💼 Applied executive polish to slide!");
+        notify("Offline word swap: want to \u2192 aim to, good \u2192 optimal, bad/nice \u2192 strategic. No AI model was called \u2014 review it before presenting.");
         ButterflaiEmotion?.set?.("inspired", 2000);
         return;
       }
