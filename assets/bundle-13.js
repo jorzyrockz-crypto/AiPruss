@@ -2118,6 +2118,164 @@
   // version was a list of banned words; substituting synonyms satisfies it
   // while changing nothing the reader perceives. These are moves a reader can
   // check and a rule can verify, and the meter already measures every one.
+  // ── Local prose analysis (no model, no network) ─────────────────────────
+  // Everything here is arithmetic over the text already in the Leaf. It is the
+  // honest alternative to asking a model to guess whether writing is clear:
+  // sentence length distribution, passive constructions, nominalisations, hedges
+  // and repeated sentence openings are all measurable.
+  const PROSE = (function () {
+    const HEDGES = /\b(?:perhaps|possibly|maybe|arguably|somewhat|fairly|rather|quite|relatively|presumably|apparently|seemingly|it seems|it appears|may well|might well|could be argued|to some extent|in some sense|more or less|generally speaking|largely|tend to|tends to)\b/gi;
+    const NOMINALISATIONS = /\b\w{4,}(?:tion|sion|ment|ance|ence|ity|ness|isation|ization)\b/gi;
+    // Be + participle, with up to three adverbs between them: "was quickly
+    // approved", "has been carefully reviewed". Deliberately noun-agnostic.
+    const PASSIVE = /\b(?:is|are|was|were|be|been|being|am|get|got|gets)\s+(?:(?:not|never|also|then|still|already|carefully|quickly|widely|generally|often|usually|fully|partly|largely|heavily|clearly|frequently|rarely)\s+){0,3}(\w+(?:ed|en))\b/gi;
+    const WEAK_OPENERS = /^(?:it is|it was|there is|there are|there were|this is|this was|these are|those were|in order to|as a result|due to the fact|it should be noted|it can be seen)\b/i;
+
+    // Strip HTML without parsing: only tags and entities, so inline formatting
+    // never splits a word.
+    function plain(html) {
+      return String(html || "")
+        .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    // Sentence splitting that survives abbreviations and decimals, which is
+    // where a naive /[.!?]/ split mangles academic prose.
+    function sentences(text) {
+      const src = String(text || "").replace(/\s+/g, " ").trim();
+      if (!src) return [];
+      const out = [];
+      let buf = "";
+      for (let i = 0; i < src.length; i++) {
+        const ch = src[i];
+        buf += ch;
+        if (ch !== "." && ch !== "!" && ch !== "?") continue;
+        const rest = src.slice(i + 1);
+        const next = rest.match(/^\s+(\S)/);
+        if (!next) continue;
+        // Skip a full stop inside an abbreviation, an initial or a decimal.
+        if (/\b(?:e\.g|i\.e|et al|cf|vs|Fig|Eq|Dr|Mr|Mrs|Ms|Prof|St|No|Vol|pp|p)\.$/.test(buf.slice(-6))) continue;
+        if (/\b[A-Z]\.$/.test(buf)) continue;
+        if (/\d\.$/.test(buf) && /\d/.test(rest.trim()[0] || "")) continue;
+        // A new sentence may start with any letter: lowercase is legitimate
+        // (product names, code identifiers, quoted fragments).
+       out.push(buf.trim());
+        buf = "";
+      }
+      if (buf.trim()) out.push(buf.trim());
+      return out;
+    }
+
+    function words(text) {
+      return (String(text || "").match(/\S+/g) || []).length;
+    }
+
+    function syllables(word) {
+      const w = String(word || "").toLowerCase().replace(/[^a-z]/g, "");
+      if (!w) return 0;
+      if (w.length <= 3) return 1;
+      const trimmed = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "").replace(/^y/, "");
+      const groups = trimmed.match(/[aeiouy]{1,2}/g);
+      return Math.max(1, groups ? groups.length : 1);
+    }
+
+    // Flesch-Kincaid grade. Reported as a band, because a single decimal on a
+    // 300-word section implies a precision the formula does not have.
+    function readingGrade(text) {
+      const ws = String(text || "").match(/[A-Za-z][A-Za-z'-]*/g) || [];
+      const sents = sentences(text);
+      if (!ws.length || !sents.length) return null;
+      const syl = ws.reduce((sum, w) => sum + syllables(w), 0);
+      const grade = 0.39 * (ws.length / sents.length) + 11.8 * (syl / ws.length) - 15.59;
+      return Math.max(1, Math.round(grade * 10) / 10);
+    }
+
+    function median(nums) {
+      if (!nums.length) return 0;
+      const s = nums.slice().sort((a, b) => a - b);
+      const mid = Math.floor(s.length / 2);
+      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    }
+
+    function analyse(html) {
+      const text = plain(html);
+      const sents = sentences(text);
+      const allWords = text.match(/\S+/g) || [];
+      const lengths = sents.map(words).filter((n) => n > 0);
+      const passive = (text.match(PASSIVE) || []);
+      const hedges = (text.match(HEDGES) || []);
+      const nominal = (text.match(NOMINALISATIONS) || []);
+      const openers = new Map();
+      let weakOpeners = 0;
+      sents.forEach((s) => {
+        const head = (s.replace(/^[\s"'“(\[]+/, "").match(/^(\S+\s+\S+)/) || [""])[0].toLowerCase();
+        if (head) openers.set(head, (openers.get(head) || 0) + 1);
+        if (WEAK_OPENERS.test(s.trim())) weakOpeners++;
+      });
+      const repeatedOpeners = [...openers.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+      const longest = lengths.length ? Math.max(...lengths) : 0;
+      return {
+        words: allWords.length,
+        sentenceCount: lengths.length,
+        grade: readingGrade(text),
+        medianSentence: median(lengths),
+        longestSentence: longest,
+        // A "long" sentence is one a reader has to hold in working memory past
+        // roughly two lines; 24 words was the old threshold and it stays.
+        longSentences: lengths.filter((n) => n > 24).length,
+        veryShort: lengths.filter((n) => n < 6).length,
+        passiveCount: passive.length,
+        passiveExamples: [...new Set(passive.map((p) => p.trim()))].slice(0, 4),
+        hedgeCount: hedges.length,
+        nominalisations: nominal.length,
+        nominalExamples: [...new Set(nominal.map((n) => n.toLowerCase()))].slice(0, 6),
+        repeatedOpeners: repeatedOpeners.slice(0, 4),
+        weakOpeners,
+        sentences: sents
+      };
+    }
+
+    // Plain-language read of the numbers. No verdict on authorship, because
+    // shape is not authorship.
+    function notes(res) {
+      const out = [];
+      if (!res.words) return [{ tone: "muted", text: "Nothing to read yet." }];
+      if (res.sentenceCount >= 3) {
+        if (res.grade !== null && res.grade > 16) out.push({ tone: "warn", text: `Reading grade ${res.grade} — long sentences and long words. Consider splitting the densest ones.` });
+        else if (res.grade !== null) out.push({ tone: "ok", text: `Reading grade ${res.grade} — within range for academic prose.` });
+      }
+      if (res.longSentences) out.push({ tone: "warn", text: `${res.longSentences} sentence${res.longSentences === 1 ? "" : "s"} over 24 words (longest ${res.longestSentence}).` });
+      if (res.passiveCount) out.push({ tone: "warn", text: `${res.passiveCount} passive construction${res.passiveCount === 1 ? "" : "s"}${res.passiveExamples.length ? `, e.g. “${res.passiveExamples[0]}”` : ""}.` });
+      if (res.nominalisations) out.push({ tone: "muted", text: `${res.nominalisations} nominalisation${res.nominalisations === 1 ? "" : "s"}${res.nominalExamples.length ? ` (${res.nominalExamples.slice(0, 3).join(", ")})` : ""} — a verb often reads better.` });
+      if (res.hedgeCount) out.push({ tone: "muted", text: `${res.hedgeCount} hedge${res.hedgeCount === 1 ? "" : "s"} — fine in moderation; check they are deliberate.` });
+      if (res.weakOpeners) out.push({ tone: "muted", text: `${res.weakOpeners} sentence${res.weakOpeners === 1 ? " opens" : "s open"} with a filler phrase.` });
+      if (res.repeatedOpeners.length) out.push({ tone: "muted", text: `${res.repeatedOpeners.length} sentence opening${res.repeatedOpeners.length === 1 ? "" : "s"} repeat${res.repeatedOpeners.length === 1 ? "s" : ""} (${res.repeatedOpeners.map(([k, n]) => `“${k}” ×${n}`).join(", ")}).` });
+      if (!out.length) out.push({ tone: "ok", text: "No structural issues found at this length." });
+      return out;
+    }
+
+    // Bound through a method so the module can be exercised in a bare vm
+    // context (the provider tests do exactly that) and still expose itself
+    // in a browser.
+    function install() {
+      const host = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : null);
+      if (host) host._paperussProse = PROSE;
+      return PROSE;
+    }
+
+    return { plain, sentences, words, syllables, readingGrade, analyse, notes, install, PASSIVE, HEDGES, NOMINALISATIONS };
+  })();
+  // window is absent when this source is exercised outside a browser.
+  PROSE.install();
+
   function humanizeContract(opts = {}) {
     const tone = String(opts.tone || "").trim();
     const length = String(opts.length || "").trim();

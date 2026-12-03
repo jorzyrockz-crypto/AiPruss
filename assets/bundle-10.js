@@ -4090,6 +4090,18 @@
               <strong class="dip-val" id="inspReadingTime">~1 min</strong>
             </div>
             <div class="dip-item">
+              <span class="dip-label">Reading grade</span>
+              <strong class="dip-val" id="inspGrade">-</strong>
+            </div>
+            <div class="dip-item">
+              <span class="dip-label">Long sentences</span>
+              <strong class="dip-val" id="inspLongSentences">-</strong>
+            </div>
+            <div class="dip-item">
+              <span class="dip-label" title="Be + participle, counted locally">Passive voice</span>
+              <strong class="dip-val" id="inspPassive">-</strong>
+            </div>
+            <div class="dip-item">
               <span class="dip-label">Paragraphs</span>
               <strong class="dip-val" id="inspParagraphs">0</strong>
             </div>
@@ -16821,6 +16833,13 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspChars", charsWithSpaces.toLocaleString());
     setVal("inspCharsNoSpace", charsNoSpaces.toLocaleString());
     setVal("inspReadingTime", `~${readMinutes} min read`);
+    // Reading grade and sentence shape are computed locally, so they are
+    // available even with no provider configured and never leave the device.
+    const prose = window._paperussProse?.analyse?.(getDocumentBodyHtml(n));
+    setVal("inspGrade", prose && prose.grade !== null ? `Grade ${prose.grade}` : "-");
+    setVal("inspPassive", prose ? `${prose.passiveCount} in ${prose.sentenceCount || 0} sentences` : "-");
+    const longEl = document.getElementById("inspLongSentences");
+    if (longEl) longEl.textContent = prose ? (prose.longSentences ? `${prose.longSentences} over 24 words` : "none over 24 words") : "-";
     setVal("inspParagraphs", paragraphs.toLocaleString());
     setVal("inspHeadings", headings.toString());
     setVal("inspTasks", tasks.toString());
@@ -18913,22 +18932,29 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     },
 
     highlight(container) {
-      const paragraphs = container.querySelectorAll("p, li, blockquote");
-      paragraphs.forEach(p => {
-        const text = p.innerText || p.textContent;
-        const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
-        
-        let newHtml = "";
-        sentences.forEach(s => {
+      const prose = window._paperussProse;
+      if (!prose) return;
+      container.querySelectorAll("p, li, blockquote").forEach((p) => {
+        const text = p.innerText || p.textContent || "";
+        if (!text.trim()) return;
+        // Only touch blocks that contain no elements: wrapping a sentence span
+        // around markup would flatten bold, links and citations.
+        if (p.querySelector("*")) return;
+        const marked = prose.sentences(text).map((s) => {
           const trimmed = s.trim();
-          const words = trimmed.split(/\s+/).filter(Boolean);
-          if (words.length > 24) {
-            newHtml += `<span class="zen-hemingway-complex" title="Complex sentence (${words.length} words)">${esc(s)} </span>`;
-          } else {
-            newHtml += esc(s) + " ";
+          if (!trimmed) return "";
+          const n = prose.words(trimmed);
+          if (n > 24) return `<span class="zen-hemingway-complex" title="Long sentence (${n} words) — split it or cut a clause">${esc(trimmed)}</span>`;
+          // The passive class existed in the stylesheet but nothing ever
+          // applied it, so the heatmap only ever showed length.
+          if (prose.PASSIVE.test(trimmed)) {
+            prose.PASSIVE.lastIndex = 0;
+            return `<span class="zen-hemingway-passive" title="Passive construction — name the actor">${esc(trimmed)}</span>`;
           }
-        });
-        p.innerHTML = newHtml || esc(text);
+          prose.PASSIVE.lastIndex = 0;
+          return esc(trimmed);
+        }).filter(Boolean);
+        p.innerHTML = marked.join(" ");
       });
     },
 
@@ -28170,7 +28196,8 @@ ${bodyText}
               '</div>' +
               '<div class="ai-meter-tabs" role="tablist">' +
                 '<button type="button" class="ai-meter-tab active" data-ai-modal-tab="meter">AI Meter</button>' +
-                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="prose">Prose Structure</button>' +
               '</div>' +
               '<div class="ai-meter-tab-pane active" data-ai-modal-pane="meter">' +
               '<div class="ai-meter-hero">' +
@@ -28198,6 +28225,17 @@ ${bodyText}
                 '<button type="button" class="btn" id="aiMeterResetBtn"><i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Reset</span></button>' +
               '</div>' +
               '</div>' +
+
+              '<div class="ai-meter-tab-pane" data-ai-modal-pane="prose">' +
+                '<div class="plagiarism-head">' +
+                  '<div><strong>Prose Structure</strong><small>Measured on this device from the text in this Leaf. It describes shape, not authorship.</small></div>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterProseStats"></div>' +
+                '<div class="ai-meter-evidence" id="aiMeterProseNotes"></div>' +
+                '<div style="display:flex;gap:6px;margin-top:10px;">' +
+                  '<button type="button" class="btn" id="aiMeterProseHeatBtn" title="Highlight long sentences in violet and passive constructions in amber">Toggle heatmap</button>' +
+                '</div>' +
+              '</div>' +
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="plagiarism">' +
               '<div class="plagiarism-section" style="margin-top:0;padding-top:0;border-top:0;">' +
                 '<div class="plagiarism-head">' +
@@ -28309,6 +28347,38 @@ ${bodyText}
           };
         });
         let lastPlagMatches = [];
+        // Prose structure is computed locally, so this tab works with no
+        // provider configured and no text leaving the device.
+        const prose = window._paperussProse?.analyse?.(html);
+        const proseStatsEl = root.querySelector("#aiMeterProseStats");
+        const proseNotesEl = root.querySelector("#aiMeterProseNotes");
+        if (proseStatsEl && prose) {
+          const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+          proseStatsEl.innerHTML = [
+            stat("Words", prose.words.toLocaleString()),
+            stat("Sentences", prose.sentenceCount.toLocaleString()),
+            stat("Median length", prose.medianSentence ? `${prose.medianSentence} words` : "-"),
+            stat("Reading grade", prose.grade !== null ? `${prose.grade}` : "-", "Flesch-Kincaid, rounded. A band, not a precise score."),
+            stat("Long sentences", `${prose.longSentences}`, "Over 24 words"),
+            stat("Passive", `${prose.passiveCount}`, "Be + participle, counted by pattern"),
+            stat("Hedges", `${prose.hedgeCount}`),
+            stat("Nominalisations", `${prose.nominalisations}`)
+          ].join("");
+        }
+        if (proseNotesEl && prose) {
+          proseNotesEl.innerHTML = window._paperussProse.notes(prose)
+            .map((n) => `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">${esc(n.text)}</div></div>`)
+            .join("") +
+            '<div class="ai-meter-evidence-empty" style="margin-top:6px;">Passive voice and sentence length are patterns, not faults. Academic writing uses both on purpose.</div>';
+        }
+        const proseHeatBtn = root.querySelector("#aiMeterProseHeatBtn");
+        if (proseHeatBtn) {
+          proseHeatBtn.onclick = () => {
+            close();
+            window.paperussZenHemingway?.toggle?.();
+          };
+        }
+
         const scanBtn = root.querySelector("#aiMeterPlagiarismScanBtn");
         const plagHlBtn = root.querySelector("#aiMeterPlagiarismHighlightBtn");
         const plagListEl = root.querySelector("#aiMeterPlagiarismList");
