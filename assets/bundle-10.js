@@ -28198,7 +28198,8 @@ ${bodyText}
                 '<button type="button" class="ai-meter-tab active" data-ai-modal-tab="meter">AI Meter</button>' +
                 '<button type="button" class="ai-meter-tab" data-ai-modal-tab="plagiarism">Repeated Passages (this workspace)</button>' +
                 '<button type="button" class="ai-meter-tab" data-ai-modal-tab="prose">Prose Structure</button>' +
-                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="citations">Citations</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="citations">Citations</button>' +
+                '<button type="button" class="ai-meter-tab" data-ai-modal-tab="dois">DOI Verifier</button>' +
               '</div>' +
               '<div class="ai-meter-tab-pane active" data-ai-modal-pane="meter">' +
               '<div class="ai-meter-hero">' +
@@ -28233,6 +28234,7 @@ ${bodyText}
                 '</div>' +
                 '<div class="ai-meter-stats" id="aiMeterProseStats"></div>' +
                 '<div class="ai-meter-evidence" id="aiMeterProseNotes"></div>' +
+                '<div class="ai-meter-stats" id="aiMeterEvidenceStats"></div>' +
                 '<div class="plagiarism-head" style="margin-top:12px;">' +
                   '<div><strong>Style consistency</strong><small>Spelling variants, capitalisation and tense drift, matched on this device. Nothing is changed \u2014 you choose what to fix.</small></div>' +
                 '</div>' +
@@ -28249,6 +28251,27 @@ ${bodyText}
                 '<div class="ai-meter-stats" id="aiMeterCiteStats"></div>' +
                 '<div class="plagiarism-list" id="aiMeterCiteList" style="max-height:260px;"></div>' +
               '</div>' +
+
+              '<div class="ai-meter-tab-pane" data-ai-modal-pane="dois">' +
+                '<div class="plagiarism-head">' +
+                  '<div><strong>DOI Verifier</strong><small>Looks each DOI up at <a href="https://www.crossref.org" target="_blank" rel="noopener noreferrer">Crossref</a> and compares the record with your entry. This is the only check in this panel that leaves your device: the DOI is sent to api.crossref.org. Nothing else from the Leaf is transmitted.</small></div>' +
+                  '<button type="button" class="btn btn-primary" id="aiMeterDoiRunBtn" style="padding:4px 10px;font-size:11.5px;">Verify all</button>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterDoiStats"></div>' +
+                '<div class="plagiarism-list" id="aiMeterDoiList" style="max-height:280px;"></div>' +
+                  '<div class="plagiarism-section" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,.25);">' +
+                  '<div class="plagiarism-head">' +
+                    '<div><strong>Pull DOIs from a bibliography</strong><small>Pulls out every DOI already written in the text below, or in this Note\u2019s References leaf. It is pattern matching: a reference with no DOI produces nothing, and no DOI is invented. Only the DOI leaves your device, and only when you resolve.</small></div>' +
+                  '</div>' +
+                  '<textarea id="aiMeterDoiPaste" rows="3" placeholder="Paste references here, or use the References leaf below\u2026" style="width:100%;box-sizing:border-box;margin-top:6px;padding:6px 8px;font-size:11.5px;font-family:inherit;border-radius:6px;border:1px solid rgba(148,163,184,.35);background:transparent;color:inherit;resize:vertical;"></textarea>' +
+                  '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">' +
+                    '<button type="button" class="btn" id="aiMeterDoiExtractBtn" style="padding:4px 10px;font-size:11.5px;">Extract</button>' +
+                    '<button type="button" class="btn" id="aiMeterDoiLeafBtn" style="padding:4px 10px;font-size:11.5px;">Use References leaf</button>' +
+                    '<button type="button" class="btn btn-primary" id="aiMeterDoiPullBtn" style="padding:4px 10px;font-size:11.5px;" disabled>Resolve at Crossref</button>' +
+                  '</div>' +
+                  '<div class="plagiarism-list" id="aiMeterDoiPulled" style="max-height:300px;margin-top:6px;"></div>' +
+                '</div>' +
+            '</div>' +
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="plagiarism">' +
               '<div class="plagiarism-section" style="margin-top:0;padding-top:0;border-top:0;">' +
                 '<div class="plagiarism-head">' +
@@ -28459,6 +28482,160 @@ ${bodyText}
           styleListEl.innerHTML = items.length
             ? items.map((f) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${f.kind === "spelling" ? "Spelling" : f.kind === "tense" ? "Tense" : "Capitalisation"}</span><strong>${esc(f.text)}</strong></div></div>`).join("")
             : '<div class="plagiarism-empty">No spelling variants, capitalisation conflicts or tense drift found in this Leaf.</div>';
+        }
+
+        // A claim that "the document contains no DOIs" can be checked against
+        // the text rather than believed. These counts come from the Leaf itself.
+        const evidenceEl = root.querySelector("#aiMeterEvidenceStats");
+        if (evidenceEl) {
+          const ev = window._paperussCitations?.evidence?.(window._paperussProse?.plain?.(html) || "");
+          if (ev) {
+            const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+            evidenceEl.innerHTML = [
+              stat("DOIs", ev.dois.length, ev.dois.length ? ev.dois.slice(0, 3).join(", ") : "No DOI pattern in this Leaf"),
+              stat("Links", ev.urls.length),
+              stat("Years cited", ev.years.length),
+              stat("In-text citations", ev.citations)
+            ].join("");
+          }
+        }
+
+        // DOI verification: the one check that needs the network. The DOI alone
+        // is sent to Crossref; the rest of the Leaf never leaves the device.
+        const doiRunBtn = root.querySelector("#aiMeterDoiRunBtn");
+        const doiStatsEl = root.querySelector("#aiMeterDoiStats");
+        const doiListEl = root.querySelector("#aiMeterDoiList");
+        const renderDoiResults = (summary) => {
+          if (!summary) return;
+          const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+          if (doiStatsEl) {
+            doiStatsEl.innerHTML = [
+              stat("Entries", summary.total),
+              stat("Verified", summary.counts.match),
+              stat("Mismatch", summary.counts.mismatch, "The DOI resolves, but the record disagrees with your entry"),
+              stat("Not found", summary.counts.notFound),
+              stat("Unreachable", summary.counts.unavailable, "Crossref did not answer. This is not a verdict on the DOI."),
+              stat("Malformed", summary.counts.malformed)
+            ].join("");
+          }
+          if (!doiListEl) return;
+          if (!summary.total) { doiListEl.innerHTML = '<div class="plagiarism-empty">No reference entries to verify. Add entries in the Citations tab first.</div>'; return; }
+          doiListEl.innerHTML = summary.results.map((r) => {
+            const badge = r.status === "found" ? (r.comparison && r.comparison.ok ? "Verified" : "Mismatch")
+              : r.status === "not-found" ? "Not found"
+              : r.status === "malformed" ? "Malformed" : "Unreachable";
+            const detail = r.status === "found"
+              ? (r.comparison && r.comparison.ok
+                  ? `Registry record agrees: ${esc(String(r.record.title || "").slice(0, 120))}`
+                  : r.comparison.issues.map((is) => is.reason === "titles do not match"
+                      ? `Title differs. Yours: ${esc(String(is.filed || "").slice(0, 90))} · Registry: ${esc(String(is.registry || "").slice(0, 90))}`
+                      : `${esc(String(is.field))}: yours ${esc(String(is.filed || "none"))}, registry ${esc(String(is.registry || "none"))}`).join("<br>"))
+              : r.status === "not-found" ? "Crossref has no record for this DOI. Check for a typo before concluding the source is suspect."
+              : r.status === "malformed" ? esc(r.reason || "Not a DOI.")
+              : esc(r.reason || "No answer from Crossref.");
+            return `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${badge}</span><strong>${esc(String(r.entry && r.entry.authors || "Unknown").slice(0, 60))} (${esc(String(r.entry && r.entry.year || "n.d."))})</strong></div><div style="margin-top:4px;">${detail}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(r.entry && r.entry.doi || ""))}</div>${r.status === "found" && r.record ? `<a href="https://doi.org/${encodeURIComponent(r.doi)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;">Open at doi.org</a>` : ""}</div>`;
+          }).join("");
+        };
+        if (doiRunBtn) {
+          doiRunBtn.onclick = async () => {
+            if (!window._paperussDoi?.verifyList) return;
+            doiRunBtn.disabled = true;
+            const original = doiRunBtn.textContent;
+            doiRunBtn.textContent = "Verifying…";
+            try {
+              const summary = await window._paperussDoi.verifyList(note, {
+                onResult: (r, i, total) => { doiRunBtn.textContent = `Verifying ${i + 1}/${total}…`; }
+              });
+              renderDoiResults(summary);
+              const bad = summary.counts.notFound + summary.counts.mismatch;
+              if (bad) notify(`${bad} of ${summary.total} DOI${summary.total === 1 ? "" : "s"} need attention.`, true);
+              else if (summary.counts.unavailable) notify("Crossref did not answer. Try again, or check your connection.", true);
+              else notify(`All ${summary.total} DOI${summary.total === 1 ? "" : "s"} verified against Crossref.`);
+            } finally {
+              doiRunBtn.disabled = false;
+              doiRunBtn.textContent = original;
+            }
+          };
+        }
+
+        // Pulling DOIs out of a bibliography is local string matching; only
+        // resolving a DOI touches the network, and only that DOI is sent.
+        const doiPasteEl = root.querySelector("#aiMeterDoiPaste");
+        const doiExtractBtn = root.querySelector("#aiMeterDoiExtractBtn");
+        const doiLeafBtn = root.querySelector("#aiMeterDoiLeafBtn");
+        const doiPullBtn = root.querySelector("#aiMeterDoiPullBtn");
+        const doiPulledEl = root.querySelector("#aiMeterDoiPulled");
+        let extractedDois = [];
+        const renderExtracted = () => {
+          if (!doiPulledEl) return;
+          if (doiPullBtn) doiPullBtn.disabled = !extractedDois.length;
+          if (!extractedDois.length) {
+            doiPulledEl.innerHTML = '<div class="plagiarism-empty">No DOI found in that text. A reference without a DOI cannot be extracted \u2014 there is nothing to match on.</div>';
+            return;
+          }
+          doiPulledEl.innerHTML = `<div class="ai-meter-evidence-row"><div class="ai-meter-evidence-quote">${extractedDois.length} DOI${extractedDois.length === 1 ? "" : "s"} found. Resolve to see what Crossref holds for each.</div></div>` +
+            extractedDois.map((d) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Extracted</span><strong>${esc(d.doi)}</strong></div></div>`).join("");
+        };
+        if (doiExtractBtn) {
+          doiExtractBtn.onclick = () => {
+            if (!window._paperussDoi?.extract) return;
+            extractedDois = window._paperussDoi.extract(doiPasteEl ? doiPasteEl.value : "");
+            renderExtracted();
+          };
+        }
+        if (doiLeafBtn) {
+          doiLeafBtn.onclick = () => {
+            if (!window._paperussDoi?.referenceLeafText) return;
+            const leaf = window._paperussDoi.referenceLeafText(note);
+            if (!leaf.found) { notify("This Note has no leaf titled References.", true); return; }
+            extractedDois = window._paperussDoi.extract(leaf.text);
+            renderExtracted();
+            if (!extractedDois.length) notify("The References leaf holds no DOI.", true);
+          };
+        }
+        if (doiPullBtn) {
+          doiPullBtn.onclick = async () => {
+            if (!window._paperussDoi?.verifyPasted || !extractedDois.length) return;
+            doiPullBtn.disabled = true;
+            const original = doiPullBtn.textContent;
+            try {
+              const summary = await window._paperussDoi.verifyPasted(doiPasteEl ? doiPasteEl.value : "", {
+                onResult: (r, i, total) => { doiPullBtn.textContent = `Resolving ${i + 1}/${total}\u2026`; }
+              });
+              if (!doiPulledEl) return;
+              doiPulledEl.innerHTML = summary.results.map((r) => {
+                if (r.status !== "found") {
+                  const badge = r.status === "not-found" ? "Not found" : "Unreachable";
+                  const msg = r.status === "not-found"
+                    ? "Crossref has no record for this DOI. Check it for a typo."
+                    : esc(r.reason || "Crossref did not answer.");
+                  return `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${badge}</span><strong>${esc(r.doi)}</strong></div><div style="margin-top:4px;">${msg}</div></div>`;
+                }
+                const rec = r.record || {};
+                return `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">Crossref</span><strong>${esc(String(rec.authors || "Unknown").slice(0, 70))} (${esc(String(rec.year || "n.d."))})</strong></div>` +
+                  `<div style="margin-top:4px;">${esc(String(rec.title || "").slice(0, 160))}</div>` +
+                  `<div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(String(rec.source || ""))} \u00b7 ${esc(r.doi)}</div>` +
+                  `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;"><button type="button" class="btn" data-doi-file="${esc(r.doi)}" style="padding:3px 8px;font-size:11px;">Add to references</button>` +
+                  `<a href="https://doi.org/${encodeURIComponent(r.doi)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;align-self:center;">Open at doi.org</a></div></div>`;
+              }).join("");
+              doiPulledEl.querySelectorAll("[data-doi-file]").forEach((btn2) => {
+                btn2.onclick = async () => {
+                  btn2.disabled = true;
+                  const res = await window._paperussDoi.file(btn2.dataset.doiFile, { note });
+                  if (res.ok) {
+                    notify(`Added ${res.entry.authors} (${res.entry.year}) to the reference list. Marked unverified until you confirm it against the source.`);
+                    rerunAudit();
+                  } else {
+                    notify(res.reason || "Could not add that entry.", true);
+                    btn2.disabled = false;
+                  }
+                };
+              });
+            } finally {
+              doiPullBtn.disabled = false;
+              doiPullBtn.textContent = original;
+            }
+          };
         }
 
         const proseHeatBtn = root.querySelector("#aiMeterProseHeatBtn");

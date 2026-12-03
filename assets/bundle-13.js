@@ -1779,6 +1779,250 @@
     return { ...c, doi: rawDoi, verified: false };
   }
 
+  /* ── DOI verification against Crossref ───────────────────────────────────
+     Answers one question: does this DOI exist, and does the record it points
+     to match the entry the writer filed? A DOI that resolves is not the same
+     as a DOI that points at the right paper, so a mismatch is reported field
+     by field rather than as a pass or fail.
+     ────────────────────────────────────────────────────────────────────── */
+  // Exposed for testing without touching the network: the fetch path is the
+  // only impure part, and it is the part we cannot exercise offline.
+  /* --- DOI extraction (local, no network) --------------------------------
+     A DOI has a fixed shape, so pulling one out of a bibliography is pattern
+     matching, not guessing. This finds DOIs that are already written down; it
+     cannot invent one for a reference that has none, and a reference without a
+     DOI simply produces no result.
+     -------------------------------------------------------------------- */
+  const DOI_IN_TEXT = /10\.\d{4,9}\/[^\s"'<>]+/gi;
+
+  // In running text the closing punctuation belongs to the sentence, not the
+  // DOI. Strip it, but keep a bracket that the DOI itself opened.
+  function doiStripTrailing(s) {
+    let out = String(s || "");
+    for (let guard = 0; guard < 4; guard++) {
+      const last = out.slice(-1);
+      if (!/[.,;:'")\]]/.test(last)) break;
+      if (last === ")" && (out.match(/\(/g) || []).length >= (out.match(/\)/g) || []).length) break;
+      if (last === "]" && (out.match(/\[/g) || []).length >= (out.match(/\]/g) || []).length) break;
+      out = out.slice(0, -1);
+    }
+    return out;
+  }
+
+  function extractDois(input) {
+    const text = String(input == null ? "" : input)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&");
+    const out = [];
+    const seen = new Set();
+    let m;
+    DOI_IN_TEXT.lastIndex = 0;
+    while ((m = DOI_IN_TEXT.exec(text))) {
+      const doi = normalizeDoi(doiStripTrailing(m[0]));
+      if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) continue;
+      const key = doi.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ doi, raw: m[0], url: `https://doi.org/${doi}` });
+    }
+    DOI_IN_TEXT.lastIndex = 0;
+    return out;
+  }
+
+  function referenceLeafText(note) {
+    const leaves = Array.isArray(note && note.leaves) ? note.leaves : [];
+    const refLeaf = leaves.find((l) => /^references$/i.test(String(l && l.title || "").trim()));
+    if (!refLeaf) return { found: false, text: "" };
+    const html = String(refLeaf.documentModel?.bodyHtml || refLeaf.content || refLeaf.body || "");
+    return { found: true, text: html };
+  }
+
+  function doiLookup(rawDoi, fetchImpl) {
+    const doi = normalizeDoi(rawDoi);
+    if (!doi) return Promise.resolve({ status: "malformed", doi: "", reason: "No DOI in this entry." });
+    if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) {
+      return Promise.resolve({ status: "malformed", doi, reason: "Not a DOI: it must start with 10. and a registrant code." });
+    }
+    return doiFetchRecord(doi, fetchImpl);
+  }
+
+  // The request itself, separated out so a DOI pulled out of a pasted
+  // bibliography is checked by exactly the same code as a filed one.
+  function doiFetchRecord(doi, fetchImpl) {
+    const key = String(doi).toLowerCase();
+    if (doiVerifyCache.has(key)) {
+      const hit = doiVerifyCache.get(key);
+      return Promise.resolve(hit ? { status: "found", doi, record: hit } : { status: "not-found", doi });
+    }
+    const doFetch = fetchImpl || (typeof fetch === "function" ? fetch : null);
+    if (!doFetch) return Promise.resolve({ status: "unavailable", doi, reason: "No network access in this context." });
+    return doFetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}?mailto=research@aipruss.app`)
+      .then((res) => {
+        if (res.status === 404) { doiVerifyCache.set(key, null); return { status: "not-found", doi }; }
+        if (!res.ok) return { status: "unavailable", doi, reason: `Crossref answered ${res.status}.` };
+        return res.json().then((json) => {
+          const record = normalizeCrossrefItem(json && json.message);
+          if (!record) return { status: "not-found", doi };
+          doiVerifyCache.set(key, record);
+          return { status: "found", doi, record };
+        });
+      })
+      .catch((err) => ({ status: "unavailable", doi, reason: String(err && err.message || err || "Network error") }));
+  }
+
+  const normalizeTitleForCompare = (s) => String(s || "").toLowerCase()
+    .replace(/&[a-z]+;/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+  // Compare what the writer filed with what the registry holds. Only the
+  // fields present on both sides are judged, and a title is a match when one
+  // contains the other above a length floor, because a filed title may carry a
+  // subtitle the registry splits out.
+  function compareDoiRecord(entry, record) {
+    const issues = [];
+    if (!entry || !record) return { ok: false, issues: [{ field: "record", reason: "nothing to compare" }] };
+
+    const a = normalizeTitleForCompare(entry.title);
+    const b = normalizeTitleForCompare(record.title);
+    if (a && b) {
+      const shorter = a.length <= b.length ? a : b;
+      const longer = a.length <= b.length ? b : a;
+      if (shorter.length >= 12 && !longer.includes(shorter)) {
+        issues.push({ field: "title", filed: entry.title, registry: record.title, reason: "titles do not match" });
+      }
+    }
+
+    const yearOf = (v) => { const m = String(v == null ? "" : v).match(/(19|20)\d{2}/); return m ? m[0] : ""; };
+    const yFiled = yearOf(entry.year);
+    const yReg = yearOf(record.year);
+    if (yFiled && yReg && yFiled !== yReg) {
+      issues.push({ field: "year", filed: yFiled, registry: yReg, reason: "years do not match" });
+    }
+
+    const surname = (e) => citationSurnameList(e && e.authors)[0] || "";
+    const sFiled = surname(entry);
+    const sReg = surname(record);
+    if (sFiled && sReg && sFiled !== sReg) {
+      issues.push({ field: "author", filed: entry.authors, registry: record.authors, reason: "first author does not match" });
+    }
+
+
+    return { ok: issues.length === 0, issues };
+  }
+
+  // Verify every entry in a note's reference list, one at a time, with a
+  // callback per result so the UI can fill in as answers arrive.
+  async function verifyReferenceList(note, opts = {}) {
+    const refs = Array.isArray(note && note.references) ? note.references : [];
+    const fetchImpl = opts.fetchImpl;
+    const onResult = typeof opts.onResult === "function" ? opts.onResult : null;
+    const results = [];
+    for (let i = 0; i < refs.length; i++) {
+      const entry = refs[i];
+      const lookup = await doiLookup(entry.doi, fetchImpl);
+      const result = {
+        index: i,
+        entry,
+        status: lookup.status,
+        reason: lookup.reason || "",
+        record: lookup.record || null,
+        comparison: lookup.status === "found" ? compareDoiRecord(entry, lookup.record) : null
+      };
+      results.push(result);
+      if (onResult) onResult(result, i, refs.length);
+    }
+    const counts = results.reduce((acc, r) => {
+      if (r.status === "found") acc[r.comparison && r.comparison.ok ? "match" : "mismatch"]++;
+      else if (r.status === "not-found") acc.notFound++;
+      else if (r.status === "malformed") acc.malformed++;
+      else acc.unavailable++;
+      return acc;
+    }, { match: 0, mismatch: 0, notFound: 0, malformed: 0, unavailable: 0 });
+    return { results, counts, total: refs.length };
+  }
+
+
+  /* --- Pulling a record from a DOI ---------------------------------------
+     The mirror of extraction: a DOI the writer has (from a PDF, a journal
+     page, a supervisor's list) is turned into a citable record. Every field
+     is Crossref's, attributed to Crossref, and nothing is filled in by guess:
+     a missing year stays "n.d." rather than becoming the file date.
+     -------------------------------------------------------------------- */
+  async function pullDoiRecord(rawDoi, opts = {}) {
+    const doi = normalizeDoi(rawDoi);
+    if (!doi) return { ok: false, status: "malformed", doi: "", reason: "No DOI given." };
+    if (!/^10\.\d{4,9}\/\S+$/i.test(doi)) {
+      return { ok: false, status: "malformed", doi, reason: "Not a DOI: it must start with 10. and a registrant code." };
+    }
+    const lookup = await doiFetchRecord(doi, opts.fetchImpl);
+    if (lookup.status === "found") {
+      return { ok: true, status: "found", doi, record: lookup.record, source: "Crossref" };
+    }
+    if (lookup.status === "not-found") {
+      return { ok: false, status: "not-found", doi, reason: "Crossref has no record for this DOI. Check it for a typo." };
+    }
+    return { ok: false, status: "unavailable", doi, reason: lookup.reason || "Crossref did not answer." };
+  }
+
+  async function verifyPastedDois(text, opts = {}) {
+    const found = extractDois(text);
+    const fetchImpl = opts.fetchImpl;
+    const onResult = typeof opts.onResult === "function" ? opts.onResult : null;
+    const results = [];
+    for (let i = 0; i < found.length; i++) {
+      const item = found[i];
+      const pulled = await pullDoiRecord(item.doi, { fetchImpl });
+      const result = {
+        index: i,
+        doi: item.doi,
+        status: pulled.status,
+        reason: pulled.reason || "",
+        record: pulled.record || null,
+        entry: pulled.record ? {
+          title: pulled.record.title,
+          authors: pulled.record.authors,
+          year: pulled.record.year,
+          source: pulled.record.source,
+          doi: item.doi,
+          url: item.url
+        } : null
+      };
+      results.push(result);
+      if (onResult) onResult(result, i, found.length);
+    }
+    const counts = { found: 0, notFound: 0, unavailable: 0 };
+    results.forEach((r) => {
+      if (r.status === "found") counts.found++;
+      else if (r.status === "not-found") counts.notFound++;
+      else counts.unavailable++;
+    });
+    return { results, counts, total: found.length };
+  }
+
+  /* --- Filing an extracted DOI -------------------------------------------
+     Extraction shows what is written in the document; filing it is a
+     separate, deliberate act, and the new entry is marked unverified until
+     the writer confirms it against the source.
+     -------------------------------------------------------------------- */
+  async function fileReferenceFromDoi(rawDoi, opts = {}) {
+    const note = opts.note || (typeof getActiveNoteObj === "function" ? getActiveNoteObj() : null);
+    if (!note) return { ok: false, reason: "Open a Note with a reference list first." };
+    if (!Array.isArray(note.references)) note.references = [];
+    const doi = normalizeDoi(rawDoi);
+    if (!doi) return { ok: false, reason: "No DOI given." };
+    const already = note.references.find((r) => normalizeDoi(r && r.doi).toLowerCase() === doi.toLowerCase());
+    if (already) return { ok: false, reason: "That DOI is already in the reference list.", duplicate: true, entry: already };
+    const pulled = await pullDoiRecord(doi, opts);
+    if (!pulled.ok) return { ok: false, reason: pulled.reason, status: pulled.status };
+    const entry = { ...pulled.record, doi, verified: false };
+    const res = upsertReferenceAndSyncLeaf(note, entry, note.referenceStyle);
+    return { ok: true, added: res.added, entry, source: "Crossref" };
+  }
+
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText };
+
   function collectChapterOutlineAndText(note = getActiveNoteObj()) {
     if (!note) return null;
     const leaves = Array.isArray(note.leaves) ? note.leaves : [];
@@ -1787,7 +2031,10 @@
     leaves.forEach((lf, idx) => {
       const t = String(lf.title || `Leaf ${idx + 1}`).trim();
       if (/^references$/i.test(t)) return;
-      const html = String(lf.content || lf.documentModel?.html || "");
+      // The body lives on documentModel.bodyHtml; lf.content is not where the
+      // editor writes. Reading the wrong field made every chapter excerpt empty
+      // and every word count zero, so the outline the model saw was titles only.
+      const html = String(lf.documentModel?.bodyHtml || lf.content || lf.body || lf.documentModel?.html || "");
       const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       const headings = [];
       const hMatches = html.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi);
@@ -1967,7 +2214,20 @@
     return { removed };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference };
+  /* What a document actually contains, so a claim about absence can be
+     checked against the text instead of believed. */
+  function documentEvidence(text) {
+    const raw = String(text || "");
+    const dois = [...new Set((raw.match(/\b10\.\d{4,9}\/[^\s"<>)}\]]+/g) || [])
+      .map((d) => d.replace(/[.,;:]+$/, "")))];
+    const urls = [...new Set((raw.match(/\bhttps?:\/\/[^\s"<>)}\]]+/g) || [])
+      .map((u) => u.replace(/[.,;:]+$/, "")))];
+    const years = [...new Set((raw.match(/\b(?:19|20)\d{2}\b/g) || []))].sort();
+    const citations = (raw.match(/\([^()]{2,140}?\b(?:19|20)\d{2}[a-z]?\)/g) || []).length;
+    return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
@@ -2025,7 +2285,7 @@
     const itemsHtml = refs.length
       ? refs.map((r, i) => formatReferenceEntryHtml(r, style, i)).join("")
       : `<li style="color:#64748b;"><em>No references added yet. Use ButterflAI (/cite or /chapter) and click "Cite &amp; Add to References".</em></li>`;
-    const html = `<h1>References</h1><p><em>${refs.length} verified source${refs.length === 1 ? "" : "s"} &bull; Style: ${esc(style.toUpperCase())} &bull; Auto-compiled by ButterflAI</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
+    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} carry a DOI &bull; Entries are not checked against the publisher unless you run the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
     const app = window._paperussCanopyApp;
     refLeaf.content = html;
     if (app?.normalizeDocumentModel) {
@@ -2714,7 +2974,7 @@
     bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as concise presentation-ready bullet points. Use one bullet per line, beginning each line with •. Return only the bullets."},
     action_items:{label:"Action Items",icon:"check-square",mode:"text",prompt:"Extract all concrete action items, todos, deadlines, and decisions from the provided content. Format each with interactive task tags :::task{\"title\": \"...\", \"priority\": \"high|normal\"}::: and a clean markdown checklist."},
     takeaways:{label:"Key Takeaways",icon:"sparkles",mode:"text",prompt:"Extract the top 3 most critical executive takeaways and core insights from the provided content with clear bold highlights and concise rationale."},
-    critique:{label:"Critique & Review",icon:"file-check",mode:"text",prompt:"Perform a thorough editorial critique of the provided content: analyze strengths, identify ambiguities or logical gaps, and provide 3 high-impact actionable suggestions for improvement."},
+    critique:{label:"Critique & Review",icon:"file-check",mode:"text",prompt:"Review the provided content the way an examiner would, not the way a publicist would. Work through these checks in order and report only what you actually find: (1) STATED NULL: is any hypothesis written as the null or as an absence, rather than as an alternative with a direction or an explicit non-directional rationale? (2) UNSOURCED MEASURE: does the document measure a named construct without citing the instrument or its origin? (3) INFERENCE AS POLICY: does it describe what a policy, order or standard says, or what the author infers it implies? Flag any inference presented as the document\u2019s text. (4) OVERLAPPING CONSTRUCTS: do two constructs overlap without a stated seam, such that one could be read as a renaming of the other? (5) UNJUSTIFIED SAMPLING: is a site, group or size chosen without a stated criterion, especially where earlier phases show variance? (6) UNTESTED VARIABLE: does any input or variable appear with no matching analysis, or any output component with no input behind it? (7) UNMEASURABLE OUTPUT: is a deliverable named as a category rather than as something a reader could hold? Then list what genuinely holds up, with the property that makes it hold, and at most five fixes ranked by damage if left unfixed. Do not grade the work, do not estimate a mark, and do not call it bulletproof, seamless or exceptionally robust. If you find nothing wrong, say so plainly rather than inventing a weakness."},
     schedule_plan:{label:"Organize Day",icon:"calendar-check",mode:"text",prompt:"Review my calendar schedule and active tasks from the workspace context and organize a prioritized, realistic agenda for today with clickable event and task cards."},
     briefing:{label:"Daily Briefing",icon:"sun",mode:"text",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
     extract_schedules:{label:"Sync Schedules",icon:"calendar-plus",mode:"text",prompt:"Extract all concrete schedules, meetings, appointments, deadlines, and time-blocked events from the provided note context. Resolve relative dates (like tomorrow or next week) against today's date, summarize them in a clean markdown table (Event | Date & Time | Location/Source), and emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: card per event outside the table."},
@@ -2856,6 +3116,38 @@
     }
   }
   function redact(s){let t=String(s||"");if(!state.settings.maskPersonal)return t;t=t.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[email]");t=t.replace(/(?:\+?\d[\d\s().-]{7,}\d)/g,"[phone]");return t}
+  /* ── What the model actually receives ────────────────────────────────────
+     When a Leaf is too long for the context budget, the tail used to be cut
+     off with a one-line marker. A model reading that would answer "there are
+     no DOIs in this document" while the reader was looking straight at two in
+     the reference list. Truncation is now explicit and structured: the model is
+     told which part it can see, which part it cannot, and how to ask for the
+     rest, so it cannot present a partial view as a complete one.
+     ────────────────────────────────────────────────────────────────────── */
+  function buildLeafContextBlock({ title, text, limit, selectedText }) {
+    const full = String(text || "");
+    const budget = Math.max(400, Number(limit) || 18000);
+    if (full.length <= budget) {
+      return { leafText: full, truncated: false, totalChars: full.length, includedChars: full.length, headChars: full.length, tailChars: 0 };
+    }
+    // The tail matters as much as the head: a reference list lives at the end.
+    const headChars = Math.floor(budget * 0.7);
+    const tailChars = budget - headChars;
+    const omitted = full.length - headChars - tailChars;
+    const marker = `\n\n[PARTIAL VIEW: this text is ${full.length} characters. The first ${headChars} and the last ${tailChars} are included below, and ${omitted} characters in the middle are NOT shown. Do not state that something is absent from the document based on this view. If the answer may lie in the omitted span, say so and ask the writer to select that passage or raise the context limit in Settings.]\n\n`;
+    return {
+      leafText: full.slice(0, headChars).trimEnd() + marker + "... [middle omitted] ...\n\n" + full.slice(full.length - tailChars).trimStart(),
+      truncated: true,
+      totalChars: full.length,
+      includedChars: headChars + tailChars,
+      headChars,
+      tailChars,
+      omittedChars: omitted,
+      title: title || "",
+      hasSelection: Boolean(String(selectedText || "").trim())
+    };
+  }
+
   function trimText(s,limit=state.settings.contextLimit){s=redact(String(s||""));return s.length>limit?s.slice(0,limit)+"\n[Context truncated by PapeRuss AI]":s}
   function textFromRange(range){try{return String(range?.toString?.()||"").trim()}catch{return""}}
   function selectionInside(root){const sel=window.getSelection?.();if(!sel?.rangeCount||!root)return null;const r=sel.getRangeAt(0);if(!root.contains(r.commonAncestorContainer))return null;return r.cloneRange()}
@@ -3238,7 +3530,13 @@
     if(scope==="object"&&ctx.kind==="calculeaf")return{...base,calcuLeaf:ctx.calcuLeaf};
     if(scope==="selection")return{...base,selectedText:trimText(ctx.selectedText)};
     const chapterCtx = collectChapterOutlineAndText();
-    return{...base,chapters:chapterCtx||undefined,leafText:trimText(ctx.bodyText||"")};
+    const leafBlock = buildLeafContextBlock({
+      title: ctx.leafTitle || ctx.noteTitle || "",
+      text: redact(String(ctx.bodyText || "")),
+      limit: state.settings.contextLimit,
+      selectedText: ctx.selectedText
+    });
+    return{...base,chapters:chapterCtx||undefined,leafText:leafBlock.leafText,contextCoverage:{totalChars:leafBlock.totalChars,includedChars:leafBlock.includedChars,truncated:leafBlock.truncated,omittedChars:leafBlock.omittedChars||0}};
   }
   function contextSnippet(ctx=state.context){
     if(!ctx)return"No active context";
@@ -3299,9 +3597,29 @@
       "TIERED SOURCE OF TRUTH HIERARCHY & CITATION PROTOCOL:\n" +
       "1. PRIMARY SOURCE (Active Document / Herbarium PDF): Ground your answers first and foremost in the currently open Leaf or Herbarium PDF. When referencing facts from the active PDF, cite: [📄 Active PDF: Page X] or [📄 Active Leaf].\n" +
       "2. SECONDARY SOURCE (Workspace Notes & Attached PDFs): If the requested information is not found in the active PDF/Leaf, search and utilize the provided workspace notes and attached PDFs context. When using information from other workspace documents, cite: [📚 Workspace Document: Document Title].\n" +
-      "3. ONLINE SUPPLEMENTARY ENHANCEMENT: Supplement and enrich your answers using web search / broad external knowledge to provide deeper context, explanations, industry standards, or definitions. When providing external or supplemental insights, clearly label: [🌐 Online Supplement].\n" +
-      "Never fabricate data. Always maintain transparent source attribution across these 3 tiers.\n\n" +
-      "RESPONSE STRUCTURE & LIST FORMATTING RULES:\n" +
+      "3. ONLINE SUPPLEMENTARY ENHANCEMENT: Supplement and enrich your answers using web search / broad external knowledge to provide deeper context, explanations, industry standards, or definitions. When providing external or supplemental insights, clearly label them with the source: [🌐 Online Supplement: Author (Year) or source name].\\n" +
+      "THE LABEL NEEDS A SOURCE: if you cannot name a source the reader could look up, do not use the supplement label at all. Say instead that the point is your own framing. A tag that signals outside grounding while citing nothing is worse than no tag.\\n" +
+     "Never fabricate data. Always maintain transparent source attribution across these 3 tiers.\n" +
+      "CITATION DENSITY: attach a source tag once at the end of a claim cluster, not after every bullet. " +
+      "A cluster is one heading with its bullets, one paragraph, or one table. Repeating the Active Leaf tag on " +
+      "every line is noise and trains the reader to ignore the tag. Never stack two tags on one line.\n" +
+      "ANSWER SHAPE: lead with the decision, the finding or the headline, then the support. Keep the reader's " +
+      "question in view, do not restate it back at them, and prefer a short labelled list over a wall of prose when " +
+      "the content is genuinely a list.\n" +
+      "SCIENTIFIC CLAIMS: when restating a hypothesis, name it as the alternative (H1) with a direction or an " +
+      "explicit non-directional rationale. Never present the null as the hypothesis. When a construct has a " +
+      "known origin, attribute it; when a policy is described, separate what the document says from what you " +
+      "infer it implies.\\n" +
+      "NO GLOWING REVIEWS: do not grade, score or rate a document, and never predict what a committee, " +
+      "journal or examiner will award. You cannot know it. Do not call work bulletproof, seamless, " +
+      "exceptionally robust or urgently necessary. Replace a superlative with the specific property that " +
+      "would earn it, plus the condition under which it fails. A review that misses a real defect while " +
+      "praising the work is worse than no review.\\n" +
+      "AUTHORED BY THE WRITER: never offer to draft the artefact a study is meant to produce \u2014 the instrument, the analysis, the charter, the plan, the findings. Offer its structure, the criteria it must satisfy, and a check on what the writer produced. A named deliverable that the assistant wrote is not the writer\u2019s contribution, and examiners ask who wrote it. This does not restrict ordinary help with prose, summaries or explanations.\\n" +
+      "PLAIN TEXT NOTATION: no LaTeX and no mathtext. This interface has no maths renderer, so $n=16$, " +
+      "$\\rightarrow$ and \\frac{a}{b} reach the reader as raw markup. Write n = 16, -> or the arrow " +
+      "character, and a/b. Ordinary markdown only.\\n\\n" +
+    "RESPONSE STRUCTURE & LIST FORMATTING RULES:\n" +
       "- ALWAYS put every bullet point on its own fresh line starting with '* ' or '- '. NEVER run multiple bullet points together into a single line or paragraph.\n" +
       "- BOLD ACTION TITLES: Begin each bullet with a bold action title (e.g. '* **Attend Division Orientation:** ...').\n" +
       "- GROUP BY STAKEHOLDER/ROLE: When providing actionable takeaways, deadlines, or obligations, group them under clear category headers like 'For School Heads of SIIF Recipient Schools:', 'For SDO Review Team:', etc.\n" +
@@ -3314,8 +3632,8 @@
       "   - SANITIZE READY-TO-COPY OUTPUT: Ensure any markdown snippets, checklists, or code blocks suggested for slides or documents strictly follow clean CommonMark standards supported natively by PapeRuss without proprietary markup or template attributes.\n" +
       "2. NEVER place interactive cards (:::task, :::event, :::project, :::image, :::remember) inside markdown table cells. Tables must contain plain text only. Always output interactive cards on their own standalone lines outside tables.\n" +
       "2. TASK SCHEMA: Tasks must strictly use valid properties: {\"title\": \"Task Name\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high|normal|low\"}. Never invent unsupported schemas like 'fields' or form inputs.\n" +
-      "3. GROUNDED WORKSPACE FOCUS: Recommend workflows using native PapeRuss features (Leaf Notes, Foliage Slides, Calendar, Todos & Projects, and Memory Bank). Never suggest external cloud services like Slack or third-party APIs.\n" +
-      "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), NEVER output an empty outline or generic template with placeholders. ALWAYS WRITE THE COMPLETE, FULLY-DEVELOPED, READY-TO-READ NARRATIVE PROSE STORY. Structure your response as:\n" +
+      "3. GROUNDED WORKSPACE FOCUS: when the user is asking how to organise their own workspace, recommend native PapeRuss features (Leaf Notes, Foliage Slides, Calendar, Todos & Projects, Memory Bank). Never suggest external cloud services like Slack or third-party APIs. Do NOT append tool recommendations to an answer about their content, their argument or their data. If they asked about their research, answer about their research. App suggestions belong only where the question was about setup.\\n" +
+     "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), NEVER output an empty outline or generic template with placeholders. ALWAYS WRITE THE COMPLETE, FULLY-DEVELOPED, READY-TO-READ NARRATIVE PROSE STORY. Structure your response as:\n" +
       "- 🏷️ Story Title & Logline (Genre & Tone)\n" +
       "- 👥 Characters Brief (Protagonist and key figures)\n" +
       "- 📖 Full Ready-to-Read Narrative Story (Written out completely in rich literary prose with descriptive sensory scenes, authentic quoted character dialogue, rising conflict, emotional climax, and satisfying resolution across Chapter/Act divisions).\n" +
@@ -3409,7 +3727,15 @@
       technical: "You are in Technical Analyst mode: define terms on first use, state assumptions, show the reasoning step by step, and prefer precision over fluency.",
       executive: "You are in Executive Brief mode: lead with the decision or headline, keep sentences short, cut ceremony, and put numbers where numbers belong."
     };
-    if (PERSONA_LINES[persona]) s += "\n" + PERSONA_LINES[persona];
+    if (PERSONA_LINES[persona]) s += "\n" + PERSONA_LINES[persona];    // A partial context is not the same as an empty one. Without this rule a
+    // truncated document produced confident "there is nothing here" answers.
+    s += "\nCONTEXT HONESTY: when the context shows a PARTIAL VIEW marker or a "
+      + "truncated leafText, you have seen only part of the document. Never claim a "
+      + "fact, citation, number or passage is absent unless you can see the whole "
+      + "document or the writer selected it. Say which part you could read and ask for "
+      + "the rest instead. When contextCoverage.truncated is true, state the coverage in "
+      + "your first sentence.";
+
 
     if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     if (mode === "deck_json") s += " Return valid JSON only, with no markdown fences or commentary.";
@@ -11423,7 +11749,11 @@
       if (isSelection) {
         headerContextName.innerHTML = `<span style="color:#7c5ce6;font-weight:700;">✨ ${ctx.selectedText.length} chars selected</span>`;
       } else {
-        headerContextName.textContent = label;
+        // Say when only part of the Leaf is being sent. The writer has to know
+        // that before trusting an answer about what the document contains.
+        const total = Number(ctx.bodyText || "").length;
+        const limit = Number(state.settings?.contextLimit) || 18000;
+        headerContextName.textContent = total > limit ? `${label} · first ${Math.round(limit * 0.7 / 1000)}k + last ${Math.round(limit * 0.3 / 1000)}k of ${Math.round(total / 1000)}k chars` : label;
       }
     }
 
