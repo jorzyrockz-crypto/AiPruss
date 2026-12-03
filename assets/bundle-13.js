@@ -2235,6 +2235,29 @@
   function appContext(){try{return window._paperussAiApp?.context?.()||null}catch{return null}}
   function foliageContext(){try{return window._paperussFoliageAI?.context?.()||null}catch{return null}}
 
+  /* The active PDF's text was missing from every request. The app adapter
+     builds `bodyText` by stripping HTML from the leaf — which is empty for a
+     PDF leaf — and the only text it contributed came from the viewer's page-one
+     cache, i.e. whichever page happened to have been painted. So the assistant
+     answered "I need to see the content of the active PDF first" while the PDF
+     was open in front of it, which was literally true.
+
+     Force the viewer to decode its pages before context is captured. It is
+     idempotent and the result is cached on the leaf, so this costs one pass per
+     document, and does nothing when no PDF is open. */
+  async function hydratePdfContext(timeoutMs = 2500) {
+    try {
+      const h = window._paperussHerbariumAI;
+      if (!h || typeof h.context !== "function") return;
+      const before = h.context();
+      if (!before) return;
+      if (String(before.text || "").trim().length > 400) return;
+      if (typeof h.ensureText === "function") {
+        await Promise.race([h.ensureText(), new Promise(r => setTimeout(r, timeoutMs))]);
+      }
+    } catch(_) {}
+  }
+
   function captureContext({preserveScope=true,silent=false}={}){
     const app=appContext(),fol=foliageContext();
     let ctx,range=null;
@@ -2242,7 +2265,32 @@
     else{
       const docSel=getActiveDocumentSelection();const root=docSel.root||getActiveEditableRoot();range=docSel.range||selectionInside(root);const selected=textFromRange(range),fig=documentFlyChart(range),chart=decodeFlyChart(fig),cal=app?.calcuLeaf||null;
       const isHerb=app?.representation==="Herbarium"||app?.leafType==="pdf-form";
-      ctx={...(app||{}),kind:chart?"flychart":cal?"calculeaf":isHerb?"herbarium":"document",selectedText:selected,flyChart:chart,hasSelection:!!selected};
+      ctx={...(app||{}),kind:chart?"flychart":cal?"calculeaf":isHerb?"herbarium":"document",selectedText:selected,flyChart:chart,hasSelection:!!selected};
+
+      // On a PDF leaf, take the viewer's own reading of the document instead of
+      // trusting the stripped leaf body, which is empty by construction.
+      if(isHerb){
+        try {
+          const hb = window._paperussHerbariumAI?.context?.();
+          if(hb){
+            const text = String(hb.text || "").trim();
+            ctx.herbarium = {
+              ...(ctx.herbarium || {}),
+              title: hb.title || ctx.leafTitle,
+              fileName: hb.fileName || "",
+              pageCount: hb.pageCount || 1,
+              currentPage: hb.currentPage || 1,
+              pageText: hb.pageText || "",
+              text,
+              totalFields: hb.totalFields || 0,
+              emptyFields: hb.emptyFields || 0,
+              fields: hb.fields || [],
+              hasFormFields: !!hb.hasFormFields
+            };
+            if (text) ctx.bodyText = text;
+          }
+        } catch(_) {}
+      }
       if(range)state.selectionRange=range;
       if(fig)state.lastFlyChart=fig;
     }
@@ -4569,8 +4617,12 @@
       await butterflaiWaitForRetry(nextPaint(), retrySignal);
 
       if (!isInline) {
-        const stale = !state.context || state.contextDirty || (performance.now() - state.lastContextAt > 2500);
-        if (stale) captureContext({ preserveScope: true, silent: true });
+        // A PDF leaf has to be read before its text can be in the request.
+        // Cheap when the document is already decoded or none is open.
+        await hydratePdfContext();
+        // Always re-capture: the decode above can add text to the context even
+        // when nothing else about the note has changed.
+        captureContext({ preserveScope: true, silent: true });
       } else {
         // Ensure scopedContext sees exact selectedText even if DOM selection collapsed after button click
         const inlineApp = appContext() || {};

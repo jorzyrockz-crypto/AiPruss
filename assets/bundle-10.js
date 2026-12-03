@@ -23195,11 +23195,28 @@ ${subLists}`;
     const pagesText = [];
     for(let i = 1; i <= numPages; i++){
       const txt = await pdfSmartExtractPageText(i);
+      // Keep what was read: the AI adapter only looks at textCache, so
+      // without this the document's text was extracted and thrown away.
+      if(txt) pdfSmartRuntime.textCache.set(i, txt);
       if(txt) pagesText.push(`--- Page ${i} ---\n${txt}`);
     }
     return pagesText.join("\n\n");
   }
-
+  /* Decode the whole document once and remember it, so a request never
+     depends on which pages the viewer happened to paint. Runs at most once
+     per load: concurrent callers share the promise. */
+  async function pdfSmartEnsureDocumentText(maxPages = 40){
+    if(!pdfSmartRuntime.pdfDoc) return "";
+    const total = pdfSmartRuntime.pdfDoc.numPages || 1;
+    const haveAll = Array.from({length: Math.min(total, maxPages)})
+      .every((_, i) => pdfSmartRuntime.textCache.has(i + 1));
+    if(haveAll) return pdfSmartExtractDocumentText(maxPages);
+    if(pdfSmartRuntime.textPromise) return pdfSmartRuntime.textPromise;
+    pdfSmartRuntime.textPromise = pdfSmartExtractDocumentText(maxPages)
+      .then(txt => { pdfSmartRuntime.textPromise = null; return txt; })
+      .catch(() => { pdfSmartRuntime.textPromise = null; return ""; });
+    return pdfSmartRuntime.textPromise;
+  }
   function pdfSmartGetFormDigest(pdfForm){
     if(!pdfForm) return "";
     const fields = Array.isArray(pdfForm.fields) ? pdfForm.fields : [];
@@ -23240,7 +23257,12 @@ ${subLists}`;
   }
 
   window._paperussHerbariumAI = {
-    version: "v1.2.0-herbarium-ai-stabilized",
+    version: "v1.3.0-herbarium-ai-text",
+    /* Force the full decode. Idempotent, so the AI layer can call it before
+       building a request without knowing which pages are painted yet. */
+    ensureText(maxPages = 40){
+      return pdfSmartEnsureDocumentText(maxPages);
+    },
     context(){
       const cur = pdfSmartCurrent();
       if(!cur) return null;

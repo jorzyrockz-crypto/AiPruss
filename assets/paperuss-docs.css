@@ -42224,3 +42224,29 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
 }
 /* The older two-markup split is retired; keep the rules from re-applying. */
 .paperuss-ai-staged-strip .paperuss-ai-staged-chip { display: none !important; }
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.10.0 · FAINT COMPOSER FIELD
+   The composer card had a 1.5px full-value border, plus two competing
+   :focus-within rules further down that disagreed about the glow. A field
+   should read as a place to type, not as a box drawn around the drawer.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-ai-composer-card,
+.paperuss-ai-composer-card:focus-within {
+  /* One faint rule, and the states differ by weight of the same colour rather
+     than by switching to an accent. */
+  border-width: 1px !important;
+  border-color: color-mix(in srgb, var(--bf-fg, #0f172a) 10%, var(--bf-line, #e2e8f0)) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.035) !important;
+}
+.paperuss-ai-composer-card {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.paperuss-ai-composer-card:focus-within {
+  border-color: color-mix(in srgb, var(--bf-accent, #7c5ce6) 42%, var(--bf-line, #e2e8f0)) !important;
+  box-shadow: 0 3px 16px color-mix(in srgb, var(--bf-accent, #7c5ce6) 12%, transparent) !important;
+}
+/* The staged strip sits above the text, so its own divider is enough. */
+.paperuss-ai-staged-strip,
+.paperuss-ai-skill-slot {
+  border-bottom-color: color-mix(in srgb, var(--bf-fg, #0f172a) 7%, transparent) !important;
+}
