@@ -116,7 +116,7 @@ function loadCitations() {
     "if(i>=0)return{added:false,index:i};note.references.push(Object.assign({},citation));return{added:true,index:note.references.length-1};}";
   const ctx = { window: {} };
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.audit = auditCitations; this.surnames = citationSurnameList; this.ADD = addReferenceFromCitation; this.REMOVE = removeReference;", ctx);
+  vm.runInContext(src + "\nthis.audit = auditCitations; this.surnames = citationSurnameList; this.ADD = addReferenceFromCitation; this.REMOVE = removeReference; this.evidence = documentEvidence;", ctx);
   return ctx;
 }
 
@@ -270,4 +270,75 @@ test("an uncited entry can be removed and the removal is reported", () => {
   assert.equal(note.references.length, 0);
   // Removing something absent changes nothing and says so.
   assert.equal(CITE.REMOVE(note, { authors: "Lim, E.", year: 2015, title: "Unused" }).removed, false);
+});
+
+// ------------------------------------------ what the model is told it saw ---
+// A truncated context used to be cut at the tail with a one-line marker, so a
+// reference list at the end vanished and the assistant answered "there are no
+// DOIs in this document" while the reader was looking at two of them.
+function loadContextBlock() {
+  const i = BUNDLE.indexOf("  function buildLeafContextBlock(");
+  assert.ok(i > 0, "buildLeafContextBlock not found");
+  const j = BUNDLE.indexOf("  function trimText(", i);
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(BUNDLE.slice(i, j).replace(/\r/g, "") + "\nthis.build = buildLeafContextBlock;", ctx);
+  return ctx.build;
+}
+
+const buildBlock = loadContextBlock();
+
+test("a short document is passed through untouched and marked complete", () => {
+  const r = buildBlock({ title: "t", text: "Short body.", limit: 1000 });
+  assert.equal(r.truncated, false);
+  assert.equal(r.leafText, "Short body.");
+  assert.equal(r.omittedChars, undefined);
+});
+
+test("a long document keeps both its head and its tail", () => {
+  const doc = "HEAD".repeat(2500) + "MIDDLE".repeat(5000) + "doi:10.1007/s40299-023-00718-0";
+  const r = buildBlock({ title: "Proposal", text: doc, limit: 18000 });
+  assert.equal(r.truncated, true);
+  assert.ok(r.leafText.startsWith("HEAD"), "the opening must survive");
+  assert.match(r.leafText, /10\.1007\/s40299-023-00718-0/, "the reference list at the end must survive");
+  assert.equal(r.includedChars, 18000);
+  assert.equal(r.totalChars, doc.length);
+  assert.equal(r.omittedChars, doc.length - 18000);
+});
+
+test("truncation is stated in the text, not implied", () => {
+  const r = buildBlock({ title: "t", text: "x".repeat(5000), limit: 1000 });
+  assert.match(r.leafText, /PARTIAL VIEW/);
+  assert.match(r.leafText, /Do not state that something is absent/);
+  assert.match(r.leafText, /middle/, "the omitted span must be described");
+});
+
+test("the budget is respected even when it is tiny", () => {
+  const r = buildBlock({ title: "t", text: "y".repeat(10000), limit: 10 });
+  assert.ok(r.leafText.length < 2000, "a floor stops a runaway marker from dwarfing the text");
+  assert.equal(r.truncated, true);
+});
+
+test("the system prompt forbids presenting a partial view as complete", () => {
+  const start = BUNDLE.indexOf("function actionSystem(");
+  const body = BUNDLE.slice(start, BUNDLE.indexOf("\n  }", start));
+  assert.match(body, /CONTEXT HONESTY/);
+  assert.match(body, /Never claim a/);
+  assert.match(body, /contextCoverage\.truncated/);
+});
+
+test("chapter outlines read the field the editor actually writes", () => {
+  const start = BUNDLE.indexOf("function collectChapterOutlineAndText");
+  const body = BUNDLE.slice(start, BUNDLE.indexOf("return {", start));
+  assert.match(body, /documentModel\?\.bodyHtml/, "bodyHtml is where the body lives");
+  assert.doesNotMatch(body, /lf\.content \|\| lf\.documentModel\?\.html/, "content is not the body field");
+});
+
+test("evidence counts find DOIs the assistant might deny", () => {
+  const ev = CITE.evidence("Wang, Q. (2024). https://doi.org/10.1007/s40299-023-00718-0 and 10.1596/34606, plus (Reyes, 2019).");
+  assert.equal(ev.dois.length, 2, JSON.stringify(ev.dois));
+  assert.equal(ev.hasDoi, true);
+  assert.ok(ev.citations >= 1);
+  assert.ok(ev.years.includes("2019"));
+  assert.equal(CITE.evidence("No identifiers here at all.").hasDoi, false);
 });

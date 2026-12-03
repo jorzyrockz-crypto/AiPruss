@@ -1787,7 +1787,10 @@
     leaves.forEach((lf, idx) => {
       const t = String(lf.title || `Leaf ${idx + 1}`).trim();
       if (/^references$/i.test(t)) return;
-      const html = String(lf.content || lf.documentModel?.html || "");
+      // The body lives on documentModel.bodyHtml; lf.content is not where the
+      // editor writes. Reading the wrong field made every chapter excerpt empty
+      // and every word count zero, so the outline the model saw was titles only.
+      const html = String(lf.documentModel?.bodyHtml || lf.content || lf.body || lf.documentModel?.html || "");
       const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       const headings = [];
       const hMatches = html.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi);
@@ -1967,7 +1970,20 @@
     return { removed };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference };
+  /* What a document actually contains, so a claim about absence can be
+     checked against the text instead of believed. */
+  function documentEvidence(text) {
+    const raw = String(text || "");
+    const dois = [...new Set((raw.match(/\b10\.\d{4,9}\/[^\s"<>)}\]]+/g) || [])
+      .map((d) => d.replace(/[.,;:]+$/, "")))];
+    const urls = [...new Set((raw.match(/\bhttps?:\/\/[^\s"<>)}\]]+/g) || [])
+      .map((u) => u.replace(/[.,;:]+$/, "")))];
+    const years = [...new Set((raw.match(/\b(?:19|20)\d{2}\b/g) || []))].sort();
+    const citations = (raw.match(/\([^()]{2,140}?\b(?:19|20)\d{2}[a-z]?\)/g) || []).length;
+    return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
@@ -2856,6 +2872,38 @@
     }
   }
   function redact(s){let t=String(s||"");if(!state.settings.maskPersonal)return t;t=t.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[email]");t=t.replace(/(?:\+?\d[\d\s().-]{7,}\d)/g,"[phone]");return t}
+  /* ── What the model actually receives ────────────────────────────────────
+     When a Leaf is too long for the context budget, the tail used to be cut
+     off with a one-line marker. A model reading that would answer "there are
+     no DOIs in this document" while the reader was looking straight at two in
+     the reference list. Truncation is now explicit and structured: the model is
+     told which part it can see, which part it cannot, and how to ask for the
+     rest, so it cannot present a partial view as a complete one.
+     ────────────────────────────────────────────────────────────────────── */
+  function buildLeafContextBlock({ title, text, limit, selectedText }) {
+    const full = String(text || "");
+    const budget = Math.max(400, Number(limit) || 18000);
+    if (full.length <= budget) {
+      return { leafText: full, truncated: false, totalChars: full.length, includedChars: full.length, headChars: full.length, tailChars: 0 };
+    }
+    // The tail matters as much as the head: a reference list lives at the end.
+    const headChars = Math.floor(budget * 0.7);
+    const tailChars = budget - headChars;
+    const omitted = full.length - headChars - tailChars;
+    const marker = `\n\n[PARTIAL VIEW: this text is ${full.length} characters. The first ${headChars} and the last ${tailChars} are included below, and ${omitted} characters in the middle are NOT shown. Do not state that something is absent from the document based on this view. If the answer may lie in the omitted span, say so and ask the writer to select that passage or raise the context limit in Settings.]\n\n`;
+    return {
+      leafText: full.slice(0, headChars).trimEnd() + marker + "... [middle omitted] ...\n\n" + full.slice(full.length - tailChars).trimStart(),
+      truncated: true,
+      totalChars: full.length,
+      includedChars: headChars + tailChars,
+      headChars,
+      tailChars,
+      omittedChars: omitted,
+      title: title || "",
+      hasSelection: Boolean(String(selectedText || "").trim())
+    };
+  }
+
   function trimText(s,limit=state.settings.contextLimit){s=redact(String(s||""));return s.length>limit?s.slice(0,limit)+"\n[Context truncated by PapeRuss AI]":s}
   function textFromRange(range){try{return String(range?.toString?.()||"").trim()}catch{return""}}
   function selectionInside(root){const sel=window.getSelection?.();if(!sel?.rangeCount||!root)return null;const r=sel.getRangeAt(0);if(!root.contains(r.commonAncestorContainer))return null;return r.cloneRange()}
@@ -3238,7 +3286,13 @@
     if(scope==="object"&&ctx.kind==="calculeaf")return{...base,calcuLeaf:ctx.calcuLeaf};
     if(scope==="selection")return{...base,selectedText:trimText(ctx.selectedText)};
     const chapterCtx = collectChapterOutlineAndText();
-    return{...base,chapters:chapterCtx||undefined,leafText:trimText(ctx.bodyText||"")};
+    const leafBlock = buildLeafContextBlock({
+      title: ctx.leafTitle || ctx.noteTitle || "",
+      text: redact(String(ctx.bodyText || "")),
+      limit: state.settings.contextLimit,
+      selectedText: ctx.selectedText
+    });
+    return{...base,chapters:chapterCtx||undefined,leafText:leafBlock.leafText,contextCoverage:{totalChars:leafBlock.totalChars,includedChars:leafBlock.includedChars,truncated:leafBlock.truncated,omittedChars:leafBlock.omittedChars||0}};
   }
   function contextSnippet(ctx=state.context){
     if(!ctx)return"No active context";
@@ -3409,7 +3463,15 @@
       technical: "You are in Technical Analyst mode: define terms on first use, state assumptions, show the reasoning step by step, and prefer precision over fluency.",
       executive: "You are in Executive Brief mode: lead with the decision or headline, keep sentences short, cut ceremony, and put numbers where numbers belong."
     };
-    if (PERSONA_LINES[persona]) s += "\n" + PERSONA_LINES[persona];
+    if (PERSONA_LINES[persona]) s += "\n" + PERSONA_LINES[persona];    // A partial context is not the same as an empty one. Without this rule a
+    // truncated document produced confident "there is nothing here" answers.
+    s += "\nCONTEXT HONESTY: when the context shows a PARTIAL VIEW marker or a "
+      + "truncated leafText, you have seen only part of the document. Never claim a "
+      + "fact, citation, number or passage is absent unless you can see the whole "
+      + "document or the writer selected it. Say which part you could read and ask for "
+      + "the rest instead. When contextCoverage.truncated is true, state the coverage in "
+      + "your first sentence.";
+
 
     if (mode === "slide_json") s += " Return valid JSON only, with no markdown fences or commentary.";
     if (mode === "deck_json") s += " Return valid JSON only, with no markdown fences or commentary.";
@@ -11422,11 +11484,15 @@
     if (headerContextName) {
       if (isSelection) {
         headerContextName.innerHTML = `<span style="color:#7c5ce6;font-weight:700;">✨ ${ctx.selectedText.length} chars selected</span>`;
-      } else {
-        headerContextName.textContent = label;
-      }
-    }
-
+      } else {
+        // Say when only part of the Leaf is being sent. The writer has to know
+        // that before trusting an answer about what the document contains.
+        const total = Number(ctx.bodyText || "").length;
+        const limit = Number(state.settings?.contextLimit) || 18000;
+        headerContextName.textContent = total > limit ? `${label} · first ${Math.round(limit * 0.7 / 1000)}k + last ${Math.round(limit * 0.3 / 1000)}k of ${Math.round(total / 1000)}k chars` : label;
+      }
+    }
+
     // Provider label is owned by the drawer dropdown (refreshProviderSelect),
     // which also carries the health dot for the active provider.
     try { if(typeof refreshProviderSelect === "function") refreshProviderSelect(); } catch(_) {}

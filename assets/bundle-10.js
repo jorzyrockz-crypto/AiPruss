@@ -28233,6 +28233,7 @@ ${bodyText}
                 '</div>' +
                 '<div class="ai-meter-stats" id="aiMeterProseStats"></div>' +
                 '<div class="ai-meter-evidence" id="aiMeterProseNotes"></div>' +
+                '<div class="ai-meter-stats" id="aiMeterEvidenceStats"></div>' +
                 '<div class="plagiarism-head" style="margin-top:12px;">' +
                   '<div><strong>Style consistency</strong><small>Spelling variants, capitalisation and tense drift, matched on this device. Nothing is changed \u2014 you choose what to fix.</small></div>' +
                 '</div>' +
@@ -28459,6 +28460,22 @@ ${bodyText}
           styleListEl.innerHTML = items.length
             ? items.map((f) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${f.kind === "spelling" ? "Spelling" : f.kind === "tense" ? "Tense" : "Capitalisation"}</span><strong>${esc(f.text)}</strong></div></div>`).join("")
             : '<div class="plagiarism-empty">No spelling variants, capitalisation conflicts or tense drift found in this Leaf.</div>';
+        }
+
+        // A claim that "the document contains no DOIs" can be checked against
+        // the text rather than believed. These counts come from the Leaf itself.
+        const evidenceEl = root.querySelector("#aiMeterEvidenceStats");
+        if (evidenceEl) {
+          const ev = window._paperussCitations?.evidence?.(window._paperussProse?.plain?.(html) || "");
+          if (ev) {
+            const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+            evidenceEl.innerHTML = [
+              stat("DOIs", ev.dois.length, ev.dois.length ? ev.dois.slice(0, 3).join(", ") : "No DOI pattern in this Leaf"),
+              stat("Links", ev.urls.length),
+              stat("Years cited", ev.years.length),
+              stat("In-text citations", ev.citations)
+            ].join("");
+          }
         }
 
         const proseHeatBtn = root.querySelector("#aiMeterProseHeatBtn");
