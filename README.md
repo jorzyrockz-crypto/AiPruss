@@ -20,4 +20,4 @@ The app calls the configured endpoint directly from the browser, so it must be b
 
 ## Tests
 
-Run the built-in Node tests with `node --test tests/*.test.js`. Optional Chromium tests in `tests/*.browser.js` require `playwright-core`, a Chromium executable and a running static app; their headers document the environment variables. The provider browser test uses mocked endpoints and does not send document data to a live service.
+Run the built-in Node tests with `node --test tests/*.test.js`. Optional Chromium tests in `tests/*.browser.js` require `playwright-core`, a Chromium executable and a running static app; their headers document the environment variables. `tests/print-export-pdf.browser.js` additionally requires `pdfjs-dist` to inspect the generated PDF. The provider browser test uses mocked endpoints and does not send document data to a live service.
