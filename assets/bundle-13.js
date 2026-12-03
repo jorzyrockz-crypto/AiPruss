@@ -997,9 +997,107 @@
 
   
   
-  /* ── In-Chat File Uploads & Clipboard Paste Engine (v58.204.0) ── */
-  let stagedAttachments = [];
+  /* ── In-Chat File Uploads & Clipboard Paste Engine (v58.204.0) ── */
+  let stagedAttachments = [];
+
+  /* ── Attached skill (v61.8.0) ───────────────────────────────────────────
+     Picking an action from the "/" palette used to fire it immediately, which
+     meant the user had to supply the topic afterwards — the empty case, which
+     is the one most likely to produce an answer about nothing. A picked skill
+     is now staged like a file attachment: it rides along with the next send
+     and is consumed by it. It never sits over a half-typed prompt, so it can
+     only ever answer the message that repinned it in the composer. */
+  let attachedSkill = null;
+
+  /* The palette table is declared inside the drawer factory, so it is published
+     here rather than reached across scopes: a closure that cannot see a binding
+     throws, and a swallowed throw reads as "no such skill" — which silently
+     turned every attached skill into a no-op. */
+  function findSkillCommand(cmd) {
+    const wanted = String(cmd || "").toLowerCase().trim();
+    if (!wanted) return null;
+    const list = Array.isArray(window.__paperussSkillCommandsList?.())
+      ? window.__paperussSkillCommandsList()
+      : window.__paperussSkillCommands;
+    if (!Array.isArray(list)) return null;
+    return list.find(c => String(c.cmd).toLowerCase() === wanted) || null;
+  }
 
+  /* ── One shape for every attachment (v61.9.0) ────────────────────────────
+     A chip in the composer and a card in the transcript are the same object
+     seen twice, so both are derived from the same record: what kind of file it
+     is, the name as given, the size, and — once decoded — how much text came
+     out of it. That is what stops a PDF from being a file icon in one place and
+     forty thousand characters of decoded body in another. */
+  function attachmentKind(name, type) {
+    const t = String(type || "").toLowerCase();
+    const n = String(name || "").toLowerCase();
+    if (t.startsWith("image/")) return "image";
+    if (t === "application/pdf" || n.endsWith(".pdf")) return "pdf";
+    if (/(csv|spreadsheet|ms-excel)/.test(t) || /\.(csv|xlsx?)$/.test(n)) return "sheet";
+    if (/(json|xml|javascript|html)/.test(t) || /\.(json|js|ts|html|css|xml)$/.test(n)) return "code";
+    if (/\.(md|markdown)$/.test(n) || t === "text/markdown") return "markdown";
+    return "text";
+  }
+
+  function attachmentIcon(kind) {
+    return ({ image: "image", pdf: "file-text", sheet: "table", code: "file-code", markdown: "file-text" }[kind]) || "file-text";
+  }
+
+  function attachmentLabel(kind) {
+    return ({ image: "Image", pdf: "PDF", sheet: "Spreadsheet", code: "Code", markdown: "Markdown" }[kind]) || "Text";
+  }
+
+  /* Name the way a file manager would, so a long report title cannot push the
+     rest of the chip out of the row: keep both ends, drop the middle. */
+  function shortFileName(name, max = 34) {
+    const full = String(name || "Attachment").trim();
+    if (full.length <= max) return full;
+    const dot = full.lastIndexOf(".");
+    const ext = dot > 0 && full.length - dot <= 6 ? full.slice(dot) : "";
+    const stem = ext ? full.slice(0, dot) : full;
+    const room = Math.max(6, max - ext.length - 1);
+    return `${stem.slice(0, room).trimEnd()}…${ext}`;
+  }
+
+  function wordsIn(text) {
+    const n = String(text || "").trim().split(/\s+/).filter(Boolean).length;
+    return n;
+  }
+
+  function formatWords(n) {
+    if (!n) return "";
+    return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k words` : `${n} words`;
+  }
+
+  /* The single markup both surfaces use. `where` is "composer" or "chat" and
+     only changes the affordances: in the composer the chip can be removed, in
+     the transcript it can be read. */
+  function attachmentMarkup(a, where) {
+    const kind = a.kind || attachmentKind(a.name, a.type);
+    const removing = where === "composer";
+    const label = attachmentLabel(kind);
+    const words = formatWords(wordsIn(a.textContent));
+    const meta = a.decoding
+      ? `${label} · reading…`
+      : [label, formatFileSize(a.size), a.pages ? `${a.pages} pages` : "", words].filter(Boolean).join(" · ");
+    const thumb = a.dataUrl
+      ? `<img class="pai-att-thumb" src="${esc(a.dataUrl)}" alt="${esc(a.name)}" />`
+      : `<span class="pai-att-icon" aria-hidden="true"><i data-lucide="${attachmentIcon(kind)}"></i></span>`;
+    const title = a.dataUrl ? esc(a.name) : `${esc(a.name)} — ${esc(meta)}`;
+    const action = removing
+      ? `<button type="button" class="pai-att-action" data-remove-att="${esc(a.id)}" aria-label="Remove ${esc(a.name)}" data-tooltip="Remove ${esc(a.name)}"><i data-lucide="x"></i></button>`
+      : (a.textContent
+        ? `<button type="button" class="pai-att-action" data-att-preview="${esc(a.id)}" aria-label="Read the text decoded from ${esc(a.name)}" data-tooltip="Read decoded text"><i data-lucide="maximize-2"></i></button>`
+        : "");
+    return `<div class="pai-attachment" data-kind="${kind}" data-tooltip="${title}">`
+      + thumb
+      + `<span class="pai-att-body"><span class="pai-att-name">${esc(shortFileName(a.name))}</span>`
+      + `<span class="pai-att-meta">${esc(meta)}</span></span>`
+      + action
+      + `</div>`;
+  }
+
   function formatFileSize(bytes) {
     if (bytes < 1024) return bytes + " B";
     if (bytes < 1048576) return (bytes / 1024).toFixed(0) + " KB";
@@ -1038,22 +1136,37 @@
     });
   }
 
-  function stageFile(file) {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      notify("File too large (max 10MB)", true);
-      return;
-    }
-
-    const isImg = file.type.startsWith("image/");
+  function stageFile(file) {
+
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+
+      notify("File too large (max 10MB)", true);
+
+      return;
+
+    }
+
+
+
+    const kind = attachmentKind(file.name, file.type);
+
+    const isImg = kind === "image";
+    const isPdf = kind === "pdf";
     if (isImg) {
       compressImageFile(file)
         .then((dataUrl) => {
           stagedAttachments.push({
             id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
-            name: file.name || "Pasted Image.jpg",
-            type: file.type || "image/jpeg",
-            size: file.size,
+            name: file.name || "Pasted Image.jpg",
+
+            type: file.type || "image/jpeg",
+
+            size: file.size,
+
+            kind: "image",
+
             dataUrl: dataUrl
           });
           renderStagedAttachments();
@@ -1063,55 +1176,215 @@
           console.warn("Image attach error:", err);
           notify("Could not attach image", true);
         });
-    } else {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = String(e.target.result || "");
-        stagedAttachments.push({
-          id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
-          name: file.name || "Document.txt",
-          type: file.type || "text/plain",
-          size: file.size,
-          textContent: text.slice(0, 35000)
-        });
-        renderStagedAttachments();
-        notify(`✓ Attached document "${file.name}"`);
-      };
-      reader.readAsText(file);
+    } else if (isPdf) {
+
+      // A PDF read as text is 40k characters of binary noise, which the old
+      // readAsText path either dropped or sent as garbage. Decode it properly,
+      // and stage it immediately as "reading" so the chip exists while the
+      // pages are still being parsed.
+      const rec = {
+        id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+        name: file.name || "Document.pdf",
+        type: file.type || "application/pdf",
+        size: file.size,
+        kind: "pdf",
+        textContent: "",
+        decoding: true,
+        pages: 0
+      };
+
+      stagedAttachments.push(rec);
+
+      renderStagedAttachments();
+
+      rec._decodePromise = decodePdfFile(file).then(res => {
+
+        rec.textContent = res?.text || "";
+        rec.pages = res?.pages || 0;
+        rec.decoding = false;
+
+        renderStagedAttachments();
+
+        notify(rec.textContent ? `✓ Attached PDF "${file.name}"` : `Attached "${file.name}" — no text layer found`);
+
+      }).catch(err => {
+
+        rec.decoding = false;
+
+        renderStagedAttachments();
+
+        notify(`Could not read the text in "${file.name}"`, true);
+
+        console.warn("PDF decode error:", err);
+
+      });
+
+    } else {
+
+      const reader = new FileReader();
+
+      reader.onload = (e) => {
+
+        const text = String(e.target.result || "");
+
+        stagedAttachments.push({
+
+          id: "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+
+          name: file.name || "Document.txt",
+
+          type: file.type || "text/plain",
+
+          size: file.size,
+
+          kind: kind,
+
+          textContent: text.slice(0, 35000)
+
+        });
+
+        renderStagedAttachments();
+
+        notify(`✓ Attached ${attachmentLabel(kind).toLowerCase()} "${file.name}"`);
+
+      };
+
+      reader.readAsText(file);
+
     }
   }
 
+  /* Decode a PDF's real text here rather than handing the model raw bytes.
+     Loaded from the same pinned pdf.js the Herbarium viewer already uses, so
+     this adds no new dependency and fails the same way it does. Capped at 40
+     pages / 35k characters: past that a dossier is a context-window problem,
+     not an attachment. */
+  let pdfJsPromise = null;
+  function ensurePdfTextRuntime() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfJsPromise) return pdfJsPromise;
+    pdfJsPromise = import("https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.min.mjs")
+      .then(mod => {
+        try { mod.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.worker.min.mjs"; } catch(_) {}
+        return mod;
+      })
+      .catch(err => { pdfJsPromise = null; throw err; });
+    return pdfJsPromise;
+  }
+
+  async function decodePdfFile(file) {
+    const pdfjs = await ensurePdfTextRuntime();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const doc = await pdfjs.getDocument({ data: bytes }).promise;
+    const totalPages = doc.numPages || 1;
+    const pages = Math.min(totalPages, 40);
+    const out = [];
+    let chars = 0;
+    for (let i = 1; i <= pages; i++) {
+      if (chars > 35000) break;
+      try {
+        const page = await doc.getPage(i);
+        const content = await page.getTextContent();
+        let last = null, line = "";
+        const lines = [];
+        content.items.forEach(item => {
+          const str = item.str || "";
+          if (last !== null && item.transform && last && Math.abs(item.transform[5] - last[5]) > 2) {
+            lines.push(line.trim());
+            line = "";
+          }
+          line += str;
+          last = item.transform;
+        });
+        if (line.trim()) lines.push(line.trim());
+        const text = lines.filter(Boolean).join("\n");
+        if (text) { out.push(`--- Page ${i} ---\n${text}`); chars += text.length; }
+      } catch(_) {}
+    }
+    try { doc.destroy?.(); } catch(_) {}
+    const label = out.length ? `${out.length}${totalPages > pages ? ` of ${totalPages}` : ""} pages` : "";
+    return { text: out.join("\n\n").slice(0, 35000), pages: out.length, pageLabel: label };
+  }
+
+  /* The decoded text, on demand. Markdown-shaped text (notes, papers) is
+     rendered; anything data-shaped (csv, json) stays in a monospace pane where
+     its alignment still means something. */
+  function openAttachmentPreview(rec) {
+    if (!rec || !rec.textContent) return;
+    const kind = rec.kind || attachmentKind(rec.name, rec.type);
+    const prose = kind === "markdown" || kind === "pdf" || kind === "text";
+    let host = document.querySelector("#paperussAttachmentPreview");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "paperussAttachmentPreview";
+      host.className = "paperuss-att-preview";
+      host.setAttribute("role", "dialog");
+      host.setAttribute("aria-modal", "true");
+      host.setAttribute("aria-label", "Attachment text");
+      document.body.appendChild(host);
+    }
+    const words = wordsIn(rec.textContent);
+    host.innerHTML = `<div class="pai-preview-panel" role="document">`
+      + `<div class="pai-preview-head">`
+      + `<span class="pai-preview-icon"><i data-lucide="${attachmentIcon(kind)}"></i></span>`
+      + `<span class="pai-preview-title"><strong>${esc(rec.name)}</strong>`
+      + `<small>${esc([attachmentLabel(kind), rec.pages ? `${rec.pages} pages` : "", formatWords(words)].filter(Boolean).join(" · "))}</small></span>`
+      + `<button type="button" class="pai-preview-close" data-close-att-preview aria-label="Close" data-tooltip="Close"><i data-lucide="x"></i></button>`
+      + `</div>`
+      + `<div class="pai-preview-body ${prose ? "is-prose" : "is-data"}">`
+      + (prose ? formatAiMarkdown(rec.textContent) : `<pre>${esc(rec.textContent)}</pre>`)
+      + `</div>`
+      + `<div class="pai-preview-foot"><button type="button" data-copy-text="${esc(rec.textContent)}"><i data-lucide="copy"></i> Copy text</button></div>`
+      + `</div>`;
+    host.hidden = false;
+    host.classList.add("show");
+    host.dataset.attId = rec.id;
+    refreshIcons(host);
+    // This dialog lives on <body>, outside the drawer's delegated click
+    // handler, so it closes itself rather than relying on that.
+    host.onclick = (ev) => {
+      if (ev.target === host || ev.target.closest("[data-close-att-preview]")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeAttachmentPreview();
+      }
+    };
+    host.querySelector("[data-close-att-preview]")?.focus();
+  }
+
+  function closeAttachmentPreview() {
+    const host = document.querySelector("#paperussAttachmentPreview");
+    if (!host) return;
+    host.classList.remove("show");
+    host.hidden = true;
+    host.innerHTML = "";
+  }
+
   function removeStagedAttachment(id) {
     stagedAttachments = stagedAttachments.filter(a => a.id !== id);
     renderStagedAttachments();
   }
 
-  function renderStagedAttachments() {
-    const strip = document.getElementById("paperussAiStagedStrip");
-    if (!strip) return;
-    if (!stagedAttachments.length) {
-      strip.innerHTML = "";
-      return;
-    }
-
-    strip.innerHTML = stagedAttachments.map(a => {
-      const isImg = !!a.dataUrl;
-      return `<div class="paperuss-ai-staged-chip">
-        ${isImg ? `<img src="${a.dataUrl}" class="paperuss-ai-staged-thumb" alt="preview" />` : `<i data-lucide="file-text" style="color:#7c5ce6;width:13px;height:13px;"></i>`}
-        <span>${esc(a.name)} <small style="color:#64748b;">(${formatFileSize(a.size)})</small></span>
-        <button type="button" class="paperuss-ai-staged-remove" data-remove-att="${esc(a.id)}" title="Remove attachment"><i data-lucide="x"></i></button>
-      </div>`;
-    }).join("");
-
-    refreshIcons(strip);
-    strip.querySelectorAll("[data-remove-att]").forEach(b => {
-      b.onclick = (e) => {
-        e.stopPropagation();
-        removeStagedAttachment(b.dataset.removeAtt);
-      };
-    });
-  }
-
+  function renderStagedAttachments() {
+    const strip = document.getElementById("paperussAiStagedStrip");
+    if (!strip) return;
+    if (!stagedAttachments.length) {
+      strip.innerHTML = "";
+      return;
+    }
+
+    // One chip per attachment, built by the same function the transcript uses.
+    strip.innerHTML = stagedAttachments.map(a => attachmentMarkup(a, "composer")).join("");
+
+    refreshIcons(strip);
+    strip.querySelectorAll("[data-remove-att]").forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        removeStagedAttachment(b.dataset.removeAtt);
+      };
+    });
+  }
+
   /* ── Multi-Session Chat Threads & Workspace Search Engine (v58.203.0) ── */
   let currentThreadId = "thread_" + Date.now().toString(36);
 
@@ -1164,6 +1437,7 @@
     renderMessages();
     wireScrollChevron();
     renderComposer();
+    if (typeof window.paperussAiDetachSkill === "function") try { window.paperussAiDetachSkill(); } catch(_) {}
     const p = document.getElementById("paperussAiPrompt");
     if (p) { p.value = ""; p.focus(); }
     notify("✓ Started fresh conversation");
@@ -1791,7 +2065,7 @@
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
   const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
   let legacyAiEndpointReset=false;
-  const state={open:false,settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
+  const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
   // instead of guessing again after the user switches providers.
   if(state.settings.apiKey&&state.settings.legacyApiKeyProvider){
@@ -1965,6 +2239,67 @@
   function appContext(){try{return window._paperussAiApp?.context?.()||null}catch{return null}}
   function foliageContext(){try{return window._paperussFoliageAI?.context?.()||null}catch{return null}}
 
+  /* The active PDF's text was missing from every request. The app adapter
+     builds `bodyText` by stripping HTML from the leaf — which is empty for a
+     PDF leaf — and the only text it contributed came from the viewer's page-one
+     cache, i.e. whichever page happened to have been painted. So the assistant
+     answered "I need to see the content of the active PDF first" while the PDF
+     was open in front of it, which was literally true.
+
+     Force the viewer to decode its pages before context is captured. It is
+     idempotent and the result is cached on the leaf, so this costs one pass per
+     document, and does nothing when no PDF is open. */
+  async function hydratePdfContext(timeoutMs = 2500) {
+    try {
+      const h = window._paperussHerbariumAI;
+      if (!h || typeof h.context !== "function") return null;
+      const before = h.context();
+      if (!before) { state.pdfCoverage = null; return null; }
+      const budget = Math.max(4000, Number(state.settings?.contextLimit) || 40000);
+      const firstPage = (state.scope === "page" && before.currentPage) ? before.currentPage : 1;
+      const blank = String(before.text || "").trim().length < 200;
+      let coverage = null;
+      if (typeof h.ensureText === "function") {
+        const run = h.ensureText(budget, firstPage);
+        coverage = await Promise.race([run, new Promise(r => setTimeout(() => r(null), timeoutMs))]);
+      }
+      // A short document may decode inside the timeout; either way, describe
+      // what is actually in hand rather than assuming it is everything.
+      const after = h.context();
+      const pages = coverage?.pagesRead || 0;
+      state.pdfText = String(coverage?.text || "").trim() || state.pdfText || "";
+      // The note is built from the coverage map, and the map has to survive
+      // even when the decode resolved after the timeout race.
+      state.pdfCoverage = coverage || state.pdfCoverage || null;
+      if (before) {
+        const c = state.pdfCoverage || coverage;
+        state.pdfCoverage = {
+          fileName: after?.fileName || before.fileName || "",
+          totalPages: c?.totalPages || after?.pageCount || before.pageCount || 1,
+          startPage: c?.startPage || firstPage,
+          endPage: c?.endPage || (blank ? 0 : (after?.pageCount || 1)),
+          pagesRead: pages || Math.max(0, (c?.endPage || 0) - (c?.startPage || 1) + 1),
+          offsets: c?.offsets || {},
+          truncated: !!c && !!c.endPage && c.endPage < (c.totalPages || 0)
+        };
+      } else {
+        state.pdfCoverage = null;
+      }
+      return state.pdfCoverage;
+    } catch(_) { state.pdfCoverage = null; return null; }
+  }
+
+  /* The line the model is given about its own coverage. Silent when the whole
+     document is in hand; explicit, with page numbers, when it is not. */
+  function pdfCoverageNote() {
+    const c = state.pdfCoverage;
+    if (!c || !c.totalPages) return "";
+    if (!c.pagesRead) return "";
+    if (c.endPage >= c.totalPages) return "";
+    return `[Coverage: pages ${c.startPage}-${c.endPage} of ${c.totalPages} are in this request (${c.pagesRead} pages read).`
+      + ` Cite only pages in that range — do not cite a page you were not given. If the answer needs a later page, say which page range you would need.]`;
+  }
+
   function captureContext({preserveScope=true,silent=false}={}){
     const app=appContext(),fol=foliageContext();
     let ctx,range=null;
@@ -1972,7 +2307,32 @@
     else{
       const docSel=getActiveDocumentSelection();const root=docSel.root||getActiveEditableRoot();range=docSel.range||selectionInside(root);const selected=textFromRange(range),fig=documentFlyChart(range),chart=decodeFlyChart(fig),cal=app?.calcuLeaf||null;
       const isHerb=app?.representation==="Herbarium"||app?.leafType==="pdf-form";
-      ctx={...(app||{}),kind:chart?"flychart":cal?"calculeaf":isHerb?"herbarium":"document",selectedText:selected,flyChart:chart,hasSelection:!!selected};
+      ctx={...(app||{}),kind:chart?"flychart":cal?"calculeaf":isHerb?"herbarium":"document",selectedText:selected,flyChart:chart,hasSelection:!!selected};
+
+      // On a PDF leaf, take the viewer's own reading of the document instead of
+      // trusting the stripped leaf body, which is empty by construction.
+      if(isHerb){
+        try {
+          const hb = window._paperussHerbariumAI?.context?.();
+          if(hb){
+            const text = String(hb.text || "").trim();
+            ctx.herbarium = {
+              ...(ctx.herbarium || {}),
+              title: hb.title || ctx.leafTitle,
+              fileName: hb.fileName || "",
+              pageCount: hb.pageCount || 1,
+              currentPage: hb.currentPage || 1,
+              pageText: hb.pageText || "",
+              text,
+              totalFields: hb.totalFields || 0,
+              emptyFields: hb.emptyFields || 0,
+              fields: hb.fields || [],
+              hasFormFields: !!hb.hasFormFields
+            };
+            if (text) ctx.bodyText = text;
+          }
+        } catch(_) {}
+      }
       if(range)state.selectionRange=range;
       if(fig)state.lastFlyChart=fig;
     }
@@ -2230,7 +2590,11 @@
       return {
         ...baseHerb,
         scope:"leaf",
-        documentText:trimText(h.text||ctx.bodyText||""),
+        documentText: (() => {
+          const body = trimText(state.pdfText || ctx.bodyText || h.text || "");
+          const note = pdfCoverageNote();
+          return note ? `${body}\n\n${note}` : body;
+        })(),
         fields:h.fields||[]
       };
     }
@@ -3153,10 +3517,42 @@
     if(!open){ closeProviderMenu(); return; }
     menu.innerHTML = providerMenuMarkup();
     menu.hidden = false;
+    menu.classList.add("at-end");
     trigger.setAttribute("aria-expanded", "true");
     if(typeof refreshIcons === "function") refreshIcons(menu);
+    fitProviderMenu(menu);
     const active = menu.querySelector(".provider-option.is-active") || menu.querySelector(".provider-option");
-    active?.focus?.();
+    // Opening on the current provider is helpful only if it is visible: scroll it
+    // to the middle of the list rather than leaving it below the fold.
+    if(active){
+      active.focus({ preventScroll: true });
+      const target = active.offsetTop - (menu.clientHeight - active.offsetHeight) / 2;
+      menu.scrollTop = Math.max(0, target);
+      syncProviderMenuEdges(menu);
+    }
+  }
+
+  /* The menu scrolls, and shows no scrollbar. An affordance has to come from
+     somewhere, so the bottom fade appears only while there is more list below.
+     Cap is the drawer, not the viewport: 60vh could run past the drawer header. */
+  function fitProviderMenu(menu){
+    if(!menu) return;
+    const drawer = menu.closest(".paperuss-ai-drawer");
+    const head = drawer?.querySelector(".paperuss-ai-head");
+    const box = drawer?.getBoundingClientRect?.();
+    const headBox = head?.getBoundingClientRect?.();
+    if(box && headBox){
+      const room = Math.floor(box.top + box.height - headBox.bottom - 74);
+      if(room > 0) menu.style.maxHeight = Math.min(320, Math.max(180, room)) + "px";
+    }
+    syncProviderMenuEdges(menu);
+  }
+
+  function syncProviderMenuEdges(menu){
+    if(!menu) return;
+    const more = menu.scrollHeight - menu.clientHeight - menu.scrollTop > 4;
+    menu.classList.toggle("can-scroll-more", more);
+    menu.classList.toggle("at-end", !more);
   }
 
   // Change provider without opening Settings. Mirrors what the settings dialog
@@ -4299,8 +4695,12 @@
       await butterflaiWaitForRetry(nextPaint(), retrySignal);
 
       if (!isInline) {
-        const stale = !state.context || state.contextDirty || (performance.now() - state.lastContextAt > 2500);
-        if (stale) captureContext({ preserveScope: true, silent: true });
+        // A PDF leaf has to be read before its text can be in the request.
+        // Cheap when the document is already decoded or none is open.
+        await hydratePdfContext();
+        // Always re-capture: the decode above can add text to the context even
+        // when nothing else about the note has changed.
+        captureContext({ preserveScope: true, silent: true });
       } else {
         // Ensure scopedContext sees exact selectedText even if DOM selection collapsed after button click
         const inlineApp = appContext() || {};
@@ -4981,6 +5381,30 @@
       'AI content now bypasses normalizeRichPaste + sanitizeForStorage.');
   })();
 
+  /* ── Turn a PDF into a note, as one action (v61.11.0) ─────────────────────
+     "Turn this into a note" is a two-part job: read the document, then write
+     the note. The reading half now happens before the request, so the compose
+     gets a draft with headings and page citations, and one button makes it a
+     Note. Editors should not have to ask for the text, copy a draft, and paste
+     it into a new leaf by hand. */
+  function pdfToNotePrompt() {
+    const c = state.pdfCoverage;
+    const name = c?.fileName || state.context?.herbarium?.fileName || state.context?.leafTitle || "the open PDF";
+    const range = c && c.endPage ? ` Pages ${c.startPage}-${c.endPage} of ${c.totalPages} are in context.` : "";
+    return {
+      cmd: "/pdf-note",
+      desc: "Turn the open PDF into a structured note",
+      icon: "file-text",
+      placeholder: "Optional: what should the note emphasise?",
+      prompt: `Turn the PDF "${name}" into a structured note.${range}`
+        + ` Structure it as: a one-line purpose, then the document's own headings as ### sections,`
+        + ` key points as bullets, and any actionable items as task checkboxes.`
+        + ` Cite the page for every claim using the form [\u{1F4C4} Active PDF: Page N], and cite only pages`
+        + ` you were given. If a section is missing from the pages in context, say so rather than inventing it.`,
+      action: null
+    };
+  }
+
   function butterflaiResponseHtml(rawContent) {
     const text = String(rawContent || "");
     const isHtml = /^\s*<(?:p|div|h[1-6]|table|ul|ol|blockquote|section|article|figure)\b/i.test(text);
@@ -6804,7 +7228,8 @@
         <span class="bf-chevron-badge" id="paperussAiChevronBadge" hidden></span>
       </button>
       <div class="paperuss-ai-composer-card" id="paperussAiComposerCard" style="position:relative;">
-        <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
+        <div class="paperuss-ai-staged-strip" id="paperussAiStagedStrip"></div>
+        <div class="paperuss-ai-skill-slot" id="paperussAiSkillChip" hidden></div>
         <textarea id="paperussAiPrompt" rows="1" aria-label="Message ButterflAI" placeholder="Ask anything, or type / for actions"></textarea>
         <input type="file" id="paperussAiFileInput" accept="image/*,.pdf,.txt,.md,.csv,.json" multiple style="display:none;" />
         <div class="paperuss-ai-compose-meta">
@@ -6893,6 +7318,7 @@
           refreshProviderSelect();
         }
       });
+      menu.addEventListener("scroll", () => syncProviderMenuEdges(menu), { passive: true });
       menu.addEventListener("click", (e) => {
         const opt = e.target.closest("[data-provider-option]");
         if(opt){ e.preventDefault(); chooseProvider(opt.dataset.providerOption); }
@@ -7124,6 +7550,7 @@
         const subject = text.replace(/^\/sticker/i, "").trim() || "cute decorative sticker";
         text = `Generate a die-cut sticker of ${subject}, cute vector illustration, crisp white sticker border outline, vibrant colors, isolated on solid white background. Output the interactive image card.`;
       } else if (text.toLowerCase().startsWith("/image")) {
+        if(attachedSkill) clearAttachedSkill();
         const promptText = text.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
         addMessage("user", "/image " + promptText);
         renderMessages();
@@ -7139,9 +7566,56 @@
       }
       const attachments = [...stagedAttachments];
       
+      // Decoding a PDF takes a moment on a long file. Sending during that window
+      // used to drop the text silently: the message went out with an empty
+      // attachment and the model answered about nothing. Wait for it instead,
+      // and say why — the message is not sent until the file is actually in it.
+      const pendingRead = attachments.filter(a => a.decoding && a._decodePromise);
+      if (pendingRead.length) {
+        // Two listeners can reach the send (the card and the button), so only
+        // announce the wait once.
+        if (!state._awaitingDecode) {
+          state._awaitingDecode = true;
+          notify("Reading the attached file…");
+        }
+        Promise.all(pendingRead.map(a => a._decodePromise))
+          .catch(() => null)
+          .then(() => { state._awaitingDecode = false; submitCurrentPrompt(); });
+        return;
+      }
+      state._awaitingDecode = false;
+      // A staged skill becomes the head of the message, exactly as if it had
+      // been typed. Done after the "/cmd" branches above so those keep their
+      // tailored prompts, and before the empty-check below so picking a skill
+      // and pressing Enter is a complete request on its own.
+      // Skills that act on the note or thread (/summarize, /tasks, /deck) have no
+      // topic to type, so the send is what fires them. Same call the palette used
+      // to make on click, just no longer before the user has decided.
+      if(attachedSkill && attachedSkill.action && !String(attachedSkill.prompt || "").trim()){
+        const deferredAction = attachedSkill.action;
+        clearAttachedSkill();
+        p.value = ""; p.style.height = "";
+        p.classList.remove("is-expanded", "is-maxed");
+        stagedAttachments = []; renderStagedAttachments();
+        renderComposer();
+        if(typeof window.paperussAiAutoGrowPrompt === "function") try { window.paperussAiAutoGrowPrompt(p); } catch(_) {}
+        void runAction(deferredAction);
+        return;
+      }
+
+      const stagedSkill = attachedSkill;
+      if(stagedSkill){
+        text = takeAttachedSkillText(text);
+        if(!text && stagedSkill.action){ text = stagedSkill.cmd; }
+      }
+
       if (!text && !attachments.length) return;
-      if (!text && attachments.length) {
-        text = attachments[0].type.startsWith("image/") ? "Analyze this image and describe what you see." : "Analyze and summarize this document.";
+      if (!text && attachments.length) {
+
+        // Same sentence for both shapes now; they were never really different
+        // requests, and the model has the right context either way.
+        text = "Analyze the attached " + (attachments.length === 1 ? "file" : "files") + " and summarize the key points.";
+
       }
 
       p.value = "";
@@ -7159,24 +7633,66 @@
       const imgAtt = attachments.find(a => a.dataUrl);
       const imgDataUrl = imgAtt ? imgAtt.dataUrl : null;
 
-      // Attach file text excerpts directly into prompt
-      if (attachments.some(a => a.textContent)) {
-        const docTexts = attachments.filter(a => a.textContent).map(a => `[Attached Document: ${a.name}]\n${a.textContent}`).join("\n\n");
-        text = `${text}\n\n${docTexts}`;
+      // What the transcript shows. The envelope below is machinery for the
+      // model; a bubble that repeats an attached document's whole text buries
+      // the conversation under the file.
+      const shownText = text;
+
+      // Decoded text goes to the model in one consistent envelope, whichever
+      // kind of file it came from — that is what makes the four kinds behave
+      // the same rather than each having its own fragment format.
+      if (attachments.some(a => a.textContent)) {
+
+        const docs = attachments.filter(a => a.textContent).map(a => {
+          const kind = attachmentLabel(a.kind || attachmentKind(a.name, a.type));
+          return `[Attached ${kind}: ${a.name}]\n${a.textContent}`;
+        }).join("\n\n");
+
+        text = `${text}\n\n${docs}`;
+
       }
 
-      saveCurrentThread();
-      void runAction("ask", text, { attachments, image: imgDataUrl });
+      saveCurrentThread();
+
+      void runAction("ask", text, { attachments, image: imgDataUrl, displayPrompt: shownText });
     }
 
     // Direct event listener on drawer for resilient delegation
     d.addEventListener("click", (e) => {
+      // Detaching a staged skill is a plain click on the chip's own button.
+      // Reading what was decoded from an attachment. The transcript card stays
+      // one line; the text is a click away instead of in the way.
+      const previewBtn = e.target.closest("[data-att-preview]");
+      if(previewBtn){
+        const id = previewBtn.dataset.attPreview;
+        const rec = [...(state.messages || []).flatMap(mm => mm.attachments || []), ...stagedAttachments].find(a => a.id === id);
+        if(rec) openAttachmentPreview(rec);
+        return;
+      }
+
+      if(e.target.closest("[data-skill-tip]")){
+        // Clicking the chip is the natural way to say "I'm ready to type the
+        // topic", so put the caret where that happens.
+        e.stopPropagation();
+        if(pInput) pInput.focus();
+        return;
+      }
+      if(e.target.closest("[data-unattach-skill]")){
+        e.stopPropagation();
+        clearAttachedSkill();
+        if(pInput) pInput.focus();
+        return;
+      }
       const pill = e.target.closest("[data-pill-prompt]");
       if (pill) {
         const val = pill.dataset.pillPrompt;
         const p = document.getElementById("paperussAiPrompt");
-        if (["/schedule", "/agenda", "/timeline", "/briefing"].includes(val)) {
-          void runAction("ask", val);
+        // These pills name a skill, so they stage it and let the user add a
+        // topic. Sending here wrote the reply before they could say what it
+        // was about.
+        const pillSkill = findSkillCommand(val);
+        if (pillSkill) {
+          attachSkill(pillSkill);
         } else if (p) {
           p.value = val;
           p.focus();
@@ -7319,11 +7835,19 @@
       const starterCard = e.target.closest(".paperuss-ai-starter-card, .paperuss-ai-starter-chip");
       if(starterCard){
         const prompt = starterCard.dataset.starterPrompt;
+        const p = d.querySelector("#paperussAiPrompt");
         if(prompt){
-          const p = d.querySelector("#paperussAiPrompt");
-          if(p){
+          // A chip that names a skill stages that skill; one that is plain prose
+          // goes into the composer as text. Neither sends on its own now.
+          const first = prompt.trim().split(/\s+/)[0];
+          const skill = first.startsWith("/") ? findSkillCommand(first) : null;
+          if(skill){
+            attachSkill(skill);
+            const rest = prompt.trim().slice(first.length).trim();
+            if(rest && p){ p.value = rest; }
+          } else if(p){
             p.value = prompt;
-            submitCurrentPrompt();
+            p.focus();
           }
         }
         return;
@@ -9582,6 +10106,25 @@
       }
 
       // 5. Save the response as a sanitized, formatted new Note.
+      const createNoteBtn = e.target.closest("[data-msg-action='create-note']");
+      if (createNoteBtn) {
+        e.preventDefault();
+        const rawText = getMsgTextFromEv(createNoteBtn);
+        if (!rawText.trim()) { notify("No content found to save", true); return; }
+        try {
+          const createResponseNote = window._paperussAiApp?.createResponseNote;
+          if (typeof createResponseNote !== "function") { notify("Could not create a new Note", true); return; }
+          const html = butterflaiResponseHtml(rawText);
+          const newNote = createResponseNote(butterflaiResponseTitle(rawText), html);
+          if (!newNote) { notify("Could not create a new Note", true); return; }
+          notify("📄 Created new Note in Canopy!");
+          if (typeof closeButterflaiMessageMenus === "function") {
+            try { closeButterflaiMessageMenus(d.querySelector("#paperussAiDrawer") || d); } catch(_) {}
+          }
+        } catch (err) { notify("Could not create a new Note: " + err.message, true); }
+        return;
+      }
+
       const saveMsgLeafBtn = e.target.closest("[data-msg-action='save-leaf'], [data-save-msg-as-leaf]");
       if (saveMsgLeafBtn) {
         const rawText = getMsgTextFromEv(saveMsgLeafBtn);
@@ -9690,43 +10233,145 @@
       if (card) observer.observe(card);
     }
 
-    function showCommandPalette(filter=""){
-      const q=filter.toLowerCase().replace(/^\//,"");
-      const commands=[
-        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: "},
-        {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
-        {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: "},
-        {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite "},
-        {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"book-open-check",prompt:"/chapter "},
-        {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references"},
-        {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"book-open-check",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: "},
-        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me "},
-        {cmd:"/align",desc:"🏛️ Branch-by-branch decision alignment (alias of /grill-me)",icon:"git-fork",prompt:"/align "},
-        {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"graduation-cap",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: "},
-        {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"book-open-check",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: "},
-        {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"graduation-cap",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: "},
-        {cmd:"/research:market",desc:"📈 Market intelligence, competitor matrix & pricing breakdown",icon:"trending-up",prompt:"Conduct a competitive market intelligence analysis with feature matrix on: "},
-        {cmd:"/research:tech",desc:"🛠️ Technical architecture evaluation & trade-off specification",icon:"cpu",prompt:"Conduct a technical architecture evaluation with trade-off matrix and Mermaid flowchart for: "},
-        {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize"},
-        {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"sparkles",action:"takeaways"},
-        {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items"},
-        {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan"},
-        {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules"},
-        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: "},
-        {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sparkles",prompt:"Generate a die-cut sticker of: "},
-        {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: "},
-        {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: "},
-        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: "},
-        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: "},
-        {cmd:"/matrix",desc:"📊 Literature review matrix with 4-column synthesis table",icon:"table",prompt:"/matrix "},
-        {cmd:"/study",desc:"📖 Multi-Leaf academic study protocol with ### sections",icon:"book-open-check",prompt:"/study "},
-        {cmd:"/brief",desc:"📑 Executive 5-slide Foliage research presentation deck",icon:"panels-top-left",prompt:"/brief "},
-        {cmd:"/variables",desc:"🔬 Hypothesis & variable mapper (Independent, Dependent, Moderating)",icon:"git-fork",prompt:"/variables "},
-        {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md"},
-        {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"panels-top-left",action:"foliage_deck"},
-        {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: "},
-        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear"}
-      ].filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+    /* Stage a skill for the next message. Replacing rather than stacking: a
+       message is answered by one skill, and silently queueing two would make
+       the second unreachable. */
+    function attachSkill(skill){
+      if(!skill) return;
+      attachedSkill = { cmd: skill.cmd, icon: skill.icon, desc: skill.desc, action: skill.action || null, prompt: skill.prompt || null };
+      renderAttachedSkill();
+      if(pInput){
+        pInput.value = "";
+        pInput.placeholder = skill.placeholder || "Add a topic, or press Enter";
+        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
+        pInput.focus();
+      }
+      if(typeof notify === "function") try {
+        const hint = skill.placeholder ? skill.placeholder : "say what it should work on";
+        notify("\u2713 " + skill.cmd + " attached \u2014 " + hint);
+      } catch(_) {}
+    }
+
+    function clearAttachedSkill(){
+      attachedSkill = null;
+      renderAttachedSkill();
+      if(pInput) pInput.placeholder = "Ask anything, or type / for actions";
+    }
+
+    /* The chip is a sibling of the file-attachment strip, in the same row of
+       composer furniture, so both kinds of "rides with the next message" read
+       the same way. */
+    function renderAttachedSkill(){
+      const host = d.querySelector("#paperussAiSkillChip");
+      if(!host) return;
+      const s2 = attachedSkill;
+      // The tooltip lives on a real <button>, not on the chip box. Inside an
+      // inline-flex chip the icon and the label are laid out as flex items, so
+      // a hover over the icon (or, on some browsers, over the box itself) never
+      // reaches the chip element — and data-tooltip on a parent only fires when
+      // the pointer lands on that parent. Hovering the icon is how people aim
+      // at an icon-only affordance, so it has to be the target.
+      const tip = s2 ? `${esc(s2.cmd)} \u2014 ${esc(s2.desc)}` : "";
+      // The global tooltip refuses to render on coarse pointers (it would stick
+      // after a tap), and this is the tablet edition — so on those devices the
+      // chip falls back to the native title. Fine pointers keep the app tooltip
+      // and only that one, so they never get both at once.
+      const coarse = (() => { try { return !!window.matchMedia?.("(pointer: coarse)")?.matches; } catch(_) { return false; } })();
+      const nativeTip = coarse ? ` title="${tip}"` : "";
+      host.innerHTML = s2
+        ? `<span class="paperuss-ai-skill-chip">`
+          + `<button type="button" class="pai-skill-chip-btn" data-skill-tip aria-label="${esc(s2.cmd)}: ${esc(s2.desc)}" data-tooltip="${tip}"${nativeTip}>`
+          + `<span class="pai-skill-chip-icon"><i data-lucide="${esc(s2.icon)}"></i></span>`
+          + `<span class="pai-skill-chip-name">${esc(s2.cmd)}</span>`
+          + `</button>`
+          + `<button type="button" class="pai-skill-chip-x" data-unattach-skill aria-label="Detach ${esc(s2.cmd)}" data-tooltip="Detach ${esc(s2.cmd)}"><i data-lucide="x"></i></button>`
+          + `</span>`
+        : "";
+      host.hidden = !s2;
+      refreshIcons(host);
+      // The palette refreshes icons through its own path; the chip is built
+      // later, often while the drawer is closed, so give Lucide a second chance
+      // once the browser has laid it out. Without this the icon can stay an
+      // empty <i> — nothing to hover, nothing to read.
+      const settle = () => { if(host.isConnected) refreshIcons(host); };
+      if(window.requestAnimationFrame) window.requestAnimationFrame(settle);
+      setTimeout(settle, 120);
+    }
+
+    /* Hand the staged skill to the sender the way typing it would have: the
+       command becomes the head of the message, so every existing "/cmd topic"
+       branch (and the slash-command routing behind them) applies unchanged. */
+    window.paperussAiAttachSkill = attachSkill;
+    window.paperussAiDetachSkill = clearAttachedSkill;
+    window.paperussAiAttachedSkill = () => attachedSkill;
+
+    function takeAttachedSkillText(text){
+      if(!attachedSkill) return text;
+      const sk = attachedSkill;
+      const body = String(text || "").trim();
+      clearAttachedSkill();
+      // Three shapes in the table, each expanded the way typing it would have:
+      //   "/cmd"   → the sender's own slash routing takes over (/chapter, /matrix)
+      //   prose    → the instruction, with the typed topic as its subject
+      //   no prompt→ the command alone, for skills that act on the note itself
+      const base = String(sk.prompt || "").trim();
+      const head = base || sk.cmd;
+      return (head + (body ? " " + body : "")).trim();
+    }
+
+    /* The action table, single source of truth: the palette renders it and the
+       attached-skill chip resolves against it, so a skill can never be listed
+       in one place and routed from another. */
+    const SKILL_COMMANDS=[
+        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
+        {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.",placeholder:"Anything to focus the briefing on?"},
+        {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: ",placeholder:"What should I search the workspace for?"},
+        {cmd:"/cite",desc:"🔍 Pull verified DOI citations from Crossref & OpenAlex",icon:"quote",prompt:"/cite ",placeholder:"Topic or DOI to look up"},
+        {cmd:"/chapter",desc:"📖 Research & strengthen active chapter with verified DOI sources",icon:"notebook-pen",prompt:"/chapter ",placeholder:"What should this chapter cover?"},
+        {cmd:"/references",desc:"📚 Compile & sync deduplicated References Leaf (APA / IEEE)",icon:"library",prompt:"/references",placeholder:""},
+        {cmd:"/research",desc:"🔬 Autonomous 4-Leaf deep research dossier & analysis",icon:"telescope",prompt:"Conduct an exhaustive 4-Leaf deep research dossier on: ",placeholder:"What should I research?"},
+        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me ",placeholder:"Topic to align on"},
+        {cmd:"/align",desc:"🏛️ Branch-by-branch decision alignment (alias of /grill-me)",icon:"scale",prompt:"/align ",placeholder:"Topic to align on"},
+        {cmd:"/imrad",desc:"🏛️ 5-Leaf IMRAD Academic Paper (Intro, Methods, Results, Discussion)",icon:"file-text",prompt:"Write a complete 5-Leaf IMRAD academic research paper (Abstract, Introduction, Methods, Results, Discussion) on: ",placeholder:"Paper topic"},
+        {cmd:"/research:imrad",desc:"🔬 Deep 5-Leaf IMRAD Investigation with CalcuLeaf data grid",icon:"microscope",prompt:"Conduct an exhaustive 5-Leaf IMRAD study with experimental protocol and CalcuLeaf results on: ",placeholder:"Study topic"},
+        {cmd:"/research:academic",desc:"🏛️ Formal academic review with literature matrix & citations",icon:"landmark",prompt:"Conduct an academic literature review with BibTeX citations and comparative matrix on: ",placeholder:"Review topic"},
+        {cmd:"/research:market",desc:"📈 Market intelligence, competitor matrix & pricing breakdown",icon:"trending-up",prompt:"Conduct a competitive market intelligence analysis with feature matrix on: ",placeholder:"Market or product to analyse"},
+        {cmd:"/research:tech",desc:"🛠️ Technical architecture evaluation & trade-off specification",icon:"cpu",prompt:"Conduct a technical architecture evaluation with trade-off matrix and Mermaid flowchart for: ",placeholder:"System to evaluate"},
+        {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize",placeholder:""},
+        {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"list-checks",action:"takeaways",placeholder:""},
+        {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items",placeholder:""},
+        {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan",placeholder:""},
+        {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules",placeholder:""},
+        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: ",placeholder:"Project to launch"},
+        {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sticker",prompt:"Generate a die-cut sticker of: ",placeholder:"Sticker subject"},
+        {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: ",placeholder:"Image subject"},
+        {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: ",placeholder:"Image subject"},
+        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: ",placeholder:"What should the diagram show?"},
+        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: ",placeholder:"Document topic"},
+        {cmd:"/matrix",desc:"📊 Literature review matrix with 4-column synthesis table",icon:"table",prompt:"/matrix ",placeholder:"Literature topic"},
+        {cmd:"/study",desc:"📖 Multi-Leaf academic study protocol with ### sections",icon:"book-open-check",prompt:"/study ",placeholder:"Study topic"},
+        {cmd:"/brief",desc:"📑 Executive 5-slide Foliage research presentation deck",icon:"presentation",prompt:"/brief ",placeholder:"Research topic"},
+        {cmd:"/variables",desc:"🔬 Hypothesis & variable mapper (Independent, Dependent, Moderating)",icon:"binary",prompt:"/variables ",placeholder:"Research topic"},
+        {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md",placeholder:""},
+        {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"monitor-play",action:"foliage_deck",placeholder:"Deck topic"},
+        {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: ",placeholder:"Rule to remember"},
+        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear",placeholder:""}
+];
+
+    /* Only offered when a PDF is the active leaf — a generic palette entry that
+       usually has nothing to act on is the kind of thing that teaches people to
+       ignore the palette. */
+    function availableSkillCommands(){
+      const onPdf = state.context?.representation === "Herbarium" || state.context?.kind === "herbarium";
+      return onPdf ? [...SKILL_COMMANDS, pdfToNotePrompt()] : SKILL_COMMANDS;
+    }
+
+    window.__paperussSkillCommands = SKILL_COMMANDS;
+    window.__paperussSkillCommandsList = availableSkillCommands;
+
+    function showCommandPalette(filter=""){
+      const q=filter.toLowerCase().replace(/^\//,"");
+      const commands=availableSkillCommands().filter(c=>c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
       // When /brief is typed, /brief and /briefing both match. Prefer the
       // exact command so the Foliage deck prompt cannot become a daily brief.
       commands.sort((a,b)=>{
@@ -9754,16 +10399,21 @@
       </div>`).join("");
       fitCommandPalette();
       refreshIcons(popupMenu);
-      const activatePopupItem = (item) => {
-        if(!item) return;
-        const act=item.dataset.popupAction,pr=item.dataset.popupPrompt;
-        removePopupMenu();
-        pInput.value="";
-        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
-        if(act==="clear"){clearConversation();return;}
-        if(act==="export_md"){exportThreadToMarkdown();return;}
-        if(act){runAction(act);return;}
-        if(pr){pInput.value=pr;pInput.focus();return;}
+      /* Two kinds of palette entry. A skill changes what the next message does,
+         so it is staged and waits. Workspace commands (clear, export) act on the
+         drawer itself, where there is no message to attach anything to — those
+         still run immediately, which is their whole purpose. */
+      const activatePopupItem = (item) => {
+        if(!item) return;
+        const cmd=item.dataset.popupCmd,act=item.dataset.popupAction;
+        removePopupMenu();
+        pInput.value="";
+        if(typeof window.paperussAiResetPromptHeight === "function") try { window.paperussAiResetPromptHeight(pInput); } catch(_) {}
+        if(act==="clear"){clearConversation();return;}
+        if(act==="export_md"){exportThreadToMarkdown();return;}
+        const skill = findSkillCommand(cmd);
+        if(skill){ attachSkill(skill); return; }
+        if(act){runAction(act);return;}
       };
       popupMenu.querySelectorAll("[data-popup-cmd]").forEach(item=>{
         item.onclick=(ev)=>{ ev.stopPropagation(); activatePopupItem(item); };
@@ -9813,6 +10463,7 @@
       pInput.addEventListener("keydown",e=>{
         const paletteOpen = !!popupMenu && popupMenu.isConnected;
         if(e.key==="Escape"){
+          if(doc.querySelector("#paperussAttachmentPreview.show")){ e.preventDefault(); closeAttachmentPreview(); return; }
           removePopupMenu();
           if(paletteOpen){ e.preventDefault(); e.stopPropagation(); }
           return;
@@ -11067,7 +11718,7 @@
           <button type="button" class="butterflai-dropdown-item paperuss-ai-create-leaves-btn" role="menuitem" data-msg-action="create-leaves" data-msg-id="${m.id}"><i data-lucide="split"></i><span>Create Leaves</span></button>
           <button type="button" class="butterflai-dropdown-item paperuss-ai-foliage-btn" role="menuitem" data-msg-action="convert-to-foliage" data-msg-id="${m.id}"><i data-lucide="panels-top-left"></i><span>Convert to Foliage</span></button>
           <button type="button" class="butterflai-dropdown-item paperuss-ai-download-btn" role="menuitem" data-msg-action="download" data-msg-id="${m.id}"><i data-lucide="download"></i><span>Download File</span></button>
-          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button>
+          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button><button type="button" class="butterflai-menu-item" data-msg-action="create-note" title="Create a Note from this response"><i data-lucide="notebook-pen"></i><span>Create Note</span></button>
         </div>
       </div>
     </div>`;
@@ -11169,25 +11820,30 @@
         </div>
       </div>`;
       if(m.role==="user") {
-        let imgMarkup = "";
-        if (m.image) {
-          imgMarkup = `<div class="paperuss-ai-user-thumb-wrap">
-            <img src="${m.image}" alt="Uploaded screenshot" class="paperuss-ai-user-thumb" />
-          </div>`;
-        }
-        let docMarkup = "";
-        if (m.attachments && m.attachments.length) {
-          const docAtts = m.attachments.filter(a => !a.dataUrl);
-          if (docAtts.length) {
-            docMarkup = `<div class="paperuss-ai-msg-attachments">${docAtts.map(a => `
-              <div class="paperuss-ai-attached-doc">
-                <i data-lucide="file-text"></i>
-                <span>${esc(a.name)} <small>(${formatFileSize(a.size)})</small></span>
-              </div>`).join("")}</div>`;
-          }
-        }
-        return`<div class="paperuss-ai-msg user">
-          <div class="paperuss-ai-msg-body">${esc(m.text).replace(/\n/g,"<br>")}${imgMarkup}${docMarkup}</div>
+        // Every attachment is one card, built by the same function as the
+        // composer chip. The decoded body never comes through here: it is
+        // already in the message the model reads, and dumping it into the
+        // transcript buried the actual conversation under it.
+        let attMarkup = "";
+
+        if (m.attachments && m.attachments.length) {
+
+          attMarkup = `<div class="pai-attachments">${m.attachments.map(a => attachmentMarkup(a, "chat")).join("")}</div>`;
+
+        } else if (m.image) {
+
+          attMarkup = `<div class="pai-attachments">${attachmentMarkup({ id: "legacy_img", name: "Uploaded image", type: "image/jpeg", size: 0, kind: "image", dataUrl: m.image }, "chat")}</div>`;
+
+        }
+
+        const bare = esc(m.text).trim();
+
+        const body = bare ? `<span class="paperuss-ai-msg-text">${bare.replace(/\n/g,"<br>")}</span>` : "";
+
+        return`<div class="paperuss-ai-msg user">
+
+          <div class="paperuss-ai-msg-body">${body}${attMarkup}</div>
+
         </div>`;
       }
       

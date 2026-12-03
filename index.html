@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!--
+  AiPruss root entry point.
+
+  The app itself lives in PapeRuss-v60.1.0-tablet-edition.html. That filename is
+  the install identity wherever the offline shell is deployed: the manifest pins
+  it as both `id` and `start_url`, and the service worker registers with it as
+  its narrow scope. This page therefore only redirects — it never duplicates the
+  app, never changes the entry filename, and never tries to become an offline
+  shell of its own. The worker intercepts only exact shell URLs, so this
+  document is always fetched from the network.
+
+  A static host cannot answer `/` with the app directly, so this file exists to
+  give the deployment root a real entry without an `index` alias sneaking into
+  the worker's cache list.
+-->
+<title>AiPruss</title>
+<meta name="description" content="AiPruss — a local-first document, presentation and publishing studio.">
+<meta name="theme-color" content="#101712">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="./PapeRuss-v60.1.0-tablet-edition.html">
+<!--
+  Deliberately no manifest/icon links here: the app entry declares the install
+  manifest itself, and this page must not depend on files it does not need.
+  The redirect is kept out of the back-button trail and carries any hash, so a
+  deep link such as `/#noteBody` still lands in the right place.
+-->
+<meta http-equiv="refresh" content="0; url=./PapeRuss-v60.1.0-tablet-edition.html">
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: #101712;
+    color: #e7efe8;
+    font: 15px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    min-height: 100vh;
+    padding: 24px;
+    text-align: center;
+    box-sizing: border-box;
+  }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  p { margin: 0; max-width: 44ch; color: #9fb0a4; }
+  a.enter {
+    display: inline-block;
+    padding: 11px 22px;
+    border: 1px solid rgba(231, 239, 232, 0.24);
+    border-radius: 999px;
+    color: #e7efe8;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  a.enter:hover, a.enter:focus-visible { border-color: rgba(231, 239, 232, 0.5); }
+  .spinner {
+    width: 18px;
+    height: 18px;
+    border: 2px solid rgba(231, 239, 232, 0.2);
+    border-top-color: #e7efe8;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="spinner" aria-hidden="true"></div>
+  <h1>Opening AiPruss…</h1>
+  <p>If nothing happens, open the app directly.</p>
+  <a class="enter" id="enterApp" href="./PapeRuss-v60.1.0-tablet-edition.html">Open AiPruss</a>
+</main>
+<script>
+  (function () {
+    "use strict";
+    var entry = "./PapeRuss-v60.1.0-tablet-edition.html";
+    // Carry the fragment across the hop; the query is intentionally dropped so a
+    // stale `?v=` cannot leak into the app shell's own asset requests.
+    var target = entry + (window.location.hash || "");
+    var link = document.getElementById("enterApp");
+    if (link) link.href = target;
+    // replace(), not assign(): the root page should not sit in history.
+    window.location.replace(target);
+  })();
+</script>
+</body>
+</html>

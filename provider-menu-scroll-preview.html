@@ -1,0 +1,258 @@
+<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8"><title>Provider menu scroll</title>
+<style>
+:root{--surface:#FFFFFF;--fg:#0F172A;--fg-muted:#64748b;--border:#E2E8F0;--accent:#2D6A4F;
+ --bf-surface:#FFFFFF;--bf-line:#E2E8F0;--bf-fg:#0F172A;--bf-fg-muted:#64748b;--bf-accent:#7c5ce6;
+ --bf-ink:#2D6A4F;--bf-hover:rgba(0,0,0,.05);--bf-tint-rest:5%;
+ --ui-font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;}
+body{margin:0;padding:26px 28px 40px;background:#EAEEEB;font-family:var(--ui-font);color:var(--fg)}
+h1{font-size:16px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 20px;max-width:720px;line-height:1.65}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:#64748b;margin:22px 0 10px}
+.pair{display:flex;gap:26px;flex-wrap:wrap}
+.col{flex:1 1 300px;max-width:340px}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-bottom:8px}
+.bad{background:#fee2e2;color:#991b1b}.good{background:#dcfce7;color:#166534}
+.darkbox{background:#121E17;border-radius:14px;padding:14px;display:flex;justify-content:center}
+.lightbox{background:#F4F6F5;border-radius:14px;padding:14px;display:flex;justify-content:center}
+
+/* the menu, with the shipped rules */
+.menu{position:relative;width:236px;max-height:320px;overflow-y:auto;overscroll-behavior:contain;
+ scrollbar-width:none;-ms-overflow-style:none;padding:5px;border:1px solid var(--bf-line);border-radius:12px;
+ background:var(--bf-surface);box-shadow:0 18px 40px -16px rgba(20,18,28,.35),0 2px 8px -4px rgba(0,0,0,.12)}
+.menu::-webkit-scrollbar{width:0;height:0;display:none}
+.menu.can-scroll-more::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:22px;pointer-events:none;
+ border-radius:0 0 11px 11px;
+ background:linear-gradient(to top,var(--bf-surface) 12%,color-mix(in srgb,var(--bf-surface) 0%,transparent) 100%)}
+.menu.at-end::after{display:none}
+.provider-option{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border:0;border-radius:8px;
+ background:transparent;color:var(--bf-fg);font:inherit;text-align:left;cursor:pointer}
+.provider-option:hover{background:var(--bf-hover)}
+.provider-option.is-active{background:color-mix(in srgb,var(--bf-accent) 5%,var(--bf-surface))}
+.pic{flex:none;width:14px;height:14px;border-radius:3px;background:color-mix(in srgb,var(--bf-fg-muted) 35%,transparent);opacity:.75}
+.copy{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.copy strong{font-size:12px;font-weight:650;line-height:1.25}
+.copy small{font-size:10.5px;font-weight:500;line-height:1.25;color:var(--bf-fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bf-ink)}
+.dot.busy{background:#dc2626}.dot.unknown{background:transparent;box-shadow:inset 0 0 0 1.5px var(--bf-fg-muted);opacity:.6}
+.check{flex:none;width:13px;font-size:11px;line-height:1;color:var(--bf-ink)}
+.note{font-size:10.5px;color:#475569;line-height:1.6;margin:8px 0 0}
+.note b{color:#0f172a}
+.meter{font-size:10px;color:#94a3b8;margin-top:5px}
+/* the "no scrollbar" picture cannot show scrolling itselt; the playhead does */
+.convo{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;font-size:11px;color:#475569;line-height:1.6}
+</style></head><body>
+<h1>Provider menu: scrolls, no scrollbar</h1>
+<p class="sub">Eleven providers, seven fit. The list was already scrollable — nothing on screen said so, and the cap was <code>60vh</code>, which measures the window rather than the drawer. The bar is gone in all three engines; the bottom fade is the only cue, and it stops the moment the last row is reachable.</p>
+
+<div class="pair">
+ <div class="col">
+  <span class="tag bad">before</span>
+  <div class="lightbox"><div class="menu" style="scrollbar-width:thin;max-height:320px">
+    <button class="provider-option">
+      <span class="pic">sparkles</span>
+      <span class="copy"><strong>Groq</strong><small>openai/gpt-oss-120b</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">star</span>
+      <span class="copy"><strong>Gemini</strong><small>gemini-2.5-flash</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">globe</span>
+      <span class="copy"><strong>Router</strong><small>openrouter/free</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">server</span>
+      <span class="copy"><strong>OVHcloud</strong><small>Olala-v1.0-mini-7A1B</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option is-active">
+      <span class="pic">shuffle</span>
+      <span class="copy"><strong>Requesty</strong><small>google/gemma-4-31b-it</small></span>
+      <span class="dot ready"></span>
+      <span class="check">✓</span>
+    </button><button class="provider-option">
+      <span class="pic">hexagon</span>
+      <span class="copy"><strong>Cohere</strong><small>command-a-03-2025</small></span>
+      <span class="dot busy"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">terminal</span>
+      <span class="copy"><strong>Local</strong><small>Ollama / endpoint</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">plug</span>
+      <span class="copy"><strong>Bridge</strong><small>Desktop relay</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">box</span>
+      <span class="copy"><strong>Built-in</strong><small>Browsing tools</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">play</span>
+      <span class="copy"><strong>Demo</strong><small>Offline generator</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">power</span>
+      <span class="copy"><strong>Off</strong><small>AI disabled</small></span>
+      <span class="dot unknown"></span>
+      <span class="check"></span>
+    </button>
+  </div></div>
+  <p class="note">Seven of eleven, cut mid-list with a hard edge. <b>No indication there is more.</b> On Chrome the overlay bar only appears while you are already scrolling — so before you scroll, the menu looks complete.</p>
+ </div>
+ <div class="col">
+  <span class="tag good">after</span>
+  <div class="lightbox"><div class="menu can-scroll-more" id="m1"><button class="provider-option">
+      <span class="pic">sparkles</span>
+      <span class="copy"><strong>Groq</strong><small>openai/gpt-oss-120b</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">star</span>
+      <span class="copy"><strong>Gemini</strong><small>gemini-2.5-flash</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">globe</span>
+      <span class="copy"><strong>Router</strong><small>openrouter/free</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">server</span>
+      <span class="copy"><strong>OVHcloud</strong><small>Olala-v1.0-mini-7A1B</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option is-active">
+      <span class="pic">shuffle</span>
+      <span class="copy"><strong>Requesty</strong><small>google/gemma-4-31b-it</small></span>
+      <span class="dot ready"></span>
+      <span class="check">✓</span>
+    </button><button class="provider-option">
+      <span class="pic">hexagon</span>
+      <span class="copy"><strong>Cohere</strong><small>command-a-03-2025</small></span>
+      <span class="dot busy"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">terminal</span>
+      <span class="copy"><strong>Local</strong><small>Ollama / endpoint</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">plug</span>
+      <span class="copy"><strong>Bridge</strong><small>Desktop relay</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">box</span>
+      <span class="copy"><strong>Built-in</strong><small>Browsing tools</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">play</span>
+      <span class="copy"><strong>Demo</strong><small>Offline generator</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">power</span>
+      <span class="copy"><strong>Off</strong><small>AI disabled</small></span>
+      <span class="dot unknown"></span>
+      <span class="check"></span>
+    </button></div></div>
+  <p class="note"><b>No bar at all, and a fade where the list is cut.</b> Wheel, trackpad, touch and ↑↓ all still work. Arrows are unchanged: they already scrolled the active row into view.</p>
+  <p class="meter" id="meter1"></p>
+  <div style="height:10px"></div>
+  <span class="tag good">at the end</span>
+  <div class="lightbox"><div class="menu at-end" id="m2"><button class="provider-option">
+      <span class="pic">sparkles</span>
+      <span class="copy"><strong>Groq</strong><small>openai/gpt-oss-120b</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">star</span>
+      <span class="copy"><strong>Gemini</strong><small>gemini-2.5-flash</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">globe</span>
+      <span class="copy"><strong>Router</strong><small>openrouter/free</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">server</span>
+      <span class="copy"><strong>OVHcloud</strong><small>Olala-v1.0-mini-7A1B</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option is-active">
+      <span class="pic">shuffle</span>
+      <span class="copy"><strong>Requesty</strong><small>google/gemma-4-31b-it</small></span>
+      <span class="dot ready"></span>
+      <span class="check">✓</span>
+    </button><button class="provider-option">
+      <span class="pic">hexagon</span>
+      <span class="copy"><strong>Cohere</strong><small>command-a-03-2025</small></span>
+      <span class="dot busy"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">terminal</span>
+      <span class="copy"><strong>Local</strong><small>Ollama / endpoint</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">plug</span>
+      <span class="copy"><strong>Bridge</strong><small>Desktop relay</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">box</span>
+      <span class="copy"><strong>Built-in</strong><small>Browsing tools</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">play</span>
+      <span class="copy"><strong>Demo</strong><small>Offline generator</small></span>
+      <span class="dot ready"></span>
+      <span class="check"></span>
+    </button><button class="provider-option">
+      <span class="pic">power</span>
+      <span class="copy"><strong>Off</strong><small>AI disabled</small></span>
+      <span class="dot unknown"></span>
+      <span class="check"></span>
+    </button></div></div>
+  <p class="note">Scrolled to the bottom, the fade is gone — the last row is not dimmed, and nothing claims there is more.</p>
+  <p class="meter" id="meter2"></p>
+ </div>
+</div>
+
+<div class="pair" style="margin-top:20px">
+ <div class="col">
+  <h2>Why the bar was there at all</h2>
+  <div class="convo">
+   <p style="margin:0 0 8px"><b style="color:#0f172a">It wasn't, in WebKit.</b> No <code>::-webkit-scrollbar</code> rule existed for this menu and no <code>scrollbar-width</code> either — so the only bar was the OS overlay, which fades out.</p>
+   <p style="margin:0"><b style="color:#0f172a">The cap measured the wrong box.</b> <code>min(320px, 60vh)</code> tracks the window; in a tall window the list could run up past the drawer's own header. It now measures the drawer and stops under it.</p>
+  </div>
+ </div>
+ <div class="col">
+  <h2>What changed, concretely</h2>
+  <div class="convo">
+   <p style="margin:0 0 6px"><code>scrollbar-width:none</code> · <code>-ms-overflow-style:none</code> · <code>::-webkit-scrollbar{width:0}</code></p>
+   <p style="margin:0 0 6px">Room = <code>drawer.bottom − header.bottom − 74</code>, clamped to <b>180–320px</b>.</p>
+   <p style="margin:0">Fade is driven by <code>scrollHeight − clientHeight − scrollTop &gt; 4</code>, recomputed on open and on every scroll.</p>
+  </div>
+ </div>
+</div>
+<script>
+// Show the numbers the CSS is actually responding to.
+function meter(el, box){
+  const over = box.scrollHeight - box.clientHeight;
+  el.innerHTML = "content " + box.scrollHeight + "px · viewport " + box.clientHeight + "px · <b style='color:#0f172a'>" + over + "px below the fold</b>";
+}
+meter(document.getElementById("meter1"), document.getElementById("m1"));
+meter(document.getElementById("meter2"), document.getElementById("m2"));
+</script>
+</body></html>

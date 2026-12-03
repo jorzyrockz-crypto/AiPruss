@@ -1,0 +1,54 @@
+<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8"><title>PDF → note</title>
+<style>
+:root{--surface:#fff;--fg:#0F172A;--fg-muted:#64748b;--border:#E2E8F0;--accent:#2D6A4F;
+--bf-accent:#2D6A4F;--bf-accent-soft:rgba(45,106,79,.10);--bf-ink:color-mix(in srgb,var(--accent) 52%,var(--fg));
+--bf-fg:#0F172A;--bf-line:#E2E8F0;--bf-fg-muted:#64748b;--bf-fg-secondary:#475569;}
+body{margin:0;padding:26px;background:#eef1ee;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
+h1{font-size:15px;margin:0 0 4px}.sub{font-size:11.5px;color:#64748b;margin:0 0 22px;max-width:780px;line-height:1.6}
+.card{background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:14px;padding:14px;box-shadow:0 10px 30px rgba(15,23,42,.1);max-width:640px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:4px 9px;font-size:10.5px;font-weight:620;
+border:1px solid color-mix(in srgb,var(--bf-fg) 12%,var(--bf-line));background:color-mix(in srgb,var(--bf-fg) 4%,#fff)}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;
+background:rgba(45,106,79,.1);color:#22543d;border:1px solid rgba(45,106,79,.22)}
+h3{font-size:12.5px;margin:14px 0 6px;letter-spacing:.01em}
+p,li{font-size:11.5px;line-height:1.65;color:#334155;margin:0 0 7px}
+ul{margin:0 0 10px;padding-left:18px}
+.foot{display:flex;gap:6px;border-top:1px solid #E2E8F0;padding-top:9px;margin-top:14px}
+.btn{font:inherit;font-size:10.5px;font-weight:620;border:1px solid #E2E8F0;background:#fff;border-radius:7px;padding:4px 9px;cursor:pointer;color:#0f172a}
+.btn.primary{background:color-mix(in srgb,var(--accent) 78%,#0f172a);color:#fff;border-color:transparent}
+.note{font-size:11px;color:#475569;line-height:1.7;max-width:640px;margin:10px 0 0}
+.note b{color:#0f172a}
+.label{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;margin:0 0 7px}
+</style></head><body>
+<h1>“Turn this PDF into a note” — one action, not a conversation about it</h1>
+<p class="sub">Read the document first, then write. The draft arrives with headings and real page citations, and one button makes it a leaf.</p>
+
+<div class="card">
+  <p class="label">what the request carries now</p>
+  <div class="row">
+    <span class="chip">📄 Study.pdf · 9 pages</span>
+    <span class="chip">Coverage: pages 1–9 of 9</span>
+  </div>
+  <p class="label" style="margin-top:6px">the reply</p>
+  <h3>Introduction</h3>
+  <p>Culture shapes organisational outcomes in ways that compound over time <span class="badge">📄 PDF · Page 2</span></p>
+  <ul>
+    <li>Shared assumptions drive behaviour more reliably than stated policy <span class="badge">📄 PDF · Page 3</span></li>
+    <li>Performance differences track culture strength, not headcount <span class="badge">📄 PDF · Page 5</span></li>
+  </ul>
+  <div class="foot">
+    <button class="btn primary">Create Note</button>
+    <button class="btn">Save as New Note</button>
+    <button class="btn">Download File</button>
+  </div>
+</div>
+
+<p class="note"><b>On a long document the difference is visible.</b> A 120-page thesis gets: “Coverage: pages 1–40 of 120 are in this request. Cite only pages in that range — if the answer needs a later page, say which range you would need.” The old behaviour sent the first 40 pages and said nothing, so citations to page 88 looked exactly like citations to page 8.</p>
+
+<div class="card" style="margin-top:18px">
+  <p class="label">what changes at the boundary</p>
+  <p style="color:#0f172a"><b>Before:</b> “I'm ready to turn the PDF you have open into a structured note, but I need to see the content of the active PDF first…”</p>
+  <p style="color:#22543d"><b>After:</b> a draft, with the pages it used named, and one button to keep it.</p>
+</div>
+</body></html>

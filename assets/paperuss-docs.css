@@ -1093,7 +1093,7 @@ body.zen-mode .all-notes-popover{
   background:var(--subtle);border-bottom:1px solid var(--border);
   flex-shrink:0;flex-wrap:wrap;z-index:20;transition:all .2s ease;
 }
-.print-ribbon.show{
+.print-ribbon.show:not(.is-retired){
   display:flex;
 }
 .ribbon-dropdown-wrap{
@@ -25405,8 +25405,8 @@ body.paperuss-zen-mode .herbarium-grid {
   padding: 4px 0 6px !important;
 }
 /* Print Ribbon Horizontal Scaling (Only when active/shown) */
-.print-ribbon.show,
-#printRibbon.show {
+.print-ribbon.show:not(.is-retired),
+#printRibbon:not(.is-retired).show {
   align-items: center !important;
   gap: 6px !important;
   width: 100% !important;
@@ -26199,14 +26199,14 @@ body.paperuss-zen-mode .direct-tool-sep {
   display: none !important;
 }
 /* 2. Print Ribbon ONLY shows when in Leaf Print Mode (.layout-print / .is-paginated-sheet / .show) */
-#editor.layout-print .print-ribbon,
-#editor.layout-print #printRibbon,
-#editor.is-paginated-sheet .print-ribbon,
-#editor.is-paginated-sheet #printRibbon,
-.editor.layout-print .print-ribbon,
-.editor.is-paginated-sheet .print-ribbon,
-.print-ribbon.show,
-#printRibbon.show {
+#editor.layout-print .print-ribbon:not(.is-retired),
+#editor.layout-print #printRibbon:not(.is-retired),
+#editor.is-paginated-sheet .print-ribbon:not(.is-retired),
+#editor.is-paginated-sheet #printRibbon:not(.is-retired),
+.editor.layout-print .print-ribbon:not(.is-retired),
+.editor.is-paginated-sheet .print-ribbon:not(.is-retired),
+.print-ribbon.show:not(.is-retired),
+#printRibbon:not(.is-retired).show {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -29662,10 +29662,10 @@ body.paperuss-zen-mode .butterflai-notification-hub.active {
    PAPERUSS v58.520.0: STRICT RIBBON ISOLATION (CANOPY vs LEAF PRINT)
    ========================================================================== */
 /* 1. Leaf Print Documents (layout-print / data-representation="leaf") */
-#editor.layout-print .print-ribbon,
-#editor[data-representation="leaf"] .print-ribbon,
-#editor.is-paginated-sheet .print-ribbon,
-.editor.layout-print .print-ribbon {
+#editor.layout-print .print-ribbon:not(.is-retired),
+#editor[data-representation="leaf"] .print-ribbon:not(.is-retired),
+#editor.is-paginated-sheet .print-ribbon:not(.is-retired),
+.editor.layout-print .print-ribbon:not(.is-retired) {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -29722,10 +29722,10 @@ body.paperuss-zen-mode .butterflai-notification-hub.active {
   pointer-events: none !important;
 }
 /* Print Ribbon is ONLY displayed in discrete Leaf Print mode */
-#editor.layout-print.is-paginated-sheet .print-ribbon,
-#editor.layout-print.is-paginated-sheet #printRibbon,
-#editor[data-representation="leaf"].layout-print .print-ribbon,
-#editor[data-representation="leaf"].layout-print #printRibbon {
+#editor.layout-print.is-paginated-sheet .print-ribbon:not(.is-retired),
+#editor.layout-print.is-paginated-sheet #printRibbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print .print-ribbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print #printRibbon:not(.is-retired) {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -29758,10 +29758,10 @@ body.paperuss-zen-mode .butterflai-notification-hub.active {
   pointer-events: none !important;
 }
 /* 2. PRINT RIBBON: ONLY in Discrete Leaf Print Mode */
-#editor.layout-print.is-paginated-sheet .print-ribbon,
-#editor.layout-print.is-paginated-sheet #printRibbon,
-#editor[data-representation="leaf"].layout-print .print-ribbon,
-#editor[data-representation="leaf"].layout-print #printRibbon {
+#editor.layout-print.is-paginated-sheet .print-ribbon:not(.is-retired),
+#editor.layout-print.is-paginated-sheet #printRibbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print .print-ribbon:not(.is-retired),
+#editor[data-representation="leaf"].layout-print #printRibbon:not(.is-retired) {
   display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -36223,37 +36223,25 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiCompanion .bu
   display: none !important;
 }
 
-/* PapeRuss v60.6.1 Print Ribbon Modal */
-#editor#editor #printRibbon:not(.in-modal),
-html body #editor #printRibbon:not(.in-modal),
-#printRibbon:not(.in-modal) {
+/* PapeRuss v60.6.1 · PAGE SETUP LEAVES THE MODAL
+   The inline ribbon row is retired: page setup now lives in a floating toolbar
+   (v61.11.0 at the end of this file) that reads its labels from these controls
+   and forwards clicks to them. The ribbon keeps existing, because the setters
+   are wired to it — it must stay in the document, not on screen.
+
+   Specificity, not intent, is what hides it. The isolation layer above turns the
+   row on with `#editor.layout-print #printRibbon` — one id and a class, (2,1,0)
+   — and every rule here is !important, so anything less loses and the row stays
+   on screen in exactly the mode where page setup is used. `html body` is added
+   only to reach id-into-class weight, (1,2,0) → (2,2,0), and a state class does
+   the rest: the element can be retired while remaining in the document. */
+html body .print-ribbon,
+html body #printRibbon {
   display: none !important;
 }
-#printRibbon.in-modal {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  gap: 10px !important;
-  padding: 14px !important;
-  background: var(--subtle, #f4f1ea) !important;
-  border: 1px solid var(--border, #e5e0d5) !important;
-  border-radius: 12px !important;
-  position: static !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-  overflow: visible !important;
-}
-#printRibbon.in-modal #printRibbonSetupBtn {
+html body #printRibbon.is-retired,
+html body .print-ribbon.is-retired {
   display: none !important;
-}
-#printRibbon.in-modal .ribbon-dropdown-panel.show {
-  z-index: 200060 !important;
-}
-.paperuss-page-setup-modal {
-  width: min(680px, 92vw) !important;
-  background: var(--surface, #ffffff) !important;
-  color: var(--fg, #1c1b18) !important;
-  overflow: visible !important;
 }
 #openPrintRibbonModalBtn {
   display: none;
@@ -36269,8 +36257,24 @@ html body #editor #printRibbon:not(.in-modal),
   cursor: pointer;
   margin-left: 4px;
 }
-.editor.layout-print #openPrintRibbonModalBtn {
+.editor.layout-print #openPrintRibbonModalBtn,
+.editor[data-representation="herbarium"] #openPrintRibbonModalBtn {
   display: inline-flex !important;
+}
+/* The launcher is the bar's only way in, so its own state has to be legible —
+   and the footer's flat-icon rules further down strip buttons of borders. */
+#editorFooter #openPrintRibbonModalBtn[aria-pressed="true"],
+#openPrintRibbonModalBtn[aria-pressed="true"] {
+  background: var(--accent-soft, rgba(45,106,79,.14)) !important;
+  color: var(--accent, #2D6A4F) !important;
+  -webkit-box-shadow: inset 0 0 0 1.5px var(--accent, #2D6A4F) !important;
+  box-shadow: inset 0 0 0 1.5px var(--accent, #2D6A4F) !important;
+}
+#editorFooter #openPrintRibbonModalBtn[aria-pressed="true"] svg,
+#openPrintRibbonModalBtn[aria-pressed="true"] svg,
+#editorFooter #openPrintRibbonModalBtn[aria-pressed="true"] svg *,
+#openPrintRibbonModalBtn[aria-pressed="true"] svg * {
+  stroke: var(--accent, #2D6A4F) !important;
 }
 
 /* PapeRuss Legacy White (Antigravity) Sidebar, NoteList & Chrome */
@@ -36466,14 +36470,6 @@ html[data-theme="light"] .paperuss-ai-drawer,
   opacity: 1;
 }
 
-/* PapeRuss v60.6.5 Center Page Setup Modal */
-#paperussPageSetupOverlay {
-  align-items: center !important;
-  justify-content: center !important;
-}
-.paperuss-page-setup-modal {
-  margin: auto !important;
-}
 
 /* PapeRuss v60.6.9 UI Typography & Font Optimization */
 :root {
@@ -38063,27 +38059,8 @@ body.zen-mode #editorFooter {
   border: 1px solid color-mix(in srgb, var(--border) 75%, transparent) !important;
 }
 
-/* === PapeRuss v60.3.5 Page Setup Modal Right-Dock & No-Blur === */
-#paperussPageSetupOverlay {
-  justify-content: flex-end !important;
-  align-items: flex-start !important;
-  padding: 98px 20px 16px !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(0, 0, 0, 0.14) !important;
-}
-#paperussPageSetupOverlay .paperuss-page-setup-modal {
-  margin: 0 !important;
-  max-width: 400px !important;
-}
-#paperussPageSetupOverlay .ribbon-dropdown-wrap {
-  position: relative !important;
-}
-#paperussPageSetupOverlay .ribbon-dropdown-wrap > [id^="ribbon"] {
-  top: calc(100% + 4px) !important;
-  left: 0 !important;
-  right: auto !important;
-}
+/* Page setup no longer has an overlay to dock to; the floating toolbar
+   positions itself. Kept as a note so the rule is not re-introduced. */
 
 #paperussZenControlsOverlay{justify-content:flex-end!important;align-items:flex-start!important;padding:98px 20px 16px!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,0.14)!important}
 #paperussZenControlsOverlay .paperuss-page-setup-modal{margin:0!important;max-width:400px!important}
@@ -38654,10 +38631,11 @@ html:not([data-theme="dark"]):is([data-workspace-theme="redwood"],[data-workspac
     right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
     transition: right 220ms cubic-bezier(.22, 1, .36, 1) !important;
   }
-  body:has(#paperussAiDrawer.open) #paperussPageSetupOverlay,
   body:has(#paperussAiDrawer.open) #paperussZenControlsOverlay {
     padding-right: calc(var(--paperuss-ai-occupied-width, 420px) + 20px) !important;
   }
+  /* The page setup toolbar keeps its own x; it is not an overlay, so it is not
+     padded out of the drawer's way the way the Zen overlay is. */
 }
 
 /* === PapeRuss v60.6.4 Zero-Mutation Ctrl+A Selection UI === */
@@ -41397,9 +41375,17 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
   bottom:calc(100% + 8px);
   z-index:12;
   width:236px;
+  /* 60vh measured the viewport, not the drawer: in a tall window the list could
+     run up past the drawer's own header. The cap now comes from the drawer box
+     (set by fitProviderMenu in bundle-13), with this as the fallback. */
   max-height:min(320px,60vh);
   overflow-y:auto;
   overscroll-behavior:contain;
+  /* Scroll, but show no scrollbar. The bar is removed in three engines (see the
+     rules below) and the wheel/trackpad/keys all still work; the reserved
+     gutter keeps the checkmarks from jumping when content overflows. */
+  scrollbar-width:none;
+  -ms-overflow-style:none;
   padding:5px;
   border:1px solid var(--bf-line,var(--line,rgba(0,0,0,.1)));
   border-radius:12px;
@@ -41522,6 +41508,42 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussAiSplitResizer {
 #paperussAiDrawer .paperuss-ai-compose-tools .paperuss-ai-attach-btn:focus-visible{
   outline:2px solid var(--bf-accent,var(--accent,#7c5ce6));
   outline-offset:1px;
+}
+
+/* No visible scrollbar: Chrome/Safari/Edge, Firefox (scrollbar-width above) and
+   legacy Edge. Hiding the bar leaves touch, wheel and keyboard scrolling intact. */
+#paperussAiDrawer .paperuss-ai-provider-menu::-webkit-scrollbar{
+  width:0;
+  height:0;
+  display:none;
+}
+/* The list can scroll; say so where the cut-off is. The fade is only drawn while
+   there is something below (the .can-scroll-more class is set on open and on
+   every scroll), so it never lies about the end of the list. */
+#paperussAiDrawer .paperuss-ai-provider-menu{
+  --bf-fade:22px;
+}
+#paperussAiDrawer .paperuss-ai-provider-menu{
+  /* ::after is the fade; it must not scroll with the content it covers. */
+  position:absolute;
+}
+#paperussAiDrawer .paperuss-ai-provider-menu.can-scroll-more::after{
+  content:"";
+  position:absolute;
+  left:1px;
+  right:1px;
+  bottom:1px;
+  height:var(--bf-fade);
+  pointer-events:none;
+  border-radius:0 0 11px 11px;
+  background:linear-gradient(to top,
+    var(--bf-surface,var(--surface,#fff)) 12%,
+    color-mix(in srgb,var(--bf-surface,var(--surface,#fff)) 0%,transparent) 100%);
+}
+/* Show the fade only when the list starts scrolled up — at the very bottom the
+   content must be reachable to the last pixel. */
+#paperussAiDrawer .paperuss-ai-provider-menu.at-end::after{
+  display:none;
 }
 
 /* Narrow drawer: shorten names, then drop the caret rather than wrap */
@@ -41960,4 +41982,594 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   .paperuss-ai-settings-dialog .paperuss-ai-provider-grid button {
     transition: none !important;
   }
+}
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.8.0 · ATTACHED SKILL CHIP
+   A skill picked from the "/" palette is staged above the prompt instead of
+   firing immediately. The chip is the visible half of that promise: it shows
+   what the next message will run, and it is the place to take it back.
+   Sits in the same furniture row as file attachments and uses the same tokens,
+   so "rides with the next send" looks the same whatever is riding.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-ai-skill-slot {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bf-line, rgba(0, 0, 0, 0.05));
+}
+.paperuss-ai-skill-slot:empty,
+.paperuss-ai-skill-slot[hidden] {
+  display: none !important;
+}
+.paperuss-ai-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 5px 3px 7px;
+  border-radius: 9px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
+  color: var(--bf-ink, #0f172a);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
+  animation: fadeIn 0.15s ease;
+}
+/* The icon is its own hover target and carries the tooltip on a larger hit
+   area than the 13px glyph. The chip's own data-tooltip lives on the <button>,
+   not on this span, so neither one shadows the other. */
+.pai-skill-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+}
+.pai-skill-chip-btn:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 2px;
+}
+.pai-skill-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  /* Ink, not raw accent: the accent alone drops under 3:1 on the tinted chip
+     for ember, blueprint, rosepine, catppuccin and amber. */
+  color: var(--bf-ink, #0f172a);
+}
+.pai-skill-chip-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-skill-chip-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pai-skill-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pai-skill-chip-x svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-skill-chip-x:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-skill-chip-x:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paperuss-ai-skill-chip {
+    animation: none;
+  }
+  .pai-skill-chip-x {
+    transition: none;
+  }
+}
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.9.0 · ONE ATTACHMENT, ONE SHAPE
+   The composer chip and the transcript card are the same object seen twice.
+   Both are .pai-attachment: icon or thumbnail, name that truncates from the
+   middle, then one line of facts. The file type is a colour-coded icon, not a
+   word, so a long filename cannot turn the chip into a wall of text.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.pai-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pai-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(280px, 100%);
+  padding: 4px 5px 4px 6px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--bf-fg, #0f172a) 12%, var(--bf-line, #e2e8f0));
+  background: color-mix(in srgb, var(--bf-fg, #0f172a) 4%, var(--surface, #ffffff));
+  color: var(--bf-fg, #0f172a);
+  font-size: 11px;
+  line-height: 1.25;
+  user-select: none;
+}
+.pai-att-thumb {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+.pai-att-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 6px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  color: var(--bf-ink, #0f172a);
+}
+.pai-att-icon svg {
+  width: 13px;
+  height: 13px;
+}
+/* Per-kind tint, so the four kinds are told apart before the label is read. */
+.pai-attachment[data-kind="pdf"] .pai-att-icon { color: var(--bf-ink, #0f172a); }
+.pai-attachment[data-kind="sheet"] .pai-att-icon { color: var(--bf-ink, #0f172a); }
+.pai-attachment[data-kind="code"] .pai-att-icon { color: var(--bf-ink, #0f172a); }
+.pai-att-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.pai-att-name {
+  font-weight: 620;
+  max-width: 190px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pai-att-meta {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bf-fg-secondary, #475569);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pai-att-meta.is-busy {
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pai-att-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pai-att-action svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-att-action:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-att-action:focus-visible {
+  outline: 2px solid var(--bf-accent, #7c5ce6);
+  outline-offset: 1px;
+}
+/* In the transcript the card comes after the words, on its own line. */
+.paperuss-ai-msg.user .pai-attachments {
+  margin-top: 7px;
+}
+.paperuss-ai-msg.user .pai-attachment {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: inherit;
+}
+.paperuss-ai-msg.user .pai-att-icon {
+  background: rgba(255, 255, 255, 0.2);
+  color: inherit;
+}
+.paperuss-ai-msg.user .pai-att-meta {
+  color: inherit;
+  opacity: 0.72;
+}
+.paperuss-ai-msg.user .pai-att-action {
+  color: inherit;
+}
+.paperuss-ai-msg.user .pai-att-action:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ── Decoded-text viewer ── */
+.paperuss-att-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+}
+.paperuss-att-preview.show {
+  display: flex;
+}
+.pai-preview-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(76vh, 720px);
+  border-radius: 14px;
+  border: 1px solid var(--bf-line, #e2e8f0);
+  background: var(--surface, #ffffff);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+  animation: fadeIn 0.12s ease;
+}
+.pai-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--bf-line, #e2e8f0);
+}
+.pai-preview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 7px;
+  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  color: var(--bf-ink, #0f172a);
+}
+.pai-preview-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-preview-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.pai-preview-title strong {
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--bf-fg, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pai-preview-title small {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bf-fg-muted, #64748b);
+}
+.pai-preview-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bf-fg-muted, #64748b);
+  cursor: pointer;
+}
+.pai-preview-close svg {
+  width: 13px;
+  height: 13px;
+}
+.pai-preview-close:hover {
+  color: var(--bf-fg, #0f172a);
+  background: var(--bf-hover, rgba(0, 0, 0, 0.06));
+}
+.pai-preview-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--bf-fg, #0f172a);
+}
+.pai-preview-body.is-data pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: pre;
+}
+.pai-preview-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border-top: 1px solid var(--bf-line, #e2e8f0);
+}
+.pai-preview-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--bf-line, #e2e8f0);
+  background: transparent;
+  color: var(--bf-fg, #0f172a);
+  font-size: 10.5px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.pai-preview-foot button svg {
+  width: 11px;
+  height: 11px;
+}
+.pai-preview-foot button:hover {
+  background: var(--bf-hover, rgba(0, 0, 0, 0.05));
+}
+@media (max-width: 480px) {
+  .pai-att-name { max-width: 128px; }
+  .pai-preview-panel { max-height: 84vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pai-preview-panel { animation: none; }
+  .pai-att-action { transition: none; }
+}
+/* The older two-markup split is retired; keep the rules from re-applying. */
+.paperuss-ai-staged-strip .paperuss-ai-staged-chip { display: none !important; }
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.10.0 · FAINT COMPOSER FIELD
+   The composer card had a 1.5px full-value border, plus two competing
+   :focus-within rules further down that disagreed about the glow. A field
+   should read as a place to type, not as a box drawn around the drawer.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-ai-composer-card,
+.paperuss-ai-composer-card:focus-within {
+  /* One faint rule, and the states differ by weight of the same colour rather
+     than by switching to an accent. */
+  border-width: 1px !important;
+  border-color: color-mix(in srgb, var(--bf-fg, #0f172a) 10%, var(--bf-line, #e2e8f0)) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.035) !important;
+}
+.paperuss-ai-composer-card {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.paperuss-ai-composer-card:focus-within {
+  border-color: color-mix(in srgb, var(--bf-accent, #7c5ce6) 42%, var(--bf-line, #e2e8f0)) !important;
+  box-shadow: 0 3px 16px color-mix(in srgb, var(--bf-accent, #7c5ce6) 12%, transparent) !important;
+}
+/* The staged strip sits above the text, so its own divider is enough. */
+.paperuss-ai-staged-strip,
+.paperuss-ai-skill-slot {
+  border-bottom-color: color-mix(in srgb, var(--bf-fg, #0f172a) 7%, transparent) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v61.11.0 · PAGE SETUP AS A FLOATING TOOLBAR
+   Page setup was a modal that existed only to hold the print ribbon while a
+   second rule hid that ribbon everywhere else. The controls were never the
+   problem. This is a real toolbar: no scrim, no title, no Done, and the page
+   stays live underneath it so a paper-size change can be seen as it is made.
+
+   It is a second face of #printRibbon, not a copy: labels are read from the
+   ribbon's own spans and each popover forwards its click to the real option.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.paperuss-print-setup {
+  position: fixed;
+  z-index: 1500;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  height: 42px;
+  padding: 0 5px 0 3px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 72%, transparent);
+  background: color-mix(in srgb, var(--surface, #ffffff) 88%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  color: var(--fg, #0f172a);
+  font-family: var(--ui-font, inherit);
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.paperuss-print-setup.is-open {
+  display: flex;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.paperuss-print-setup.is-dragging {
+  transition: none;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+.paperuss-print-setup-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.paperuss-print-setup-row::-webkit-scrollbar { display: none; }
+
+/* Grip: the one place in the bar that does not act on the document. */
+.paperuss-print-setup-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 30px;
+  margin-right: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg-muted, #64748b) 62%, transparent);
+  cursor: grab;
+  touch-action: none;
+}
+.paperuss-print-setup-grip svg { width: 7px; height: 13px; fill: currentColor; }
+.paperuss-print-setup-grip:hover { background: var(--hover, rgba(0, 0, 0, 0.05)); color: var(--fg-muted, #64748b); }
+.paperuss-print-setup.is-dragging .paperuss-print-setup-grip { cursor: grabbing; }
+
+.paperuss-print-setup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg, #0f172a);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.paperuss-print-setup-btn:hover { background: var(--hover, rgba(0, 0, 0, 0.05)); }
+.paperuss-print-setup-btn.is-open,
+.paperuss-print-setup-btn.pf-enabled {
+  background: var(--accent-soft, rgba(45, 106, 79, 0.1));
+  color: var(--accent, #2d6a4f);
+}
+/* Both shapes: <i> before lucide runs, <svg> after it swaps. */
+.paperuss-print-setup-btn .paperuss-print-setup-icon,
+.paperuss-print-setup-btn svg.paperuss-print-setup-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+.paperuss-print-setup-btn svg.paperuss-print-setup-icon { stroke-width: 1.9; }
+.paperuss-print-setup-label { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+/* A trailing chevron, drawn rather than built: the bar must not depend on the
+   icon registry finishing before it can show its own affordance. */
+.paperuss-print-setup-btn[aria-haspopup]::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  margin-left: 1px;
+  border-right: 1.4px solid currentColor;
+  border-bottom: 1.4px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  opacity: 0.55;
+}
+.paperuss-print-setup-btn.is-primary {
+  margin-left: 4px;
+  padding: 0 11px;
+  background: var(--accent, #2d6a4f);
+  color: #fff;
+}
+.paperuss-print-setup-btn.is-primary:hover { background: var(--accent-emphasis, #235b42); }
+.paperuss-print-setup-btn.is-primary .paperuss-print-setup-icon { opacity: 1; }
+
+/* Popovers belong to the button that opened them: same material as the bar,
+   six pixels below it, so the two read as one object rather than as a dialog
+   that lost its frame. */
+.paperuss-print-setup-pop {
+  position: fixed;
+  z-index: 1501;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 196px;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
+  background: color-mix(in srgb, var(--surface, #ffffff) 97%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18), 0 3px 8px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.paperuss-print-setup-pop.is-open { opacity: 1; transform: none; }
+.paperuss-print-setup-pop .ribbon-opt {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--fg, #0f172a);
+  cursor: pointer;
+}
+.paperuss-print-setup-pop .ribbon-opt:hover { background: var(--hover, rgba(0, 0, 0, 0.05)); }
+.paperuss-print-setup-pop .ribbon-opt.active { background: var(--accent-soft, rgba(45, 106, 79, 0.1)); color: var(--accent, #2d6a4f); }
+.paperuss-print-setup-empty {
+  padding: 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--fg-muted, #64748b);
+}
+
+@media (max-width: 640px) {
+  /* Phone layouts dock the formatting tools at the thumb instead. */
+  .paperuss-print-setup { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paperuss-print-setup,
+  .paperuss-print-setup-pop { transition: none; }
 }
