@@ -1360,8 +1360,8 @@
   function normalizeLeaflineState(raw){const source=raw&&typeof raw==="object"?raw:{};return{collapsed:Array.from(new Set(Array.isArray(source.collapsed)?source.collapsed.map(String):[])).slice(0,250),numbering:source.numbering==="decimal"?"decimal":"off",showWordCounts:source.showWordCounts!==false,backlinksCollapsed:source.backlinksCollapsed===undefined?true:!!source.backlinksCollapsed}}
   function leafUid(){return "leaf_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,9)}
   function normalizeLeafPageSettings(raw){const source=raw&&typeof raw==="object"?raw:null;if(!source)return null;const out={};if(["a4","a3","letter","legal","folio"].includes(source.pageSize))out.pageSize=source.pageSize;if(["portrait","landscape"].includes(source.pageOrientation))out.pageOrientation=source.pageOrientation;if(["normal","narrow","moderate","wide","thesis"].includes(source.pageMargins))out.pageMargins=source.pageMargins;if(["white","ivory","slate","kraft","dark"].includes(source.paperTone))out.paperTone=source.paperTone;if(["single","two-page"].includes(source.pageSpread))out.pageSpread=source.pageSpread;if(["none","draft","confidential","final","sample","approved"].includes(source.pageWatermark))out.pageWatermark=source.pageWatermark;return Object.keys(out).length?out:null}
-  function normalizeLeafDefaultView(value){return ["web","print"].includes(value)?value:"web"}
-  function ensureNoteLeafDefaultView(note){if(!note)return "web";note.leafDefaultView=normalizeLeafDefaultView(note.leafDefaultView);return note.leafDefaultView}
+  function normalizeLeafDefaultView(value){return ["web","print"].includes(value)?value:"print"}
+  function ensureNoteLeafDefaultView(note){if(!note)return "print";note.leafDefaultView=normalizeLeafDefaultView(note.leafDefaultView);return note.leafDefaultView}
   var PAPERUSS_FONT_CATALOG = [
     // Recommended & Modern Sans
     {name:"System UI",family:'-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',group:"Recommended",meta:"Device interface font"},
@@ -2267,7 +2267,7 @@
     accent: "paperuss",
     fontStyle: "sans",
     defaultFontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
-    editorLayout: "web",
+    editorLayout: "print",
     // 'web' | 'print'
     documentZoom: 100,
     // Canonical document zoom for Web, Print, and PDF views (50–250%).
@@ -3076,7 +3076,7 @@
   // src/js/components/Editor.js
   function EditorComponent() {
     return `
-  <section class="editor layout-web" id="editor">
+  <section class="editor layout-print" id="editor">
     <!-- Interactive Edge Swipe Drag Indicator -->
     <div class="edge-swipe-indicator" id="edgeSwipeIndicator">
       <i data-lucide="chevron-left" class="w-4 h-4"></i>
@@ -3966,11 +3966,11 @@
         <!-- Center: Contextual document view control -->
         <div class="footer-center-group">
           <div class="layout-mode-segmented representation-mode-segmented" id="layoutSegmented" aria-label="PapeRuss document form">
-            <button class="layout-toggle-btn active" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas)" aria-label="Canopy · Web Document">
+            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas)" aria-label="Canopy · Web Document">
               <i data-lucide="globe" class="w-3.5 h-3.5"></i>
               <span>🌐 Canopy · Doc</span>
             </button>
-            <button class="layout-toggle-btn" id="layoutPrintBtn" data-layout="print" data-representation="leaf" title="Leaf · Physical Print Sheets (Auto-Paginated Book)" aria-label="Leaf · Print Sheet">
+            <button class="layout-toggle-btn active" id="layoutPrintBtn" data-layout="print" data-representation="leaf" title="Leaf · Physical Print Sheets (Auto-Paginated Book)" aria-label="Leaf · Print Sheet">
               <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
               <span>🌿 Leaf · Print</span>
             </button>
@@ -6621,7 +6621,7 @@
       pageFurniture: starterPageFurniture(options.furniture || "guide"),
       fontStyle: options.fontStyle || "sans",
       defaultFontFamily: options.defaultFontFamily || legacyFontFamily(options.fontStyle || "sans"),
-      preferredView: options.preferredView || "web",
+      preferredView: options.preferredView || "print",
       pageSettings: starterPageSettings(options.pageSettings || {}),
       createdAt: options.createdAt || now,
       updatedAt: options.updatedAt || now
@@ -12512,7 +12512,7 @@
     const setVeinsStatus = document.getElementById("setVeinsStatus");
     const setOpenVeinsLab = document.getElementById("setOpenVeinsLab");
     const setExperimentalCleanNotePreview = document.getElementById("setExperimentalCleanNotePreview");
-    if (setThemeEl) setThemeEl.value = localStorage.getItem(THEME_KEY) || "dark";
+    if (setThemeEl) setThemeEl.value = localStorage.getItem(THEME_KEY) || "light";
     if (setDefaultFontEl) setDefaultFontEl.value = appSettings.fontStyle || "sans";
     const setTabletModeEl = document.getElementById("setTabletUiMode");
     if (setTabletModeEl) setTabletModeEl.value = window._paperussTabletEngine?.getMode?.() || localStorage.getItem("paperuss_tablet_mode") || "auto";
@@ -14757,7 +14757,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   }
 
   function syncEditorLayoutChrome(mode) {
-    if (mode !== "web" && mode !== "print") mode = "web";
+    if (mode !== "web" && mode !== "print") mode = "print";
     const editor = document.getElementById("editor");
     const webBtn = document.getElementById("layoutWebBtn");
     const printBtn = document.getElementById("layoutPrintBtn");
@@ -14804,10 +14804,10 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     return isPrint;
   }
   function getEditorLayout() {
-    return appSettings.editorLayout || "web";
+    return appSettings.editorLayout || "print";
   }
   function setEditorLayout(mode, notify = true) {
-    if (mode !== "web" && mode !== "print") mode = "web";
+    if (mode !== "web" && mode !== "print") mode = "print";
     const lockedLeaf = getActiveLeaf(getNote(state2.currentId));
     const lockedNote = getNote(state2.currentId);
     const requestedLockMode=mode === "print" ? "leaf" : "canopy";
@@ -16849,7 +16849,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspUpdated", `${timeAgo(n.updatedAt)} (${fullDate(n.updatedAt)})`);
   }
   function initEditorLayout() {
-    const initialLayout = appSettings.editorLayout || "web";
+    const initialLayout = appSettings.editorLayout || "print";
     setEditorLayout(initialLayout, false);
   }
 
@@ -18505,7 +18505,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
 
   // 2. Living Canvas Visual Particle Backdrop & Shader Engine
   const paperussZenCanvas = {
-    effect: localStorage.getItem("paperuss_zen_canvas_fx") || "rain",
+    effect: localStorage.getItem("paperuss_zen_canvas_fx") || "off",
     canvas: null,
     ctx: null,
     animId: null,
@@ -19131,7 +19131,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // ZEN BUNDLED THEMED CURSOR TRAIL ENGINE
   // ==========================================
   const paperussZenCursorTrail = {
-    mode: localStorage.getItem("paperuss_zen_trail_mode") || "vivid",
+    mode: localStorage.getItem("paperuss_zen_trail_mode") || "off",
     canvas: null,
     ctx: null,
     particles: [],
@@ -19577,7 +19577,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     isPaused: false,
     pauseTimeout: null,
     lastWaypointTime: 0,
-    waypointInterval: 10000, enabled: (() => { try { const v = localStorage.getItem("paperuss_zen_flying_butterflai"); return v !== "0" && v !== "false"; } catch (_) { return true; } })(), setEnabled(force, opts = {}) { this.enabled = typeof force === "boolean" ? force : !this.enabled; try { localStorage.setItem("paperuss_zen_flying_butterflai", this.enabled ? "1" : "0"); } catch (_) {} if (typeof document !== "undefined" && document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); if (typeof paperussZenMode !== "undefined" && paperussZenMode.active) { if (this.enabled) this.start(); else this.stop(); } else if (!this.enabled) { this.stop(); } this.updateUI(); if (!opts.silent && typeof toast === "function") toast(`🦋 Flying ButterflAI in Zen Mode: ${this.enabled ? "On" : "Off"}`); return this.enabled; }, toggle(force) { return this.setEnabled(force); }, updateUI() { if (typeof document === "undefined") return; if (document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); const focusBtn = document.getElementById("zenFlyingButterflaiFocusBtn"); if (focusBtn) { focusBtn.classList.toggle("active", this.enabled); focusBtn.setAttribute("aria-pressed", String(this.enabled)); const lbl = focusBtn.querySelector("[data-zen-fly-state]"); if (lbl) lbl.textContent = this.enabled ? "On" : "Off"; } const sOn = document.querySelector('[data-zen-fly-butterflai="on"]'); const sOff = document.querySelector('[data-zen-fly-butterflai="off"]'); if (sOn) sOn.classList.toggle("active", this.enabled); if (sOff) sOff.classList.toggle("active", !this.enabled); const sLbl = document.getElementById("zenFlyingButterflaiLabel"); if (sLbl) { sLbl.textContent = this.enabled ? "Flying" : "Off"; sLbl.style.color = this.enabled ? "var(--accent)" : "var(--fg-muted)"; } const cb = document.getElementById("setZenFlyingButterflai"); if (cb) cb.checked = this.enabled; },
+    waypointInterval: 10000, enabled: (() => { try { const v = localStorage.getItem("paperuss_zen_flying_butterflai"); return v === "1" || v === "true"; } catch (_) { return false; } })(), setEnabled(force, opts = {}) { this.enabled = typeof force === "boolean" ? force : !this.enabled; try { localStorage.setItem("paperuss_zen_flying_butterflai", this.enabled ? "1" : "0"); } catch (_) {} if (typeof document !== "undefined" && document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); if (typeof paperussZenMode !== "undefined" && paperussZenMode.active) { if (this.enabled) this.start(); else this.stop(); } else if (!this.enabled) { this.stop(); } this.updateUI(); if (!opts.silent && typeof toast === "function") toast(`🦋 Flying ButterflAI in Zen Mode: ${this.enabled ? "On" : "Off"}`); return this.enabled; }, toggle(force) { return this.setEnabled(force); }, updateUI() { if (typeof document === "undefined") return; if (document.body) document.body.classList.toggle("zen-companion-flight-off", !this.enabled); const focusBtn = document.getElementById("zenFlyingButterflaiFocusBtn"); if (focusBtn) { focusBtn.classList.toggle("active", this.enabled); focusBtn.setAttribute("aria-pressed", String(this.enabled)); const lbl = focusBtn.querySelector("[data-zen-fly-state]"); if (lbl) lbl.textContent = this.enabled ? "On" : "Off"; } const sOn = document.querySelector('[data-zen-fly-butterflai="on"]'); const sOff = document.querySelector('[data-zen-fly-butterflai="off"]'); if (sOn) sOn.classList.toggle("active", this.enabled); if (sOff) sOff.classList.toggle("active", !this.enabled); const sLbl = document.getElementById("zenFlyingButterflaiLabel"); if (sLbl) { sLbl.textContent = this.enabled ? "Flying" : "Off"; sLbl.style.color = this.enabled ? "var(--accent)" : "var(--fg-muted)"; } const cb = document.getElementById("setZenFlyingButterflai"); if (cb) cb.checked = this.enabled; },
     frameCounter: 0,
 
     init() {
@@ -41055,6 +41055,39 @@ function v46TasksOpen() { v46Tasks.open(null); }
     catch(error){step.failedAt=Date.now();step.message=String(error?.message||error||name);step.stack=String(error?.stack||'');const failure={name,optional,message:step.message,stack:step.stack,at:step.failedAt};v4563BootState.failures.push(failure);v45541RecordError(optional?'boot-optional':'boot',error,{step:name,optional});if(optional)return{ok:false,error};throw error}
     finally{if(v4563BootState.currentStep===name)v4563BootState.currentStep=''}
   }
+  // -- Leaf is the default entry for all text -----------------------------
+  // PapeRuss treats the Leaf (print/paper) form as the app-wide default
+  // representation for text; Canopy stays an explicit alternative. The code
+  // defaults are already Leaf. This one-time migration flips persisted "web"
+  // defaults written before the switch so existing Notes and Leaves enter as
+  // Leaf too. Views explicitly locked to Canopy are never touched, and the
+  // flag guarantees a single run: manual toggles after migration stick.
+  const LEAF_DEFAULT_MIGRATION_KEY = "paperuss:leafDefaultMigration:v1";
+  let leafDefaultMigrationPending = false;
+  function migrateLeafDefaultViewsOnce(){
+    let alreadyDone = false;
+    try { alreadyDone = !!localStorage.getItem(LEAF_DEFAULT_MIGRATION_KEY); } catch (_) { return; }
+    if (alreadyDone) return;
+    leafDefaultMigrationPending = false;
+    for (const note of Array.isArray(notes2) ? notes2 : []) {
+      if (!note || typeof note !== "object") continue;
+      const noteLockedCanopy = !!note.noteViewLocked && note.noteViewLockMode === "canopy";
+      if (!noteLockedCanopy && note.leafDefaultView === "web") { note.leafDefaultView = "print"; leafDefaultMigrationPending = true; }
+      for (const leaf of (Array.isArray(note.leaves) ? note.leaves : [])) {
+        if (!leaf || typeof leaf !== "object") continue;
+        if (leaf.leafType && leaf.leafType !== "richtext") continue; // Foliage slides & PDF forms own their view
+        if (leaf.leafViewLocked === true || leaf.viewLockMode === "canopy") continue;
+        if (leaf.preferredView === "web") { leaf.preferredView = "print"; leafDefaultMigrationPending = true; }
+      }
+    }
+    // Flip the persisted global layout exactly once; Canopy remains one
+    // footer toggle away from now on.
+    appSettings.editorLayout = "print";
+    try { if (typeof syncEditorLayoutChrome === "function") syncEditorLayoutChrome("print"); } catch (_) {}
+    try { saveSettings(); } catch (_) {}
+    try { localStorage.setItem(LEAF_DEFAULT_MIGRATION_KEY, String(Date.now())); } catch (_) {}
+    if (leafDefaultMigrationPending) { try { save(); } catch (_) {} }
+  }
   function v4563NormalizeNoteForBoot(note){
     if(!note||note.id==null)return false;if(v4563IsQuarantined(note.id)||paperussIsLazyNote(note))return false;const raw=v4563Clone(note);
     try{ensureLeaves(note);ensureDocumentModel(note);ensurePageFurniture(note);ensureNoteCardStyle(note);ensureNoteSyncSettings(note);const before=note.branchId;ensureNoteBranch(note);return before!==note.branchId}
@@ -70674,7 +70707,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
       note.leaves = [];
     }
 
-    const defaultView = viewPref || (typeof ensureNoteLeafDefaultView === "function" ? ensureNoteLeafDefaultView(note) : "web");
+    const defaultView = viewPref || (typeof ensureNoteLeafDefaultView === "function" ? ensureNoteLeafDefaultView(note) : "print");
     const fontStyle = (typeof appSettings !== "undefined" && appSettings?.fontStyle) || note.fontStyle || "sans";
     const defaultFontFamily = (typeof appSettings !== "undefined" && appSettings?.defaultFontFamily) || note.defaultFontFamily || (typeof legacyFontFamily === "function" ? legacyFontFamily(fontStyle) : "system-ui, sans-serif");
     const pageFurn = (typeof createDefaultPageFurniture === "function") ? createDefaultPageFurniture() : (note.pageFurniture || {});
@@ -70958,7 +70991,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
 
     const defaultView = (currentActiveNote && typeof ensureNoteLeafDefaultView === "function") 
       ? ensureNoteLeafDefaultView(currentActiveNote) 
-      : "web";
+      : "print";
 
     function renderDialog() {
       root.innerHTML = `
@@ -76886,7 +76919,7 @@ function bootstrap(){installLazyGate()}
         if(api&&typeof api.reload==="function") api.reload();
       } catch(e) { console.warn("Project primary-storage rehydrate failed",e); }
     },{optional:true});
-    await v4563BootStep('setTheme',()=>{const savedTheme=localStorage.getItem(THEME_KEY)||(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');setTheme(savedTheme)},{optional:true});
+    await v4563BootStep('setTheme',()=>{const savedTheme=localStorage.getItem(THEME_KEY)||"light";setTheme(savedTheme)},{optional:true});
     await v4563BootStep('loadBranches',()=>loadBranches(),{optional:true});
     await v4563BootStep('loadNotes',()=>load());
 
@@ -76898,7 +76931,10 @@ function bootstrap(){installLazyGate()}
     await v4563BootStep('seedTaskPageDemoData',()=>seedTaskPageDemoData(),{optional:true});
     await v4563BootStep('loadCalendarEvents',()=>loadCalendarEvents(),{optional:true});
     await v4563BootStep('loadNotifications',()=>loadNotifications(),{optional:true});
-    await v4563BootStep('loadSettings',()=>loadSettings(),{optional:true});
+    await v4563BootStep('loadSettings',()=>loadSettings(),{optional:true});
+    // Leaf is the app-wide default entry for text: flip persisted Canopy
+    // defaults exactly once, before the first Note is opened.
+    await v4563BootStep('migrateLeafDefaultViews',()=>migrateLeafDefaultViewsOnce(),{optional:true});
     await v4563BootStep('initSmartTasksCalendarBlocks',()=>initSmartTasksCalendarBlocks(),{optional:true});
     await v4563BootStep('installCalendarStabilityRecovery',()=>installCalendarStabilityRecovery(),{optional:true});
     await v4563BootStep('loadSyncJournalDb',()=>paperussModules.require("recovery.history").loadSyncJournal(),{optional:true});
