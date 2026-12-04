@@ -32,3 +32,25 @@ PDF-to-Leaves conversion work offline.
 3. Rename the folder, then update the version in the `PDFJS_*` constants of
    both bundles and in the `SHELL_ASSETS` list of `paperuss-sw.js`.
 4. Run `node scripts/update-pwa-cache.js` and bump `?v=` per house rules.
+
+## pdflib-1.17.1
+
+**pdf-lib** 1.17.1 (MIT — see `LICENSE.md`), the pinned release the app
+already loaded from jsDelivr for PDF form write-back (filling, signatures,
+annotation flattening).
+
+- `pdf-lib.min.js` — `dist/pdf-lib.min.js` (UMD; sets `window.PDFLib`).
+  The 2.1 MB source map is intentionally not vendored.
+- Loaded local-first by `ensurePdfLibRuntime` (assets/bundle-10.js) through a
+  `data-paperuss-pdf-lib` script tag; the pinned jsDelivr URL is the
+  onerror fallback, and dead script elements are removed so retries stay
+  clean.
+
+### To upgrade
+
+1. `curl -sL -o pdf-lib.tgz https://registry.npmjs.org/pdf-lib/-/pdf-lib-<version>.tgz`
+2. Replace `dist/pdf-lib.min.js` and refresh `LICENSE.md` from
+   `package/LICENSE.md`.
+3. Rename the folder, then update the version in the `PDFLIB_*` constants of
+   assets/bundle-10.js and in the `SHELL_ASSETS` list of `paperuss-sw.js`.
+4. Run `node scripts/update-pwa-cache.js` and bump `?v=` per house rules.
