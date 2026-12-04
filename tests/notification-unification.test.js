@@ -287,3 +287,165 @@ test("the update can be applied without closing tabs, opt-in only", () => {
   assert.ok(menuBody.includes("paperussApplyPwaUpdateNow()"), "the menu button applies the update");
   assert.ok(!menuBody.includes("close all AiPruss tabs and reopen to use the update"), "the old guidance toast is gone");
 });
+
+// --------------------------------------------- what's new, clicked in center ---
+
+function loadWhatsNewCenter() {
+  const start = BUNDLE.indexOf('const PAPERUSS_APP_VERSION = "60.2.0";');
+  assert.ok(start > 0, "the changelog block must exist");
+  const end = BUNDLE.indexOf("function showPwaUpdateReady", start);
+  assert.ok(end > start);
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "");
+
+  // The real panel delegation line, verbatim, wired to the same context so a
+  // click on a whats-new notice runs the real dialog code.
+  const clickAt = BUNDLE.indexOf("panel.onclick=e=>{");
+  assert.ok(clickAt > 0, "the panel delegation must exist");
+  const clickSrc = BUNDLE.slice(clickAt, BUNDLE.indexOf("\n", clickAt)).replace(/\r/g, "");
+
+  const store = new Map();
+  const captured = { notif: [], toast: [], read: [], docAdd: [], docRemove: [] };
+  const body = makeEl("body");
+  const ctx = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+    },
+    esc: (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+    addNotification: (n) => {
+      // normalizeNotification assigns ids; the stub must too, or the panel
+      // delegation cannot find the notice it is clicking.
+      const item = Object.assign({ id: "wn-" + (captured.notif.length + 1) }, n);
+      captured.notif.push(item);
+      return item;
+    },
+    toast: (...args) => captured.toast.push(args),
+    setNotifPanelOpen: () => {},
+    panel: {},
+    appNotifications: [],
+    markNotificationRead: (id, read) => {
+      captured.read.push([id, read]);
+      const n = ctx.appNotifications.find((x) => String(x.id) === String(id));
+      if (n) n.read = !!read;
+    },
+    dismissNotification: () => { captured.read.push(["DISMISS"]); },
+    window: { open: () => { captured.opened = (captured.opened || 0) + 1; } },
+    location: {},
+    document: {
+      body,
+      getElementById: (id) => body.children.find((c) => c.id === id) || null,
+      createElement: (tag) => {
+        const el = makeEl(tag);
+        // The dialog looks its buttons up by id inside the overlay it just
+        // built; hand back stable stubs so the listeners are real.
+        el.querySelector = (sel) => {
+          el._qs = el._qs || {};
+          if (!el._qs[sel]) el._qs[sel] = makeEl("button");
+          return el._qs[sel];
+        };
+        return el;
+      },
+      addEventListener: (ev, fn, cap) => captured.docAdd.push([ev, fn, cap]),
+      removeEventListener: (ev, fn) => captured.docRemove.push([ev, fn]),
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\n" + clickSrc + "\nthis.MAYBE = paperussMaybeShowWhatsNew; this.SHOW = paperussShowWhatsNewDialog; this.FIRE = panel.onclick; this.VERSION = PAPERUSS_APP_VERSION; this.KEY = PAPERUSS_SEEN_VERSION_KEY;", ctx);
+  return { ctx, captured, store, body, MAYBE: ctx.MAYBE, SHOW: ctx.SHOW, FIRE: ctx.FIRE, VERSION: ctx.VERSION, KEY: ctx.KEY };
+}
+
+function clickRow(h, dataset, extra = {}) {
+  const map = Object.assign({
+    "[data-notif-dismiss]": null,
+    "[data-notif-action]": dataset.action ? { dataset: { notifAction: dataset.action, notifUrl: dataset.url || "" } } : null,
+    "[data-notif-read]": dataset.read ? { dataset: { notifRead: dataset.read } } : null,
+    "button,select": null,
+  }, extra);
+  h.FIRE({ stopPropagation: () => {}, target: { closest: (sel) => (sel in map ? map[sel] : null) } });
+}
+
+test("clicking the whats-new notice in the center opens the release notes, for real", () => {
+  const h = loadWhatsNewCenter();
+  const entry = h.MAYBE();
+  assert.ok(entry, "a fresh version notifies");
+  const notif = h.captured.notif[0];
+  assert.equal(typeof notif.action, "function", "the notice carries the dialog as its action");
+  assert.equal(notif.actionLabel, "See what's new");
+
+  // Simulate the click on the action row, exactly as the panel delegates it.
+  h.ctx.appNotifications.push(notif);
+  clickRow(h, { action: notif.id });
+  assert.deepEqual(h.captured.read, [[notif.id, true]], "the click marks the notice read");
+  const overlay = h.body.children.find((c) => c.id === "paperussWhatsNewOverlay");
+  assert.ok(overlay, "the release-notes overlay is on the page");
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    assert.ok(overlay.innerHTML.includes("What's new in " + entry.version), "the overlay names the version");
+  assert.ok(overlay.innerHTML.includes(esc(entry.headline)), "the headline is rendered");
+  entry.items.forEach((item) => {
+    assert.ok(overlay.innerHTML.includes(esc(item)), "an item is rendered: " + item.slice(0, 40));
+  });
+  assert.equal(h.store.get(h.KEY), h.VERSION, "seeing the notes marks the release read");
+});
+
+test("the whats-new dialog closes by Escape, backdrop, and both buttons", () => {
+  const h = loadWhatsNewCenter();
+  h.MAYBE();
+  h.ctx.appNotifications.push(h.captured.notif[0]);
+  h.SHOW();
+  let overlay = h.body.children.find((c) => c.id === "paperussWhatsNewOverlay");
+  assert.ok(overlay, "SHOW opens the overlay");
+
+  // Escape: the keydown listener the dialog registered must close it.
+  const key = h.captured.docAdd.find(([ev]) => ev === "keydown");
+  assert.ok(key, "a keydown listener is registered");
+  key[1]({ key: "Escape", stopPropagation: () => {} });
+  assert.ok(!h.body.children.includes(overlay), "Escape closes the overlay");
+
+  // Backdrop click.
+  h.SHOW();
+  overlay = h.body.children.find((c) => c.id === "paperussWhatsNewOverlay");
+  const backdrop = overlay._listeners.click.find((fn) => fn);
+  assert.ok(backdrop, "a click listener is registered on the overlay");
+  backdrop({ target: overlay });
+  assert.ok(!h.body.children.includes(overlay), "a backdrop click closes the overlay");
+
+  // Close button and Got it button.
+  h.SHOW();
+  overlay = h.body.children.find((c) => c.id === "paperussWhatsNewOverlay");
+  overlay._qs["#paperussWhatsNewClose"]._listeners.click[0]();
+  assert.ok(!h.body.children.includes(overlay), "the Esc button closes the overlay");
+  h.SHOW();
+  overlay = h.body.children.find((c) => c.id === "paperussWhatsNewOverlay");
+  overlay._qs["#paperussWhatsNewGotIt"]._listeners.click[0]();
+  assert.ok(!h.body.children.includes(overlay), "Got it closes the overlay");
+});
+
+test("tapping the whole notice row also opens the notes, and URL notices still navigate", () => {
+  const h = loadWhatsNewCenter();
+  h.MAYBE();
+  const notif = h.captured.notif[0];
+  h.ctx.appNotifications.push(notif);
+  clickRow(h, { read: notif.id });
+  assert.ok(h.body.children.some((c) => c.id === "paperussWhatsNewOverlay"), "a row tap runs the function action");
+
+  // A url notice keeps the classic window.open path and never touches the dialog.
+  h.ctx.appNotifications.push({ id: "u1", url: "https://example.com/release", action: null });
+  clickRow(h, { action: "u1", url: "https://example.com/release" });
+  assert.equal(h.captured.opened, 1, "the url action opened a window");
+  assert.equal(h.body.children.filter((c) => c.id === "paperussWhatsNewOverlay").length, 1, "no extra dialog for a url notice");
+});
+
+test("the center renders and normalizes function actions with their label", () => {
+  // normalizeNotification keeps a function action and a string label.
+  const normAt = BUNDLE.indexOf("function normalizeNotification");
+  const normBody = BUNDLE.slice(normAt, BUNDLE.indexOf("function addNotification", normAt));
+  assert.ok(normBody.includes("action:notif.action||null"), "the action survives normalization");
+  assert.ok(normBody.includes('actionLabel:typeof notif.actionLabel==="string"?notif.actionLabel:""'), "the label survives normalization");
+  // renderNotifItem labels a function action button instead of stringifying it.
+  const renderAt = BUNDLE.indexOf("function renderNotifItem");
+  const renderBody = BUNDLE.slice(renderAt, BUNDLE.indexOf("function renderNotifPanel", renderAt) > 0 ? BUNDLE.indexOf("function renderNotifPanel", renderAt) : renderAt + 4000);
+  assert.ok(renderBody.includes('typeof n.action==="function"?esc(n.actionLabel||"Details"):esc(n.action)'), "a function action renders as its label");
+  // And both delegation branches run function actions instead of dead-ending.
+  assert.ok(BUNDLE.includes('else{const target=appNotifications.find(x=>String(x.id)===String(id));if(target&&typeof target.action==="function"){try{target.action()}catch(_){}}}return}'), "the action-row branch runs function actions");
+  assert.ok(BUNDLE.includes('markNotificationRead(rid,true);const target=appNotifications.find(x=>String(x.id)===String(rid));if(target&&typeof target.action==="function"){try{target.action()}catch(_){}}'), "the row-tap branch runs function actions");
+});
