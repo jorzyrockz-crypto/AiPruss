@@ -206,12 +206,12 @@ function loadWhatsNew() {
     setNotifPanelOpen: () => captured.panel++,
   };
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.MAYBE = paperussMaybeShowWhatsNew; this.LOG = PAPERUSS_CHANGELOG; this.KEY = PAPERUSS_SEEN_VERSION_KEY; this.VERSION = PAPERUSS_APP_VERSION;", ctx);
-  return { ctx, store, captured, MAYBE: ctx.MAYBE, LOG: ctx.LOG, KEY: ctx.KEY, VERSION: ctx.VERSION };
+  vm.runInContext(src + "\nthis.MAYBE = paperussMaybeShowWhatsNew; this.MARK = paperussMarkWhatsNewSeen; this.LOG = PAPERUSS_CHANGELOG; this.KEY = PAPERUSS_SEEN_VERSION_KEY; this.VERSION = PAPERUSS_APP_VERSION;", ctx);
+  return { ctx, store, captured, MAYBE: ctx.MAYBE, MARK: ctx.MARK, LOG: ctx.LOG, KEY: ctx.KEY, VERSION: ctx.VERSION };
 }
 
-test("the first run of a version shows what's new once, through the center", () => {
-  const { captured, store, KEY, VERSION, MAYBE } = loadWhatsNew();
+test("the first run of a version shows what's new through the center, without marking it seen", () => {
+  const { captured, store, KEY, VERSION, MAYBE, MARK } = loadWhatsNew();
   const entry = MAYBE();
   assert.ok(entry, "a fresh install sees the changelog");
   assert.equal(entry.version, VERSION);
@@ -221,17 +221,20 @@ test("the first run of a version shows what's new once, through the center", () 
   assert.equal(captured.notif[0].groupKey, "whats-new-" + VERSION);
   assert.equal(captured.toast.length, 1);
   assert.equal(captured.toast[0][2].actionLabel, "See what's new");
-  assert.equal(captured.toast[0][1], captured.toast[0][1], "the toast carries an action");
-  assert.equal(store.get(KEY), VERSION, "the release is marked seen");
+  assert.equal(typeof captured.toast[0][1], "function", "the toast carries an action");
+  assert.equal(store.get(KEY), undefined, "displaying is not reading");
+  MARK();
+  assert.equal(store.get(KEY), VERSION, "opening the center marks the release seen");
 });
 
-test("the same release never asks twice", () => {
-  const { captured, MAYBE } = loadWhatsNew();
+test("the notice re-asks every boot until the center is opened, then stays quiet", () => {
+  const { captured, MAYBE, MARK } = loadWhatsNew();
   MAYBE();
-  const again = MAYBE();
-  assert.equal(again, null);
-  assert.equal(captured.notif.length, 1, "no second what's-new notification");
-  assert.equal(captured.toast.length, 1);
+  MAYBE();
+  assert.equal(captured.notif.length, 2, "a dismissed toast is not a read");
+  MARK();
+  assert.equal(MAYBE(), null);
+  assert.equal(captured.notif.length, 2, "no notice after the center has been opened");
 });
 
 test("the changelog is honest: every entry carries a date, headline, and items", () => {
@@ -253,6 +256,13 @@ test("update notices and offline warnings route through the center", () => {
   const warnBody = BUNDLE.slice(warnAt, BUNDLE.indexOf("function watchPwaWorker", warnAt));
   assert.ok(warnBody.includes("addNotification({"), "offline warnings land in the center");
   assert.ok(warnBody.includes('groupKey: "pwa-offline-warning"'));
+});
+
+test("opening the notification center marks the release seen", () => {
+  const at = BUNDLE.indexOf("function setNotifPanelOpen");
+  assert.ok(at > 0, "the center opener must exist");
+  const body = BUNDLE.slice(at, at + 700);
+  assert.match(body, /if\(open\)paperussMarkWhatsNewSeen\(\);/);
 });
 
 test("the what's-new gate runs once at boot, after settings load", () => {

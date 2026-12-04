@@ -3,13 +3,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-// Canopy sunset - Phase 1 (soft freeze).
+// Canopy sunset - Phases 1-4.
 //
 // Leaf is the app-wide default representation; Canopy (web) is being slowly
-// deprecated. Phase 1 must announce and record WITHOUT changing behavior:
-// the web layout keeps working, saved layouts stay untouched, and the footer
-// toggle still switches representations. These tests pin the announcement
-// surface and, just as importantly, the no-op guarantees.
+// deprecated. Phase 1 announced and recorded WITHOUT changing behavior.
+// Phase 2 removes the footer switch itself: the web layout engine and saved
+// layouts stay untouched (a legacy "web" profile still renders web and is
+// never force-migrated), only the way to choose it is gone. These tests pin
+// the announcement surface, the removal, and the reversibility guarantees.
 
 const EDITOR = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "utf8");
 
@@ -22,16 +23,17 @@ function noticeBody() {
 }
 
 // ------------------------------------------------------- announcement UI ---
-test("the Canopy footer toggle is labeled sunset with a maintenance tooltip", () => {
-  assert.match(
-    EDITOR,
-    /title="Canopy · Living Web Document \(Continuous Canvas\) · Maintenance mode: being phased out, Leaf is the default"/
-  );
-  assert.match(EDITOR, /aria-label="Canopy · Web Document \(maintenance mode\)"/);
-  assert.match(EDITOR, /<span>🌐 Canopy · sunset<\/span>/);
-  // the Leaf toggle keeps its active-default markup untouched
+test("phase 2 removes the Canopy toggle from the footer entirely", () => {
+  assert.ok(!EDITOR.includes('id="layoutWebBtn"'), "the web toggle button is gone");
+  assert.ok(!EDITOR.includes("Canopy · sunset"), "its sunset label is gone with it");
+  assert.ok(!EDITOR.includes("layoutWebBtn"), "no code may still look the button up");
+  // the chrome sync no longer reaches for a web button...
+  const chromeAt = EDITOR.indexOf("function syncEditorLayoutChrome");
+  assert.ok(chromeAt > 0);
+  const chromeBody = EDITOR.slice(chromeAt, EDITOR.indexOf("function ", chromeAt + 10));
+  assert.ok(!chromeBody.includes("webBtn"), "syncEditorLayoutChrome must not reference the removed button");
+  // ...and the Leaf toggle keeps its active-default markup untouched
   assert.match(EDITOR, /class="layout-toggle-btn active" id="layoutPrintBtn"/);
-  assert.doesNotMatch(EDITOR, /class="layout-toggle-btn active" id="layoutWebBtn"/);
 });
 
 test("a one-time notice is announced through the shared toast, forced past notifToasts", () => {
@@ -79,4 +81,46 @@ test("phase 1 changes no behavior: web layout still fully works", () => {
   assert.doesNotMatch(body, /setEditorLayout\(/);
   assert.doesNotMatch(body, /preferredView/);
   assert.doesNotMatch(body, /saveSettings\(/);
+});
+
+// ------------------------------------------------- phase-2 reversibility ---
+
+test("phase 2 keeps legacy web layouts working and the soak record intact", () => {
+  // a saved editorLayout of "web" still renders web: the engine is untouched,
+  // only the switch is gone, so a legacy profile is never force-migrated.
+  const guards = EDITOR.match(/if \(mode !== "web" && mode !== "print"\) mode = "print";/g) || [];
+  assert.ok(guards.length >= 2, "both layout guards must still allow web");
+  assert.match(EDITOR, /CANOPY_WEB_LEGACY_KEY = "paperuss_canopy_web_legacy_v1"/);
+  const body = noticeBody();
+  assert.match(body, /appSettings && appSettings\.editorLayout === "web"[\s\S]{0,220}CANOPY_WEB_LEGACY_KEY/);
+});
+
+test("phase 2 leaves the representation routing and the boot notice alone", () => {
+  assert.match(EDITOR, /const mode = kind === "leaf" \|\| kind === "print" \? "print" : "web";/);
+  assert.match(EDITOR, /setEditorLayout\(initialLayout, false\);\s*paperussCanopyDeprecationNotice\(\);/);
+});
+
+// ------------------------------------------------- phase-3 entry-point purge ---
+
+test("phase 3 removes every remaining switch into Canopy", () => {
+  // no palette command, no Alt+1 branch, no help row
+  assert.ok(!EDITOR.includes("mode_canopy"), "the palette command is gone");
+  assert.ok(!EDITOR.includes('openPaperussRepresentation("canopy")'), "no code may still open Canopy");
+  // code forms only - a comment may still document the removed binding
+  assert.ok(!EDITOR.includes('badge: "Mode (Alt+1)"'), "the Alt+1 badge is gone");
+  assert.ok(!EDITOR.includes('row("Canopy Web View"'), "the shortcuts help no longer lists Canopy");
+  assert.ok(!/if \(e\.key === "1"\)/.test(EDITOR), "no Alt+1 branch remains");
+  // the mode-switch comment now covers 2/3/4 only
+  assert.match(EDITOR, /\/\/ Alt \+ 2\/3\/4 mode switching/);
+});
+
+test("phase 3 keeps the Canopy engine and content tools intact", () => {
+  // legacy "web" layouts still render: engine functions stay defined and used
+  assert.match(EDITOR, /function renderCanopyWeb\(/);
+  assert.match(EDITOR, /function syncCanopyWorkbench\(/);
+  assert.match(EDITOR, /function paperussPreviewCurrentCanopy\(/);
+  // the engine's internal web-mode routing is untouched
+  assert.match(EDITOR, /const mode = kind === "leaf" \|\| kind === "print" \? "print" : "web";/);
+  // Grove/blog publishing works on existing Canopy content, not a switch
+  assert.match(EDITOR, /function openCanopyBlogPublisherModal\(/);
 });

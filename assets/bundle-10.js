@@ -3948,10 +3948,6 @@
         <!-- Center: Contextual document view control -->
         <div class="footer-center-group">
           <div class="layout-mode-segmented representation-mode-segmented" id="layoutSegmented" aria-label="PapeRuss document form">
-            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy 路 Living Web Document (Continuous Canvas) 路 Maintenance mode: being phased out, Leaf is the default" aria-label="Canopy 路 Web Document (maintenance mode)">
-              <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-              <span>馃寪 Canopy 路 sunset</span>
-            </button>
             <button class="layout-toggle-btn active" id="layoutPrintBtn" data-layout="print" data-representation="leaf" title="Leaf 路 Physical Print Sheets (Auto-Paginated Book)" aria-label="Leaf 路 Print Sheet">
               <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
               <span>馃尶 Leaf 路 Print</span>
@@ -10302,6 +10298,114 @@
     } catch (_) {}
     return { ok: true, key: built.key, label: built.label, iid: built.iid };
   }
+  function paperussChipCitationMatch(text) {
+    // Paste hygiene: a bare "(Garc韆 et al., 2024)" parenthetical can become a
+    // chip when this note already holds a matching reference. Anything else -
+    // two citations, a year-less name, an unknown source - stays plain text.
+    const t = String(text || "").trim();
+    const m = t.match(/^\(([^()]{2,140})\)$/);
+    if (!m) return null;
+    const inner = m[1].trim();
+    const parts = inner.split(/\s*,\s*(?=\d{4})/);
+    if (parts.length < 2) return null;
+    const year = parts[parts.length - 1].trim();
+    if (!/^\d{4}[a-z]?$/.test(year)) return null;
+    const names = parts.slice(0, -1).join(", ").replace(/\bet al\.?/gi, "").trim();
+    const tokens = names.split(/,|\s*&\s*|\s+and\s+/i)
+      .map((s) => s.toLowerCase().replace(/[^a-z\u00e0-\u00ff'\- ]/g, "").trim())
+      .filter((s) => s.length > 1);
+    if (!tokens.length) return null;
+    const note = (typeof notes2 !== "undefined" && Array.isArray(notes2))
+      ? notes2.find((x) => x.id === state2.currentId)
+      : null;
+    const refs = note && Array.isArray(note.references) ? note.references.filter(Boolean) : [];
+    if (!refs.length) return null;
+    const api = window._paperussCitations || {};
+    for (const ref of refs) {
+      if (String(ref.year || "").trim() !== year) continue;
+      let surnames = [];
+      if (typeof api.surnames === "function") {
+        try { surnames = (api.surnames(ref.authors || "") || []).map((s) => String(s).toLowerCase()); } catch (_) {}
+      }
+      if (!surnames.length) {
+        surnames = String(ref.authors || "").toLowerCase().split(/;|,|\s+and\s+|\s*&\s*/)
+          .map((s) => s.trim().split(/\s+/).pop()).filter(Boolean);
+      }
+      const hit = tokens.some((tok) => surnames.some((sn) => sn && (sn === tok || sn.includes(tok) || tok.includes(sn))));
+      if (hit) return { ref: ref, text: t, year: year };
+    }
+    return null;
+  }
+  function paperussUnwrapCitationChip(chipEl, text) {
+    // Unlink: the chip becomes its own label as plain text - nothing is lost,
+    // and the reference entry itself is never touched.
+    if (!chipEl || !chipEl.parentNode) return false;
+    const label = text != null ? String(text) : (chipEl.getAttribute("data-cite-label") || chipEl.textContent || "");
+    chipEl.parentNode.replaceChild(document.createTextNode(label + " "), chipEl);
+    try { handleBodyInput(); } catch (_) {}
+    return true;
+  }
+  function paperussOpenChipMenu(chipEl) {
+    // Double-click editing: relabel the display (data-cite-label only - the
+    // key, status and bibliography stay engine-owned) or unlink with a
+    // two-step confirmation. Mirrors the picker's inline-style dialog voice.
+    if (!chipEl || !chipEl.isConnected) return;
+    let host = document.getElementById("paperussChipMenuOverlay");
+    if (host) host.remove();
+    const rect = chipEl.getBoundingClientRect();
+    host = document.createElement("div");
+    host.id = "paperussChipMenuOverlay";
+    host.setAttribute("style", "position:fixed;left:" + Math.max(8, Math.round(rect.left)) + "px;top:" + Math.round(rect.bottom + 6) + "px;z-index:12500;");
+    host.innerHTML =
+      '<div role="dialog" aria-label="Citation chip actions" style="display:flex;gap:6px;background:var(--canvas,#ffffff);border:1px solid var(--border,#d8d8d2);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.22);padding:6px;">' +
+      '<button type="button" data-chip-act="edit" style="padding:5px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Edit label</button>' +
+      '<button type="button" data-chip-act="unlink" style="padding:5px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Unlink</button>' +
+      "</div>";
+    document.body.appendChild(host);
+    const close = () => {
+      host.remove();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("click", away, true);
+    };
+    const onKey = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+    const away = (ev) => { if (!host.contains(ev.target)) close(); };
+    document.addEventListener("keydown", onKey, true);
+    setTimeout(() => document.addEventListener("click", away, true), 0);
+    host.querySelector('[data-chip-act="edit"]').addEventListener("click", () => {
+      const current = chipEl.getAttribute("data-cite-label") || chipEl.textContent || "";
+      const next = prompt("Citation label:", current);
+      close();
+      if (next === null) return;
+      const v = next.trim();
+      if (!v || v === current) return;
+      chipEl.setAttribute("data-cite-label", v);
+      chipEl.textContent = v;
+      chipEl.setAttribute("aria-label", "Citation " + v);
+      try { handleBodyInput(); } catch (_) {}
+    });
+    const unlinkBtn = host.querySelector('[data-chip-act="unlink"]');
+    unlinkBtn.addEventListener("click", () => {
+      if (unlinkBtn.dataset.armed !== "1") {
+        unlinkBtn.dataset.armed = "1";
+        unlinkBtn.textContent = "Confirm unlink";
+        setTimeout(() => { if (unlinkBtn.isConnected) { unlinkBtn.dataset.armed = ""; unlinkBtn.textContent = "Unlink"; } }, 4000);
+        return;
+      }
+      close();
+      paperussUnwrapCitationChip(chipEl, null);
+    });
+  }
+  function paperussInsertPastedCitationChip(match) {
+    // The paste becomes a chip, with an Undo that puts the original text back.
+    if (!match || !match.ref) return false;
+    const res = paperussInsertCitationChip(match.ref);
+    if (!res || !res.ok) return false;
+    toast("Pasted citation became a chip", () => {
+      const chip = document.querySelector('[data-cite-insert-id="' + res.iid + '"]');
+      if (chip) paperussUnwrapCitationChip(chip, match.text);
+    }, { actionLabel: "Undo", tone: "info", duration: 9000 });
+    return true;
+  }
   async function paperussFileReferenceFromHit(note, hit) {
     if (!note) return { ok: false, reason: "Open a Note first." };
     if (!hit || !hit.doi) return { ok: false, reason: "No DOI on this result." };
@@ -10592,7 +10696,9 @@ window._paperussCitationChips = {
     open: paperussOpenCitationPicker,
     insert: paperussInsertCitationChip,
     buildHtml: paperussBuildCitationChipHtml,
-    fileFromHit: paperussFileReferenceFromHit
+    fileFromHit: paperussFileReferenceFromHit,
+    chipMenu: paperussOpenChipMenu,
+    matchPastedCitation: paperussChipCitationMatch
   };
   async function imageIntrinsicDimensions(file){
     if(!file)return null;try{if(typeof createImageBitmap==="function"){const bm=await createImageBitmap(file);const out={width:bm.width,height:bm.height};bm.close?.();if(out.width>0&&out.height>0)return out}}catch(_){}
@@ -14828,7 +14934,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   function syncEditorLayoutChrome(mode) {
     if (mode !== "web" && mode !== "print") mode = "print";
     const editor = document.getElementById("editor");
-    const webBtn = document.getElementById("layoutWebBtn");
     const printBtn = document.getElementById("layoutPrintBtn");
     const foliageBtn = document.getElementById("layoutFoliageBtn");
     const zenBtn = document.getElementById("layoutZenBtn");
@@ -14857,7 +14962,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       desk.classList.toggle("is-distraction-free", isAuthor);
       desk.classList.toggle("is-paginated-sheet", isPrint);
     }
-    if (webBtn) webBtn.classList.toggle("active", !isFoliage && !isHerbarium && !isPrint);
     if (printBtn) printBtn.classList.toggle("active", !isFoliage && !isHerbarium && isPrint);
     if (foliageBtn) foliageBtn.classList.toggle("active", isFoliage && !isZenMode);
     if (zenBtn) zenBtn.classList.toggle("active", isZenMode);
@@ -15135,7 +15239,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     function getBuiltinCommands() {
       const cmds = [
         // Modes
-        { id: "mode_canopy", title: "Switch to Canopy Web Mode", badge: "Mode (Alt+1)", icon: "globe", action: () => openPaperussRepresentation("canopy") },
         { id: "mode_leaf", title: "Switch to Leaf Print Mode", badge: "Mode (Alt+2)", icon: "file-text", action: () => openPaperussRepresentation("leaf") },
         { id: "mode_foliage", title: "Switch to Foliage Presentation Slides", badge: "Mode (Alt+3)", icon: "presentation", action: () => openPaperussRepresentation("foliage") },
         { id: "mode_zen", title: "Toggle Zen Sanctuary", badge: "Mode (Alt+4)", icon: "flower-2", action: () => openPaperussRepresentation("zen") },
@@ -16916,11 +17019,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspCreated", fullDate(n.createdAt));
     setVal("inspUpdated", `${timeAgo(n.updatedAt)} (${fullDate(n.updatedAt)})`);
   }
-  // PapeRuss v60.1 Canopy sunset - Phase 1 (soft freeze). Canopy keeps working
-  // exactly as before: setEditorLayout still accepts "web", saved layouts are
-  // untouched, and the footer toggle still switches representations. This only
-  // (a) records once, per profile, users who still boot into the web layout and
-  // (b) shows a one-time notice that Canopy is being phased out in favor of Leaf.
+  // PapeRuss v60.1-v60.2 Canopy sunset - Phases 1-4. Phase 1 announced and
+  // recorded; phase 2 removed the footer toggle; phase 3 removed the palette
+  // command and Alt+1; phase 4 refreshed these comments. The engine stays:
+  // setEditorLayout still accepts "web" and saved layouts are untouched, so
+  // legacy profiles keep rendering web. The notice records once per profile
+  // (a) users who still boot into the web layout and (b) the phase-out itself.
   const CANOPY_DEPRECATION_NOTICE_KEY = "paperuss_canopy_deprecation_notice_v1";
   const CANOPY_WEB_LEGACY_KEY = "paperuss_canopy_web_legacy_v1";
   function paperussCanopyDeprecationNotice() {
@@ -22123,7 +22227,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     if (seen === PAPERUSS_APP_VERSION) return null;
     const entry = paperussWhatsNewEntry(PAPERUSS_APP_VERSION);
     if (!entry) return null;
-    try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
     addNotification({
       type: "update",
       category: "system",
@@ -22137,6 +22240,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       () => setNotifPanelOpen(true),
       { force: true, duration: 12000, actionLabel: "See what's new" });
     return entry;
+  }
+  function paperussMarkWhatsNewSeen() {
+    // The release counts as seen only once the writer has opened the center
+    // it points at - a dismissed toast is not a read, and the notice keeps
+    // re-asking until the panel has been opened.
+    try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
   }
 
 function showPwaUpdateReady() {
@@ -26104,7 +26213,7 @@ ${bodyText}
   function setNotifPanelOpen(open){
     const bell=document.getElementById("notifBellBtn");let panel=document.getElementById("notifPanel");if(!open&&!panel){bell?.setAttribute("aria-expanded","false");return;}
     renderNotifPanel();panel=document.getElementById("notifPanel");if(!panel)return;
-    panel.classList.toggle("show",!!open);bell?.setAttribute("aria-expanded",open?"true":"false");
+    panel.classList.toggle("show",!!open);bell?.setAttribute("aria-expanded",open?"true":"false");if(open)paperussMarkWhatsNewSeen();
     if(open&&appSettings?.notifAutoReadOnOpen){const ids=new Set(filteredNotifications().filter(n=>!n.read).map(n=>n.id));let changed=false;appNotifications.forEach(n=>{if(ids.has(n.id)&&!n.read){n.read=true;changed=true}});if(changed){saveNotifications();updateNotifBadge();renderNotifPanel();document.getElementById("notifPanel")?.classList.add("show")}}
   }
   function toggleNotifPanel(force){const panel=document.getElementById("notifPanel");const next=typeof force==="boolean"?force:!panel?.classList.contains("show");setNotifPanelOpen(next);return next;}
@@ -28142,6 +28251,13 @@ ${bodyText}
         }
         const rich = e.clipboardData.getData("text/html");
         const plain = e.clipboardData.getData("text/plain");
+        const cited = plain ? paperussChipCitationMatch(plain) : null;
+        if (cited) {
+          e.preventDefault();
+          if (paperussInsertPastedCitationChip(cited)) return;
+          insertNormalizedPaste(normalizePlainPaste(cited.text));
+          return;
+        }
         if (rich) {
           e.preventDefault();
           insertNormalizedPaste(normalizeRichPaste(rich, plain));
@@ -28151,6 +28267,10 @@ ${bodyText}
           e.preventDefault();
           insertNormalizedPaste(normalizePlainPaste(plain));
         }
+      });
+      ed.addEventListener("dblclick", (e) => {
+        const chip = e.target.closest?.(".paperuss-citation-chip");
+        if (chip) { e.preventDefault(); paperussOpenChipMenu(chip); }
       });
       ed.addEventListener("click", (e) => {
         const dl = e.target.closest("[data-mc-download]");
@@ -29182,7 +29302,6 @@ ${bodyText}
             `<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg-muted);margin:12px 0 4px;">Navigation &amp; Modes</div>` +
             row("Command Palette / Actions", "Alt+K / Ctrl+Shift+P") +
             row("New Note", "Ctrl+N") +
-            row("Canopy Web View", "Alt+1") +
             row("Leaf Print View", "Alt+2") +
             row("Foliage Slides", "Alt+3") +
             row("Zen Sanctuary", "Alt+4") +
@@ -29768,9 +29887,7 @@ ${bodyText}
       e.stopPropagation();
       toggleDropdown("tableGridPicker");
     };
-    const layoutWebBtn = document.getElementById("layoutWebBtn");
-    if (layoutWebBtn) layoutWebBtn.onclick = () => openPaperussRepresentation("canopy");
-    const layoutPrintBtn = document.getElementById("layoutPrintBtn");
+        const layoutPrintBtn = document.getElementById("layoutPrintBtn");
     if (layoutPrintBtn) layoutPrintBtn.onclick = () => openPaperussRepresentation("leaf");
     const layoutFoliageBtn = document.getElementById("layoutFoliageBtn");
     if (layoutFoliageBtn) layoutFoliageBtn.onclick = () => openPaperussRepresentation("foliage");
@@ -29789,12 +29906,9 @@ ${bodyText}
           openPaperussRepresentation("zen");
           return;
         }
-        // Alt + 1/2/3/4 mode switching
+        // Alt + 2/3/4 mode switching
         if (e.altKey && !e.ctrlKey && !e.metaKey) {
-          if (e.key === "1") {
-            e.preventDefault();
-            openPaperussRepresentation("canopy");
-          } else if (e.key === "2") {
+          if (e.key === "2") {
             e.preventDefault();
             openPaperussRepresentation("leaf");
           } else if (e.key === "3") {
