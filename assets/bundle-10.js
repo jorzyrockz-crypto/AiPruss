@@ -15267,6 +15267,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         { id: "mode_zen", title: "Toggle Zen Sanctuary", badge: "Mode (Alt+4)", icon: "flower-2", action: () => openPaperussRepresentation("zen") },
         // Research
         { id: "cite_insert", title: "Insert Citation at Caret", badge: "Research", icon: "quote", action: () => window._paperussCitationChips?.open() },
+        { id: "word_roundtrip_demo", title: "Word Round-Trip Demo", badge: "Research", icon: "message-square-text", action: () => paperussOpenWordRoundTripDemo() },
 
         // Tablet Controls
         { id: "tab_drawer", title: "Open Notes Navigation Drawer", badge: "Tablet", icon: "folder-tree", action: () => window._paperussTabletEngine?.openDrawer() },
@@ -26092,6 +26093,89 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       const blob = new Blob([docHtml], { type: "application/msword;charset=utf-8" });
       downloadDocumentBlob(blob, `${baseName}.doc`);
       toast("Exported Word document (.doc)");
+    }
+  }
+  function paperussOpenWordRoundTripDemo() {
+    // The round-trip is the app's one-of-a-kind demo: advisor comments come
+    // back from Word. This dialog seeds nothing of the user's - the download
+    // builds a sample manuscript carrying three advisor comments through the
+    // real export machinery (htmlDocx + Veins decorate), then cleans up.
+    let host = document.getElementById("paperussWordRoundTripOverlay");
+    if (host) host.remove();
+    host = document.createElement("div");
+    host.id = "paperussWordRoundTripOverlay";
+    host.setAttribute("style", "position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.35);display:flex;align-items:flex-start;justify-content:center;padding:11vh 16px 16px;");
+    host.innerHTML =
+      '<div role="dialog" aria-modal="true" aria-label="Word round-trip demo" style="width:min(560px,100%);background:var(--canvas,#ffffff);color:var(--fg,#1c1c1c);border:1px solid var(--border,#d8d8d2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,0.28);overflow:hidden;">' +
+      '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border,#eceae4);">' +
+      '<strong style="font-size:13.5px;">Word round-trip</strong>' +
+      '<button type="button" id="paperussWordRoundTripClose" aria-label="Close Word round-trip demo" style="margin-left:auto;padding:6px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Esc</button>' +
+      "</div>" +
+      '<div style="padding:12px 14px;font-size:12.5px;line-height:1.55;">' +
+      "<p style=\"margin:0 0 8px;\">Your advisor annotates in Word. The comments come back here - anchored, threaded, readable without Word. The loop:</p>" +
+      '<ol style="margin:0 0 10px;padding-left:18px;">' +
+      "<li>Download the demo manuscript - it already carries three advisor comments.</li>" +
+      "<li>Open it in Word, reply to or resolve the comments, and save.</li>" +
+      "<li>Import it back - the comments return to the Veins thread.</li>" +
+      "</ol>" +
+      '<p style="margin:0;color:var(--fg-muted,#8a8a80);font-size:11.5px;">Imported comments live in the Veins comments panel (Settings, then Experimental, then Veins).</p>' +
+      "</div>" +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 12px;border-top:1px solid var(--border,#eceae4);">' +
+      '<button type="button" class="btn btn-primary" id="paperussWordRoundTripDownload" style="padding:6px 12px;font-size:12px;">Download demo .docx</button>' +
+      '<button type="button" class="btn" id="paperussWordRoundTripImport" style="padding:6px 12px;font-size:12px;">Import an annotated .docx</button>' +
+      '<button type="button" class="btn" id="paperussWordRoundTripVeins" style="padding:6px 12px;font-size:12px;">Open Veins comments</button>' +
+      "</div></div>";
+    document.body.appendChild(host);
+    const close = () => { host.remove(); document.removeEventListener("keydown", onKey, true); };
+    const onKey = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+    document.addEventListener("keydown", onKey, true);
+    host.addEventListener("click", (ev) => { if (ev.target === host) close(); });
+    host.querySelector("#paperussWordRoundTripClose").addEventListener("click", close);
+    host.querySelector("#paperussWordRoundTripDownload").addEventListener("click", () => { paperussDownloadWordRoundTripDemoDocx(); });
+    host.querySelector("#paperussWordRoundTripImport").addEventListener("click", () => {
+      close();
+      const input = document.getElementById("documentImportFile");
+      if (input) input.click();
+      else toast("The document import control is not available on this screen.", null, { tone: "warning" });
+    });
+    host.querySelector("#paperussWordRoundTripVeins").addEventListener("click", () => { openPaperussVeins("comments"); });
+  }
+  async function paperussDownloadWordRoundTripDemoDocx() {
+    if (!window.htmlDocx || typeof window.htmlDocx.asBlob !== "function" || !window.JSZip) {
+      toast("The Word exporter is still loading - try again in a moment.", null, { tone: "warning" });
+      return;
+    }
+    const noteId = "paperuss-demo-wordroundtrip", leafId = "demo-leaf";
+    const demoThreads = [
+      { externalKey: "demo-roundtrip-1", authorName: "Dr. Reyes", body: "Can you name the province? Readers outside the region will need the anchor.", anchor: { kind: "text", quote: "fieldwork in two barangays" } },
+      { externalKey: "demo-roundtrip-2", authorName: "Dr. Reyes", body: "Good hedge - cite the dataset version so the claim stays checkable.", anchor: { kind: "text", quote: "preliminary findings" } },
+      { externalKey: "demo-roundtrip-3", authorName: "Dr. Reyes", body: "Turn this into a concrete next step with a date. Advisors respond to plans, not hopes.", anchor: { kind: "text", quote: "Future work" } }
+    ];
+    const sampleHtml = "<h1>Advisor Round-Trip Demo</h1>" +
+      "<p>A short sample manuscript for the Word round-trip. The fieldwork in two barangays produced preliminary findings on how undergraduate writers check their sources.</p>" +
+      "<p>Future work will test the instrument on a larger cohort and compare advisor responses across disciplines.</p>";
+    try {
+      const interop = window._paperussVeinsInterop || {};
+      if (typeof interop.importThreads === "function") {
+        interop.importThreads(noteId, leafId, demoThreads, { provider: "demo", source: "Word round-trip demo" });
+      }
+      let blob = window.htmlDocx.asBlob(sampleHtml);
+      if (typeof interop.decorateDocxBlob === "function") {
+        blob = await interop.decorateDocxBlob(blob, { noteId: noteId, leafId: leafId, title: "Advisor Round-Trip Demo" }) || blob;
+      }
+      downloadDocumentBlob(blob, "advisor-round-trip-demo.docx");
+      toast("Demo manuscript downloaded - open it in Word, reply to the advisor comments, then import it back.", null, { tone: "info", duration: 9000 });
+    } catch (_) {
+      toast("The demo manuscript could not be built on this device.", null, { tone: "error" });
+    } finally {
+      // The demo threads exist only to decorate this download. Nothing stays
+      // under the synthetic id - the store stays clean for every future run.
+      try {
+        if (typeof paperussVeinsDb !== "undefined" && paperussVeinsDb && paperussVeinsDb.notes) {
+          delete paperussVeinsDb.notes[noteId];
+          if (typeof paperussSaveVeinsDb === "function") paperussSaveVeinsDb();
+        }
+      } catch (_) {}
     }
   }
   function exportCurrentNoteHtml() {
