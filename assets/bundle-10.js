@@ -3948,10 +3948,6 @@
         <!-- Center: Contextual document view control -->
         <div class="footer-center-group">
           <div class="layout-mode-segmented representation-mode-segmented" id="layoutSegmented" aria-label="PapeRuss document form">
-            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas) · Maintenance mode: being phased out, Leaf is the default" aria-label="Canopy · Web Document (maintenance mode)">
-              <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-              <span>🌐 Canopy · sunset</span>
-            </button>
             <button class="layout-toggle-btn active" id="layoutPrintBtn" data-layout="print" data-representation="leaf" title="Leaf · Physical Print Sheets (Auto-Paginated Book)" aria-label="Leaf · Print Sheet">
               <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
               <span>🌿 Leaf · Print</span>
@@ -14828,7 +14824,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   function syncEditorLayoutChrome(mode) {
     if (mode !== "web" && mode !== "print") mode = "print";
     const editor = document.getElementById("editor");
-    const webBtn = document.getElementById("layoutWebBtn");
     const printBtn = document.getElementById("layoutPrintBtn");
     const foliageBtn = document.getElementById("layoutFoliageBtn");
     const zenBtn = document.getElementById("layoutZenBtn");
@@ -14857,7 +14852,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       desk.classList.toggle("is-distraction-free", isAuthor);
       desk.classList.toggle("is-paginated-sheet", isPrint);
     }
-    if (webBtn) webBtn.classList.toggle("active", !isFoliage && !isHerbarium && !isPrint);
     if (printBtn) printBtn.classList.toggle("active", !isFoliage && !isHerbarium && isPrint);
     if (foliageBtn) foliageBtn.classList.toggle("active", isFoliage && !isZenMode);
     if (zenBtn) zenBtn.classList.toggle("active", isZenMode);
@@ -29773,9 +29767,7 @@ ${bodyText}
       e.stopPropagation();
       toggleDropdown("tableGridPicker");
     };
-    const layoutWebBtn = document.getElementById("layoutWebBtn");
-    if (layoutWebBtn) layoutWebBtn.onclick = () => openPaperussRepresentation("canopy");
-    const layoutPrintBtn = document.getElementById("layoutPrintBtn");
+        const layoutPrintBtn = document.getElementById("layoutPrintBtn");
     if (layoutPrintBtn) layoutPrintBtn.onclick = () => openPaperussRepresentation("leaf");
     const layoutFoliageBtn = document.getElementById("layoutFoliageBtn");
     if (layoutFoliageBtn) layoutFoliageBtn.onclick = () => openPaperussRepresentation("foliage");
