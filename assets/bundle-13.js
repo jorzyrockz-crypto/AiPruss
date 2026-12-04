@@ -2432,6 +2432,7 @@
       citedCount: citations.length - unverified.length,
       unverified,
       uncited,
+      verifiedCount: entries.filter((e) => e.ref && e.ref.verified === true).length,
       ok: unverified.length === 0 && uncited.length === 0
     };
   }
@@ -2484,7 +2485,161 @@
     return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined };
+    // ---------------------------------------------------- PR C: verification ---
+  // The DOI Verifier could always compare an entry with its Crossref record,
+  // but the outcome stopped at the notification. These helpers write the
+  // outcome onto the stored entry (verified / verifiedAt / verifiedIssue),
+  // flip data-cite-status on the chips that cite it, and run automatically
+  // when a source with a DOI is inserted. A registry hit proves the source
+  // exists and its metadata matches - it never claims the writer read it.
+
+  const registryVerifyPending = new Set();
+
+  function registryIssueText(comparison) {
+    const issues = comparison && Array.isArray(comparison.issues) ? comparison.issues : [];
+    return issues.map((i) => i.field + ": filed \"" + i.filed + "\", Crossref has \"" + i.registry + "\"").join("; ");
+  }
+
+  function entryVerificationFields(comparison) {
+    const ok = !!(comparison && comparison.ok);
+    return {
+      verified: ok,
+      verifiedAt: Date.now(),
+      verifiedIssue: ok ? "" : registryIssueText(comparison)
+    };
+  }
+
+  // Flips data-cite-status on every chip whose key belongs to a verification
+  // result. The chip builder emits data-cite-key, then data-cite-label, then
+  // data-cite-status in that fixed order, so the attribute is patched in place
+  // without reparsing the leaf. Stored leaves and the live editor DOM are both
+  // updated; a failed patch never blocks the verification write.
+  function patchVerifiedChipStatuses(note, results) {
+    if (!note) return 0;
+    const wanted = new Map();
+    (results || []).forEach((r) => {
+      if (!r || !r.entry) return;
+      let key = "";
+      try { key = String(normalizePaperKey(r.entry) || ""); } catch (_) { return; }
+      if (!key) return;
+      const ok = r.status === "found" && !!(r.comparison && r.comparison.ok);
+      wanted.set(key, ok ? "verified" : "unverified");
+    });
+    if (!wanted.size) return 0;
+    let patched = 0;
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const applyToHtml = (html, key, status) => {
+      if (typeof html !== "string" || html.indexOf('data-cite-key="' + key + '"') < 0) return html;
+      const re = new RegExp('(data-cite-key="' + escapeRe(key) + '"[^>]*?data-cite-status=")(unverified|verified)(")', "g");
+      return html.replace(re, (m, head, mid, tail) => {
+        if (mid === status) return m;
+        patched++;
+        return head + status + tail;
+      });
+    };
+    (note.leaves || []).forEach((leaf) => {
+      if (!leaf || typeof leaf.content !== "string") return;
+      let next = leaf.content;
+      wanted.forEach((status, key) => { next = applyToHtml(next, key, status); });
+      if (next === leaf.content) return;
+      leaf.content = next;
+      try {
+        if (window._paperussCanopyApp && typeof window._paperussCanopyApp.normalizeDocumentModel === "function") {
+          leaf.documentModel = window._paperussCanopyApp.normalizeDocumentModel(null, next);
+        } else if (typeof normalizeDocumentModel === "function") {
+          leaf.documentModel = normalizeDocumentModel(null, next);
+        }
+      } catch (_) {}
+    });
+    if (typeof document !== "undefined" && document.querySelectorAll) {
+      try {
+        wanted.forEach((status, key) => {
+          document.querySelectorAll('.paperuss-citation-chip[data-cite-key="' + key + '"]').forEach((chip) => {
+            if (chip.getAttribute("data-cite-status") !== status) chip.setAttribute("data-cite-status", status);
+          });
+        });
+      } catch (_) {}
+    }
+    return patched;
+  }
+
+  // Persists a verify-all run onto the stored entries. Only "found" rows
+  // write: a 404, a malformed DOI, or an outage is absence of evidence and
+  // must not downgrade an entry that an earlier check confirmed.
+  async function runReferenceVerification(note, opts = {}) {
+    if (!note || !Array.isArray(note.references)) return { changed: 0, counts: null, total: 0, results: [] };
+    const summary = await verifyReferenceList(note, {
+      fetchImpl: opts.fetchImpl,
+      onResult: opts.onResult
+    });
+    let changed = 0;
+    (summary.results || []).forEach((r) => {
+      if (!r || r.status !== "found") return;
+      const idx = typeof r.index === "number" ? r.index : -1;
+      const entry = idx >= 0 && note.references[idx] ? note.references[idx] : r.entry;
+      if (!entry) return;
+      const fields = entryVerificationFields(r.comparison);
+      if (entry.verified === fields.verified && (entry.verifiedIssue || "") === fields.verifiedIssue) return;
+      entry.verified = fields.verified;
+      entry.verifiedAt = fields.verifiedAt;
+      entry.verifiedIssue = fields.verifiedIssue;
+      changed++;
+    });
+    if (changed > 0) {
+      patchVerifiedChipStatuses(note, summary.results);
+      if (typeof syncReferencesLeafHtml === "function") {
+        try { syncReferencesLeafHtml(note); } catch (_) {}
+      }
+      if (typeof schedulePrimaryPersist === "function") {
+        try { schedulePrimaryPersist(); } catch (_) {}
+      }
+    }
+    return { changed, counts: summary.counts, total: summary.total, results: summary.results };
+  }
+
+  // Insert-time verification. Called from upsertReferenceAndSyncLeaf; it never
+  // blocks the insert and never toasts. The pending set keeps a double insert
+  // of the same source from firing two lookups, and the DOI verify cache keeps
+  // repeat citations free. An unreachable registry leaves the entry
+  // unverified - silence, not an error.
+  function scheduleRegistryVerification(note, entry) {
+    if (!note || !entry) return;
+    const doi = normalizeDoi(entry.doi || "");
+    if (!doi) return;
+    if (entry.verified === true) return;
+    let key = "";
+    try { key = String(normalizePaperKey(entry) || ""); } catch (_) { return; }
+    if (!key || registryVerifyPending.has(key)) return;
+    registryVerifyPending.add(key);
+    Promise.resolve().then(async () => {
+      try {
+        const record = await verifyDoiMetadata(doi);
+        if (!record) return;
+        const list = Array.isArray(note.references) ? note.references : [];
+        const idx = list.findIndex((r) => {
+          try { return normalizePaperKey(r) === key; } catch (_) { return false; }
+        });
+        if (idx < 0) return;
+        const target = list[idx];
+        const comparison = compareDoiRecord(target, record);
+        const fields = entryVerificationFields(comparison);
+        if (target.verified === fields.verified && (target.verifiedIssue || "") === fields.verifiedIssue) return;
+        target.verified = fields.verified;
+        target.verifiedAt = fields.verifiedAt;
+        target.verifiedIssue = fields.verifiedIssue;
+        patchVerifiedChipStatuses(note, [{ entry: target, status: "found", comparison }]);
+        if (typeof schedulePrimaryPersist === "function") {
+          try { schedulePrimaryPersist(); } catch (_) {}
+        }
+      } catch (_) {
+        // A failed lookup must never surface as an error on insert.
+      } finally {
+        registryVerifyPending.delete(key);
+      }
+    });
+  }
+
+window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
@@ -2542,7 +2697,7 @@
     const itemsHtml = refs.length
       ? refs.map((r, i) => formatReferenceEntryHtml(r, style, i)).join("")
       : `<li style="color:#64748b;"><em>No references added yet. Use ButterflAI (/cite or /chapter) and click "Cite &amp; Add to References".</em></li>`;
-    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} carry a DOI &bull; Entries are not checked against the publisher unless you run the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
+    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} verified against Crossref &bull; Check the rest with the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
     const app = window._paperussCanopyApp;
     refLeaf.content = html;
     if (app?.normalizeDocumentModel) {
@@ -2597,6 +2752,11 @@
     }
     syncReferencesLeafHtml(note, styleOverride);
     const finalIndex = note.references.findIndex(r => normalizePaperKey(r) === key);
+    // PR C: inserting or re-citing a source with a DOI starts a Crossref check
+    // in the background. It never blocks the insert and never toasts: the entry
+    // is promoted when the registry confirms the metadata, and carries a named
+    // issue when it does not.
+    scheduleRegistryVerification(note, note.references[finalIndex >= 0 ? finalIndex : 0] || cleanEntry);
     return { added, index: finalIndex >= 0 ? finalIndex : 0, entry: cleanEntry };
   }
 

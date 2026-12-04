@@ -42757,3 +42757,11 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   break-inside: avoid;
   page-break-inside: avoid;
 }
+
+/* PR C: a chip whose entry was confirmed against Crossref carries a quiet
+   green edge. Unverified chips keep the neutral look - the absence of a
+   confirmation is not a warning. */
+.paperuss-citation-chip[data-cite-status="verified"] {
+  background: rgba(22, 101, 52, 0.1);
+  border-color: rgba(22, 101, 52, 0.42);
+}

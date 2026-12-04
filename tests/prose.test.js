@@ -178,6 +178,18 @@ test("a note with no reference list and no citations is clean, not alarming", ()
   assert.equal(r.entryCount, 0);
 });
 
+test("the audit counts Crossref-verified entries separately from text matching", () => {
+  // PR C: verification is a registry fact stored on the entry, not a text
+  // match - the pane badge reads it straight from the flag.
+  const r = CITE.audit(
+    { references: [{ authors: "Reyes, A. B.", year: 2019, title: "Coastal change", verified: true }, { authors: "Cruz, C.", year: 2021, title: "Emissions" }] },
+    "<p>Documented elsewhere (Reyes, 2019), and again later (Cruz, 2021).</p>"
+  );
+  assert.equal(r.verifiedCount, 1);
+  assert.equal(r.unverified.length, 0);
+  assert.equal(r.ok, true);
+});
+
 // ---------------------------------------------------------- style drift ---
 // A long manuscript mixes spellings, capitalises a term inconsistently and
 // drifts between tenses. All three are text matching, all three are local.

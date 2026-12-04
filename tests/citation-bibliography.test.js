@@ -161,7 +161,9 @@ test("the composition signature invalidates when references, style, or the flag 
 test("bundle-13 exports entryHtml additively behind a typeof guard", () => {
   assert.match(
     DOI,
-    /paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" \? formatReferenceEntryHtml : undefined \};/
+    // Pin the prefix, not the terminator: citation-verification.test.js owns
+    // the newest export key (verify), so later additive keys must not break this.
+    /paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" \? formatReferenceEntryHtml : undefined/
   );
   for (const key of ["audit:", "surnames:", "addFromCitation:", "removeReference", "evidence:", "formatInText:", "paperKey:"]) {
     assert.ok(DOI.includes(key), `old export key ${key} must remain`);

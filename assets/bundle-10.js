@@ -28330,7 +28330,8 @@ ${bodyText}
 
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="citations">' +
                 '<div class="plagiarism-head">' +
-                  '<div><strong>Citations</strong><small>Matches in-text citations against this note\u2019s reference list. Local text matching \u2014 it cannot tell whether a source exists or whether you read it.</small></div>' +
+                  '<div><strong>Citations</strong><small>Matches in-text citations against this note\u2019s reference list locally \u2014 \u201cunverified\u201d means the text did not match an entry, never that a source is fake. Verify DOIs checks entries against Crossref: a registry hit proves a source exists, not that it was read.</small></div>' +
+                  '<button type="button" class="btn btn-primary" id="aiMeterCiteVerifyBtn" style="padding:4px 10px;font-size:11.5px;">Verify DOIs</button>' +
                 '</div>' +
                 '<div class="ai-meter-stats" id="aiMeterCiteStats"></div>' +
                 '<div class="plagiarism-list" id="aiMeterCiteList" style="max-height:260px;"></div>' +
@@ -28480,7 +28481,8 @@ ${bodyText}
             stat("Entries", audit.entryCount),
             stat("In-text citations", audit.citationCount),
             stat("Unverified", audit.unverified.length),
-            stat("Uncited entries", audit.uncited.length)
+            stat("Uncited entries", audit.uncited.length),
+            stat("Crossref-verified", audit.verifiedCount || 0)
           ].join("");
         }
         if (citeListEl && audit) {
@@ -28531,9 +28533,36 @@ ${bodyText}
           if (!rerun) return;
           if (citeStatsEl) {
             const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
-            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length)].join("");
+            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length), stat("Crossref-verified", rerun.verifiedCount || 0)].join("");
           }
         };
+        // PR C: the Citations pane can run the registry check itself. The
+        // outcome is persisted onto the entries by _paperussCitations.verify,
+        // so rerunAudit reports the post-verification state and the chips
+        // stay in sync.
+        const citeVerifyBtn = root.querySelector("#aiMeterCiteVerifyBtn");
+        if (citeVerifyBtn && window._paperussCitations && typeof window._paperussCitations.verify === "function") {
+          citeVerifyBtn.onclick = async () => {
+            citeVerifyBtn.disabled = true;
+            const originalLabel = citeVerifyBtn.textContent;
+            citeVerifyBtn.textContent = "Verifying\u2026";
+            try {
+              const res = await window._paperussCitations.verify(note);
+              rerunAudit();
+              const counts = res.counts || {};
+              const bad = (counts.mismatch || 0) + (counts.notFound || 0);
+              const verifiedNow = counts.match || 0;
+              if (bad) notify(bad + " of " + res.total + " entries need attention - open the DOI Verifier panel for details.", true);
+              else if (!res.total) notify("No entries with a DOI to verify yet.", true);
+              else if (counts.unavailable && !verifiedNow) notify("Crossref did not answer. Try again, or check your connection.", true);
+              else notify(verifiedNow + " entr" + (verifiedNow === 1 ? "y" : "ies") + " verified against Crossref.");
+            } catch (_) {
+              notify("Verification could not run on this note.", true);
+            }
+            citeVerifyBtn.disabled = false;
+            citeVerifyBtn.textContent = originalLabel;
+          };
+        }
         root.querySelectorAll("[data-cite-add]").forEach((btn) => {
           btn.onclick = () => {
             const item = citeRows[Number(btn.dataset.citeAdd)];
