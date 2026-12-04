@@ -73,3 +73,46 @@ test("the playlist remembers its own volume and index, not preset order changes"
   assert.match(EDITOR, /currentIndex: parseInt\(localStorage\.getItem\("paperuss_zen_track_idx"\) \|\| "0", 10\)/);
   assert.match(EDITOR, /customTracks: JSON\.parse\(localStorage\.getItem\("paperuss_zen_custom_playlist"\) \|\| "\[\]"\)/);
 });
+const DOCS = fs.readFileSync(path.join(__dirname, "..", "assets", "paperuss-docs.css"), "utf8");
+
+test("every preset carries a contrast-verified station accent color", () => {
+  const src = presetsSource();
+  const accents = src.match(/accent: "#[0-9a-f]{6}"/g) || [];
+  assert.equal(accents.length, 7, "all seven presets must define an accent");
+  // spot-check the moods: violet drone, rain-green groove, festive christmas
+  assert.match(src, /thumbIcon: "sparkles", accent: "#8b5cf6"/);
+  assert.match(src, /thumbIcon: "cloud-rain", accent: "#059669"/);
+  assert.match(src, /thumbIcon: "tree-pine", accent: "#dc2626"/);
+});
+
+test("the station accent repaints both player surfaces and falls back to the theme", () => {
+  const start = EDITOR.indexOf("applyStationAccent() {");
+  assert.ok(start > 0, "applyStationAccent must exist");
+  const body = EDITOR.slice(start, EDITOR.indexOf("updateUI()", start));
+  assert.match(body, /setProperty\("--zen-accent", color\)/);
+  assert.match(body, /removeProperty\("--zen-accent"\)/);
+  assert.match(body, /document\.getElementById\("zenAudioSubMenu"\)/);
+  assert.match(body, /document\.getElementById\("paperussMiniPlayer"\)/);
+  // a completely failed station clears the accent so the theme shows through
+  assert.match(body, /this\.playbackState !== "error"/);
+  // updateUI is the single repaint point: selection, play/pause events,
+  // error skips and init restore all funnel through it
+  assert.match(EDITOR, /this\.applyStationAccent\(\);[\r\n]+      this\.renderPlaylistDOM\(\);/);
+  // the mini-player music icon reads the same variable chain
+  assert.match(EDITOR, /color:var\(--zen-accent,var\(--accent,#517153\)\);flex-shrink:0/);
+});
+
+test("custom tracks derive a deterministic accent from their URL", () => {
+  const start = EDITOR.indexOf("accentForTrack(track) {");
+  assert.ok(start > 0, "accentForTrack must exist");
+  const body = EDITOR.slice(start, EDITOR.indexOf("applyStationAccent()", start));
+  assert.match(body, /if \(track\.accent\) return track\.accent;/);
+  assert.match(body, /h = \(h \* 31 \+ s\.charCodeAt\(i\)\) >>> 0;/);
+  assert.match(body, /return "hsl\(" \+ \(h % 360\) \+ ", 62%, 46%\)";/);
+});
+
+test("the stylesheet paints the station accent on the modal and mini player", () => {
+  assert.match(DOCS, /#zenAudioSubMenu \{[\r\n]+  border-top: 2px solid color-mix\(in srgb, var\(--zen-accent/);
+  assert.match(DOCS, /\.paperuss-mini-player \.paperuss-mini-btn\[data-mp="play"\]/);
+  assert.match(DOCS, /Per-station Zen player accents/);
+});

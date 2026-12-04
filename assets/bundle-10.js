@@ -17466,18 +17466,18 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // 1. Embedded Background Music & Video Playlist Engine
   const paperussZenPlaylist = {
     presets: [
-      { id: "lofi-stream", title: "Lofi Study Beats 24/7", source: "Lofi Radio", type: "stream", url: "https://play.streamafrica.net/lofiradio", thumbIcon: "radio" },
-      { id: "classical-kusc", title: "Classical Sanctuary", source: "KUSC Classical", type: "stream", url: "https://playerservices.streamtheworld.com/api/livestream-redirect/KUSCMP128.mp3", thumbIcon: "music" },
-      { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice5.somafm.com/dronezone-128-mp3", altUrl: "https://ice2.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles" },
-      { id: "cozy-jazz", title: "Cozy Coffeehouse Jazz", source: "Radio Swiss Jazz", type: "stream", url: "https://stream.srg-ssr.ch/m/rsj/mp3_128", thumbIcon: "coffee" },
-      { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice5.somafm.com/groovesalad-128-mp3", altUrl: "https://ice2.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain" },
-      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice5.somafm.com/n5md-128-mp3", altUrl: "https://ice2.somafm.com/n5md-128-mp3", thumbIcon: "headphones" },
+      { id: "lofi-stream", title: "Lofi Study Beats 24/7", source: "Lofi Radio", type: "stream", url: "https://play.streamafrica.net/lofiradio", thumbIcon: "radio", accent: "#6366f1" },
+      { id: "classical-kusc", title: "Classical Sanctuary", source: "KUSC Classical", type: "stream", url: "https://playerservices.streamtheworld.com/api/livestream-redirect/KUSCMP128.mp3", thumbIcon: "music", accent: "#a16207" },
+      { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice5.somafm.com/dronezone-128-mp3", altUrl: "https://ice2.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles", accent: "#8b5cf6" },
+      { id: "cozy-jazz", title: "Cozy Coffeehouse Jazz", source: "Radio Swiss Jazz", type: "stream", url: "https://stream.srg-ssr.ch/m/rsj/mp3_128", thumbIcon: "coffee", accent: "#b45309" },
+      { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice5.somafm.com/groovesalad-128-mp3", altUrl: "https://ice2.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain", accent: "#059669" },
+      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice5.somafm.com/n5md-128-mp3", altUrl: "https://ice2.somafm.com/n5md-128-mp3", thumbIcon: "headphones", accent: "#3b82f6" },
       // Christmas Lounge: SomaFM's official holiday stream (commercial-free,
       // listener-supported). Seasonal - if the station signs off for the year,
       // the playlist's error handling skips it gracefully. Direct MP3 link from
       // SomaFM's direct-links page, verified 2026-12-03. Appended LAST so saved
       // paperuss_zen_track_idx values keep pointing at the same tracks.
-      { id: "christmas-lounge", title: "Christmas Lounge", source: "SomaFM Christmas Lounge", type: "stream", url: "https://ice5.somafm.com/christmas-128-mp3", altUrl: "https://ice6.somafm.com/christmas-128-mp3", thumbIcon: "tree-pine" }
+      { id: "christmas-lounge", title: "Christmas Lounge", source: "SomaFM Christmas Lounge", type: "stream", url: "https://ice5.somafm.com/christmas-128-mp3", altUrl: "https://ice6.somafm.com/christmas-128-mp3", thumbIcon: "tree-pine", accent: "#dc2626" }
     ],
 
     customTracks: JSON.parse(localStorage.getItem("paperuss_zen_custom_playlist") || "[]"),
@@ -17898,6 +17898,40 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       if (typeof refreshIcons === "function") refreshIcons();
     },
 
+    // Per-station accent colors: each preset carries an explicit hex tuned
+    // for >=3:1 contrast on both light and dark zen papers. Custom tracks
+    // derive a stable hue from their URL hash, so every added station keeps
+    // its own color across reloads without any new storage.
+    accentForTrack(track) {
+      if (!track) return null;
+      if (track.accent) return track.accent;
+      const s = String(track.url || track.title || "paperuss");
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return "hsl(" + (h % 360) + ", 62%, 46%)";
+    },
+
+    // Paints the audio modal and the mini player with the current station's
+    // color by overriding --zen-accent inline on both surfaces - every modal
+    // rule already resolves that variable. Clears it when nothing is loaded
+    // or the station failed completely, so the zen theme accent shows
+    // through again. Called from updateUI, the single funnel for selection,
+    // play/pause events, error skips and init restore.
+    applyStationAccent() {
+      const color = (this.currentTrack && this.playbackState !== "error")
+        ? this.accentForTrack(this.currentTrack)
+        : null;
+      const surfaces = [
+        document.getElementById("zenAudioSubMenu"),
+        document.getElementById("paperussMiniPlayer")
+      ];
+      surfaces.forEach(el => {
+        if (!el) return;
+        if (color) el.style.setProperty("--zen-accent", color);
+        else el.style.removeProperty("--zen-accent");
+      });
+    },
+
     updateUI() {
       const npTitle = document.getElementById("zenNpTitle");
       const npBadge = document.getElementById("zenNpBadge");
@@ -17929,6 +17963,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         audioMenuBtn.classList.toggle("active", this.isPlaying);
       }
 
+      this.applyStationAccent();
       this.renderPlaylistDOM();
       if (typeof refreshIcons === "function") refreshIcons();
     }
@@ -28837,7 +28872,7 @@ ${bodyText}
             mp.id = "paperussMiniPlayer";
             mp.className = "paperuss-mini-player";
             mp.innerHTML =
-              '<i data-lucide="music" style="width:13px;height:13px;color:var(--accent);flex-shrink:0;"></i>' +
+              '<i data-lucide="music" style="width:13px;height:13px;color:var(--zen-accent,var(--accent,#517153));flex-shrink:0;"></i>' +
               '<span class="paperuss-mini-player-title" id="paperussMiniPlayerTitle">Zen Audio</span>' +
               '<button type="button" class="paperuss-mini-btn" data-mp="prev" title="Previous"><i data-lucide="skip-back"></i></button>' +
               '<button type="button" class="paperuss-mini-btn" data-mp="play" title="Play / Pause"><i data-lucide="play"></i></button>' +

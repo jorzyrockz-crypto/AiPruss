@@ -42670,3 +42670,25 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   .paperuss-print-setup,
   .paperuss-print-setup-pop { transition: none; }
 }
+
+/* === Per-station Zen player accents ===
+   paperussZenPlaylist.applyStationAccent() sets --zen-accent inline on
+   #zenAudioSubMenu and #paperussMiniPlayer while a station is loaded, so
+   each station paints the modal and the player in its own color (presets
+   carry a contrast-verified hex; custom URLs derive a stable hue). With
+   nothing loaded the inline property is removed and both surfaces fall
+   back to the current Zen theme accent. */
+#zenAudioSubMenu {
+  border-top: 2px solid color-mix(in srgb, var(--zen-accent, var(--accent, #517153)) 55%, transparent) !important;
+}
+.paperuss-mini-player {
+  border-color: color-mix(in srgb, var(--zen-accent, var(--accent, #517153)) 45%, color-mix(in srgb, var(--border, #cbd5e1) 65%, transparent)) !important;
+  transition: border-color 0.2s ease !important;
+}
+.paperuss-mini-player .paperuss-mini-btn[data-mp="play"] {
+  color: var(--zen-accent, var(--accent, #517153)) !important;
+}
+.paperuss-mini-player .paperuss-mini-btn:hover {
+  background: color-mix(in srgb, var(--zen-accent, var(--accent, #517153)) 14%, transparent) !important;
+  color: var(--zen-accent, var(--accent, #517153)) !important;
+}
