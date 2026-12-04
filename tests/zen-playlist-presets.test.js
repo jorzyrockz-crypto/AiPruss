@@ -27,15 +27,19 @@ test("the Christmas Lounge preset carries the official SomaFM stream", () => {
 });
 
 test("every SomaFM preset uses the official Main server with its official alternate", () => {
-  // SomaFM rotates direct servers; its own pages (updated 2026-12-03) list
-  // ice5 as Main and ice2/ice6 as Alt. The old n5md preset pointed at
-  // ice1.somafm.com, which SomaFM no longer lists at all - that station
-  // was dead. No preset may use a host SomaFM does not publish.
+  // SomaFM rotates direct servers; its per-channel "Direct Stream Links"
+  // pages (all re-checked 2026-12-04) list ice5 as Main and ice6 as Alt for
+  // every channel. The old n5md preset pointed at ice1.somafm.com, which
+  // SomaFM no longer lists at all - that station was dead. The ice2 alts
+  // published on 2026-12-03 had already rotated away by 2026-12-04, which
+  // turned every main-server stumble into a dead alternate and a skipped
+  // station. No preset may use a host SomaFM does not publish.
   const src = presetsSource();
-  assert.match(src, /url: "https:\/\/ice5\.somafm\.com\/dronezone-128-mp3", altUrl: "https:\/\/ice2\.somafm\.com\/dronezone-128-mp3"/);
-  assert.match(src, /url: "https:\/\/ice5\.somafm\.com\/groovesalad-128-mp3", altUrl: "https:\/\/ice2\.somafm\.com\/groovesalad-128-mp3"/);
-  assert.match(src, /url: "https:\/\/ice5\.somafm\.com\/n5md-128-mp3", altUrl: "https:\/\/ice2\.somafm\.com\/n5md-128-mp3"/);
+  assert.match(src, /url: "https:\/\/ice5\.somafm\.com\/dronezone-128-mp3", altUrl: "https:\/\/ice6\.somafm\.com\/dronezone-128-mp3"/);
+  assert.match(src, /url: "https:\/\/ice5\.somafm\.com\/groovesalad-128-mp3", altUrl: "https:\/\/ice6\.somafm\.com\/groovesalad-128-mp3"/);
+  assert.match(src, /url: "https:\/\/ice5\.somafm\.com\/n5md-128-mp3", altUrl: "https:\/\/ice6\.somafm\.com\/n5md-128-mp3"/);
   assert.doesNotMatch(src, /ice1\.somafm\.com/, "ice1 is no longer a published SomaFM server");
+  assert.doesNotMatch(src, /ice2\.somafm\.com/, "ice2 alts rotated out of the published listings");
 });
 
 test("a failing stream retries its alternate endpoint once before skipping", () => {

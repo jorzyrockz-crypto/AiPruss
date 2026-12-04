@@ -110,8 +110,9 @@ test("phase 3 removes every remaining switch into Canopy", () => {
   assert.ok(!EDITOR.includes('badge: "Mode (Alt+1)"'), "the Alt+1 badge is gone");
   assert.ok(!EDITOR.includes('row("Canopy Web View"'), "the shortcuts help no longer lists Canopy");
   assert.ok(!/if \(e\.key === "1"\)/.test(EDITOR), "no Alt+1 branch remains");
-  // the mode-switch comment now covers 2/3/4 only
-  assert.match(EDITOR, /\/\/ Alt \+ 2\/3\/4 mode switching/);
+  // the mode-switch comment now covers 2/3 only (Zen's Alt+4 was retired after
+  // this sunset; the canopy pin only ever cared that Alt+1 stayed gone)
+  assert.match(EDITOR, /\/\/ Alt \+ 2\/3 mode switching/);
 });
 
 test("phase 3 keeps the Canopy engine and content tools intact", () => {

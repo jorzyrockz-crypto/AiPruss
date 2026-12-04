@@ -2900,10 +2900,6 @@
       </div>
       <span class="header-actions-divider" aria-hidden="true"></span>
       <div class="header-utility-cluster" aria-label="Application utilities">
-        <!-- Zen Mode Button -->
-        <button class="btn btn-icon header-tool-btn zen-header-btn" id="zenToggleBtn" onclick="paperussZenMode.toggle()" title="Labyrinth Focus Mode (Alt+Z)" aria-label="Labyrinth Focus Mode">
-          <i data-lucide="feather" class="w-4 h-4"></i>
-        </button>
         <!-- Theme Switcher -->
       <button class="btn btn-icon header-tool-btn" id="themeToggle" title="Toggle theme">
         <i data-lucide="sun" id="themeIcon" class="w-4 h-4"></i>
@@ -3955,10 +3951,6 @@
             <button class="layout-toggle-btn" id="layoutFoliageBtn" data-layout="foliage" data-representation="foliage" title="Foliage · Visual Presentation Deck (Fluid Cards)" aria-label="Foliage · Presentation">
               <i data-lucide="presentation" class="w-3.5 h-3.5"></i>
               <span>🎞️ Foliage · Slides</span>
-            </button>
-            <button class="layout-toggle-btn" id="layoutZenBtn" data-layout="zen" data-representation="zen" title="Zen Sanctuary · Focus Writing & Ambient Soundscape (Alt+4)" aria-label="Zen Sanctuary">
-              <i data-lucide="flower-2" class="w-3.5 h-3.5"></i>
-              <span>🧘 Zen · Sanctuary</span>
             </button>
           </div>
           <div class="footer-pdf-mode-badge" aria-label="PDF Smart Form mode" title="PDF Smart Form">
@@ -14995,7 +14987,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const editor = document.getElementById("editor");
     const printBtn = document.getElementById("layoutPrintBtn");
     const foliageBtn = document.getElementById("layoutFoliageBtn");
-    const zenBtn = document.getElementById("layoutZenBtn");
     const isZenMode = typeof document !== 'undefined' && document.body.classList.contains("paperuss-zen-mode");
     const herbariumBtn = paperussEnsureHerbariumLayoutButton();
     const printRibbon = document.getElementById("printRibbon");
@@ -15023,7 +15014,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     }
     if (printBtn) printBtn.classList.toggle("active", !isFoliage && !isHerbarium && isPrint);
     if (foliageBtn) foliageBtn.classList.toggle("active", isFoliage && !isZenMode);
-    if (zenBtn) zenBtn.classList.toggle("active", isZenMode);
     if (herbariumBtn) herbariumBtn.classList.toggle("active", isHerbarium && !isZenMode);
     if (printRibbon) printRibbon.classList.toggle("show", isPrint);
     if (printControls) printControls.style.display = (isPrint || isHerbarium) ? "inline-flex" : "none";
@@ -15300,7 +15290,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         // Modes
         { id: "mode_leaf", title: "Switch to Leaf Print Mode", badge: "Mode (Alt+2)", icon: "file-text", action: () => openPaperussRepresentation("leaf") },
         { id: "mode_foliage", title: "Switch to Foliage Presentation Slides", badge: "Mode (Alt+3)", icon: "presentation", action: () => openPaperussRepresentation("foliage") },
-        { id: "mode_zen", title: "Toggle Zen Sanctuary", badge: "Mode (Alt+4)", icon: "flower-2", action: () => openPaperussRepresentation("zen") },
         // Research
         { id: "cite_insert", title: "Insert Citation at Caret", badge: "Research", icon: "quote", action: () => window._paperussCitationChips?.open() },
         { id: "word_roundtrip_demo", title: "Word Round-Trip Demo", badge: "Research", icon: "message-square-text", action: () => paperussOpenWordRoundTripDemo() },
@@ -17730,10 +17719,10 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     presets: [
       { id: "lofi-stream", title: "Lofi Study Beats 24/7", source: "Lofi Radio", type: "stream", url: "https://play.streamafrica.net/lofiradio", thumbIcon: "radio", accent: "#6366f1" },
       { id: "classical-kusc", title: "Classical Sanctuary", source: "KUSC Classical", type: "stream", url: "https://playerservices.streamtheworld.com/api/livestream-redirect/KUSCMP128.mp3", thumbIcon: "music", accent: "#a16207" },
-      { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice5.somafm.com/dronezone-128-mp3", altUrl: "https://ice2.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles", accent: "#8b5cf6" },
+      { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice5.somafm.com/dronezone-128-mp3", altUrl: "https://ice6.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles", accent: "#8b5cf6" },
       { id: "cozy-jazz", title: "Cozy Coffeehouse Jazz", source: "Radio Swiss Jazz", type: "stream", url: "https://stream.srg-ssr.ch/m/rsj/mp3_128", thumbIcon: "coffee", accent: "#b45309" },
-      { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice5.somafm.com/groovesalad-128-mp3", altUrl: "https://ice2.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain", accent: "#059669" },
-      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice5.somafm.com/n5md-128-mp3", altUrl: "https://ice2.somafm.com/n5md-128-mp3", thumbIcon: "headphones", accent: "#3b82f6" },
+      { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice5.somafm.com/groovesalad-128-mp3", altUrl: "https://ice6.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain", accent: "#059669" },
+      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice5.somafm.com/n5md-128-mp3", altUrl: "https://ice6.somafm.com/n5md-128-mp3", thumbIcon: "headphones", accent: "#3b82f6" },
       // Christmas Lounge: SomaFM's official holiday stream (commercial-free,
       // listener-supported). Seasonal - if the station signs off for the year,
       // the playlist's error handling skips it gracefully. Direct MP3 link from
@@ -29316,14 +29305,13 @@ ${bodyText}
       footerZenBtn.onclick = () => {
         const root = document.getElementById("modalRoot");
         if (!root) return;
-        const inZen = document.body.classList.contains("paperuss-zen-mode");
         root.innerHTML =
           '<div class="modal-overlay" id="paperussZenControlsOverlay">' +
             '<div class="modal paperuss-page-setup-modal" role="dialog" aria-modal="true" aria-label="Zen Controls">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">' +
                 '<div>' +
                   '<h3 style="margin:0 0 2px 0;">Zen Controls &amp; Ambience</h3>' +
-                  '<p style="margin:0;font-size:12.5px;opacity:.75;">Theme, ambient audio, focus timer &amp; full Zen mode.</p>' +
+                  '<p style="margin:0;font-size:12.5px;opacity:.75;">Theme, ambient audio, focus timer.</p>' +
                 '</div>' +
                 '<button type="button" class="btn" data-close>Done</button>' +
               '</div>' +
@@ -29339,7 +29327,6 @@ ${bodyText}
                   '<button type="button" class="btn" data-zen-act="audio"><i data-lucide="headphones" class="w-4 h-4"></i><span>Audio</span></button>' +
                   '<button type="button" class="btn" data-zen-act="timer"><i data-lucide="timer" class="w-4 h-4"></i><span>Timer</span></button>' +
                   '<button type="button" class="btn" data-zen-act="goal"><i data-lucide="target" class="w-4 h-4"></i><span>Word Goal</span></button>' +
-                  `<button type="button" class="btn btn-primary" data-zen-act="toggle-zen"><i data-lucide="flower-2" class="w-4 h-4"></i><span>${inZen ? "Exit Zen Mode" : "Enter Zen Mode"}</span></button>` +
                 '</div></div>' +
               '</div>' +
             '</div>' +
@@ -29462,8 +29449,7 @@ ${bodyText}
         root.querySelectorAll("[data-zen-act]").forEach((btn) => {
           btn.onclick = () => {
             const act = btn.dataset.zenAct;
-            if (act === "toggle-zen") { close(); if (typeof openPaperussRepresentation === "function") openPaperussRepresentation("zen"); }
-            else if (act === "audio") { close(); openZenSubMenu("zenAudioSubMenu"); }
+            if (act === "audio") { close(); openZenSubMenu("zenAudioSubMenu"); }
             else if (act === "sanctuary") { close(); openZenSubMenu("zenSanctuarySubMenu"); }
             else if (act === "style") { close(); openZenSubMenu("zenStyleSubMenu"); }
             else if (act === "timer") document.getElementById("zenTimerBtn")?.click();
@@ -29499,7 +29485,6 @@ ${bodyText}
             row("New Note", "Ctrl+N") +
             row("Leaf Print View", "Alt+2") +
             row("Foliage Slides", "Alt+3") +
-            row("Zen Sanctuary", "Alt+4") +
             row("Toggle Full-Canvas Focus", "Alt+Z") +
           `</div></div></div>`;
         const close = () => root.replaceChildren();
@@ -30087,10 +30072,8 @@ ${bodyText}
     const layoutFoliageBtn = document.getElementById("layoutFoliageBtn");
     if (layoutFoliageBtn) layoutFoliageBtn.onclick = () => openPaperussRepresentation("foliage");
 
-    const layoutZenBtn = document.getElementById("layoutZenBtn");
-    if (layoutZenBtn) layoutZenBtn.onclick = () => openPaperussRepresentation("zen");
 
-    // PapeRuss v60 Universal Mode Keyboard Shortcuts (Alt + 1/2/3/4 & Esc)
+    // PapeRuss v60 Universal Mode Keyboard Shortcuts (Alt + 2/3 & Esc)
     (function initV60ModeShortcuts() {
       if (window.__v60ShortcutsWired) return;
       window.__v60ShortcutsWired = true;
@@ -30101,7 +30084,7 @@ ${bodyText}
           openPaperussRepresentation("zen");
           return;
         }
-        // Alt + 2/3/4 mode switching
+        // Alt + 2/3 mode switching
         if (e.altKey && !e.ctrlKey && !e.metaKey) {
           if (e.key === "2") {
             e.preventDefault();
@@ -30109,9 +30092,6 @@ ${bodyText}
           } else if (e.key === "3") {
             e.preventDefault();
             openPaperussRepresentation("foliage");
-          } else if (e.key === "4") {
-            e.preventDefault();
-            openPaperussRepresentation("zen");
           }
         }
       });
