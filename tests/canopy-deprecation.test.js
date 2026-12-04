@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-// Canopy sunset - Phases 1-4.
+// Canopy sunset - Phases 1-4, plus the publishing-stays guarantee (scan move #4).
 //
 // Leaf is the app-wide default representation; Canopy (web) is being slowly
 // deprecated. Phase 1 announced and recorded WITHOUT changing behavior.
@@ -123,4 +123,51 @@ test("phase 3 keeps the Canopy engine and content tools intact", () => {
   assert.match(EDITOR, /const mode = kind === "leaf" \|\| kind === "print" \? "print" : "web";/);
   // Grove/blog publishing works on existing Canopy content, not a switch
   assert.match(EDITOR, /function openCanopyBlogPublisherModal\(/);
+});
+
+// ------------------------------------------- publishing stays (scan move #4) ---
+// The sunset retires the web-EDIT layout. Publishing is the free/offline
+// answer to Obsidian Publish and stays first-class: these pins keep every
+// layout-independent publishing entry point from drifting away while the
+// web chrome is pruned.
+
+test("the blog publisher answers to the palette, not just to web chrome", () => {
+  const cmdAt = EDITOR.indexOf('{ id: "blog_publish"');
+  assert.ok(cmdAt > 0, "a palette command exists for publishing");
+  const cmdLine = EDITOR.slice(cmdAt, EDITOR.indexOf("\n", cmdAt));
+  assert.ok(cmdLine.includes("window.openCanopyBlogPublisherModal?.()"), "it opens the publisher modal through window");
+  assert.ok(cmdLine.includes('badge: "Publish"'), "the command carries its own badge");
+  assert.ok(cmdLine.includes('icon: "book-open"'), "the command icon matches the modal");
+  // the modal itself is still defined and exported
+  assert.match(EDITOR, /function openCanopyBlogPublisherModal\(\)/);
+  assert.ok(EDITOR.includes("window.openCanopyBlogPublisherModal = openCanopyBlogPublisherModal;"), "the modal stays on window");
+});
+
+test("the footer Grove entry points stay boot-injected in every layout", () => {
+  // the boot step is unconditional
+  assert.match(EDITOR, /v4563BootStep\('initPaperussSites'/);
+  const at = EDITOR.indexOf("function paperussSitesEnsureEntryPoint()");
+  assert.ok(at > 0, "the footer injector must exist");
+  const body = EDITOR.slice(at, EDITOR.indexOf("\n", at));
+  for (const id of ["canopyPublishBtn", "canopySitePreviewBtn", "canopySiteStatusBtn", "canopySiteExportBtn"]) {
+    assert.ok(body.includes('"' + id + '"'), "footer keeps " + id);
+  }
+  assert.ok(!body.includes("editorLayout"), "the injector never gates on layout");
+  // the legacy web ribbon keeps its own route to the modal, untouched
+  assert.ok(EDITOR.includes('pubBlogBtn.onclick = () => window.openCanopyBlogPublisherModal?.();'), "legacy web ribbon still reaches the publisher");
+});
+
+test("Grove conversion and the Grove Manager stay reachable outside web chrome", () => {
+  assert.ok(EDITOR.includes("function convertNoteToGroveSite(noteId)"), "leaf-menu Grove conversion stays");
+  assert.ok(EDITOR.includes('setAttribute("data-leaf-action","grove-site")'), "the leaf menu keeps its Grove action");
+  assert.ok(EDITOR.includes('else if(action==="grove-site")convertNoteToGroveSite(noteId);'), "the note menu routes it");
+  assert.ok(EDITOR.includes('const secGroveBtn = document.getElementById("secGroveBtn");'), "Doc Hub keeps its Grove button");
+});
+
+test("the deprecation notice says publishing stays", () => {
+  const body = noticeBody();
+  assert.match(body, /Grove publishing and the blog publisher stay fully supported/);
+  // the notice still never mutates anything
+  assert.doesNotMatch(body, /appSettings\.editorLayout\s*=[^=]/);
+  assert.doesNotMatch(body, /setEditorLayout\(/);
 });

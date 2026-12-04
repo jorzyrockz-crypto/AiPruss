@@ -15305,6 +15305,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         { id: "cite_insert", title: "Insert Citation at Caret", badge: "Research", icon: "quote", action: () => window._paperussCitationChips?.open() },
         { id: "word_roundtrip_demo", title: "Word Round-Trip Demo", badge: "Research", icon: "message-square-text", action: () => paperussOpenWordRoundTripDemo() },
 
+        // Publishing
+        // Scan move #4: the web-edit sunset must not orphan publishing. The
+        // blog publisher used to live only behind Canopy web chrome; it now
+        // answers to the palette, which works in every layout.
+        { id: "blog_publish", title: "Publish Blog", badge: "Publish", icon: "book-open", action: () => window.openCanopyBlogPublisherModal?.() },
+
         // Tablet Controls
         { id: "tab_drawer", title: "Open Notes Navigation Drawer", badge: "Tablet", icon: "folder-tree", action: () => window._paperussTabletEngine?.openDrawer() },
         { id: "tab_outline", title: "Open Document Outline / Headings", badge: "Outline", icon: "list-tree", action: () => window._paperussPortraitEnhancements?.openOutlineSheet() },
@@ -17095,7 +17101,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       }
       const show = () => {
         try {
-          const t = toast("Canopy is in maintenance mode and being phased out - Leaf is now the default writing surface. Your Canopy documents stay safe and readable.", null, { force: true, duration: 9000 });
+          const t = toast("Canopy is in maintenance mode and being phased out - Leaf is now the default writing surface. Your Canopy documents stay safe and readable. Grove publishing and the blog publisher stay fully supported.", null, { force: true, duration: 9000 });
           if (t) { try { localStorage.setItem(CANOPY_DEPRECATION_NOTICE_KEY, String(Date.now())); } catch (_) {} }
         } catch (_) {}
       };
