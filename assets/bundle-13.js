@@ -8888,6 +8888,10 @@
             <i data-lucide="sun"></i>
             <span>☀️ Daily Briefing</span>
           </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="play music">
+            <i data-lucide="music"></i>
+            <span>Play music (Zen Sanctuary)</span>
+          </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
             <i data-lucide="book-open"></i>
             <span>📖 Story Generator</span>
@@ -9162,11 +9166,107 @@
     // One controller owns the expanded state, split width, and responsive fallback.
     d._butterflaiSplitLayout = initButterflaiSplitControls(d);
 
-    function submitCurrentPrompt(){
+      // ------------------------------------------------- local music intent ---
+  // ButterflAI knows the house player. "play music" used to reach the model,
+  // which answered with advice about streaming apps it cannot reach - while
+  // the Zen Sanctuary stream player sat right there. These two functions keep
+  // playback a local capability: strict intent matching (questions stay with
+  // the model), and playback only through the existing playlist API, which is
+  // the single writer of paperuss_zen_track_idx. No new player, no index
+  // writes here.
+
+  const MUSIC_STATION_KEYWORDS = [
+    ["lofi-stream", ["lofi", "lo-fi", "lofi radio", "study beats", "beats"]],
+    ["classical-kusc", ["classical", "kusc", "orchestra", "symphony"]],
+    ["drone-zone", ["drone", "dronezone", "deep space", "ambient drone"]],
+    ["cozy-jazz", ["jazz", "coffeehouse", "swing"]],
+    ["rain-lofi", ["chill", "downtempo", "groove", "groovesalad", "groove salad", "rain", "chill lounge"]],
+    ["n5md-ambient", ["piano", "emotional", "n5md", "post-rock", "postrock"]],
+    ["christmas-lounge", ["christmas", "holiday", "xmas", "christmas lounge"]]
+  ];
+
+  function paperussMusicIntent(text) {
+    const t = String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!t) return null;
+    if (t.startsWith("/music")) {
+      const rest = t.replace(/^\/music\b\s*/, "").trim();
+      if (/^(stop|pause|off|quiet|silence)$/.test(rest)) return { action: "stop" };
+      if (/^(next|skip)$/.test(rest)) return { action: "next" };
+      if (/^(prev|previous|back)$/.test(rest)) return { action: "prev" };
+      return { action: "play", query: rest };
+    }
+    // A question is for the model, not the mixer.
+    if (t.endsWith("?")) return null;
+    if (/^(please\s+)?(play|start|resume)\s+(the\s+|some\s+)?music[.!]*$/.test(t)) return { action: "play", query: "" };
+    if (/^(please\s+)?(stop|pause|end|quit|mute|silence)\s+(the\s+)?(music|station|radio|stream|player)[.!]*$/.test(t)) return { action: "stop" };
+    const m = t.match(/^(?:please\s+)?(?:play\s+|start\s+)(?:some\s+|the\s+)?([a-z0-9 .,&'+-]{2,40})[.!]*$/);
+    if (m) {
+      const q = m[1].trim();
+      if (!/^(music|audio|song|songs|tunes)$/.test(q)) return { action: "play", query: q };
+    }
+    return null;
+  }
+
+  function paperussRunMusicIntent(intent) {
+    const pl = window.paperussZenPlaylist;
+    if (!pl || typeof pl.playTrack !== "function") {
+      return "The Zen Sanctuary player is not available in this build, so I cannot start it from here.";
+    }
+    const all = typeof pl.getAllTracks === "function" ? pl.getAllTracks() : Array.isArray(pl.presets) ? pl.presets : [];
+    if (intent.action === "stop") {
+      if (!pl.isPlaying) return "Nothing is playing right now.";
+      if (typeof pl.pause === "function") pl.pause();
+      return 'Paused. Say "play music" to pick up where it stopped.';
+    }
+    if (intent.action === "next" || intent.action === "prev") {
+      if (intent.action === "next") { if (typeof pl.next === "function") pl.next(); }
+      else if (typeof pl.prev === "function") pl.prev();
+      const t = pl.currentTrack;
+      return t ? "Now playing: " + t.title + " (" + t.source + ")." : "Switched stations.";
+    }
+    const q = String(intent.query || "").trim();
+    let track = null;
+    if (q) {
+      const ql = q.toLowerCase();
+      let best = null;
+      MUSIC_STATION_KEYWORDS.forEach(([id, keywords]) => {
+        keywords.forEach((kw) => {
+          if (ql.includes(kw) && (!best || kw.length > best.kw.length)) best = { id: id, kw: kw };
+        });
+      });
+      if (best) track = all.find((t) => t.id === best.id) || null;
+      if (!track) {
+        track = all.find((t) => ((t.id || "") + " " + (t.title || "") + " " + (t.source || "")).toLowerCase().includes(ql)) || null;
+      }
+      if (!track) {
+        return 'I do not know a station called "' + intent.query + '". The house player carries: ' + (all.map((t) => t.title).join(", ") || "nothing yet") + ".";
+      }
+    } else {
+      track = pl.currentTrack || all[pl.currentIndex] || all[0] || null;
+    }
+    if (!track) return "The player has no stations to start.";
+    pl.playTrack(track);
+    return "Starting " + track.title + " (" + track.source + ") in the Zen Sanctuary player. I can pause it, skip, or switch stations when you ask.";
+  }
+
+function submitCurrentPrompt(){
       if (butterflaiRetryInProgress()) return;
       const p = document.getElementById("paperussAiPrompt") || d.querySelector("#paperussAiPrompt");
       if (!p) return;
       let text = p.value.trim();
+      // Local music intent: the house player is a first-class capability, so
+      // "play music" starts Zen Sanctuary instead of the model guessing at
+      // streaming apps it cannot reach.
+      const musicIntent = paperussMusicIntent(text);
+      if (musicIntent) {
+        addMessage("user", text);
+        p.value = "";
+        if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
+        stagedAttachments = []; renderStagedAttachments();
+        addMessage("assistant", paperussRunMusicIntent(musicIntent));
+        renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        return;
+      }
       if (text.toLowerCase().startsWith("/cite")) {
         const rawQuery = text.replace(/^\/cite/i, "").trim();
         const fallbackQuery = state.context?.selectedText || state.context?.leafTitle || state.context?.leafText?.slice(0, 120) || "";
