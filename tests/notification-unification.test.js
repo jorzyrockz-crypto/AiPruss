@@ -251,7 +251,9 @@ test("update notices and offline warnings route through the center", () => {
   const updateBody = BUNDLE.slice(updateAt, BUNDLE.indexOf("function pwaOfflineSetupWarning", updateAt));
   assert.ok(updateBody.includes("addNotification({"), "update-ready lands in the center");
   assert.ok(updateBody.includes('groupKey: "pwa-update-ready"'));
-  assert.ok(updateBody.includes("setNotifPanelOpen(true)"), "the toast action opens the center");
+  assert.ok(updateBody.includes("paperussApplyPwaUpdateNow()"), "the toast action reloads onto the update");
+  assert.ok(updateBody.includes('actionLabel: "Reload now"'));
+  assert.ok(updateBody.includes("close all AiPruss tabs and reopen"), "the classic flow is still offered in words");
   const warnAt = BUNDLE.indexOf("function pwaOfflineSetupWarning");
   const warnBody = BUNDLE.slice(warnAt, BUNDLE.indexOf("function watchPwaWorker", warnAt));
   assert.ok(warnBody.includes("addNotification({"), "offline warnings land in the center");
@@ -271,4 +273,17 @@ test("the what's-new gate runs once at boot, after settings load", () => {
   const bootAt = BUNDLE.indexOf("await v4563BootStep('showWhatsNew'");
   const settingsAt = BUNDLE.indexOf("await v4563BootStep('loadSettings'");
   assert.ok(bootAt > settingsAt, "the gate runs after settings are restored");
+});
+test("the update can be applied without closing tabs, opt-in only", () => {
+  const at = BUNDLE.indexOf("function paperussApplyPwaUpdateNow");
+  assert.ok(at > 0, "the apply-now helper must exist");
+  const body = BUNDLE.slice(at, BUNDLE.indexOf("function showPwaUpdateReady", at));
+  assert.ok(body.includes('postMessage({ type: "PAPERUSS_APPLY_UPDATE" })'), "it messages the waiting worker");
+  assert.ok(body.includes("window.location.reload()"), "and reloads onto the new shell");
+  assert.ok(body.includes("close all AiPruss tabs and reopen instead"), "no waiting worker falls back to the classic flow");
+  const menuAt = BUNDLE.indexOf("const menuPwaUpdate = panel.querySelector");
+  assert.ok(menuAt > 0, "the menu entry must exist");
+  const menuBody = BUNDLE.slice(menuAt, menuAt + 300);
+  assert.ok(menuBody.includes("paperussApplyPwaUpdateNow()"), "the menu button applies the update");
+  assert.ok(!menuBody.includes("close all AiPruss tabs and reopen to use the update"), "the old guidance toast is gone");
 });

@@ -22272,6 +22272,21 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
   }
 
+function paperussApplyPwaUpdateNow() {
+    // Opt-in replacement for "close all tabs and reopen": tell the waiting
+    // worker to skipWaiting, then reload onto the new shell. Other open tabs
+    // are never forced - the worker only acts on this message.
+    const reg = pwaState.registration;
+    const waiting = reg && reg.waiting;
+    if (!waiting || typeof waiting.postMessage !== "function") {
+      toast("No downloaded update is waiting in this tab - close all AiPruss tabs and reopen instead.", null, { force: true, tone: "info", duration: 9000 });
+      return;
+    }
+    toast("Applying the downloaded update - the app will reload in a moment.", null, { force: true, tone: "info", duration: 4000 });
+    try { waiting.postMessage({ type: "PAPERUSS_APPLY_UPDATE" }); } catch (_) {}
+    setTimeout(() => { try { window.location.reload(); } catch (_) {} }, 700);
+  }
+
 function showPwaUpdateReady() {
     if (pwaState.updateReady) return;
     pwaState.updateReady = true;
@@ -22284,12 +22299,12 @@ function showPwaUpdateReady() {
       priority: "critical",
       force: true,
       title: "AiPruss update ready",
-      text: "Save your work, then close all AiPruss tabs and reopen. The new shell is already downloaded.",
+      text: "Save your work, then reload now - or close all AiPruss tabs and reopen. The new shell is already downloaded.",
       groupKey: "pwa-update-ready"
     });
-    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.",
-      () => setNotifPanelOpen(true),
-      { force: true, duration: 15000, actionLabel: "View in center" });
+    toast("An AiPruss update is ready. Save your work, then reload now - or close all AiPruss tabs and reopen.",
+      () => paperussApplyPwaUpdateNow(),
+      { force: true, duration: 15000, actionLabel: "Reload now" });
   }
   function pwaOfflineSetupWarning() {
     if (pwaState.setupWarningShown) return;
@@ -32944,8 +32959,7 @@ ${bodyText}
     const menuPwaUpdate = panel.querySelector("#menuPwaUpdateBtn");
     if (menuPwaUpdate) menuPwaUpdate.onclick = () => {
       panel.classList.remove("show");
-      toast("Save your work, then close all AiPruss tabs and reopen to use the update.", null,
-        { force: true, duration: 15000 });
+      paperussApplyPwaUpdateNow();
     };
     const menuSync = panel.querySelector("#menuSyncBtn");
     if (menuSync) menuSync.onclick = () => syncNow();
