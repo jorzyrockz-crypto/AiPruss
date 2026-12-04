@@ -10542,6 +10542,32 @@ function submitCurrentPrompt(){
         return;
       }
 
+      // :::leaf{...}:::, CalcuLeaf and abstract cards all render their action
+      // button with data-create-single-leaf; route it through the canonical
+      // createResponseNote flow so one-click Leaf Note creation is real.
+      const createSingleLeafBtn = e.target.closest("[data-create-single-leaf]");
+      if (createSingleLeafBtn) {
+        e.stopPropagation();
+        try {
+          const lf = JSON.parse(createSingleLeafBtn.dataset.createSingleLeaf || "{}") || {};
+          const title = String(lf.title || "").trim() || "New Leaf Note";
+          const content = String(lf.content || "").trim();
+          if (!content) { notify("No content found to save", true); return; }
+          const createResponseNote = window._paperussAiApp?.createResponseNote;
+          if (typeof createResponseNote !== "function") {
+            notify("Could not create a new Note", true);
+            return;
+          }
+          const html = butterflaiResponseHtml(content);
+          const newNote = createResponseNote(title, html);
+          if (!newNote) { notify("Could not create a new Note", true); return; }
+          notify("✓ Created new Leaf Note");
+        } catch (err) {
+          notify("Could not create a new Note: " + err.message, true);
+        }
+        return;
+      }
+
       const repImgBtn = e.target.closest("[data-replace-image]");
       if (repImgBtn) {
         e.stopPropagation();
