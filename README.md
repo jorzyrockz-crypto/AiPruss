@@ -8,7 +8,7 @@ The first online visit must finish downloading and installing the app shell befo
 
 Notes and settings remain in browser-managed IndexedDB/local storage, not in the app-shell cache. Browser storage can be evicted or cleared, and an installed app may have separate data from the browser tab, especially on iOS. Export a `.pruss` backup before changing devices or switching to an installed app; installation does not sync or copy data automatically. Subdirectories on the same origin do **not** isolate browser databases or local storage. The existing **Reset Everything** action also clears local and session storage for the entire origin, so use a separate origin if other apps' storage must be protected. Reset leaves the app-shell cache and service-worker registrations intact, including those of other apps.
 
-When an update has downloaded, AiPruss shows **Update available** in the profile menu. Finish and save your work, close **all** AiPruss tabs and installed windows, then reopen the app. The old version remains in use while an editor is open; the app does not force a reload.
+When an update has downloaded, AiPruss shows **Update available** in the profile menu, lands a critical notice in the notification center, and offers **Reload now** on the update toast. With your work saved, you can opt in to the reload: choosing **Update available** or **Reload now** releases the waiting update and reloads that window onto the new shell about a second later. The app never reloads on its own; other open tabs and installed windows keep the old version until they are reopened. If no update is waiting in this tab, the action falls back to the classic flow: close **all** AiPruss tabs and installed windows, then reopen the app.
 
 ### Static deployment and releases
 
