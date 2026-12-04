@@ -10423,6 +10423,29 @@
       return { ok: false, reason: "Crossref lookup failed - you appear to be offline." };
     }
   }
+  function paperussCitationLastCheckedLabel(note) {
+    // Liveness, surfaced: the newest verifiedAt across the note's entries.
+    // "never" is honest - it means verification has not run on this list yet.
+    let latest = 0;
+    const refs = note && Array.isArray(note.references) ? note.references : [];
+    for (const r of refs) { const t = Number(r && r.verifiedAt) || 0; if (t > latest) latest = t; }
+    if (!latest) return "never";
+    if (typeof timeAgo === "function") { try { return timeAgo(latest); } catch (_) {} }
+    try { return new Date(latest).toLocaleDateString(); } catch (_) { return "recently"; }
+  }
+  function paperussCitationStatsHtml(note, audit) {
+    // One renderer for both the initial Citations paint and rerunAudit, so
+    // the Last-checked stamp can never drift out of sync with the counts.
+    const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
+    return [
+      stat("Entries", audit.entryCount),
+      stat("In-text citations", audit.citationCount),
+      stat("Unverified", audit.unverified.length),
+      stat("Uncited entries", audit.uncited.length),
+      stat("Crossref-verified", audit.verifiedCount || 0),
+      stat("Last checked", paperussCitationLastCheckedLabel(note))
+    ].join("");
+  }
   function paperussOpenCitationPicker() {
     const note = (typeof notes2 !== "undefined" && Array.isArray(notes2))
       ? notes2.find((x) => x.id === state2.currentId)
@@ -15244,6 +15267,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         { id: "mode_zen", title: "Toggle Zen Sanctuary", badge: "Mode (Alt+4)", icon: "flower-2", action: () => openPaperussRepresentation("zen") },
         // Research
         { id: "cite_insert", title: "Insert Citation at Caret", badge: "Research", icon: "quote", action: () => window._paperussCitationChips?.open() },
+        { id: "word_roundtrip_demo", title: "Word Round-Trip Demo", badge: "Research", icon: "message-square-text", action: () => paperussOpenWordRoundTripDemo() },
 
         // Tablet Controls
         { id: "tab_drawer", title: "Open Notes Navigation Drawer", badge: "Tablet", icon: "folder-tree", action: () => window._paperussTabletEngine?.openDrawer() },
@@ -22234,10 +22258,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       force: true,
       title: "What's new in " + entry.version,
       text: entry.headline + " - " + entry.items.join(" "),
-      groupKey: "whats-new-" + entry.version
+      groupKey: "whats-new-" + entry.version,
+      action: () => paperussShowWhatsNewDialog(),
+      actionLabel: "See what's new"
     });
     toast("What's new in " + entry.version + ": " + entry.headline + ".",
-      () => setNotifPanelOpen(true),
+      () => paperussShowWhatsNewDialog(),
       { force: true, duration: 12000, actionLabel: "See what's new" });
     return entry;
   }
@@ -22246,6 +22272,58 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     // it points at - a dismissed toast is not a read, and the notice keeps
     // re-asking until the panel has been opened.
     try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
+  }
+  function paperussShowWhatsNewDialog() {
+    // The center routes, it does not read: a clamped list row cannot hold a
+    // changelog. This dialog is where "what's new" actually gets seen - and
+    // seeing it is what marks the release read, same as opening the center.
+    const entry = paperussWhatsNewEntry(PAPERUSS_APP_VERSION) ||
+      // an old notification may outlive its version: fall back to the newest
+      // entry so the click never dead-ends.
+      (Array.isArray(PAPERUSS_CHANGELOG) && PAPERUSS_CHANGELOG.length ? PAPERUSS_CHANGELOG[0] : null);
+    if (!entry) return;
+    paperussMarkWhatsNewSeen();
+    let host = document.getElementById("paperussWhatsNewOverlay");
+    if (host) host.remove();
+    host = document.createElement("div");
+    host.id = "paperussWhatsNewOverlay";
+    host.setAttribute("style", "position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.35);display:flex;align-items:flex-start;justify-content:center;padding:11vh 16px 16px;");
+    host.innerHTML =
+      '<div role="dialog" aria-modal="true" aria-label="What is new" style="width:min(560px,100%);background:var(--canvas,#ffffff);color:var(--fg,#1c1c1c);border:1px solid var(--border,#d8d8d2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,0.28);overflow:hidden;">' +
+      '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border,#eceae4);">' +
+      "<strong style=\"font-size:13.5px;\">What\'s new in " + esc(entry.version) + "</strong>" +
+      '<button type="button" id="paperussWhatsNewClose" aria-label="Close release notes" style="margin-left:auto;padding:6px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Esc</button>' +
+      "</div>" +
+      '<div style="padding:12px 14px;font-size:12.5px;line-height:1.55;">' +
+      '<p style="margin:0 0 8px;color:var(--fg-muted,#8a8a80);font-size:11.5px;">' + esc(entry.date || "") + "</p>" +
+      "<p style=\"margin:0 0 8px;\">" + esc(entry.headline) + "</p>" +
+      '<ol style="margin:0;padding-left:18px;">' + (entry.items || []).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol>" +
+      "</div>" +
+      '<div style="padding:8px 12px 12px;border-top:1px solid var(--border,#eceae4);text-align:right;">' +
+      '<button type="button" class="btn btn-primary" id="paperussWhatsNewGotIt" style="padding:6px 12px;font-size:12px;">Got it</button>' +
+      "</div></div>";
+    document.body.appendChild(host);
+    const close = () => { host.remove(); document.removeEventListener("keydown", onKey, true); };
+    const onKey = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+    document.addEventListener("keydown", onKey, true);
+    host.addEventListener("click", (ev) => { if (ev.target === host) close(); });
+    host.querySelector("#paperussWhatsNewClose").addEventListener("click", close);
+    host.querySelector("#paperussWhatsNewGotIt").addEventListener("click", close);
+  }
+
+function paperussApplyPwaUpdateNow() {
+    // Opt-in replacement for "close all tabs and reopen": tell the waiting
+    // worker to skipWaiting, then reload onto the new shell. Other open tabs
+    // are never forced - the worker only acts on this message.
+    const reg = pwaState.registration;
+    const waiting = reg && reg.waiting;
+    if (!waiting || typeof waiting.postMessage !== "function") {
+      toast("No downloaded update is waiting in this tab - close all AiPruss tabs and reopen instead.", null, { force: true, tone: "info", duration: 9000 });
+      return;
+    }
+    toast("Applying the downloaded update - the app will reload in a moment.", null, { force: true, tone: "info", duration: 4000 });
+    try { waiting.postMessage({ type: "PAPERUSS_APPLY_UPDATE" }); } catch (_) {}
+    setTimeout(() => { try { window.location.reload(); } catch (_) {} }, 700);
   }
 
 function showPwaUpdateReady() {
@@ -22260,12 +22338,12 @@ function showPwaUpdateReady() {
       priority: "critical",
       force: true,
       title: "AiPruss update ready",
-      text: "Save your work, then close all AiPruss tabs and reopen. The new shell is already downloaded.",
+      text: "Save your work, then reload now - or close all AiPruss tabs and reopen. The new shell is already downloaded.",
       groupKey: "pwa-update-ready"
     });
-    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.",
-      () => setNotifPanelOpen(true),
-      { force: true, duration: 15000, actionLabel: "View in center" });
+    toast("An AiPruss update is ready. Save your work, then reload now - or close all AiPruss tabs and reopen.",
+      () => paperussApplyPwaUpdateNow(),
+      { force: true, duration: 15000, actionLabel: "Reload now" });
   }
   function pwaOfflineSetupWarning() {
     if (pwaState.setupWarningShown) return;
@@ -26071,6 +26149,89 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       toast("Exported Word document (.doc)");
     }
   }
+  function paperussOpenWordRoundTripDemo() {
+    // The round-trip is the app's one-of-a-kind demo: advisor comments come
+    // back from Word. This dialog seeds nothing of the user's - the download
+    // builds a sample manuscript carrying three advisor comments through the
+    // real export machinery (htmlDocx + Veins decorate), then cleans up.
+    let host = document.getElementById("paperussWordRoundTripOverlay");
+    if (host) host.remove();
+    host = document.createElement("div");
+    host.id = "paperussWordRoundTripOverlay";
+    host.setAttribute("style", "position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.35);display:flex;align-items:flex-start;justify-content:center;padding:11vh 16px 16px;");
+    host.innerHTML =
+      '<div role="dialog" aria-modal="true" aria-label="Word round-trip demo" style="width:min(560px,100%);background:var(--canvas,#ffffff);color:var(--fg,#1c1c1c);border:1px solid var(--border,#d8d8d2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,0.28);overflow:hidden;">' +
+      '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border,#eceae4);">' +
+      '<strong style="font-size:13.5px;">Word round-trip</strong>' +
+      '<button type="button" id="paperussWordRoundTripClose" aria-label="Close Word round-trip demo" style="margin-left:auto;padding:6px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Esc</button>' +
+      "</div>" +
+      '<div style="padding:12px 14px;font-size:12.5px;line-height:1.55;">' +
+      "<p style=\"margin:0 0 8px;\">Your advisor annotates in Word. The comments come back here - anchored, threaded, readable without Word. The loop:</p>" +
+      '<ol style="margin:0 0 10px;padding-left:18px;">' +
+      "<li>Download the demo manuscript - it already carries three advisor comments.</li>" +
+      "<li>Open it in Word, reply to or resolve the comments, and save.</li>" +
+      "<li>Import it back - the comments return to the Veins thread.</li>" +
+      "</ol>" +
+      '<p style="margin:0;color:var(--fg-muted,#8a8a80);font-size:11.5px;">Imported comments live in the Veins comments panel (Settings, then Experimental, then Veins).</p>' +
+      "</div>" +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 12px;border-top:1px solid var(--border,#eceae4);">' +
+      '<button type="button" class="btn btn-primary" id="paperussWordRoundTripDownload" style="padding:6px 12px;font-size:12px;">Download demo .docx</button>' +
+      '<button type="button" class="btn" id="paperussWordRoundTripImport" style="padding:6px 12px;font-size:12px;">Import an annotated .docx</button>' +
+      '<button type="button" class="btn" id="paperussWordRoundTripVeins" style="padding:6px 12px;font-size:12px;">Open Veins comments</button>' +
+      "</div></div>";
+    document.body.appendChild(host);
+    const close = () => { host.remove(); document.removeEventListener("keydown", onKey, true); };
+    const onKey = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+    document.addEventListener("keydown", onKey, true);
+    host.addEventListener("click", (ev) => { if (ev.target === host) close(); });
+    host.querySelector("#paperussWordRoundTripClose").addEventListener("click", close);
+    host.querySelector("#paperussWordRoundTripDownload").addEventListener("click", () => { paperussDownloadWordRoundTripDemoDocx(); });
+    host.querySelector("#paperussWordRoundTripImport").addEventListener("click", () => {
+      close();
+      const input = document.getElementById("documentImportFile");
+      if (input) input.click();
+      else toast("The document import control is not available on this screen.", null, { tone: "warning" });
+    });
+    host.querySelector("#paperussWordRoundTripVeins").addEventListener("click", () => { openPaperussVeins("comments"); });
+  }
+  async function paperussDownloadWordRoundTripDemoDocx() {
+    if (!window.htmlDocx || typeof window.htmlDocx.asBlob !== "function" || !window.JSZip) {
+      toast("The Word exporter is still loading - try again in a moment.", null, { tone: "warning" });
+      return;
+    }
+    const noteId = "paperuss-demo-wordroundtrip", leafId = "demo-leaf";
+    const demoThreads = [
+      { externalKey: "demo-roundtrip-1", authorName: "Dr. Reyes", body: "Can you name the province? Readers outside the region will need the anchor.", anchor: { kind: "text", quote: "fieldwork in two barangays" } },
+      { externalKey: "demo-roundtrip-2", authorName: "Dr. Reyes", body: "Good hedge - cite the dataset version so the claim stays checkable.", anchor: { kind: "text", quote: "preliminary findings" } },
+      { externalKey: "demo-roundtrip-3", authorName: "Dr. Reyes", body: "Turn this into a concrete next step with a date. Advisors respond to plans, not hopes.", anchor: { kind: "text", quote: "Future work" } }
+    ];
+    const sampleHtml = "<h1>Advisor Round-Trip Demo</h1>" +
+      "<p>A short sample manuscript for the Word round-trip. The fieldwork in two barangays produced preliminary findings on how undergraduate writers check their sources.</p>" +
+      "<p>Future work will test the instrument on a larger cohort and compare advisor responses across disciplines.</p>";
+    try {
+      const interop = window._paperussVeinsInterop || {};
+      if (typeof interop.importThreads === "function") {
+        interop.importThreads(noteId, leafId, demoThreads, { provider: "demo", source: "Word round-trip demo" });
+      }
+      let blob = window.htmlDocx.asBlob(sampleHtml);
+      if (typeof interop.decorateDocxBlob === "function") {
+        blob = await interop.decorateDocxBlob(blob, { noteId: noteId, leafId: leafId, title: "Advisor Round-Trip Demo" }) || blob;
+      }
+      downloadDocumentBlob(blob, "advisor-round-trip-demo.docx");
+      toast("Demo manuscript downloaded - open it in Word, reply to the advisor comments, then import it back.", null, { tone: "info", duration: 9000 });
+    } catch (_) {
+      toast("The demo manuscript could not be built on this device.", null, { tone: "error" });
+    } finally {
+      // The demo threads exist only to decorate this download. Nothing stays
+      // under the synthetic id - the store stays clean for every future run.
+      try {
+        if (typeof paperussVeinsDb !== "undefined" && paperussVeinsDb && paperussVeinsDb.notes) {
+          delete paperussVeinsDb.notes[noteId];
+          if (typeof paperussSaveVeinsDb === "function") paperussSaveVeinsDb();
+        }
+      } catch (_) {}
+    }
+  }
   function exportCurrentNoteHtml() {
     const currentNote = notes2.find((n) => n.id === state2.currentId);
     if (!currentNote) {
@@ -26192,7 +26353,7 @@ ${bodyText}
     if(start===end)return true; return start<end ? cur>=start&&cur<end : cur>=start||cur<end;
   }
   function normalizeNotification(notif={}){
-    return {id:notif.id||uid(),type:notif.type||"system",category:notificationCategory(notif),priority:["high","critical"].includes(notif.priority)?notif.priority:"normal",title:notif.title||"Notification",text:notif.text||"",time:Number(notif.time)||Date.now(),read:!!notif.read,action:notif.action||null,url:notif.url||null,count:Math.max(1,Number(notif.count)||1),groupKey:notif.groupKey||null};
+    return {id:notif.id||uid(),type:notif.type||"system",category:notificationCategory(notif),priority:["high","critical"].includes(notif.priority)?notif.priority:"normal",title:notif.title||"Notification",text:notif.text||"",time:Number(notif.time)||Date.now(),read:!!notif.read,action:notif.action||null,actionLabel:typeof notif.actionLabel==="string"?notif.actionLabel:"",url:notif.url||null,count:Math.max(1,Number(notif.count)||1),groupKey:notif.groupKey||null};
   }
   function addNotification(notif) {
     const item=normalizeNotification(notif); if(!notificationCategoryEnabled(item.category)&&!notif?.force)return null;
@@ -26226,10 +26387,10 @@ ${bodyText}
     panel.innerHTML=`<div class="np-header"><div class="np-header-copy"><h3>Notification Center ${count?`(${count})`:""}</h3><small>${appNotifications.length} saved · ${notificationQuietNow()?"Quiet hours active":"Interruptions active"}</small></div><div class="np-header-actions">${count?`<button class="btn btn-sm" id="notifMarkAllRead" title="Mark all read"><i data-lucide="check-check" class="w-3.5 h-3.5"></i></button>`:""}<button class="btn btn-sm" id="notifSettingsBtn" title="Notification settings"><i data-lucide="settings-2" class="w-3.5 h-3.5"></i></button>${appNotifications.length?`<button class="btn btn-sm" id="notifClearAll" title="Clear history"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`:""}</div></div><div class="np-toolbar"><button class="np-filter ${notifPanelState.filter==="all"?"active":""}" data-notif-filter="all">All</button><button class="np-filter ${notifPanelState.filter==="unread"?"active":""}" data-notif-filter="unread">Unread ${count?`(${count})`:""}</button><select class="np-type-select" id="notifTypeFilter" aria-label="Notification type"><option value="all">All types</option>${Object.entries(NOTIF_CATEGORY_LABELS).map(([v,l])=>`<option value="${v}" ${notifPanelState.type===v?"selected":""}>${l}</option>`).join("")}</select></div><div class="np-body">${bodyHtml}</div><div class="np-footer"><span>${visible.length} shown${appSettings?.notifGroupSimilar!==false?" · grouping on":""}</span><button class="btn btn-sm" id="notifFooterSettings"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Preferences</button></div>`;
     panel.querySelector("#notifMarkAllRead")?.addEventListener("click",e=>{e.stopPropagation();markAllNotifRead()});panel.querySelector("#notifClearAll")?.addEventListener("click",e=>{e.stopPropagation();clearAllNotifs()});panel.querySelector("#notifSettingsBtn")?.addEventListener("click",openNotificationSettings);panel.querySelector("#notifFooterSettings")?.addEventListener("click",openNotificationSettings);
     panel.querySelectorAll("[data-notif-filter]").forEach(b=>b.onclick=e=>{e.stopPropagation();notifPanelState.filter=b.dataset.notifFilter||"all";renderNotifPanel();document.getElementById("notifPanel")?.classList.add("show")});const typeFilter=panel.querySelector("#notifTypeFilter");if(typeFilter)typeFilter.onchange=e=>{notifPanelState.type=e.target.value||"all";renderNotifPanel();document.getElementById("notifPanel")?.classList.add("show")};
-    panel.onclick=e=>{const dismiss=e.target.closest("[data-notif-dismiss]");if(dismiss){e.stopPropagation();dismissNotification(dismiss.dataset.notifDismiss);return}const action=e.target.closest("[data-notif-action]");if(action){e.stopPropagation();const id=action.dataset.notifAction,url=action.dataset.notifUrl;markNotificationRead(id,true);if(url){if(/^https?:/i.test(url))window.open(url,"_blank","noopener");else location.href=url}return}const item=e.target.closest("[data-notif-read]");if(item&&!e.target.closest("button,select")){markNotificationRead(item.dataset.notifRead,true)}};
+    panel.onclick=e=>{const dismiss=e.target.closest("[data-notif-dismiss]");if(dismiss){e.stopPropagation();dismissNotification(dismiss.dataset.notifDismiss);return}const action=e.target.closest("[data-notif-action]");if(action){e.stopPropagation();const id=action.dataset.notifAction,url=action.dataset.notifUrl;markNotificationRead(id,true);if(url){if(/^https?:/i.test(url))window.open(url,"_blank","noopener");else location.href=url}else{const target=appNotifications.find(x=>String(x.id)===String(id));if(target&&typeof target.action==="function"){try{target.action()}catch(_){}}}return}const item=e.target.closest("[data-notif-read]");if(item&&!e.target.closest("button,select")){const rid=item.dataset.notifRead;markNotificationRead(rid,true);const target=appNotifications.find(x=>String(x.id)===String(rid));if(target&&typeof target.action==="function"){try{target.action()}catch(_){}}}};
     refreshIcons();
   }
-  function renderNotifItem(raw){const n=normalizeNotification(raw);const icons={tasks:"check-square",events:"calendar-clock",collab:"messages-square",sync:"refresh-cw",publish:"globe-2",media:"image",activity:"pencil",system:"bell"},iconName=icons[n.category]||"bell";return `<div class="np-item ${!n.read?"unread":""} priority-${n.priority}" data-notif-read="${n.id}"><div class="np-item-icon ${n.category}"><i data-lucide="${iconName}" class="w-4 h-4"></i></div><div class="np-item-body"><div class="np-item-title">${esc(n.title)}${n.count>1?`<span class="np-item-count">${n.count}</span>`:""}</div>${n.text?`<div class="np-item-text">${esc(n.text)}</div>`:""}<div class="np-item-time">${timeAgo(n.time)} · ${esc(NOTIF_CATEGORY_LABELS[n.category]||"System")}</div>${n.action?`<div class="np-item-action" data-notif-action="${n.id}" data-notif-url="${esc(n.url||"")}">${esc(n.action)}</div>`:""}</div><button class="np-item-dismiss" data-notif-dismiss="${n.id}" title="Dismiss">✕</button></div>`;}
+  function renderNotifItem(raw){const n=normalizeNotification(raw);const icons={tasks:"check-square",events:"calendar-clock",collab:"messages-square",sync:"refresh-cw",publish:"globe-2",media:"image",activity:"pencil",system:"bell"},iconName=icons[n.category]||"bell";return `<div class="np-item ${!n.read?"unread":""} priority-${n.priority}" data-notif-read="${n.id}"><div class="np-item-icon ${n.category}"><i data-lucide="${iconName}" class="w-4 h-4"></i></div><div class="np-item-body"><div class="np-item-title">${esc(n.title)}${n.count>1?`<span class="np-item-count">${n.count}</span>`:""}</div>${n.text?`<div class="np-item-text">${esc(n.text)}</div>`:""}<div class="np-item-time">${timeAgo(n.time)} · ${esc(NOTIF_CATEGORY_LABELS[n.category]||"System")}</div>${n.action?`<div class="np-item-action" data-notif-action="${n.id}" data-notif-url="${esc(n.url||"")}">${typeof n.action==="function"?esc(n.actionLabel||"Details"):esc(n.action)}</div>`:""}</div><button class="np-item-dismiss" data-notif-dismiss="${n.id}" title="Dismiss">✕</button></div>`;}
 
   // src/js/controllers/header-controller.js
   function bindHeaderController() {
@@ -28731,14 +28892,7 @@ ${bodyText}
         const citeListEl = root.querySelector("#aiMeterCiteList");
         const audit = window._paperussCitations?.audit?.(note, html);
         if (citeStatsEl && audit) {
-          const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
-          citeStatsEl.innerHTML = [
-            stat("Entries", audit.entryCount),
-            stat("In-text citations", audit.citationCount),
-            stat("Unverified", audit.unverified.length),
-            stat("Uncited entries", audit.uncited.length),
-            stat("Crossref-verified", audit.verifiedCount || 0)
-          ].join("");
+          citeStatsEl.innerHTML = paperussCitationStatsHtml(note, audit);
         }
         if (citeListEl && audit) {
           const rows = [];
@@ -28787,8 +28941,7 @@ ${bodyText}
           const rerun = window._paperussCitations?.audit?.(note, getDocumentBodyHtml(note) || html);
           if (!rerun) return;
           if (citeStatsEl) {
-            const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
-            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length), stat("Crossref-verified", rerun.verifiedCount || 0)].join("");
+            citeStatsEl.innerHTML = paperussCitationStatsHtml(note, rerun);
           }
         };
         // PR C: the Citations pane can run the registry check itself. The
@@ -32845,8 +32998,7 @@ ${bodyText}
     const menuPwaUpdate = panel.querySelector("#menuPwaUpdateBtn");
     if (menuPwaUpdate) menuPwaUpdate.onclick = () => {
       panel.classList.remove("show");
-      toast("Save your work, then close all AiPruss tabs and reopen to use the update.", null,
-        { force: true, duration: 15000 });
+      paperussApplyPwaUpdateNow();
     };
     const menuSync = panel.querySelector("#menuSyncBtn");
     if (menuSync) menuSync.onclick = () => syncNow();

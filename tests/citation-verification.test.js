@@ -301,8 +301,9 @@ test("upsert hands every inserted citation to the background verifier", () => {
 
 test("the audit counts Crossref-verified entries for the pane badge", () => {
   assert.ok(DOI.includes("verifiedCount: entries.filter((e) => e.ref && e.ref.verified === true).length,"));
+  // one shared renderer builds the row; rerunAudit feeds it the fresh audit
   assert.ok(EDITOR.includes('stat("Crossref-verified", audit.verifiedCount || 0)'));
-  assert.ok(EDITOR.includes('stat("Crossref-verified", rerun.verifiedCount || 0)'));
+  assert.ok(!EDITOR.includes('stat("Crossref-verified", rerun.verifiedCount || 0)'), "the duplicated row construction is gone");
 });
 
 test("the Citations pane runs verification and no longer claims it cannot check existence", () => {
@@ -328,4 +329,67 @@ test("a verified chip carries a quiet green edge, and print still resets it", ()
     /@media print\s*\{[\s\S]*?\.paperuss-citation-chip\s*\{[^}]*background:\s*transparent\s*!important/,
     "the print reset for chips must survive the new status rule"
   );
+});
+// ------------------------------------------- liveness: the Last-checked stamp ---
+// The Citations pane could verify on demand but never said WHEN it last
+// checked - a verification from a year ago looked identical to one from a
+// minute ago. The stamp makes staleness visible; both render sites share one
+// helper so the label can never drift from the counts.
+
+function lastCheckedSlice() {
+  const start = EDITOR.indexOf("function paperussCitationLastCheckedLabel");
+  assert.ok(start > 0, "the label helper must exist");
+  const end = EDITOR.indexOf("function paperussOpenCitationPicker", start);
+  assert.ok(end > start, "the helpers must precede the picker");
+  return EDITOR.slice(start, end).replace(/[\r]/g, "");
+}
+
+function loadLabel(timeAgoImpl) {
+  const ctx = { timeAgo: timeAgoImpl };
+  if (timeAgoImpl === undefined) delete ctx.timeAgo;
+  vm.createContext(ctx);
+  vm.runInContext(lastCheckedSlice() + "\nthis.LABEL = paperussCitationLastCheckedLabel; this.STATS = paperussCitationStatsHtml;", ctx);
+  return ctx;
+}
+
+test("the Last-checked label reports the newest verification, honestly", () => {
+  const ctx = loadLabel((ts) => "ago:" + ts);
+  assert.equal(ctx.LABEL({ references: [] }), "never", "empty list is never");
+  assert.equal(ctx.LABEL({ references: [{}, { verifiedAt: 0 }] }), "never", "zero timestamps do not count");
+  assert.equal(ctx.LABEL(null), "never");
+  const now = Date.now();
+  const note = { references: [{ verifiedAt: now - 90000 }, { verifiedAt: now - 30000 }, { verifiedAt: now - 600000 }] };
+  assert.equal(ctx.LABEL(note), "ago:" + (now - 30000), "the newest verifiedAt wins");
+  assert.equal(ctx.LABEL({ references: [{ verifiedAt: "not-a-number" }] }), "never");
+});
+
+test("the label falls back to a date when timeAgo is not in scope", () => {
+  const ctx = loadLabel(undefined);
+  const out = ctx.LABEL({ references: [{ verifiedAt: Date.now() }] });
+  assert.ok(out && out !== "never", "a fresh verification must not read as never");
+});
+
+test("the stats renderer carries all six stats including Last checked", () => {
+  const ctx = loadLabel((ts) => "stamp");
+  const audit = { entryCount: 4, citationCount: 9, unverified: [1, 2], uncited: [3], verifiedCount: 2 };
+  const htmlOut = ctx.STATS({ references: [{ verifiedAt: 1 }] }, audit);
+  for (const label of ["Entries", "In-text citations", "Unverified", "Uncited entries", "Crossref-verified", "Last checked"]) {
+    assert.ok(htmlOut.includes(">" + label + "</span>"), "missing stat: " + label);
+  }
+  assert.ok(htmlOut.includes("4</strong>"), "entry count renders");
+  assert.ok(htmlOut.includes("stamp</strong>"), "the label renders through the helper");
+});
+
+test("both Citations-pane render sites go through the shared helper", () => {
+  const initial = EDITOR.indexOf("const citeStatsEl = root.querySelector");
+  assert.ok(initial > 0, "the pane render site must exist");
+  const initialBlock = EDITOR.slice(initial, initial + 700);
+  assert.ok(initialBlock.includes("paperussCitationStatsHtml(note, audit)"), "initial paint uses the helper");
+  const rerunAt = EDITOR.indexOf("const rerunAudit = () => {");
+  assert.ok(rerunAt > 0, "rerunAudit must exist");
+  const rerunBlock = EDITOR.slice(rerunAt, rerunAt + 500);
+  assert.ok(rerunBlock.includes("paperussCitationStatsHtml(note, rerun)"), "rerunAudit uses the helper");
+  // exactly one place may build the stat rows - inside the helper
+  const occurrences = EDITOR.split('stat("Crossref-verified"').length - 1;
+  assert.equal(occurrences, 1, "no duplicated stat-row construction may remain");
 });

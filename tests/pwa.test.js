@@ -68,9 +68,9 @@ function harness({ base = "https://example.test/app/", fail = null } = {}) {
     handlers, stores, network, cacheName, cachePrefix, scope,
     get claimed() { return claimed; },
     get skipped() { return skipWaiting; },
-    async dispatch(name) {
+    async dispatch(name, event = {}) {
       let promise;
-      handlers[name]({ waitUntil(value) { promise = value; } });
+      handlers[name]({ waitUntil(value) { promise = value; }, ...event });
       assert.ok(promise, `${name} must extend its lifetime`);
       return promise;
     },
@@ -199,4 +199,32 @@ test("only exact public GET shell URLs are intercepted; no private or dynamic tr
   h.stores.get(h.cacheName).delete(entry);
   assert.ok(await h.request(new Request(entry)), "an evicted shell entry may fall back to the network");
   assert.equal(h.stores.get(h.cacheName).has(entry), false, "network fallback does not dynamically cache responses");
+});
+
+test("a tab can opt in to applying the downloaded update; nobody else is skipped", async () => {
+  const h = harness();
+  await h.dispatch("install");
+  assert.equal(h.skipped, 0, "install still never skips on its own");
+  // unknown messages legitimately never extend lifetime, so they bypass the
+  // dispatch assertion and call the handler directly
+  let extended = false;
+  h.handlers.message({ data: { type: "paperuss-something-else" }, waitUntil() { extended = true; } });
+  h.handlers.message({ data: {}, waitUntil() { extended = true; } });
+  h.handlers.message({ waitUntil() { extended = true; } });
+  assert.equal(extended, false, "unknown or empty messages do nothing at all");
+  assert.equal(h.skipped, 0);
+  await h.dispatch("message", { data: { type: "PAPERUSS_APPLY_UPDATE" } });
+  assert.equal(h.skipped, 1, "the explicit opt-in skips waiting");
+  await h.dispatch("activate");
+  assert.ok(h.claimed >= 1, "activation still claims clients");
+});
+
+test("the opt-in message contract matches between page and worker", () => {
+  const sw = read("paperuss-sw.js").toString("utf8");
+  const bundle = read("assets/bundle-10.js").toString("utf8");
+  assert.ok(sw.includes('data.type === "PAPERUSS_APPLY_UPDATE"'), "the worker gates on the exact type");
+  assert.ok(sw.includes("self.skipWaiting()"), "the worker skips on that gate only");
+  assert.ok(bundle.includes('postMessage({ type: "PAPERUSS_APPLY_UPDATE" })'), "the page posts the same type");
+  // the default guarantee is still documented where it lives
+  assert.ok(sw.includes("Deliberately do not skipWaiting"), "the install-time comment survives");
 });
