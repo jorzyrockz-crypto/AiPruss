@@ -3948,9 +3948,9 @@
         <!-- Center: Contextual document view control -->
         <div class="footer-center-group">
           <div class="layout-mode-segmented representation-mode-segmented" id="layoutSegmented" aria-label="PapeRuss document form">
-            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas)" aria-label="Canopy · Web Document">
+            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas) · Maintenance mode: being phased out, Leaf is the default" aria-label="Canopy · Web Document (maintenance mode)">
               <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-              <span>🌐 Canopy · Doc</span>
+              <span>🌐 Canopy · sunset</span>
             </button>
             <button class="layout-toggle-btn active" id="layoutPrintBtn" data-layout="print" data-representation="leaf" title="Leaf · Physical Print Sheets (Auto-Paginated Book)" aria-label="Leaf · Print Sheet">
               <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
@@ -10226,6 +10226,238 @@
       window._handleBodyInput();
     }
   }
+  // =========================================================================
+  // PapeRuss v60.1 citation chips - CITATION-CHIP-SPEC.md PR A.
+  // Chip markup + picker + caret insert on top of the existing reference
+  // engine (bundle-13: window._paperussCitations / window._paperussDoi).
+  // Storage contract: a chip is a data-attribute span with NO ephemeral
+  // state, so it survives sanitizeForStorage, print recomposition, and page
+  // refreshes by construction. Per the PR #17 lesson, the caret fix always
+  // re-queries the live node by its unique insert id instead of trusting a
+  // captured reference.
+  // =========================================================================
+  function paperussCitationChipLabel(ref) {
+    const api = window._paperussCitations;
+    if (api && typeof api.formatInText === "function") {
+      try { return String(api.formatInText(ref, "apa", 0) || ""); } catch (_) {}
+    }
+    // Fallback keeps chips usable before bundle-13 has loaded.
+    const authors = String((ref && ref.authors) || "").trim();
+    const firstChunk = authors.split(",")[0].trim() || "Unknown";
+    const words = firstChunk.split(/\s+/).filter(Boolean);
+    const surname = words.length > 1 ? words[words.length - 1] : firstChunk;
+    return "(" + surname + ", " + ((ref && ref.year) || "n.d.") + ")";
+  }
+  function paperussBuildCitationChipHtml(ref) {
+    const api = window._paperussCitations || {};
+    const label = paperussCitationChipLabel(ref);
+    let key = "";
+    if (typeof api.paperKey === "function") {
+      try { key = String(api.paperKey(ref) || ""); } catch (_) {}
+    }
+    if (!key && ref && ref.doi) key = "doi:" + String(ref.doi).toLowerCase();
+    const status = ref && ref.verified ? "verified" : "unverified";
+    const iid = "cci-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    const html =
+      '<span class="paperuss-citation-chip"' +
+      ' data-cite-key="' + esc(key) + '"' +
+      ' data-cite-label="' + esc(label) + '"' +
+      ' data-cite-status="' + status + '"' +
+      ' data-cite-insert-id="' + iid + '"' +
+      ' contenteditable="false"' +
+      ' aria-label="Citation ' + esc(label) + '">' +
+      esc(label) + "</span> ";
+    return { iid: iid, key: key, label: label, html: html };
+  }
+  function paperussInsertCitationChip(ref) {
+    if (!ref) return { ok: false, reason: "No reference given." };
+    const built = paperussBuildCitationChipHtml(ref);
+    // Inline chip: never append the trailing empty paragraph block inserts
+    // use; the caret is placed manually right after the chip and its space.
+    insertHTMLAtCaret(built.html, { ensureTrailingParagraph: false });
+    try {
+      const chip = document.querySelector('[data-cite-insert-id="' + built.iid + '"]');
+      if (chip) {
+        const r = document.createRange();
+        r.setStartAfter(chip.nextSibling || chip);
+        r.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    } catch (_) {}
+    return { ok: true, key: built.key, label: built.label, iid: built.iid };
+  }
+  async function paperussFileReferenceFromHit(note, hit) {
+    if (!note) return { ok: false, reason: "Open a Note first." };
+    if (!hit || !hit.doi) return { ok: false, reason: "No DOI on this result." };
+    const api = window._paperussDoi || {};
+    if (typeof api.file !== "function") {
+      return { ok: false, reason: "The reference engine is still loading - try again in a moment." };
+    }
+    try {
+      const res = await api.file(hit.doi, { note: note });
+      if (res && res.ok) return { ok: true, entry: res.entry || hit, added: res.added !== false };
+      // A duplicate DOI is a success for the picker: reuse the existing entry.
+      if (res && res.duplicate && res.entry) return { ok: true, entry: res.entry, added: false };
+      return { ok: false, reason: (res && res.reason) || "Could not file this reference." };
+    } catch (_) {
+      return { ok: false, reason: "Crossref lookup failed - you appear to be offline." };
+    }
+  }
+  function paperussOpenCitationPicker() {
+    const note = (typeof notes2 !== "undefined" && Array.isArray(notes2))
+      ? notes2.find((x) => x.id === state2.currentId)
+      : null;
+    if (!note) { toast("Open a Note first, then insert a citation.", null, { tone: "warning" }); return; }
+    let host = document.getElementById("paperussCitationPickerOverlay");
+    if (host) host.remove();
+    host = document.createElement("div");
+    host.id = "paperussCitationPickerOverlay";
+    host.setAttribute("style", "position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.35);display:flex;align-items:flex-start;justify-content:center;padding:11vh 16px 16px;");
+    host.innerHTML =
+      '<div role="dialog" aria-modal="true" aria-label="Insert citation" style="width:min(560px,100%);background:var(--canvas,#ffffff);color:var(--fg,#1c1c1c);border:1px solid var(--border,#d8d8d2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,0.28);overflow:hidden;">' +
+        '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border,#eceae4);">' +
+          '<input id="paperussCitationQuery" type="search" autocomplete="off" placeholder="Search references, Crossref, or paste a DOI..." style="flex:1;min-width:0;padding:7px 10px;font-size:13px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:var(--subtle,#f7f6f2);color:inherit;outline:none;">' +
+          '<button type="button" id="paperussCitationClose" aria-label="Close citation picker" style="padding:6px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Esc</button>' +
+        "</div>" +
+        '<div id="paperussCitationResults" style="max-height:46vh;overflow-y:auto;padding:6px 8px;"></div>' +
+        '<div style="padding:7px 12px;font-size:11px;color:var(--fg-muted,#8a8a80);border-top:1px solid var(--border,#eceae4);">Enter inserts the first result. Crossref hits are filed into the References leaf automatically.</div>' +
+      "</div>";
+    document.body.appendChild(host);
+    const input = host.querySelector("#paperussCitationQuery");
+    const resultsEl = host.querySelector("#paperussCitationResults");
+    const closeBtn = host.querySelector("#paperussCitationClose");
+    let searchSeq = 0;
+    let debounceTimer = 0;
+    function close() {
+      clearTimeout(debounceTimer);
+      document.removeEventListener("keydown", onKey, true);
+      host.remove();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
+    }
+    document.addEventListener("keydown", onKey, true);
+    closeBtn.onclick = close;
+    host.addEventListener("mousedown", (e) => { if (e.target === host) close(); });
+    function rowEl(opts) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("style", "display:block;width:100%;text-align:left;padding:8px 10px;margin:2px 0;border:1px solid transparent;border-radius:8px;background:transparent;color:inherit;cursor:pointer;font:inherit;");
+      b.onmouseenter = () => { b.style.background = "var(--hover,#f1efe9)"; };
+      b.onmouseleave = () => { b.style.background = "transparent"; };
+      b.innerHTML = opts.html;
+      if (opts.onclick) b.onclick = opts.onclick;
+      return b;
+    }
+    function refLine(ref) {
+      const title = String(ref.title || "Untitled");
+      const meta = [ref.authors, ref.year, ref.source].filter(Boolean).join(" - ");
+      return "<strong>" + esc(title) + "</strong><br><span style=\"font-size:11px;color:var(--fg-muted,#8a8a80);\">" + esc(meta) + (ref.doi ? " - doi:" + esc(ref.doi) : "") + "</span>";
+    }
+    function insertLocal(ref) {
+      const res = paperussInsertCitationChip(ref);
+      close();
+      toast(res.ok ? "Citation inserted: " + res.label : (res.reason || "Citation not inserted."));
+    }
+    async function insertFromHit(hit) {
+      const filed = await paperussFileReferenceFromHit(note, hit);
+      if (!filed.ok) { toast(filed.reason || "Could not file this reference.", null, { tone: "warning" }); return; }
+      const res = paperussInsertCitationChip(filed.entry || hit);
+      close();
+      toast(res.ok ? (filed.added ? "Citation inserted and added to References." : "Citation inserted.") : "Citation not inserted.");
+    }
+    function renderLocalRows(q) {
+      resultsEl.innerHTML = "";
+      const refs = Array.isArray(note.references) ? note.references : [];
+      const ql = String(q || "").trim().toLowerCase();
+      let shown = 0;
+      refs.forEach((ref) => {
+        if (ql) {
+          const hay = [ref.title, ref.authors, ref.doi, ref.source, ref.year].map((v) => String(v || "")).join(" ").toLowerCase();
+          if (!hay.includes(ql)) return;
+        }
+        shown++;
+        resultsEl.appendChild(rowEl({ html: refLine(ref), onclick: () => insertLocal(ref) }));
+      });
+      if (!refs.length) {
+        resultsEl.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--fg-muted,#8a8a80);">This Note has no references yet - search Crossref below, or paste a DOI.</div>';
+      }
+      return shown;
+    }
+    function renderDoiRow(doi) {
+      resultsEl.appendChild(rowEl({
+        html: "<strong>Resolve " + esc(doi) + "</strong><br><span style=\"font-size:11px;color:var(--fg-muted,#8a8a80);\">Look up via Crossref, file into References, and insert</span>",
+        onclick: () => insertFromHit({ doi: doi })
+      }));
+    }
+    function renderHits(hits) {
+      const refs = Array.isArray(note.references) ? note.references : [];
+      const have = new Set(refs.map((r) => String(r.doi || "").toLowerCase()));
+      let headerAdded = false;
+      (hits || []).forEach((hit) => {
+        if (!hit || !hit.doi) return;
+        if (have.has(String(hit.doi).toLowerCase())) return;
+        if (!headerAdded) {
+          headerAdded = true;
+          const h = document.createElement("div");
+          h.style.cssText = "padding:8px 10px 2px;font-size:10.5px;letter-spacing:.6px;color:var(--fg-muted,#8a8a80);text-transform:uppercase;";
+          h.textContent = "Crossref results";
+          resultsEl.appendChild(h);
+        }
+        resultsEl.appendChild(rowEl({ html: refLine(hit), onclick: () => insertFromHit(hit) }));
+      });
+      if (!headerAdded) {
+        const d = document.createElement("div");
+        d.style.cssText = "padding:8px 10px;font-size:12px;color:var(--fg-muted,#8a8a80);";
+        d.textContent = "No new Crossref results.";
+        resultsEl.appendChild(d);
+      }
+    }
+    async function runRemoteSearch(q) {
+      const seq = ++searchSeq;
+      const busy = document.createElement("div");
+      busy.style.cssText = "padding:8px 10px;font-size:12px;color:var(--fg-muted,#8a8a80);";
+      busy.textContent = "Searching Crossref...";
+      resultsEl.appendChild(busy);
+      const api = window._paperussDoi || {};
+      let hits = [];
+      if (typeof api.search === "function") {
+        try { hits = (await api.search(q, 6)) || []; } catch (_) { hits = []; }
+      }
+      if (seq !== searchSeq) return;
+      busy.remove();
+      renderHits(hits);
+    }
+    function refresh() {
+      const q = input.value;
+      const ql = q.trim().toLowerCase();
+      const doiMatch = ql.match(/10\.\d{4,9}\/\S+/);
+      renderLocalRows(q);
+      if (doiMatch) { renderDoiRow(doiMatch[0]); return; }
+      clearTimeout(debounceTimer);
+      if (ql.length >= 3) {
+        debounceTimer = setTimeout(() => { runRemoteSearch(ql); }, 350);
+      }
+    }
+    input.addEventListener("input", refresh);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const first = resultsEl.querySelector("button");
+        if (first) first.click();
+      }
+    });
+    refresh();
+    input.focus();
+  }
+  window._paperussCitationChips = {
+    open: paperussOpenCitationPicker,
+    insert: paperussInsertCitationChip,
+    buildHtml: paperussBuildCitationChipHtml,
+    fileFromHit: paperussFileReferenceFromHit
+  };
   async function imageIntrinsicDimensions(file){
     if(!file)return null;try{if(typeof createImageBitmap==="function"){const bm=await createImageBitmap(file);const out={width:bm.width,height:bm.height};bm.close?.();if(out.width>0&&out.height>0)return out}}catch(_){}
     return await new Promise(resolve=>{try{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{const out={width:img.naturalWidth,height:img.naturalHeight};URL.revokeObjectURL(u);resolve(out.width&&out.height?out:null)};img.onerror=()=>{URL.revokeObjectURL(u);resolve(null)};img.src=u}catch(_){resolve(null)}});
@@ -14771,6 +15003,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         { id: "mode_leaf", title: "Switch to Leaf Print Mode", badge: "Mode (Alt+2)", icon: "file-text", action: () => openPaperussRepresentation("leaf") },
         { id: "mode_foliage", title: "Switch to Foliage Presentation Slides", badge: "Mode (Alt+3)", icon: "presentation", action: () => openPaperussRepresentation("foliage") },
         { id: "mode_zen", title: "Toggle Zen Sanctuary", badge: "Mode (Alt+4)", icon: "flower-2", action: () => openPaperussRepresentation("zen") },
+        // Research
+        { id: "cite_insert", title: "Insert Citation at Caret", badge: "Research", icon: "quote", action: () => window._paperussCitationChips?.open() },
 
         // Tablet Controls
         { id: "tab_drawer", title: "Open Notes Navigation Drawer", badge: "Tablet", icon: "folder-tree", action: () => window._paperussTabletEngine?.openDrawer() },
@@ -16546,9 +16780,33 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspCreated", fullDate(n.createdAt));
     setVal("inspUpdated", `${timeAgo(n.updatedAt)} (${fullDate(n.updatedAt)})`);
   }
+  // PapeRuss v60.1 Canopy sunset - Phase 1 (soft freeze). Canopy keeps working
+  // exactly as before: setEditorLayout still accepts "web", saved layouts are
+  // untouched, and the footer toggle still switches representations. This only
+  // (a) records once, per profile, users who still boot into the web layout and
+  // (b) shows a one-time notice that Canopy is being phased out in favor of Leaf.
+  const CANOPY_DEPRECATION_NOTICE_KEY = "paperuss_canopy_deprecation_notice_v1";
+  const CANOPY_WEB_LEGACY_KEY = "paperuss_canopy_web_legacy_v1";
+  function paperussCanopyDeprecationNotice() {
+    try {
+      if (localStorage.getItem(CANOPY_DEPRECATION_NOTICE_KEY)) return;
+      if (appSettings && appSettings.editorLayout === "web") {
+        try { localStorage.setItem(CANOPY_WEB_LEGACY_KEY, JSON.stringify({ at: Date.now() })); } catch (_) {}
+      }
+      const show = () => {
+        try {
+          const t = toast("Canopy is in maintenance mode and being phased out - Leaf is now the default writing surface. Your Canopy documents stay safe and readable.", null, { force: true, duration: 9000 });
+          if (t) { try { localStorage.setItem(CANOPY_DEPRECATION_NOTICE_KEY, String(Date.now())); } catch (_) {} }
+        } catch (_) {}
+      };
+      if (document.getElementById("toast-container")) show();
+      else setTimeout(show, 1500);
+    } catch (_) {}
+  }
   function initEditorLayout() {
     const initialLayout = appSettings.editorLayout || "print";
     setEditorLayout(initialLayout, false);
+    paperussCanopyDeprecationNotice();
   }
 
   // src/js/modules/editor/editor-views.js

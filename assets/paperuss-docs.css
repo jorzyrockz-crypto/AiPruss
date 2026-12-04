@@ -42721,3 +42721,27 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
 #zenPlaylistScroll .zen-playlist-section {
   flex-shrink: 0;
 }
+
+/* ============================================================
+   Citation chips - CITATION-CHIP-SPEC.md PR A.
+   Screen: subtle paper-margin pill. Print: invisible, text-only.
+   ============================================================ */
+.paperuss-citation-chip {
+  background: rgba(49, 90, 69, 0.08);
+  border: 1px solid rgba(49, 90, 69, 0.2);
+  border-radius: 5px;
+  padding: 0 4px;
+  font-size: 0.94em;
+  white-space: nowrap;
+  cursor: default;
+}
+@media print {
+  .paperuss-citation-chip {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0;
+    padding: 0;
+    font-size: inherit;
+    white-space: normal;
+  }
+}
