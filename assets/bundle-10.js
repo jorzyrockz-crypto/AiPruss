@@ -5415,6 +5415,17 @@
     if (typeof options === "string") options = { tone: options };
     const tone = options.tone || inferToastTone(msg);
     if (typeof appSettings !== "undefined" && appSettings?.notifToasts === false && !options.force && tone !== "error" && tone !== "warning") return null;
+    // Refinement: the same message twice in a row refreshes the visible toast
+    // instead of stacking a duplicate - fast edits used to pile up identical
+    // toasts. The refresh re-arms the existing toast's timer.
+    const dupToast = Array.prototype.find.call(c.querySelectorAll(".toast"), (el) => {
+      const m = el.querySelector && el.querySelector(".toast-message");
+      return !!(m && m.textContent === String(msg ?? "") && el.classList && el.classList.contains("toast-" + tone));
+    });
+    if (dupToast && dupToast.__paperussToast && typeof dupToast.__paperussToast.rearm === "function") {
+      dupToast.__paperussToast.rearm();
+      return dupToast;
+    }
     const actionLabel = options.actionLabel || "Undo";
     const t = document.createElement("div");
     t.className = `toast toast-${tone}`;
@@ -5455,6 +5466,9 @@
     t.addEventListener("mouseleave", armTimer);
     t.addEventListener("focusin", () => clearTimeout(timer));
     t.addEventListener("focusout", armTimer);
+    // The dedup pass refreshes an already-visible identical toast through this
+    // handle; it is internal and never read outside the toast system.
+    t.__paperussToast = { rearm: armTimer, remove: remove };
     armTimer();
     return t;
   }
@@ -22080,16 +22094,82 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       showPwaInstallHelp();
     }
   }
-  function showPwaUpdateReady() {
+    // ------------------------------------------------------------ What's new ---
+  // One honest changelog for the whole app, shown once per release through the
+  // same notification center the update notices use. No second UI surface: the
+  // bell badge, the panel, and the toast all speak for it.
+  const PAPERUSS_APP_VERSION = "60.2.0";
+  const PAPERUSS_SEEN_VERSION_KEY = "paperuss:whatsnew-seen-version";
+  const PAPERUSS_CHANGELOG = [
+    {
+      version: "60.2.0",
+      date: "2026-12-03",
+      headline: "Citations that verify, an assistant that knows the house player, and one notification system",
+      items: [
+        "References compose into Print View, PDF, and Word (.docx) exports, cited sources first.",
+        "Citations verify live against Crossref at insert; chips and the Citations pane show what is confirmed.",
+        "Reference lists export and import as BibTeX or CSL-JSON from the citation picker.",
+        "Ask ButterflAI to play music and the Zen Sanctuary player starts.",
+        "Updates and what's new now land in the notification center under the bell."
+      ]
+    }
+  ];
+  function paperussWhatsNewEntry(version) {
+    return PAPERUSS_CHANGELOG.find((c) => c.version === version) || null;
+  }
+  function paperussMaybeShowWhatsNew() {
+    let seen = "";
+    try { seen = localStorage.getItem(PAPERUSS_SEEN_VERSION_KEY) || ""; } catch (_) { seen = ""; }
+    if (seen === PAPERUSS_APP_VERSION) return null;
+    const entry = paperussWhatsNewEntry(PAPERUSS_APP_VERSION);
+    if (!entry) return null;
+    try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
+    addNotification({
+      type: "update",
+      category: "system",
+      priority: "high",
+      force: true,
+      title: "What's new in " + entry.version,
+      text: entry.headline + " - " + entry.items.join(" "),
+      groupKey: "whats-new-" + entry.version
+    });
+    toast("What's new in " + entry.version + ": " + entry.headline + ".",
+      () => setNotifPanelOpen(true),
+      { force: true, duration: 12000, actionLabel: "See what's new" });
+    return entry;
+  }
+
+function showPwaUpdateReady() {
     if (pwaState.updateReady) return;
     pwaState.updateReady = true;
     updatePwaControls();
-    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.", null,
-      { force: true, duration: 15000 });
+    // Unified: an update lands in the notification center as well, so it
+    // survives a dismissed toast and waits under the bell badge until read.
+    addNotification({
+      type: "update",
+      category: "system",
+      priority: "critical",
+      force: true,
+      title: "AiPruss update ready",
+      text: "Save your work, then close all AiPruss tabs and reopen. The new shell is already downloaded.",
+      groupKey: "pwa-update-ready"
+    });
+    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.",
+      () => setNotifPanelOpen(true),
+      { force: true, duration: 15000, actionLabel: "View in center" });
   }
   function pwaOfflineSetupWarning() {
     if (pwaState.setupWarningShown) return;
     pwaState.setupWarningShown = true;
+    addNotification({
+      type: "system",
+      category: "system",
+      priority: "high",
+      force: true,
+      title: "Offline setup incomplete",
+      text: "The offline service worker could not finish installing. Reconnect and reopen AiPruss to try again.",
+      groupKey: "pwa-offline-warning"
+    });
     toast("Offline setup could not finish. Reconnect and reopen AiPruss to try again.", null,
       { tone: "warning", force: true, duration: 12000 });
   }
@@ -34991,7 +35071,10 @@ window._paperussChecklistUI = function () { return checklistUI; };
   function jsTry(fn, fb) { try { return fn(); } catch (e) { return fb; } }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function toast(m) { try { if (typeof toast === "function") toast(m); } catch (e) { if (typeof window !== "undefined" && window.toast) window.toast(m); } }
+  // The old self-recursive toast wrapper used to shadow the real toast across
+  // the whole closure: every call recursed to a stack overflow, was caught, and
+  // re-threw through window.toast. The implementation further down is the only
+  // toast now; window.toast still exposes it at boot.
 
   /* -------------------------------------------------------------------------
    * projects.core — the Project entity + storage
@@ -76938,6 +77021,7 @@ function bootstrap(){installLazyGate()}
     await v4563BootStep('loadCalendarEvents',()=>loadCalendarEvents(),{optional:true});
     await v4563BootStep('loadNotifications',()=>loadNotifications(),{optional:true});
     await v4563BootStep('loadSettings',()=>loadSettings(),{optional:true});
+    await v4563BootStep('showWhatsNew',()=>paperussMaybeShowWhatsNew(),{optional:true});
     // Leaf is the app-wide default entry for text: flip persisted Canopy
     // defaults exactly once, before the first Note is opened.
     await v4563BootStep('migrateLeafDefaultViews',()=>migrateLeafDefaultViewsOnce(),{optional:true});
