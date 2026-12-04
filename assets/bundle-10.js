@@ -17719,10 +17719,10 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     presets: [
       { id: "lofi-stream", title: "Lofi Study Beats 24/7", source: "Lofi Radio", type: "stream", url: "https://play.streamafrica.net/lofiradio", thumbIcon: "radio", accent: "#6366f1" },
       { id: "classical-kusc", title: "Classical Sanctuary", source: "KUSC Classical", type: "stream", url: "https://playerservices.streamtheworld.com/api/livestream-redirect/KUSCMP128.mp3", thumbIcon: "music", accent: "#a16207" },
-      { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice5.somafm.com/dronezone-128-mp3", altUrl: "https://ice2.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles", accent: "#8b5cf6" },
+      { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice5.somafm.com/dronezone-128-mp3", altUrl: "https://ice6.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles", accent: "#8b5cf6" },
       { id: "cozy-jazz", title: "Cozy Coffeehouse Jazz", source: "Radio Swiss Jazz", type: "stream", url: "https://stream.srg-ssr.ch/m/rsj/mp3_128", thumbIcon: "coffee", accent: "#b45309" },
-      { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice5.somafm.com/groovesalad-128-mp3", altUrl: "https://ice2.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain", accent: "#059669" },
-      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice5.somafm.com/n5md-128-mp3", altUrl: "https://ice2.somafm.com/n5md-128-mp3", thumbIcon: "headphones", accent: "#3b82f6" },
+      { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice5.somafm.com/groovesalad-128-mp3", altUrl: "https://ice6.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain", accent: "#059669" },
+      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice5.somafm.com/n5md-128-mp3", altUrl: "https://ice6.somafm.com/n5md-128-mp3", thumbIcon: "headphones", accent: "#3b82f6" },
       // Christmas Lounge: SomaFM's official holiday stream (commercial-free,
       // listener-supported). Seasonal - if the station signs off for the year,
       // the playlist's error handling skips it gracefully. Direct MP3 link from
