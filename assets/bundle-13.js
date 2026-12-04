@@ -2863,8 +2863,110 @@
     });
     return { ok: true, format, total: added + updated, added, updated };
   }
+  // ---------------------------------------------------- PR E: Zotero interop ---
+  // The scan rule for the reference layer: interoperate, do not compete. The
+  // list already travels both ways as BibTeX or CSL-JSON; what was missing is
+  // the item-level link back to the library. A pasted Zotero item link or key
+  // becomes a normal reference entry carrying its Zotero key, so re-cites and
+  // re-imports never drop it, and the picker can open the item where it lives.
+  // The lookup follows the Crossref engine pattern: an injectable fetch (tests
+  // never touch the network) and honest failure - an unreachable or private
+  // library returns a reason, never a stub entry.
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined, bibtex: typeof exportBibTeX === "function" ? exportBibTeX : undefined, csljson: typeof exportCSLJSON === "function" ? exportCSLJSON : undefined, importReferences: typeof importReferences === "function" ? importReferences : undefined };
+  function parseZoteroUri(input) {
+    const raw = String(input == null ? "" : input).trim();
+    if (!raw) return null;
+    // zotero://select/items/<KEY> - the desktop protocol; carries no library.
+    let m = /^zotero:\/\/select\/(?:library\/)?items\/([A-Za-z0-9]{4,12})\/?$/i.exec(raw);
+    if (m) return { key: m[1].toUpperCase(), owner: "", ownerType: "" };
+    // zotero.org/{users/<id>|groups/<id>}/items/<KEY> - the public web link;
+    // carries the owner, so the data API can resolve the item.
+    m = /^https?:\/\/(?:www\.)?zotero\.org\/(users|groups)\/(\d+)\/items\/([A-Za-z0-9]{4,12})\/?(?:\?[^\s]*)?$/i.exec(raw);
+    if (m) return { key: m[3].toUpperCase(), owner: m[2], ownerType: m[1] === "groups" ? "group" : "user" };
+    // A bare item key pasted into the picker.
+    if (/^[A-Za-z0-9]{6,12}$/.test(raw)) return { key: raw.toUpperCase(), owner: "", ownerType: "" };
+    return null;
+  }
+
+  function zoteroApiUrl(parsed) {
+    const lib = parsed && parsed.ownerType === "group" ? "groups" : "users";
+    return "https://api.zotero.org/" + lib + "/" + encodeURIComponent(String((parsed && parsed.owner) || "")) + "/items/" + encodeURIComponent(String((parsed && parsed.key) || ""));
+  }
+
+  async function fetchZoteroItem(parsed, opts = {}) {
+    if (!parsed || !parsed.key) return { ok: false, reason: "No Zotero item key to look up." };
+    if (!parsed.owner) return { ok: false, reason: "That Zotero link carries no library - paste the full zotero.org link (zotero.org/users/.../items/...) so the item can be fetched." };
+    const doFetch = (opts && opts.fetchImpl) || (typeof fetch === "function" ? fetch : null);
+    if (!doFetch) return { ok: false, reason: "Zotero lookup is unavailable in this build." };
+    let res;
+    try {
+      res = await doFetch(zoteroApiUrl(parsed));
+    } catch (_) {
+      return { ok: false, reason: "Zotero lookup failed - you appear to be offline." };
+    }
+    if (!res || res.ok !== true) {
+      const status = res ? Number(res.status) : 0;
+      if (status === 404) return { ok: false, reason: "Zotero could not find that item - it may be private, deleted, or the key is wrong." };
+      if (status === 401 || status === 403) return { ok: false, reason: "That Zotero library does not allow public reads." };
+      return { ok: false, reason: "Zotero responded with HTTP " + (status || "?") + "." };
+    }
+    let item = null;
+    try { item = await res.json(); } catch (_) { return { ok: false, reason: "Zotero sent a response this build cannot read." }; }
+    return { ok: true, item: item || {} };
+  }
+
+  function zoteroItemToEntry(item, parsed) {
+    const data = item && item.data && typeof item.data === "object" ? item.data : (item || {});
+    const title = String(data.title || "").trim();
+    // Attachments, notes, and other non-reference items carry no title.
+    if (!title) return null;
+    let authors = "";
+    if (Array.isArray(data.creator) && data.creator.length) {
+      authors = data.creator
+        .filter((c) => !c || !c.creatorType || c.creatorType === "author")
+        .map((c) => [String((c && c.lastName) || "").trim(), String((c && c.firstName) || "").trim()].filter(Boolean).join(", "))
+        .filter(Boolean)
+        .join("; ");
+    } else if (Array.isArray(data.author)) {
+      authors = data.author
+        .map((a) => (a && typeof a === "object" ? [a.family, a.given].filter(Boolean).join(", ") : String(a || "")))
+        .filter(Boolean)
+        .join("; ");
+    }
+    let year = "";
+    const parts = data.issued && data.issued["date-parts"] && data.issued["date-parts"][0];
+    if (Array.isArray(parts) && parts[0]) year = String(parts[0]);
+    if (!year) {
+      const m = String(data.date || "").match(/(19|20)\d{2}/);
+      if (m) year = m[0];
+    }
+    return {
+      title,
+      authors: authors || "Unknown Authors",
+      year: year || "n.d.",
+      source: String(data.containerTitle || data["container-title"] || data.publisher || "").trim(),
+      doi: String(data.DOI || data.doi || "").trim(),
+      url: String(data.URL || data.url || "").trim(),
+      zoteroKey: String((parsed && parsed.key) || data.key || "").toUpperCase(),
+      zoteroOwner: String((parsed && parsed.owner) || ""),
+      zoteroOwnerType: String((parsed && parsed.ownerType) || "")
+    };
+  }
+
+  async function fileZoteroReference(note, input, opts = {}) {
+    if (!note) return { ok: false, reason: "Open or create a Note first." };
+    const parsed = parseZoteroUri(input);
+    if (!parsed) return { ok: false, reason: "That is not a Zotero item link or key." };
+    const fetched = await fetchZoteroItem(parsed, opts);
+    if (!fetched.ok) return { ok: false, reason: fetched.reason };
+    const entry = zoteroItemToEntry(fetched.item, parsed);
+    if (!entry) return { ok: false, reason: "Zotero returned an item without a title - attachments and notes cannot be filed as references." };
+    const res = upsertReferenceAndSyncLeaf(note, entry, note.referenceStyle);
+    return { ok: true, added: !!(res && res.added), entry: (res && res.entry) || entry };
+  }
+
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined, bibtex: typeof exportBibTeX === "function" ? exportBibTeX : undefined, csljson: typeof exportCSLJSON === "function" ? exportCSLJSON : undefined, importReferences: typeof importReferences === "function" ? importReferences : undefined, zoteroUri: typeof parseZoteroUri === "function" ? parseZoteroUri : undefined, fileZotero: typeof fileZoteroReference === "function" ? fileZoteroReference : undefined };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
@@ -2969,6 +3071,14 @@
       chapterTitle: idx >= 0 ? (note.references[idx].chapterTitle || chapterTitle) : chapterTitle,
       addedAt: idx >= 0 ? note.references[idx].addedAt : Date.now()
     };
+    // The Zotero link rides along: a filing that carries a key stores it, and
+    // the update spread below never drops a key an entry already earned.
+    const zoteroKey = String(citation.zoteroKey || "").trim();
+    if (zoteroKey) {
+      cleanEntry.zoteroKey = zoteroKey.toUpperCase();
+      cleanEntry.zoteroOwner = String(citation.zoteroOwner || "").trim();
+      cleanEntry.zoteroOwnerType = citation.zoteroOwnerType === "group" ? "group" : "user";
+    }
     if (idx >= 0) {
       note.references[idx] = { ...note.references[idx], ...cleanEntry };
     } else {

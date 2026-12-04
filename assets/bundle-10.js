@@ -10423,7 +10423,21 @@
       return { ok: false, reason: "Crossref lookup failed - you appear to be offline." };
     }
   }
-  function paperussCitationLastCheckedLabel(note) {
+  function paperussOpenZoteroItem(entry) {
+    // The entry keeps its library, so the open action never guesses: a known
+    // owner opens the public web page (works everywhere), and a key-only entry
+    // falls back to the desktop protocol, which the browser hands to Zotero.
+    const key = String((entry && entry.zoteroKey) || "");
+    if (!key) { toast("That entry has no Zotero key.", null, { tone: "warning" }); return; }
+    const owner = String((entry && entry.zoteroOwner) || "");
+    if (owner) {
+      const lib = (entry && entry.zoteroOwnerType) === "group" ? "groups" : "users";
+      window.open("https://www.zotero.org/" + lib + "/" + encodeURIComponent(owner) + "/items/" + encodeURIComponent(key), "_blank", "noopener");
+      return;
+    }
+    window.location.href = "zotero://select/items/" + encodeURIComponent(key);
+  }
+    function paperussCitationLastCheckedLabel(note) {
     // Liveness, surfaced: the newest verifiedAt across the note's entries.
     // "never" is honest - it means verification has not run on this list yet.
     let latest = 0;
@@ -10468,6 +10482,7 @@
           '<button type="button" id="paperussCiteExportBib" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Download this reference list as BibTeX">Export .bib</button>' +
           '<button type="button" id="paperussCiteExportCsl" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Download this reference list as CSL-JSON">Export .json</button>' +
           '<button type="button" id="paperussCiteImportBtn" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Import references from a .bib or CSL-JSON file">Import\u2026</button>' +
+          '<button type="button" id="paperussCiteZoteroBtn" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="File a reference from a Zotero item link or item key">Zotero\u2026</button>' +
           '<input type="file" id="paperussCiteImportFile" accept=".bib,.csl,.json,text/plain,application/json" style="display:none;">' +
           '<span id="paperussCiteInteropMsg" style="font-size:11px;color:var(--fg-muted,#8a8a80);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
         '</div>' +
@@ -10520,6 +10535,27 @@
       } catch (_) {
         setInteropMsg("That file could not be read.", true);
       }
+    host.querySelector("#paperussCiteZoteroBtn").onclick = async () => {
+      const api = window._paperussCitations || {};
+      if (typeof api.fileZotero !== "function") { setInteropMsg("Zotero interop is unavailable in this build.", true); return; }
+      const raw = prompt("Paste a Zotero item link (zotero.org/users/.../items/...) or an item key:");
+      if (raw === null) return;
+      const text = String(raw || "").trim();
+      if (!text) { setInteropMsg("No Zotero link entered.", true); return; }
+      setInteropMsg("Looking the item up in Zotero\u2026");
+      let res = null;
+      try { res = await api.fileZotero(note, text, {}); } catch (_) { res = null; }
+      if (!res || !res.ok) {
+        const reason = (res && res.reason) || "Could not file this Zotero item.";
+        setInteropMsg(reason, true);
+        toast(reason, null, { tone: "warning" });
+        return;
+      }
+      const label = String((res.entry && res.entry.title) || "the item").slice(0, 60);
+      setInteropMsg((res.added ? "Filed from Zotero: " : "Already in the list - refreshed from Zotero: ") + label);
+      toast(res.added ? "Reference filed from Zotero." : "Reference refreshed from Zotero.", () => paperussOpenZoteroItem(res.entry), { force: true, duration: 15000, actionLabel: "Open in Zotero" });
+      refresh();
+    };
     };
     function close() {
       clearTimeout(debounceTimer);
@@ -10545,7 +10581,7 @@
     function refLine(ref) {
       const title = String(ref.title || "Untitled");
       const meta = [ref.authors, ref.year, ref.source].filter(Boolean).join(" - ");
-      return "<strong>" + esc(title) + "</strong><br><span style=\"font-size:11px;color:var(--fg-muted,#8a8a80);\">" + esc(meta) + (ref.doi ? " - doi:" + esc(ref.doi) : "") + "</span>";
+      return "<strong>" + esc(title) + "</strong><br><span style=\"font-size:11px;color:var(--fg-muted,#8a8a80);\">" + esc(meta) + (ref.doi ? " - doi:" + esc(ref.doi) : "") + (ref.zoteroKey ? " - in Zotero" : "") + "</span>";
     }
     function insertLocal(ref) {
       const res = paperussInsertCitationChip(ref);
@@ -10566,7 +10602,7 @@
       let shown = 0;
       refs.forEach((ref) => {
         if (ql) {
-          const hay = [ref.title, ref.authors, ref.doi, ref.source, ref.year].map((v) => String(v || "")).join(" ").toLowerCase();
+          const hay = [ref.title, ref.authors, ref.doi, ref.source, ref.year, ref.zoteroKey].map((v) => String(v || "")).join(" ").toLowerCase();
           if (!hay.includes(ql)) return;
         }
         shown++;
