@@ -3258,24 +3258,7 @@
     pdf_missing:{label:"Audit Missing Fields",icon:"list-checks",mode:"text",prompt:"Audit all interactive form fields and required fields in this PDF. Identify which fields are currently empty, which are completed, and flag any missing required fields that need immediate attention."},
     pdf_extract:{label:"Extract Key Data",icon:"scan-text",mode:"text",prompt:"Extract and tabulate all structured entities, key data points, table entries, and dates from this PDF into a clean CommonMark markdown table."}
   };
-  const OLD_ACTIONS_DEF={
-    rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
-    shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
-    expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
-    summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
-    bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as concise presentation-ready bullet points. Use one bullet per line, beginning each line with •. Return only the bullets."},
-    foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text for a presentation slide: concise, scannable, strong wording, no filler. Preserve key facts. Return only the slide-ready text."},
-    foliage_title:{label:"Improve title",icon:"type",mode:"text",prompt:"Improve this Foliage slide title. Make it short, specific, memorable, and faithful to the content. Return one title only."},
-    foliage_notes:{label:"Speaker notes",icon:"notebook-pen",mode:"notes",prompt:"Write useful speaker notes for this slide. Expand the visible slide content into a natural speaking guide, add transitions or explanation where supported, and avoid simply reading the slide verbatim. Return only the notes."},
-    foliage_takeaway:{label:"Slide takeaway",icon:"message-square-quote",mode:"text",prompt:"Write one concise takeaway sentence for this slide that captures the most important message. Return only the sentence."},
-    foliage_slide:{label:"Create next slide",icon:"square-plus",mode:"slide_json",prompt:"Create one strong next slide based on the supplied context. Return strict JSON only with this schema: {\"title\":\"...\",\"body\":[\"bullet 1\",\"bullet 2\"],\"notes\":\"...\",\"layout\":\"title-content\"}. Allowed layout values: title, title-content, section, two-column, comparison, image-text, statement, blank."},
-    foliage_deck:{label:"Compose deck",icon:"panels-top-left",mode:"deck_json",prompt:"Turn the supplied Leaf/context into a coherent presentation deck. Return strict JSON only: {\"deckTitle\":\"...\",\"slides\":[{\"title\":\"...\",\"body\":[\"...\"],\"notes\":\"...\",\"layout\":\"title-content\"}]}. Use 5-12 slides unless the source clearly calls for fewer. Allowed layout values: title, title-content, section, two-column, comparison, image-text, statement, blank. Keep slides concise and preserve source facts."},
-    fly_explain:{label:"Explain chart",icon:"chart-column",mode:"text",prompt:"Explain this FlyChart clearly. Describe what it shows, the main pattern, and any important comparison visible in the provided values. Do not invent causes. Return a concise explanation."},
-    fly_insight:{label:"Key insight",icon:"lightbulb",mode:"text",prompt:"Identify the single strongest evidence-based insight from this FlyChart. Mention the relevant categories/series or values when useful. Return one concise insight."},
-    fly_type:{label:"Better chart type",icon:"chart-no-axes-combined",mode:"chart_json",prompt:"Recommend the most appropriate chart type for these data from: column, bar, line, area, pie, donut. Return strict JSON only: {\"kind\":\"column\",\"reason\":\"brief reason\"}. Consider comparison, trend, part-to-whole, number of categories, and readability."},
-    calc_explain:{label:"Explain data",icon:"table-properties",mode:"text",prompt:"Explain the selected CalcuLeaf table/cell in plain language. Describe what the values or formula are doing and any visible pattern. Do not invent missing data."},
-    calc_formula:{label:"Explain formula",icon:"sigma",mode:"text",prompt:"Explain the active CalcuLeaf formula step by step in plain language, including what each referenced cell/range contributes. If no formula is supplied, explain the active cell/table context instead."}
-  };
+  
 
   function loadSessionTokens(){
     try{
@@ -3420,7 +3403,7 @@
   function trimText(s,limit=state.settings.contextLimit){s=redact(String(s||""));return s.length>limit?s.slice(0,limit)+"\n[Context truncated by PapeRuss AI]":s}
   function textFromRange(range){try{return String(range?.toString?.()||"").trim()}catch{return""}}
   function selectionInside(root){const sel=window.getSelection?.();if(!sel?.rangeCount||!root)return null;const r=sel.getRangeAt(0);if(!root.contains(r.commonAncestorContainer))return null;return r.cloneRange()}
-  function closestBlock(node,root){let el=node?.nodeType===1?node:node?.parentElement;while(el&&el!==root){if(/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE|TABLE|FIGURE)$/.test(el.tagName))return el;el=el.parentElement}return null}
+  
   function documentFlyChart(range){let n=range?.commonAncestorContainer;n=n?.nodeType===1?n:n?.parentElement;return n?.closest?.(".paperuss-flychart")||state.lastFlyChart?.isConnected&&state.lastFlyChart||null}
   function decodeFlyChart(fig){try{return fig&&window._paperussFlyCharts?.decode?.(fig.dataset.flychartModel)||null}catch{return null}}
   function appContext(){try{return window._paperussAiApp?.context?.()||null}catch{return null}}
@@ -3835,21 +3818,11 @@
     });
     return{...base,chapters:chapterCtx||undefined,leafText:leafBlock.leafText,contextCoverage:{totalChars:leafBlock.totalChars,includedChars:leafBlock.includedChars,truncated:leafBlock.truncated,omittedChars:leafBlock.omittedChars||0}};
   }
-  function contextSnippet(ctx=state.context){
-    if(!ctx)return"No active context";
-    if(ctx.representation==="Foliage")return ctx.selectedText?ctx.selectedText:ctx.slide?.title||ctx.slide?.body||"Current slide";
-    if(ctx.representation==="Herbarium"||ctx.kind==="herbarium"){
-      const h=ctx.herbarium||{};
-      return `${h.title||ctx.leafTitle||"PDF Form"}: ${h.totalFields||0} fields (${h.emptyFields||0} empty), ${h.pageCount||1} page${(h.pageCount||1)>1?"s":""}`;
-    }
-    if(ctx.kind==="flychart")return ctx.flyChart?.title||"Selected FlyChart";
-    if(ctx.kind==="calculeaf")return ctx.calcuLeaf?.activeCell?.formula||ctx.calcuLeaf?.activeCell?.text||"Active CalcuLeaf table";
-    return ctx.selectedText||ctx.bodyText||ctx.leafTitle||"Current Leaf";
-  }
+  
   function contextLabel(ctx=state.context){
     if(!ctx)return"PapeRuss";if(ctx.kind==="flychart")return"FlyChart";if(ctx.kind==="calculeaf")return"CalcuLeaf";if(ctx.representation==="Herbarium"||ctx.kind==="herbarium")return"Herbarium";return ctx.representation||"PapeRuss";
   }
-  function contextColor(ctx=state.context){const k=contextLabel(ctx);if(k==="Herbarium")return"#059669";if(k==="Foliage")return"#E8792E";if(k==="Leaf")return"#315A45";if(k==="Canopy")return"#0E7C86";if(k==="FlyChart")return"#7C3AED";if(k==="CalcuLeaf")return"#2563EB";return"#64748B"}
+  
 
   function actionList(ctx=state.context){
     if(ctx?.representation==="Herbarium"||ctx?.kind==="herbarium"){
@@ -3872,16 +3845,7 @@
     }
     return["summarize","takeaways","action_items","extract_schedules","schedule_plan","diagram_flow","foliage_deck","critique"];
   }
-  function old_actionList(ctx=state.context){
-    if(ctx?.representation==="Foliage"){
-      if(ctx.primary?.type==="chart")return["fly_explain","fly_insight","fly_type","foliage_notes","foliage_takeaway","foliage_slide"];
-      if(ctx.primary?.type==="text")return[ctx.primary.role==="title"?"foliage_title":"foliage_short","bullets","rewrite","foliage_notes","foliage_takeaway","foliage_slide"];
-      return["foliage_notes","foliage_takeaway","foliage_slide","foliage_deck","summarize","rewrite"];
-    }
-    if(ctx?.kind==="flychart")return["fly_explain","fly_insight","fly_type","summarize"];
-    if(ctx?.kind==="calculeaf")return["calc_formula","calc_explain","summarize","foliage_deck"];
-    return["rewrite","shorten","summarize","bullets","expand","foliage_deck"];
-  }
+  
   function actionSystem(mode, context = {}){
     const now = new Date();
     const todayStr = now.toISOString().slice(0, 10);
@@ -6524,7 +6488,7 @@
     if (window.__paperussButterflAIBypassApplied) return;
     window.__paperussButterflAIBypassApplied = true;
 
-    const _origInsertAI = window.insertAIContentToDocument;
+    
 
     function insertAIContentToDocumentTrusted(htmlContent, targetRange) {
       // ── 1. Run sanitizeLeafHtmlContent (strips preambles/buttons/markdown fence)
@@ -6634,7 +6598,7 @@
         const safeHtml = typeof paperussXssClean === 'function'
           ? paperussXssClean(cleanHtml)
           : cleanHtml;
-      const taggedHtml = '<span data-ai-origin="butterflai">' + safeHtml + '</span>';
+      
         let inserted = false;
 
         if (targetRange && noteBodyEl.contains(targetRange.commonAncestorContainer)) {
@@ -6675,7 +6639,7 @@
 
     // Also patch applyInsert (the direct caller from the click handler)
     if (typeof applyInsert === 'function') {
-      const _origApplyInsert = applyInsert;
+      
       // We shadow it; the button click handler captures it via closure
       // so we also need to patch the module-level reference if exposed
       if (window.applyInsert) window.applyInsert = function(result) {
@@ -7227,11 +7191,7 @@
       catch (_) { return false; }
     }
 
-    function companionParked() {
-      const el = comp();
-      if (!el) return false;
-      return !el.classList.contains("dragging") && !el.classList.contains(FLIGHT_CLASS);
-    }
+    
 
     // Remember the corner without touching inline styles: measure on the way out.
     // Capture where the companion belongs when it is not flying: its rect, plus
@@ -12106,7 +12066,7 @@
     const isSelection = state.scope === "selection" && ctx.selectedText;
     
     // Update Header Context Breadcrumb
-    const headerContextEl = document.getElementById("paperussAiHeaderContext");
+    
     const headerContextName = document.getElementById("paperussAiContextName");
     if (headerContextName) {
       if (isSelection) {
@@ -13864,7 +13824,7 @@
       "in summary", "comprehensive", "leverage", "streamline", "seamless", "foster",
       "notably", "essentially", "landscape", "robust", "elevate", "intricate", "paramount"
     ];
-    const AI_PHRASES = AI_PHRASES_STRONG.concat(AI_PHRASES_WEAK);
+    
     function countWords(str) {
       const m = String(str || "").trim().match(/\S+/g);
       return m ? m.length : 0;
@@ -13883,12 +13843,7 @@
     // extra share gate is needed: one AI sentence inside a human paragraph
     // scores the fraction of words it actually occupies.
 
-    function countOccurrences(haystack, needle) {
-      let n = 0;
-      let i = haystack.indexOf(needle);
-      while (i !== -1) { n++; i = haystack.indexOf(needle, i + needle.length); }
-      return n;
-    }
+    
 
     // Split a block into sentences, keeping each one's word count so coverage can
     // be attributed to the sentences that actually carry evidence rather than to
