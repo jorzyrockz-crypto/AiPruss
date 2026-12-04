@@ -15129,7 +15129,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     function getBuiltinCommands() {
       const cmds = [
         // Modes
-        { id: "mode_canopy", title: "Switch to Canopy Web Mode", badge: "Mode (Alt+1)", icon: "globe", action: () => openPaperussRepresentation("canopy") },
         { id: "mode_leaf", title: "Switch to Leaf Print Mode", badge: "Mode (Alt+2)", icon: "file-text", action: () => openPaperussRepresentation("leaf") },
         { id: "mode_foliage", title: "Switch to Foliage Presentation Slides", badge: "Mode (Alt+3)", icon: "presentation", action: () => openPaperussRepresentation("foliage") },
         { id: "mode_zen", title: "Toggle Zen Sanctuary", badge: "Mode (Alt+4)", icon: "flower-2", action: () => openPaperussRepresentation("zen") },
@@ -29181,7 +29180,6 @@ ${bodyText}
             `<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg-muted);margin:12px 0 4px;">Navigation &amp; Modes</div>` +
             row("Command Palette / Actions", "Alt+K / Ctrl+Shift+P") +
             row("New Note", "Ctrl+N") +
-            row("Canopy Web View", "Alt+1") +
             row("Leaf Print View", "Alt+2") +
             row("Foliage Slides", "Alt+3") +
             row("Zen Sanctuary", "Alt+4") +
@@ -29786,12 +29784,9 @@ ${bodyText}
           openPaperussRepresentation("zen");
           return;
         }
-        // Alt + 1/2/3/4 mode switching
+        // Alt + 2/3/4 mode switching
         if (e.altKey && !e.ctrlKey && !e.metaKey) {
-          if (e.key === "1") {
-            e.preventDefault();
-            openPaperussRepresentation("canopy");
-          } else if (e.key === "2") {
+          if (e.key === "2") {
             e.preventDefault();
             openPaperussRepresentation("leaf");
           } else if (e.key === "3") {

@@ -99,3 +99,26 @@ test("phase 2 leaves the representation routing and the boot notice alone", () =
   assert.match(EDITOR, /const mode = kind === "leaf" \|\| kind === "print" \? "print" : "web";/);
   assert.match(EDITOR, /setEditorLayout\(initialLayout, false\);\s*paperussCanopyDeprecationNotice\(\);/);
 });
+
+// ------------------------------------------------- phase-3 entry-point purge ---
+
+test("phase 3 removes every remaining switch into Canopy", () => {
+  // no palette command, no Alt+1 branch, no help row
+  assert.ok(!EDITOR.includes("mode_canopy"), "the palette command is gone");
+  assert.ok(!EDITOR.includes('openPaperussRepresentation("canopy")'), "no code may still open Canopy");
+  assert.ok(!EDITOR.includes("Alt+1"), "the Alt+1 binding and its help row are gone");
+  assert.ok(!EDITOR.includes("Canopy Web View"), "the shortcuts help no longer lists Canopy");
+  // the mode-switch comment now covers 2/3/4 only
+  assert.match(EDITOR, /\/\/ Alt \+ 2\/3\/4 mode switching/);
+});
+
+test("phase 3 keeps the Canopy engine and content tools intact", () => {
+  // legacy "web" layouts still render: engine functions stay defined and used
+  assert.match(EDITOR, /function renderCanopyWeb\(/);
+  assert.match(EDITOR, /function syncCanopyWorkbench\(/);
+  assert.match(EDITOR, /function paperussPreviewCurrentCanopy\(/);
+  // the engine's internal web-mode routing is untouched
+  assert.match(EDITOR, /const mode = kind === "leaf" \|\| kind === "print" \? "print" : "web";/);
+  // Grove/blog publishing works on existing Canopy content, not a switch
+  assert.match(EDITOR, /function openCanopyBlogPublisherModal\(/);
+});
