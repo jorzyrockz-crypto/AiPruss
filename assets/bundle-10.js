@@ -10298,6 +10298,114 @@
     } catch (_) {}
     return { ok: true, key: built.key, label: built.label, iid: built.iid };
   }
+  function paperussChipCitationMatch(text) {
+    // Paste hygiene: a bare "(García et al., 2024)" parenthetical can become a
+    // chip when this note already holds a matching reference. Anything else -
+    // two citations, a year-less name, an unknown source - stays plain text.
+    const t = String(text || "").trim();
+    const m = t.match(/^\(([^()]{2,140})\)$/);
+    if (!m) return null;
+    const inner = m[1].trim();
+    const parts = inner.split(/\s*,\s*(?=\d{4})/);
+    if (parts.length < 2) return null;
+    const year = parts[parts.length - 1].trim();
+    if (!/^\d{4}[a-z]?$/.test(year)) return null;
+    const names = parts.slice(0, -1).join(", ").replace(/\bet al\.?/gi, "").trim();
+    const tokens = names.split(/,|\s*&\s*|\s+and\s+/i)
+      .map((s) => s.toLowerCase().replace(/[^a-z\u00e0-\u00ff'\- ]/g, "").trim())
+      .filter((s) => s.length > 1);
+    if (!tokens.length) return null;
+    const note = (typeof notes2 !== "undefined" && Array.isArray(notes2))
+      ? notes2.find((x) => x.id === state2.currentId)
+      : null;
+    const refs = note && Array.isArray(note.references) ? note.references.filter(Boolean) : [];
+    if (!refs.length) return null;
+    const api = window._paperussCitations || {};
+    for (const ref of refs) {
+      if (String(ref.year || "").trim() !== year) continue;
+      let surnames = [];
+      if (typeof api.surnames === "function") {
+        try { surnames = (api.surnames(ref.authors || "") || []).map((s) => String(s).toLowerCase()); } catch (_) {}
+      }
+      if (!surnames.length) {
+        surnames = String(ref.authors || "").toLowerCase().split(/;|,|\s+and\s+|\s*&\s*/)
+          .map((s) => s.trim().split(/\s+/).pop()).filter(Boolean);
+      }
+      const hit = tokens.some((tok) => surnames.some((sn) => sn && (sn === tok || sn.includes(tok) || tok.includes(sn))));
+      if (hit) return { ref: ref, text: t, year: year };
+    }
+    return null;
+  }
+  function paperussUnwrapCitationChip(chipEl, text) {
+    // Unlink: the chip becomes its own label as plain text - nothing is lost,
+    // and the reference entry itself is never touched.
+    if (!chipEl || !chipEl.parentNode) return false;
+    const label = text != null ? String(text) : (chipEl.getAttribute("data-cite-label") || chipEl.textContent || "");
+    chipEl.parentNode.replaceChild(document.createTextNode(label + " "), chipEl);
+    try { handleBodyInput(); } catch (_) {}
+    return true;
+  }
+  function paperussOpenChipMenu(chipEl) {
+    // Double-click editing: relabel the display (data-cite-label only - the
+    // key, status and bibliography stay engine-owned) or unlink with a
+    // two-step confirmation. Mirrors the picker's inline-style dialog voice.
+    if (!chipEl || !chipEl.isConnected) return;
+    let host = document.getElementById("paperussChipMenuOverlay");
+    if (host) host.remove();
+    const rect = chipEl.getBoundingClientRect();
+    host = document.createElement("div");
+    host.id = "paperussChipMenuOverlay";
+    host.setAttribute("style", "position:fixed;left:" + Math.max(8, Math.round(rect.left)) + "px;top:" + Math.round(rect.bottom + 6) + "px;z-index:12500;");
+    host.innerHTML =
+      '<div role="dialog" aria-label="Citation chip actions" style="display:flex;gap:6px;background:var(--canvas,#ffffff);border:1px solid var(--border,#d8d8d2);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.22);padding:6px;">' +
+      '<button type="button" data-chip-act="edit" style="padding:5px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Edit label</button>' +
+      '<button type="button" data-chip-act="unlink" style="padding:5px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Unlink</button>' +
+      "</div>";
+    document.body.appendChild(host);
+    const close = () => {
+      host.remove();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("click", away, true);
+    };
+    const onKey = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+    const away = (ev) => { if (!host.contains(ev.target)) close(); };
+    document.addEventListener("keydown", onKey, true);
+    setTimeout(() => document.addEventListener("click", away, true), 0);
+    host.querySelector('[data-chip-act="edit"]').addEventListener("click", () => {
+      const current = chipEl.getAttribute("data-cite-label") || chipEl.textContent || "";
+      const next = prompt("Citation label:", current);
+      close();
+      if (next === null) return;
+      const v = next.trim();
+      if (!v || v === current) return;
+      chipEl.setAttribute("data-cite-label", v);
+      chipEl.textContent = v;
+      chipEl.setAttribute("aria-label", "Citation " + v);
+      try { handleBodyInput(); } catch (_) {}
+    });
+    const unlinkBtn = host.querySelector('[data-chip-act="unlink"]');
+    unlinkBtn.addEventListener("click", () => {
+      if (unlinkBtn.dataset.armed !== "1") {
+        unlinkBtn.dataset.armed = "1";
+        unlinkBtn.textContent = "Confirm unlink";
+        setTimeout(() => { if (unlinkBtn.isConnected) { unlinkBtn.dataset.armed = ""; unlinkBtn.textContent = "Unlink"; } }, 4000);
+        return;
+      }
+      close();
+      paperussUnwrapCitationChip(chipEl, null);
+    });
+  }
+  function paperussInsertPastedCitationChip(match) {
+    // The paste becomes a chip, with an Undo that puts the original text back.
+    if (!match || !match.ref) return false;
+    const res = paperussInsertCitationChip(match.ref);
+    if (!res || !res.ok) return false;
+    toast("Pasted citation became a chip", () => {
+      const chip = document.querySelector('[data-cite-insert-id="' + res.iid + '"]');
+      if (chip) paperussUnwrapCitationChip(chip, match.text);
+    }, { actionLabel: "Undo", tone: "info", duration: 9000 });
+    return true;
+  }
   async function paperussFileReferenceFromHit(note, hit) {
     if (!note) return { ok: false, reason: "Open a Note first." };
     if (!hit || !hit.doi) return { ok: false, reason: "No DOI on this result." };
@@ -10588,7 +10696,9 @@ window._paperussCitationChips = {
     open: paperussOpenCitationPicker,
     insert: paperussInsertCitationChip,
     buildHtml: paperussBuildCitationChipHtml,
-    fileFromHit: paperussFileReferenceFromHit
+    fileFromHit: paperussFileReferenceFromHit,
+    chipMenu: paperussOpenChipMenu,
+    matchPastedCitation: paperussChipCitationMatch
   };
   async function imageIntrinsicDimensions(file){
     if(!file)return null;try{if(typeof createImageBitmap==="function"){const bm=await createImageBitmap(file);const out={width:bm.width,height:bm.height};bm.close?.();if(out.width>0&&out.height>0)return out}}catch(_){}
@@ -28141,6 +28251,13 @@ ${bodyText}
         }
         const rich = e.clipboardData.getData("text/html");
         const plain = e.clipboardData.getData("text/plain");
+        const cited = plain ? paperussChipCitationMatch(plain) : null;
+        if (cited) {
+          e.preventDefault();
+          if (paperussInsertPastedCitationChip(cited)) return;
+          insertNormalizedPaste(normalizePlainPaste(cited.text));
+          return;
+        }
         if (rich) {
           e.preventDefault();
           insertNormalizedPaste(normalizeRichPaste(rich, plain));
@@ -28150,6 +28267,10 @@ ${bodyText}
           e.preventDefault();
           insertNormalizedPaste(normalizePlainPaste(plain));
         }
+      });
+      ed.addEventListener("dblclick", (e) => {
+        const chip = e.target.closest?.(".paperuss-citation-chip");
+        if (chip) { e.preventDefault(); paperussOpenChipMenu(chip); }
       });
       ed.addEventListener("click", (e) => {
         const dl = e.target.closest("[data-mc-download]");
