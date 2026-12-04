@@ -10580,6 +10580,33 @@ function submitCurrentPrompt(){
         return;
       }
 
+      // The :::calculeaf/:::table card's "Insert Table into Note" button carries
+      // the full table HTML in its dataset; route it through the canonical
+      // applyInsert seam the message-level insert button uses, so the table
+      // lands in the open leaf, then re-hydrate so CalcuLeaf makes it live.
+      const insertCalculeafBtn = e.target.closest("[data-insert-calculeaf]");
+      if (insertCalculeafBtn) {
+        e.stopPropagation();
+        const tableHtml = String(insertCalculeafBtn.dataset.insertCalculeaf || "").trim();
+        if (!tableHtml) { notify("No content found to insert", true); return; }
+        try {
+          const res = applyInsert({ html: tableHtml });
+          if (res?.ok) {
+            notify(res.message || "✓ Inserted table into note");
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+            requestAnimationFrame(() => {
+              try { if (typeof window.refreshCalcuLeaf === "function") window.refreshCalcuLeaf(); } catch(_) {}
+            });
+          } else {
+            notify(res?.message || "Could not insert table into note", true);
+          }
+        } catch (err) {
+          notify("Could not insert table into note: " + err.message, true);
+        }
+        return;
+      }
+
+
       const repImgBtn = e.target.closest("[data-replace-image]");
       if (repImgBtn) {
         e.stopPropagation();
