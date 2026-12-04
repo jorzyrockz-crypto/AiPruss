@@ -8379,12 +8379,21 @@
           if(rec&&((el.tagName==="AUDIO"||el.tagName==="VIDEO")||(el.matches?.(".media-card[data-media-kind='file']")&&!el.classList.contains("paperuss-media-card")))){
             const kind=el.tagName==="VIDEO"?"video":el.tagName==="AUDIO"?"audio":"file",isVoice=kind==="audio"&&/^voice[-_]/i.test(rec.name||""),role=isVoice?"voice":kind;
             const card=paperussMediaCardElement({id,kind,name:rec.name||`${kind} file`,type:rec.type||"",size:rec.size||0,role,title:isVoice?"Voice recording":""});
+            if(!el.isConnected)continue;
             el.replaceWith(card);
             continue;
           }
           if(el.tagName==="IMG"||el.tagName==="VIDEO"||el.tagName==="AUDIO"){
             const url=await getMediaURL(id);if(!url)continue;
-            if(url) el.src = url;
+            // The captured node can be replaced while we await: in Print
+            // layout renderDiscretePageContainers() rebuilds #pagesContainer
+            // right after hydration starts, so stale refs would leave the
+            // rebuilt pages showing dead blob: URLs after a refresh. Assign
+            // to every live node carrying this media id instead.
+            const liveSel='[data-media-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]';
+            document.querySelectorAll(liveSel).forEach(node=>{
+              if(node.tagName==="IMG"||node.tagName==="VIDEO"||node.tagName==="AUDIO")node.src=url;
+            });
           }
         }catch(e){console.warn("Hydration error:",e)}
       }
@@ -17101,7 +17110,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     }
     const fontLabel = document.getElementById("fontStyleLabel");
     if (fontLabel) fontLabel.textContent = fontFamilyDisplayName(getLeafDefaultFontFamily(n));
-    if(!isPdfLeaf&&!isFoliageLeafActive){hydrateMediaInEditor();normalizeEditorImages();renderNotebookCover();updatePageFurnitureMenuState();updateToolbarState();if (getEditorLayout() === "print") { applyPrintConfiguration(); renderDiscretePageContainers(); }}else if(isPdfLeaf){const pages=document.getElementById("pagesContainer");if(pages)pages.innerHTML="";void renderPdfSmartFormLeaf(n,activePdfLeaf)}else{const pages=document.getElementById("pagesContainer");if(pages)pages.innerHTML="";renderFoliageLeaf(n,activePdfLeaf)}
+    if(!isPdfLeaf&&!isFoliageLeafActive){hydrateMediaInEditor();normalizeEditorImages();renderNotebookCover();updatePageFurnitureMenuState();updateToolbarState();if (getEditorLayout() === "print") { applyPrintConfiguration(); renderDiscretePageContainers(); hydrateMediaInEditor(); }}else if(isPdfLeaf){const pages=document.getElementById("pagesContainer");if(pages)pages.innerHTML="";void renderPdfSmartFormLeaf(n,activePdfLeaf)}else{const pages=document.getElementById("pagesContainer");if(pages)pages.innerHTML="";renderFoliageLeaf(n,activePdfLeaf)}
     renderStats2();
     paperussModules.require("editor.history").init(n.id);
     try { window._paperussPortraitEnhancements?.injectOutlineElements?.(); } catch (_) {}
