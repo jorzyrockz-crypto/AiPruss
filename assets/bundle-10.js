@@ -17796,6 +17796,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     playbackState: "idle",
     _consecutiveErrors: 0,
     _altRetryUrl: null,
+    _streamWatchdogTimer: null,
+    _streamWatchdogMs: 15000,
 
     init() {
       if (!this.audioEl) {
@@ -17816,6 +17818,13 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           this.isPlaying = true;
           this.updateUI();
         });
+
+        // A stream that never delivers data (dead host, silent TCP drop)
+        // fires no error event at all. These two are the "data is flowing"
+        // signals that disarm the watchdog armed in playTrack and by the
+        // alternate retry.
+        this.audioEl.addEventListener("canplay", () => this._disarmStreamWatchdog());
+        this.audioEl.addEventListener("playing", () => this._disarmStreamWatchdog());
 
         this.audioEl.addEventListener("pause", () => {
           this.isPlaying = false;
@@ -17841,6 +17850,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
                 if (this.currentTrack === track && this.audioEl === el) {
                   el.src = track.altUrl;
                   el.play().catch(() => {});
+                  this._armStreamWatchdog(track, el);
                 }
               }, 350);
               return;
@@ -17864,6 +17874,29 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
 
       this.renderPlaylistDOM();
       this.updateUI();
+    },
+    // The stream watchdog. A dead host can accept the connection and then
+    // send nothing: no error event, no audio - the player would hang at
+    // "loading" forever. If a stream has produced no data this long after
+    // starting, dispatch a synthetic error so the existing handler runs its
+    // exact recovery path (alternate endpoint once, then skip the station).
+    _armStreamWatchdog(track, el) {
+      if (this._streamWatchdogTimer) clearTimeout(this._streamWatchdogTimer);
+      this._streamWatchdogTimer = setTimeout(() => {
+        this._streamWatchdogTimer = null;
+        if (!el || this.currentTrack !== track || this.audioEl !== el) return;
+        if (!this.isPlaying) return;
+        if (el.readyState >= 3) return; // data is flowing; a missed disarm is harmless
+        console.warn("Zen stream watchdog: no data from", track.url || track.title || "stream");
+        el.dispatchEvent(new Event("error"));
+      }, this._streamWatchdogMs || 15000);
+    },
+
+    _disarmStreamWatchdog() {
+      if (this._streamWatchdogTimer) {
+        clearTimeout(this._streamWatchdogTimer);
+        this._streamWatchdogTimer = null;
+      }
     },
 
     getAllTracks() {
@@ -17976,6 +18009,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         this.audioEl.volume = this.volume;
         this.audioEl.play().catch(e => console.warn("Stream play err:", e));
         this.isPlaying = true;
+        this._armStreamWatchdog(track, this.audioEl);
       } else if (track.type === "youtube" || track.type === "youtube_playlist") {
         this.audioEl.pause();
         this.audioEl.src = "";
