@@ -15188,7 +15188,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // a context window. The text goes to the Leaves Architect for review.
   const PDF_TO_LEAVES_MAX_PAGES = 500;
   const PDF_TO_LEAVES_MAX_CHARS = 500000;
-  async function paperussExtractPdfTextForLeaves(file){
+  async function paperussExtractPdfTextForLeaves(file,onProgress){
     const pdfjs=await ensurePdfJsRuntime();
     const bytes=new Uint8Array(await file.arrayBuffer());
     const doc=await pdfjs.getDocument({data:bytes}).promise;
@@ -15210,14 +15210,29 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
         const text=lines.filter(Boolean).join("\n");
         if(text){out.push(`--- Page ${i} ---\n${text}`);chars+=text.length;}
       }catch(_){}
+      if(typeof onProgress==="function")onProgress(i,totalPages);
     }
     try{doc.destroy?.();}catch(_){}
     return{text:out.join("\n\n"),pages:out.length,totalPages};
   }
   async function paperussConvertPdfFileToLeaves(file){
     let res=null;
-    try{res=await paperussExtractPdfTextForLeaves(file);}
-    catch(err){console.error(err);toastError("PDF conversion failed.",err?.message||"The PDF could not be read.");return;}
+    // A big conversion can take a while before the Architect opens. Over ten
+    // pages, show a live progress toast (re-armed per page, removed on every
+    // exit path). It respects the notifToasts setting: a suppressed toast()
+    // just means no feedback, never a crash.
+    let progressToast=null,progressTried=false;
+    const endProgress=()=>{if(progressToast&&progressToast.__paperussToast)progressToast.__paperussToast.remove();progressToast=null;};
+    const markProgress=(page,total)=>{
+      if(total<10)return;
+      if(!progressTried){progressTried=true;progressToast=toast(`Reading "${file.name}" ...`,null,{duration:30000});if(!progressToast)return;}
+      const m=progressToast.querySelector(".toast-message");
+      if(m)m.textContent=`Reading "${file.name}" - page ${page} of ${total}`;
+      if(progressToast.__paperussToast)progressToast.__paperussToast.rearm();
+    };
+    try{res=await paperussExtractPdfTextForLeaves(file,markProgress);}
+    catch(err){endProgress();console.error(err);toastError("PDF conversion failed.",err?.message||"The PDF could not be read.");return;}
+    endProgress();
     if(!res||!res.text.trim()){toastError(`No text layer found in "${file.name}".`,"PapeRuss converts embedded text only; a scanned PDF needs OCR first.");return;}
     openCreateLeavesModal(res.text,null,(msg,isErr)=>{if(isErr)toastError(msg);else toast(msg,null,{tone:"success"});});
   }
@@ -23743,6 +23758,7 @@ ${subLists}`;
   var PDFJS_LOCAL="assets/vendor/pdfjs-5.7.284/pdf.min.js";
   var PDFJS_WORKER_LOCAL="assets/vendor/pdfjs-5.7.284/pdf.worker.js";
   var PDFLIB_CDN="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
+var PDFLIB_LOCAL="assets/vendor/pdflib-1.17.1/pdf-lib.min.js";
   var pdfSmartRuntime={leafId:null,noteId:null,pdfDoc:null,loadToken:0,observer:null,annotations:new Map(),rendered:new Set(),tool:"select",selectedFieldId:null,selectedOverlayId:null,pointer:null,pdfjs:null,pdfjsPromise:null,pdflibPromise:null,detectedFields:new Map(),signatureRects:new Map(),sidebarTimer:null,viewZoom:100,fitMode:true,fitTimer:null,textCache:new Map()};
   async function ensurePdfJsRuntime(){
     if(pdfSmartRuntime.pdfjs)return pdfSmartRuntime.pdfjs;if(pdfSmartRuntime.pdfjsPromise)return pdfSmartRuntime.pdfjsPromise;
@@ -23755,7 +23771,10 @@ ${subLists}`;
   }
   async function ensurePdfLibRuntime(){
     if(window.PDFLib)return window.PDFLib;if(pdfSmartRuntime.pdflibPromise)return pdfSmartRuntime.pdflibPromise;
-    pdfSmartRuntime.pdflibPromise=new Promise((resolve,reject)=>{const prior=document.querySelector('script[data-paperuss-pdf-lib]');if(prior){prior.addEventListener("load",()=>resolve(window.PDFLib),{once:true});prior.addEventListener("error",reject,{once:true});return}const sc=document.createElement("script");sc.src=PDFLIB_CDN;sc.async=true;sc.dataset.paperussPdfLib="1";sc.onload=()=>window.PDFLib?resolve(window.PDFLib):reject(new Error("PDF export library did not initialize"));sc.onerror=()=>reject(new Error("Could not load PDF export library"));document.head.appendChild(sc)}).catch(e=>{pdfSmartRuntime.pdflibPromise=null;throw e});return pdfSmartRuntime.pdflibPromise;
+    // The vendored pdf-lib copy loads first so form write-back works offline;
+    // the pinned jsDelivr build stays as the network fallback. Dead script
+    // elements are removed so a retry starts clean.
+    pdfSmartRuntime.pdflibPromise=new Promise((resolve,reject)=>{const prior=document.querySelector('script[data-paperuss-pdf-lib]');if(prior){prior.addEventListener("load",()=>resolve(window.PDFLib),{once:true});prior.addEventListener("error",reject,{once:true});return}const ok=()=>window.PDFLib?resolve(window.PDFLib):reject(new Error("PDF export library did not initialize"));const sc=document.createElement("script");sc.src=new URL(PDFLIB_LOCAL,document.baseURI).href;sc.async=true;sc.dataset.paperussPdfLib="1";sc.onload=ok;sc.onerror=()=>{sc.remove();const fb=document.createElement("script");fb.src=PDFLIB_CDN;fb.async=true;fb.dataset.paperussPdfLib="1";fb.onload=ok;fb.onerror=()=>{fb.remove();reject(new Error("Could not load PDF export library"))};document.head.appendChild(fb)};document.head.appendChild(sc)}).catch(e=>{pdfSmartRuntime.pdflibPromise=null;throw e});return pdfSmartRuntime.pdflibPromise;
   }
   function pdfSmartCurrent(){const note=getNote(state2.currentId),leaf=getActiveLeaf(note);if(!note||!isPdfSmartLeaf(leaf))return null;if(!leaf.pdfForm||leaf.pdfForm.version!==PDF_SMART_FORM_VERSION||!Array.isArray(leaf.pdfForm.fields))leaf.pdfForm=normalizePdfSmartForm(leaf.pdfForm);return{note,leaf,pdf:leaf.pdfForm}}
   function pdfSmartUpdateStatus(){const cur=pdfSmartCurrent();if(!cur)return;const badge=document.getElementById("pdfSmartBadge");if(badge)badge.textContent=pdfSmartFieldCountLabel(cur.pdf);const zoom=document.getElementById("pdfSmartZoomLabel");if(zoom)zoom.textContent=`${getDocumentZoom()}%`;updateDocumentZoomUi();document.getElementById("pdfFitScaleOpt")?.classList.toggle("active",!!pdfSmartRuntime.fitMode);pdfSmartUpdateFooterPage()}

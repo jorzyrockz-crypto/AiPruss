@@ -90,25 +90,43 @@ test("the converter uses room-sized caps and page markers, not the AI context ca
 });
 
 test("the extractor decodes like the AI decoder: y-grouped lines, destroyed doc", () => {
-  const start = b10.indexOf("async function paperussExtractPdfTextForLeaves(file)");
-  assert.ok(start > 0);
-  const body = b10.slice(start, start + 1800);
+  const start = b10.indexOf("async function paperussExtractPdfTextForLeaves(file,onProgress)");
+  assert.ok(start > 0, "the extractor must accept an onProgress callback");
+  const body = b10.slice(start, start + 2200);
   assert.ok(body.includes("ensurePdfJsRuntime()"), "must reuse the local-first loader");
   assert.ok(body.includes("getTextContent()"));
   assert.ok(body.includes("Math.abs(item.transform[5]-last[5])>2"));
+  assert.ok(body.includes('onProgress(i,totalPages)'), "every page must report progress");
   assert.ok(body.includes("doc.destroy"));
 });
 
 test("the converter hands off to the Leaves Architect and fails loudly on scans", () => {
   const start = b10.indexOf("async function paperussConvertPdfFileToLeaves(file)");
   assert.ok(start > 0);
-  const body = b10.slice(start, start + 1200);
+  const body = b10.slice(start, start + 2600);
   assert.ok(body.includes("openCreateLeavesModal(res.text,null,"),
     "extracted text must go to the Architect with the note self-resolved");
   assert.ok(body.includes("No text layer found"), "a scanned PDF must not convert silently");
   assert.ok(body.includes("needs OCR first"), "the failure must say what PapeRuss cannot do");
   assert.ok(body.includes('if(isErr)toastError(msg);else toast(msg,null,{tone:"success"})'),
     "the notify wrapper must keep error and success tones apart");
+});
+
+test("long conversions show a live progress toast that is always cleaned up", () => {
+  const start = b10.indexOf("async function paperussConvertPdfFileToLeaves(file)");
+  const body = b10.slice(start, start + 2600);
+  assert.ok(body.includes("paperussExtractPdfTextForLeaves(file,markProgress)"),
+    "the converter must wire the extractor's progress callback");
+  assert.ok(body.includes("if(total<10)return;"),
+    "small documents open the Architect immediately - no toast noise");
+  assert.ok(body.includes("progressToast.__paperussToast.rearm()"),
+    "each page must re-arm the toast timer");
+  assert.ok(body.includes("progressToast.__paperussToast.remove()"),
+    "the toast must be removable");
+  assert.ok(body.split("endProgress()").length - 1 >= 2,
+    "every exit path (error and completion) must clear the progress toast");
+  // the toast respects the notifToasts setting: suppressed means silent, never a crash
+  assert.ok(body.includes("if(!progressToast)return;"));
 });
 
 // ------------------------------------------------ the shell precache list ---
