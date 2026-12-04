@@ -3948,9 +3948,9 @@
         <!-- Center: Contextual document view control -->
         <div class="footer-center-group">
           <div class="layout-mode-segmented representation-mode-segmented" id="layoutSegmented" aria-label="PapeRuss document form">
-            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas)" aria-label="Canopy · Web Document">
+            <button class="layout-toggle-btn" id="layoutWebBtn" data-layout="web" data-representation="canopy" title="Canopy · Living Web Document (Continuous Canvas) · Maintenance mode: being phased out, Leaf is the default" aria-label="Canopy · Web Document (maintenance mode)">
               <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-              <span>🌐 Canopy · Doc</span>
+              <span>🌐 Canopy · sunset</span>
             </button>
             <button class="layout-toggle-btn active" id="layoutPrintBtn" data-layout="print" data-representation="leaf" title="Leaf · Physical Print Sheets (Auto-Paginated Book)" aria-label="Leaf · Print Sheet">
               <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
@@ -16546,9 +16546,33 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspCreated", fullDate(n.createdAt));
     setVal("inspUpdated", `${timeAgo(n.updatedAt)} (${fullDate(n.updatedAt)})`);
   }
+  // PapeRuss v60.1 Canopy sunset - Phase 1 (soft freeze). Canopy keeps working
+  // exactly as before: setEditorLayout still accepts "web", saved layouts are
+  // untouched, and the footer toggle still switches representations. This only
+  // (a) records once, per profile, users who still boot into the web layout and
+  // (b) shows a one-time notice that Canopy is being phased out in favor of Leaf.
+  const CANOPY_DEPRECATION_NOTICE_KEY = "paperuss_canopy_deprecation_notice_v1";
+  const CANOPY_WEB_LEGACY_KEY = "paperuss_canopy_web_legacy_v1";
+  function paperussCanopyDeprecationNotice() {
+    try {
+      if (localStorage.getItem(CANOPY_DEPRECATION_NOTICE_KEY)) return;
+      if (appSettings && appSettings.editorLayout === "web") {
+        try { localStorage.setItem(CANOPY_WEB_LEGACY_KEY, JSON.stringify({ at: Date.now() })); } catch (_) {}
+      }
+      const show = () => {
+        try {
+          const t = toast("Canopy is in maintenance mode and being phased out - Leaf is now the default writing surface. Your Canopy documents stay safe and readable.", null, { force: true, duration: 9000 });
+          if (t) { try { localStorage.setItem(CANOPY_DEPRECATION_NOTICE_KEY, String(Date.now())); } catch (_) {} }
+        } catch (_) {}
+      };
+      if (document.getElementById("toast-container")) show();
+      else setTimeout(show, 1500);
+    } catch (_) {}
+  }
   function initEditorLayout() {
     const initialLayout = appSettings.editorLayout || "print";
     setEditorLayout(initialLayout, false);
+    paperussCanopyDeprecationNotice();
   }
 
   // src/js/modules/editor/editor-views.js
