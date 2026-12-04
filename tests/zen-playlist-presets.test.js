@@ -116,3 +116,28 @@ test("the stylesheet paints the station accent on the modal and mini player", ()
   assert.match(DOCS, /\.paperuss-mini-player \.paperuss-mini-btn\[data-mp="play"\]/);
   assert.match(DOCS, /Per-station Zen player accents/);
 });
+
+test("only the playlist area scrolls inside the audio modal", () => {
+  // the two playlist sections sit inside a dedicated scroll wrapper
+  const open = EDITOR.indexOf('class="zen-playlist-scroll" id="zenPlaylistScroll"');
+  assert.ok(open > 0, "the playlist scroll wrapper must exist");
+  const presetAt = EDITOR.indexOf('id="zenPresetList"', open);
+  const customAt = EDITOR.indexOf('id="zenCustomList"', open);
+  const addAt = EDITOR.indexOf("<!-- Add Link or Media Hub -->", open);
+  assert.ok(presetAt > open, "the preset list must be inside the wrapper");
+  assert.ok(customAt > presetAt, "the custom list must be inside the wrapper");
+  assert.ok(addAt > customAt, "the wrapper must close before the add-media row");
+  // renderPlaylistDOM still fills the same two containers
+  assert.match(EDITOR, /renderPlaylistDOM\(\) \{[\s\S]{0,140}getElementById\("zenPresetList"\)/);
+  // the modal itself must not scroll in any displayed state - the .show
+  // (normal workspace) rule re-enables it via higher specificity, so the
+  // stylesheet overrides both the id rule and the id+class rule
+  assert.match(DOCS, /#zenAudioSubMenu,\r?\n#zenAudioSubMenu\.show,\r?\n#zenAudioSubMenu\.open \{\r?\n  overflow: hidden !important;\r?\n  overflow-y: hidden !important;/);
+  // the wrapper is the scroll surface: shrinkable flex child, own scrollbar,
+  // no wheel chaining to the page, sections never squashed
+  assert.match(DOCS, /#zenPlaylistScroll \{[\s\S]{0,320}flex: 1 1 auto;/);
+  assert.match(DOCS, /#zenPlaylistScroll \{[\s\S]{0,320}min-height: 0;/);
+  assert.match(DOCS, /#zenPlaylistScroll \{[\s\S]{0,320}overflow-y: auto;/);
+  assert.match(DOCS, /#zenPlaylistScroll \{[\s\S]{0,320}overscroll-behavior: contain;/);
+  assert.match(DOCS, /#zenPlaylistScroll \.zen-playlist-section \{\r?\n  flex-shrink: 0;/);
+});

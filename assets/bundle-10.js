@@ -5916,6 +5916,9 @@
           <input type="range" min="0" max="1" step="0.01" value="0.55" class="zen-volume-slider" id="zenVolSlider" oninput="paperussZenPlaylist.setVolume(this.value); document.getElementById('zenVolLabel').textContent=Math.round(this.value*100)+'%'">
         </div>
 
+        <!-- Focus Channels + Custom Playlist share one scroll region;
+             the modal itself no longer scrolls (see zenPlaylistScroll CSS) -->
+        <div class="zen-playlist-scroll" id="zenPlaylistScroll">
         <!-- Curated Focus Channels -->
         <div class="zen-playlist-section">
           <div class="zen-playlist-header">
@@ -5931,6 +5934,8 @@
             <button type="button" onclick="paperussZenPlaylist.clearCustom()" style="background:none;border:none;color:var(--fg-muted);font-size:10px;cursor:pointer">Clear</button>
           </div>
           <div id="zenCustomList" style="display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+
         </div>
 
         <!-- Add Link or Media Hub -->
