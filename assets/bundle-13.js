@@ -2484,7 +2484,7 @@
     return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey };
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {

@@ -10452,7 +10452,79 @@
     refresh();
     input.focus();
   }
-  window._paperussCitationChips = {
+    // --- References section for print/PDF composition (CITATION-CHIP-SPEC PR B) ---
+  // Appended to the composed body HTML before pagination, so screen Print
+  // View, the detached print sheet, and every composeDocumentPages consumer
+  // stay in sync through one injection point (the split callback is the only
+  // caller of splitContentIntoPages in the repo). Pure function of
+  // (note, bodyHtml): it never mutates the note and never rewrites chip
+  // labels - stored chips keep their APA-style labels so auditCitations keeps
+  // matching them and print write-back stays honest. IEEE [n] in-text
+  // rendering is deliberately deferred: bibliography entries are numbered,
+  // chips are not. Returns "" whenever there is nothing to list: no
+  // references, no chips and no References leaf, or the active leaf IS the
+  // References leaf (its synced list already serves that page).
+  function paperussReferencesSectionHtml(note, bodyHtml) {
+    try {
+      if (!note) return "";
+      const activeLeaf = typeof getActiveLeaf === "function" ? getActiveLeaf(note) : null;
+      if (/^references$/i.test(String((activeLeaf && activeLeaf.title) || "").trim())) return "";
+      const refs = Array.isArray(note.references) ? note.references.filter(Boolean) : [];
+      if (!refs.length) return "";
+      const style = note.referenceStyle === "ieee" ? "ieee" : "apa";
+      const includeUncited = note.biblioIncludeUncited !== false;
+      const html = typeof bodyHtml === "string" ? bodyHtml
+        : (typeof getDocumentBodyHtml === "function" ? String(getDocumentBodyHtml(note) || "") : "");
+      const citedKeys = [];
+      const seen = {};
+      const chipRe = /data-cite-key="([^"]*)"/g;
+      let m;
+      while ((m = chipRe.exec(html)) !== null) {
+        const k = String(m[1] || "");
+        if (k && !seen[k]) { seen[k] = true; citedKeys.push(k); }
+      }
+      const hasRefsLeaf = Array.isArray(note.leaves) && note.leaves.some((l) => /^references$/i.test(String((l && l.title) || "").trim()));
+      if (!citedKeys.length && !hasRefsLeaf) return "";
+      const api = window._paperussCitations || {};
+      const keyOf = (r) => {
+        if (typeof api.paperKey === "function") {
+          try { return String(api.paperKey(r) || ""); } catch (_) {}
+        }
+        return r && r.doi ? "doi:" + String(r.doi).toLowerCase() : "";
+      };
+      const cited = [];
+      citedKeys.forEach((k) => {
+        const r = refs.find((x) => keyOf(x) === k);
+        if (r && cited.indexOf(r) === -1) cited.push(r);
+      });
+      let ordered = cited;
+      if (includeUncited) {
+        const uncited = refs.filter((r) => cited.indexOf(r) === -1);
+        if (style === "apa") uncited.sort((a, b) => String(a.authors || "").localeCompare(String(b.authors || "")));
+        ordered = cited.concat(uncited);
+      }
+      if (!ordered.length) return "";
+      const listTag = style === "ieee" ? "ol" : "ul";
+      const listStyle = style === "ieee" ? "padding-left:22px;" : "list-style:none;padding-left:0;";
+      let items = "";
+      ordered.forEach((r, i) => {
+        if (typeof api.entryHtml === "function") {
+          try { items += api.entryHtml(r, style, i); return; } catch (_) {}
+        }
+        const authors = String((r && r.authors) || "Unknown Authors");
+        const title = String((r && r.title) || "Untitled");
+        const year = String((r && r.year) || "n.d.");
+        items += "<li>" + esc(authors + " (" + year + "). " + title) + "</li>";
+      });
+      return '<div class="paperuss-references-section" data-references-section="1">' +
+        "<h1>References</h1>" +
+        "<" + listTag + ' class="paperuss-references-list" style="' + listStyle + '">' + items + "</" + listTag + ">" +
+        "</div>";
+    } catch (_) {
+      return "";
+    }
+  }
+window._paperussCitationChips = {
     open: paperussOpenCitationPicker,
     insert: paperussInsertCitationChip,
     buildHtml: paperussBuildCitationChipHtml,
@@ -15695,7 +15767,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   function pageCompositionSignature(note){
     if(!note)return "none";ensurePageFurniture(note);ensureDocumentModel(note);const leaf=getActiveLeaf(note);
     const physical=[appSettings.pageSize||"a4",appSettings.pageOrientation||"portrait",appSettings.pageMargins||"normal",note.fontStyle||"sans",getLeafDefaultFontFamily(note)].join("|");
-    return [PAGE_COMPOSITION_CONTRACT_VERSION,note.id,leaf?.id||"",getDocumentRevision(note),physical,pageContractHash(getDocumentBodyHtml(note)),pageContractHash(JSON.stringify(ensurePageFurniture(note)))].join(":");
+    return [PAGE_COMPOSITION_CONTRACT_VERSION,note.id,leaf?.id||"",getDocumentRevision(note),physical,pageContractHash(getDocumentBodyHtml(note)),pageContractHash(JSON.stringify(ensurePageFurniture(note))),pageContractHash(JSON.stringify(note.references||[])+"|"+(note.referenceStyle||"apa")+"|"+(note.biblioIncludeUncited!==false?"inc":"cited-only"))].join(":");
   }
   function validatePageComposition(composition){
     const dims=pageDimensionsPx(),issues=[];if(!composition||composition.totalPages!==composition.pages?.length)issues.push("page-count");
@@ -15727,7 +15799,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       force:!!options.force,
       cache:pageCompositionCache,
       split:(guess)=>{
-        if(rawHtml===undefined)rawHtml=getDocumentBodyHtml(note);
+        if(rawHtml===undefined){rawHtml=getDocumentBodyHtml(note);rawHtml+=paperussReferencesSectionHtml(note,rawHtml);}
         const resolver=(pageIndex)=>getPageFurnitureMetrics(note,pageIndex+1,guess).bodyMaxPx;
         return splitContentIntoPages(rawHtml,resolver,note);
       },
