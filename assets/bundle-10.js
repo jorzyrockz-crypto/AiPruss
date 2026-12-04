@@ -22123,7 +22123,6 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     if (seen === PAPERUSS_APP_VERSION) return null;
     const entry = paperussWhatsNewEntry(PAPERUSS_APP_VERSION);
     if (!entry) return null;
-    try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
     addNotification({
       type: "update",
       category: "system",
@@ -22137,6 +22136,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       () => setNotifPanelOpen(true),
       { force: true, duration: 12000, actionLabel: "See what's new" });
     return entry;
+  }
+  function paperussMarkWhatsNewSeen() {
+    // The release counts as seen only once the writer has opened the center
+    // it points at - a dismissed toast is not a read, and the notice keeps
+    // re-asking until the panel has been opened.
+    try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
   }
 
 function showPwaUpdateReady() {
@@ -26104,7 +26109,7 @@ ${bodyText}
   function setNotifPanelOpen(open){
     const bell=document.getElementById("notifBellBtn");let panel=document.getElementById("notifPanel");if(!open&&!panel){bell?.setAttribute("aria-expanded","false");return;}
     renderNotifPanel();panel=document.getElementById("notifPanel");if(!panel)return;
-    panel.classList.toggle("show",!!open);bell?.setAttribute("aria-expanded",open?"true":"false");
+    panel.classList.toggle("show",!!open);bell?.setAttribute("aria-expanded",open?"true":"false");if(open)paperussMarkWhatsNewSeen();
     if(open&&appSettings?.notifAutoReadOnOpen){const ids=new Set(filteredNotifications().filter(n=>!n.read).map(n=>n.id));let changed=false;appNotifications.forEach(n=>{if(ids.has(n.id)&&!n.read){n.read=true;changed=true}});if(changed){saveNotifications();updateNotifBadge();renderNotifPanel();document.getElementById("notifPanel")?.classList.add("show")}}
   }
   function toggleNotifPanel(force){const panel=document.getElementById("notifPanel");const next=typeof force==="boolean"?force:!panel?.classList.contains("show");setNotifPanelOpen(next);return next;}
