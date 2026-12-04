@@ -15178,8 +15178,48 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   }
   function paperussOpenHerbariumHome(){
     const root=document.getElementById("modalRoot");if(!root)return;const docs=[];for(const note of notes2||[]){if(note?.trashedAt)continue;for(const leaf of ensureLeaves(note))if(isPdfSmartLeaf(leaf))docs.push({note,leaf,rel:paperussHerbariumSourceRelation(note,leaf)})}docs.sort((a,b)=>Number(b.leaf.updatedAt||0)-Number(a.leaf.updatedAt||0));
-    root.innerHTML=`<div class="modal-overlay"><div class="modal" style="max-width:720px"><div class="paperuss-dialog-header"><span class="paperuss-dialog-icon"><i data-lucide="book-open-check"></i></span><div class="paperuss-dialog-heading"><h3>Herbarium Home</h3><p>Open a PDF Herbarium, or import an independent PDF. Open a source first when you want a linked snapshot.</p></div><button class="icon-btn" type="button" data-close><i data-lucide="x"></i></button></div><div style="display:grid;gap:7px;max-height:46vh;overflow:auto;padding:4px 0 12px">${docs.length?docs.slice(0,20).map(({note,leaf,rel})=>`<button class="note-overview-leaf" type="button" data-herbarium-open="${esc(note.id)}::${esc(leaf.id)}"><span class="note-overview-leaf-icon"><i data-lucide="file-check-2"></i></span><span class="note-overview-leaf-copy"><span class="note-overview-leaf-title">${esc(leaf.title||"Herbarium")}</span><span class="note-overview-leaf-meta">${esc(note.title||"Untitled Note")}${rel?.sourceTitle?` · linked to ${esc(rel.sourceTitle)}`:" · independent PDF"}${rel?.changed?" · source changed":""}</span></span><span class="note-overview-view">PDF</span></button>`).join(""):`<div class="recovery-empty">No Herbarium PDFs yet.</div>`}</div><div class="modal-actions"><button class="btn" type="button" data-close>Close</button><span style="flex:1"></span><button class="btn btn-primary" type="button" data-herbarium-import><i data-lucide="file-up"></i> Import PDF</button></div></div></div>`;
-    const close=()=>root.replaceChildren();root.querySelectorAll("[data-close]").forEach(b=>b.onclick=close);root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)close()};root.querySelectorAll("[data-herbarium-open]").forEach(b=>b.onclick=async()=>{const [noteId,leafId]=String(b.dataset.herbariumOpen||"").split("::");close();if(noteId&&leafId){if(state2.currentId!==noteId)await paperussModules.require("navigation.note-leaf").selectNote(noteId);await paperussModules.require("navigation.note-leaf").selectLeaf(noteId,leafId)}});root.querySelector("[data-herbarium-import]").onclick=()=>{close();const input=document.createElement("input");input.type="file";input.accept="application/pdf,.pdf";input.hidden=true;document.body.appendChild(input);input.onchange=async()=>{const file=input.files?.[0];input.remove();if(!file)return;try{const note=await importPdfSmartDocument(file);if(note){notes2.unshift(note);paperussModules.require("navigation.note-leaf").setActive(note,note.activeLeafId,{sync:true,workspace:true});save();renderAll();await paperussModules.require("navigation.note-leaf").selectNote(note.id);toast("PDF imported to Herbarium",null,{tone:"success"})}}catch(err){console.error(err);toastError("PDF import failed.",err?.message||"The PDF could not be imported.")}};input.click()};refreshIcons();
+    root.innerHTML=`<div class="modal-overlay"><div class="modal" style="max-width:720px"><div class="paperuss-dialog-header"><span class="paperuss-dialog-icon"><i data-lucide="book-open-check"></i></span><div class="paperuss-dialog-heading"><h3>Herbarium Home</h3><p>Open a PDF Herbarium, or import an independent PDF. Open a source first when you want a linked snapshot.</p></div><button class="icon-btn" type="button" data-close><i data-lucide="x"></i></button></div><div style="display:grid;gap:7px;max-height:46vh;overflow:auto;padding:4px 0 12px">${docs.length?docs.slice(0,20).map(({note,leaf,rel})=>`<button class="note-overview-leaf" type="button" data-herbarium-open="${esc(note.id)}::${esc(leaf.id)}"><span class="note-overview-leaf-icon"><i data-lucide="file-check-2"></i></span><span class="note-overview-leaf-copy"><span class="note-overview-leaf-title">${esc(leaf.title||"Herbarium")}</span><span class="note-overview-leaf-meta">${esc(note.title||"Untitled Note")}${rel?.sourceTitle?` · linked to ${esc(rel.sourceTitle)}`:" · independent PDF"}${rel?.changed?" · source changed":""}</span></span><span class="note-overview-view">PDF</span></button>`).join(""):`<div class="recovery-empty">No Herbarium PDFs yet.</div>`}</div><div class="modal-actions"><button class="btn" type="button" data-close>Close</button><span style="flex:1"></span><button class="btn" type="button" data-herbarium-convert-leaves><i data-lucide="file-text"></i> Convert PDF to Leaves</button><button class="btn btn-primary" type="button" data-herbarium-import><i data-lucide="file-up"></i> Import PDF</button></div></div></div>`;
+    const close=()=>root.replaceChildren();root.querySelectorAll("[data-close]").forEach(b=>b.onclick=close);root.querySelector(".modal-overlay").onclick=e=>{if(e.target===e.currentTarget)close()};root.querySelectorAll("[data-herbarium-open]").forEach(b=>b.onclick=async()=>{const [noteId,leafId]=String(b.dataset.herbariumOpen||"").split("::");close();if(noteId&&leafId){if(state2.currentId!==noteId)await paperussModules.require("navigation.note-leaf").selectNote(noteId);await paperussModules.require("navigation.note-leaf").selectLeaf(noteId,leafId)}});root.querySelector("[data-herbarium-import]").onclick=()=>{close();const input=document.createElement("input");input.type="file";input.accept="application/pdf,.pdf";input.hidden=true;document.body.appendChild(input);input.onchange=async()=>{const file=input.files?.[0];input.remove();if(!file)return;try{const note=await importPdfSmartDocument(file);if(note){notes2.unshift(note);paperussModules.require("navigation.note-leaf").setActive(note,note.activeLeafId,{sync:true,workspace:true});save();renderAll();await paperussModules.require("navigation.note-leaf").selectNote(note.id);toast("PDF imported to Herbarium",null,{tone:"success"})}}catch(err){console.error(err);toastError("PDF import failed.",err?.message||"The PDF could not be imported.")}};input.click()};root.querySelector("[data-herbarium-convert-leaves]").onclick=()=>{close();const input=document.createElement("input");input.type="file";input.accept="application/pdf,.pdf";input.hidden=true;document.body.appendChild(input);input.onchange=async()=>{const file=input.files?.[0];input.remove();if(!file)return;await paperussConvertPdfFileToLeaves(file)};input.click()};refreshIcons();
+  }
+  // Convert a PDF's embedded text straight into Leaves, fully offline:
+  // pdf.js decoding through the same vendored runtime the viewer uses, with
+  // the y-coordinate line grouping of the AI attachment decoder but with
+  // room-sized caps (500 pages / 500k characters) because nothing is feeding
+  // a context window. The text goes to the Leaves Architect for review.
+  const PDF_TO_LEAVES_MAX_PAGES = 500;
+  const PDF_TO_LEAVES_MAX_CHARS = 500000;
+  async function paperussExtractPdfTextForLeaves(file){
+    const pdfjs=await ensurePdfJsRuntime();
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const doc=await pdfjs.getDocument({data:bytes}).promise;
+    const totalPages=doc.numPages||1;
+    const pages=Math.min(totalPages,PDF_TO_LEAVES_MAX_PAGES);
+    const out=[];let chars=0;
+    for(let i=1;i<=pages;i++){
+      if(chars>PDF_TO_LEAVES_MAX_CHARS)break;
+      try{
+        const page=await doc.getPage(i);
+        const content=await page.getTextContent();
+        let last=null,line="";const lines=[];
+        content.items.forEach(item=>{
+          const str=item.str||"";
+          if(last!==null&&item.transform&&last&&Math.abs(item.transform[5]-last[5])>2){lines.push(line.trim());line="";}
+          line+=str;last=item.transform;
+        });
+        if(line.trim())lines.push(line.trim());
+        const text=lines.filter(Boolean).join("\n");
+        if(text){out.push(`--- Page ${i} ---\n${text}`);chars+=text.length;}
+      }catch(_){}
+    }
+    try{doc.destroy?.();}catch(_){}
+    return{text:out.join("\n\n"),pages:out.length,totalPages};
+  }
+  async function paperussConvertPdfFileToLeaves(file){
+    let res=null;
+    try{res=await paperussExtractPdfTextForLeaves(file);}
+    catch(err){console.error(err);toastError("PDF conversion failed.",err?.message||"The PDF could not be read.");return;}
+    if(!res||!res.text.trim()){toastError(`No text layer found in "${file.name}".`,"PapeRuss converts embedded text only; a scanned PDF needs OCR first.");return;}
+    openCreateLeavesModal(res.text,null,(msg,isErr)=>{if(isErr)toastError(msg);else toast(msg,null,{tone:"success"});});
   }
   function paperussOpenHerbariumEntryDialog(note,source,ctx=paperussContextGet()){
     const root=document.getElementById("modalRoot");if(!root||!note||!source)return;const sourceLabel=paperussHerbariumSourceLabel(ctx),canPrint=ctx.currentRepresentation!=="foliage",linked=paperussLinkedHerbarium(note,source);
@@ -23700,11 +23740,18 @@ ${subLists}`;
   // src/js/modules/pdf/pdf-smart-forms.js
   var PDFJS_CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.min.mjs";
   var PDFJS_WORKER_CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.worker.min.mjs";
+  var PDFJS_LOCAL="assets/vendor/pdfjs-5.7.284/pdf.min.js";
+  var PDFJS_WORKER_LOCAL="assets/vendor/pdfjs-5.7.284/pdf.worker.js";
   var PDFLIB_CDN="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
   var pdfSmartRuntime={leafId:null,noteId:null,pdfDoc:null,loadToken:0,observer:null,annotations:new Map(),rendered:new Set(),tool:"select",selectedFieldId:null,selectedOverlayId:null,pointer:null,pdfjs:null,pdfjsPromise:null,pdflibPromise:null,detectedFields:new Map(),signatureRects:new Map(),sidebarTimer:null,viewZoom:100,fitMode:true,fitTimer:null,textCache:new Map()};
   async function ensurePdfJsRuntime(){
     if(pdfSmartRuntime.pdfjs)return pdfSmartRuntime.pdfjs;if(pdfSmartRuntime.pdfjsPromise)return pdfSmartRuntime.pdfjsPromise;
-    pdfSmartRuntime.pdfjsPromise=import(PDFJS_CDN).then(mod=>{mod.GlobalWorkerOptions.workerSrc=PDFJS_WORKER_CDN;pdfSmartRuntime.pdfjs=mod;return mod}).catch(e=>{pdfSmartRuntime.pdfjsPromise=null;throw e});return pdfSmartRuntime.pdfjsPromise;
+    // The vendored pdf.js copy loads first so the Herbarium viewer, form
+    // filling and PDF-to-Leaves conversion all work offline; the pinned
+    // jsDelivr build stays as the network fallback.
+    const loadLocal=()=>import(new URL(PDFJS_LOCAL,document.baseURI).href).then(mod=>{try{mod.GlobalWorkerOptions.workerSrc=new URL(PDFJS_WORKER_LOCAL,document.baseURI).href}catch(_){};pdfSmartRuntime.pdfjs=mod;return mod});
+    const loadCdn=()=>import(PDFJS_CDN).then(mod=>{mod.GlobalWorkerOptions.workerSrc=PDFJS_WORKER_CDN;pdfSmartRuntime.pdfjs=mod;return mod});
+    pdfSmartRuntime.pdfjsPromise=loadLocal().catch(()=>loadCdn()).catch(e=>{pdfSmartRuntime.pdfjsPromise=null;throw e});return pdfSmartRuntime.pdfjsPromise;
   }
   async function ensurePdfLibRuntime(){
     if(window.PDFLib)return window.PDFLib;if(pdfSmartRuntime.pdflibPromise)return pdfSmartRuntime.pdflibPromise;
