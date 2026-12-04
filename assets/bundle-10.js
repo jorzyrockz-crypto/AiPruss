@@ -10423,6 +10423,29 @@
       return { ok: false, reason: "Crossref lookup failed - you appear to be offline." };
     }
   }
+  function paperussCitationLastCheckedLabel(note) {
+    // Liveness, surfaced: the newest verifiedAt across the note's entries.
+    // "never" is honest - it means verification has not run on this list yet.
+    let latest = 0;
+    const refs = note && Array.isArray(note.references) ? note.references : [];
+    for (const r of refs) { const t = Number(r && r.verifiedAt) || 0; if (t > latest) latest = t; }
+    if (!latest) return "never";
+    if (typeof timeAgo === "function") { try { return timeAgo(latest); } catch (_) {} }
+    try { return new Date(latest).toLocaleDateString(); } catch (_) { return "recently"; }
+  }
+  function paperussCitationStatsHtml(note, audit) {
+    // One renderer for both the initial Citations paint and rerunAudit, so
+    // the Last-checked stamp can never drift out of sync with the counts.
+    const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
+    return [
+      stat("Entries", audit.entryCount),
+      stat("In-text citations", audit.citationCount),
+      stat("Unverified", audit.unverified.length),
+      stat("Uncited entries", audit.uncited.length),
+      stat("Crossref-verified", audit.verifiedCount || 0),
+      stat("Last checked", paperussCitationLastCheckedLabel(note))
+    ].join("");
+  }
   function paperussOpenCitationPicker() {
     const note = (typeof notes2 !== "undefined" && Array.isArray(notes2))
       ? notes2.find((x) => x.id === state2.currentId)
@@ -28731,14 +28754,7 @@ ${bodyText}
         const citeListEl = root.querySelector("#aiMeterCiteList");
         const audit = window._paperussCitations?.audit?.(note, html);
         if (citeStatsEl && audit) {
-          const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
-          citeStatsEl.innerHTML = [
-            stat("Entries", audit.entryCount),
-            stat("In-text citations", audit.citationCount),
-            stat("Unverified", audit.unverified.length),
-            stat("Uncited entries", audit.uncited.length),
-            stat("Crossref-verified", audit.verifiedCount || 0)
-          ].join("");
+          citeStatsEl.innerHTML = paperussCitationStatsHtml(note, audit);
         }
         if (citeListEl && audit) {
           const rows = [];
@@ -28787,8 +28803,7 @@ ${bodyText}
           const rerun = window._paperussCitations?.audit?.(note, getDocumentBodyHtml(note) || html);
           if (!rerun) return;
           if (citeStatsEl) {
-            const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
-            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length), stat("Crossref-verified", rerun.verifiedCount || 0)].join("");
+            citeStatsEl.innerHTML = paperussCitationStatsHtml(note, rerun);
           }
         };
         // PR C: the Citations pane can run the registry check itself. The
