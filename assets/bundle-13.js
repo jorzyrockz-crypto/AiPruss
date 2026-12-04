@@ -2174,7 +2174,7 @@
     return { count: found.length, sample: found.slice(0, 5).map((d) => d.doi) };
   }
 
-  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText, parseEntries: parseReferenceEntries, fileEntries: fileParsedReferences, census: doiCensus };
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText, parseEntries: parseReferenceEntries, fileEntries: fileParsedReferences, census: doiCensus, search: typeof searchAcademicPapers === "function" ? searchAcademicPapers : undefined };
 
 
   /* --- Thesis stages (local, no model) ------------------------------------
@@ -2484,7 +2484,7 @@
     return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence };
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
