@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-// Canopy sunset - Phases 1-2.
+// Canopy sunset - Phases 1-4.
 //
 // Leaf is the app-wide default representation; Canopy (web) is being slowly
 // deprecated. Phase 1 announced and recorded WITHOUT changing behavior.
@@ -106,8 +106,10 @@ test("phase 3 removes every remaining switch into Canopy", () => {
   // no palette command, no Alt+1 branch, no help row
   assert.ok(!EDITOR.includes("mode_canopy"), "the palette command is gone");
   assert.ok(!EDITOR.includes('openPaperussRepresentation("canopy")'), "no code may still open Canopy");
-  assert.ok(!EDITOR.includes("Alt+1"), "the Alt+1 binding and its help row are gone");
-  assert.ok(!EDITOR.includes("Canopy Web View"), "the shortcuts help no longer lists Canopy");
+  // code forms only - a comment may still document the removed binding
+  assert.ok(!EDITOR.includes('badge: "Mode (Alt+1)"'), "the Alt+1 badge is gone");
+  assert.ok(!EDITOR.includes('row("Canopy Web View"'), "the shortcuts help no longer lists Canopy");
+  assert.ok(!/if \(e\.key === "1"\)/.test(EDITOR), "no Alt+1 branch remains");
   // the mode-switch comment now covers 2/3/4 only
   assert.match(EDITOR, /\/\/ Alt \+ 2\/3\/4 mode switching/);
 });

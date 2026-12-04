@@ -16909,11 +16909,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     setVal("inspCreated", fullDate(n.createdAt));
     setVal("inspUpdated", `${timeAgo(n.updatedAt)} (${fullDate(n.updatedAt)})`);
   }
-  // PapeRuss v60.1 Canopy sunset - Phase 1 (soft freeze). Canopy keeps working
-  // exactly as before: setEditorLayout still accepts "web", saved layouts are
-  // untouched, and the footer toggle still switches representations. This only
-  // (a) records once, per profile, users who still boot into the web layout and
-  // (b) shows a one-time notice that Canopy is being phased out in favor of Leaf.
+  // PapeRuss v60.1-v60.2 Canopy sunset - Phases 1-4. Phase 1 announced and
+  // recorded; phase 2 removed the footer toggle; phase 3 removed the palette
+  // command and Alt+1; phase 4 refreshed these comments. The engine stays:
+  // setEditorLayout still accepts "web" and saved layouts are untouched, so
+  // legacy profiles keep rendering web. The notice records once per profile
+  // (a) users who still boot into the web layout and (b) the phase-out itself.
   const CANOPY_DEPRECATION_NOTICE_KEY = "paperuss_canopy_deprecation_notice_v1";
   const CANOPY_WEB_LEGACY_KEY = "paperuss_canopy_web_legacy_v1";
   function paperussCanopyDeprecationNotice() {
