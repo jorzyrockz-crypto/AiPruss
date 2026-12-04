@@ -17471,7 +17471,13 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       { id: "drone-zone", title: "Deep Space Ambient Drone", source: "SomaFM DroneZone", type: "stream", url: "https://ice2.somafm.com/dronezone-128-mp3", thumbIcon: "sparkles" },
       { id: "cozy-jazz", title: "Cozy Coffeehouse Jazz", source: "Radio Swiss Jazz", type: "stream", url: "https://stream.srg-ssr.ch/m/rsj/mp3_128", thumbIcon: "coffee" },
       { id: "rain-lofi", title: "Downtempo Chill Lounge", source: "SomaFM Groove Salad", type: "stream", url: "https://ice2.somafm.com/groovesalad-128-mp3", thumbIcon: "cloud-rain" },
-      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice1.somafm.com/n5md-128-mp3", thumbIcon: "headphones" }
+      { id: "n5md-ambient", title: "Emotional Ambient & Piano", source: "SomaFM n5MD", type: "stream", url: "https://ice1.somafm.com/n5md-128-mp3", thumbIcon: "headphones" },
+      // Christmas Lounge: SomaFM's official holiday stream (commercial-free,
+      // listener-supported). Seasonal - if the station signs off for the year,
+      // the playlist's error handling skips it gracefully. Direct MP3 link from
+      // SomaFM's direct-links page, verified 2026-12-03. Appended LAST so saved
+      // paperuss_zen_track_idx values keep pointing at the same tracks.
+      { id: "christmas-lounge", title: "Christmas Lounge", source: "SomaFM Christmas Lounge", type: "stream", url: "https://ice5.somafm.com/christmas-128-mp3", thumbIcon: "tree-pine" }
     ],
 
     customTracks: JSON.parse(localStorage.getItem("paperuss_zen_custom_playlist") || "[]"),
