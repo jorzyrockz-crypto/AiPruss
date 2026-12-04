@@ -283,9 +283,12 @@ test("a double insert fires one lookup, not two", async () => {
 // ------------------------------------------------------------ wiring pins ---
 
 test("the citation API exports verify behind a typeof guard, additively", () => {
+  // Pin the prefix, not the terminator: citation-interop.test.js owns the
+  // newest export keys (bibtex / csljson / importReferences), so later
+  // additive keys must not break this pin.
   assert.ok(
-    DOI.includes('verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined };'),
-    "the verify export must be the guarded last key"
+    DOI.includes('verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined'),
+    "the verify export must stay guarded"
   );
   for (const key of ["audit:", "surnames:", "addFromCitation:", "removeReference", "evidence:", "formatInText:", "paperKey:", "entryHtml:"]) {
     assert.ok(DOI.includes(key), "old export key " + key + " must remain");

@@ -10322,7 +10322,14 @@
           '<button type="button" id="paperussCitationClose" aria-label="Close citation picker" style="padding:6px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Esc</button>' +
         "</div>" +
         '<div id="paperussCitationResults" style="max-height:46vh;overflow-y:auto;padding:6px 8px;"></div>' +
-        '<div style="padding:7px 12px;font-size:11px;color:var(--fg-muted,#8a8a80);border-top:1px solid var(--border,#eceae4);">Enter inserts the first result. Crossref hits are filed into the References leaf automatically.</div>' +
+        '<div style="padding:7px 12px 5px;font-size:11px;color:var(--fg-muted,#8a8a80);border-top:1px solid var(--border,#eceae4);">Enter inserts the first result. Crossref hits are filed into the References leaf automatically.</div>' +
+        '<div style="display:flex;gap:6px;align-items:center;padding:6px 12px 9px;">' +
+          '<button type="button" id="paperussCiteExportBib" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Download this reference list as BibTeX">Export .bib</button>' +
+          '<button type="button" id="paperussCiteExportCsl" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Download this reference list as CSL-JSON">Export .json</button>' +
+          '<button type="button" id="paperussCiteImportBtn" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Import references from a .bib or CSL-JSON file">Import\u2026</button>' +
+          '<input type="file" id="paperussCiteImportFile" accept=".bib,.csl,.json,text/plain,application/json" style="display:none;">' +
+          '<span id="paperussCiteInteropMsg" style="font-size:11px;color:var(--fg-muted,#8a8a80);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
+        '</div>' +
       "</div>";
     document.body.appendChild(host);
     const input = host.querySelector("#paperussCitationQuery");
@@ -10330,6 +10337,49 @@
     const closeBtn = host.querySelector("#paperussCitationClose");
     let searchSeq = 0;
     let debounceTimer = 0;
+    // PR D: interchange - the reference list leaves as BibTeX or CSL-JSON and comes
+    // back the same way. Import writes through upsert, so imported entries get the
+    // References leaf resync and the background DOI verification like any citation.
+    const interopMsg = host.querySelector("#paperussCiteInteropMsg");
+    function setInteropMsg(text, bad) {
+      if (!interopMsg) return;
+      interopMsg.textContent = text || "";
+      interopMsg.style.color = bad ? "#b45309" : "";
+    }
+    function exportRefs(which) {
+      const api = window._paperussCitations || {};
+      const refs = note.references || [];
+      if (!refs.length) { setInteropMsg("No references to export yet.", true); return; }
+      let text = "";
+      let ext = "";
+      if (which === "bib" && typeof api.bibtex === "function") { text = api.bibtex(refs); ext = "bib"; }
+      else if (which === "csl" && typeof api.csljson === "function") { text = api.csljson(refs); ext = "json"; }
+      if (!text) { setInteropMsg("Export is unavailable in this build.", true); return; }
+      const mime = ext === "bib" ? "application/x-bibtex;charset=utf-8" : "application/json;charset=utf-8";
+      downloadDocumentBlob(new Blob([text], { type: mime }), safeFileName(note.title || "references") + "." + ext);
+      setInteropMsg("Exported " + refs.length + " reference" + (refs.length === 1 ? "" : "s") + " as " + (ext === "bib" ? "BibTeX" : "CSL-JSON") + ".");
+    }
+    host.querySelector("#paperussCiteExportBib").onclick = () => exportRefs("bib");
+    host.querySelector("#paperussCiteExportCsl").onclick = () => exportRefs("csl");
+    const importFile = host.querySelector("#paperussCiteImportFile");
+    host.querySelector("#paperussCiteImportBtn").onclick = () => importFile.click();
+    importFile.onchange = async () => {
+      const file = importFile.files && importFile.files[0];
+      importFile.value = "";
+      if (!file) return;
+      setInteropMsg("Importing " + file.name + "\u2026");
+      try {
+        const text = await file.text();
+        const api = window._paperussCitations || {};
+        if (typeof api.importReferences !== "function") { setInteropMsg("Import is unavailable in this build.", true); return; }
+        const res = api.importReferences(note, text);
+        if (!res || !res.ok) { setInteropMsg((res && res.error) || "Import failed.", true); return; }
+        setInteropMsg("Imported " + res.total + " (" + res.added + " new, " + res.updated + " updated) from " + (res.format === "bibtex" ? "BibTeX" : "CSL-JSON") + ".");
+        refresh();
+      } catch (_) {
+        setInteropMsg("That file could not be read.", true);
+      }
+    };
     function close() {
       clearTimeout(debounceTimer);
       document.removeEventListener("keydown", onKey, true);
@@ -25799,7 +25849,12 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       return;
     }
     if (!paperussDocumentReadyForOutput(currentNote)) return;
-    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
+    const bodyMarkup = getDocumentOutputHtml(currentNote);
+    // PR D: DOCX export bypasses composeDocumentPages, so the References section
+    // PR B injects into print composition never reached it. The same builder runs
+    // here on the same body HTML: cited-first, style-aware, and empty when there
+    // is nothing to list or the active leaf IS the list.
+    const cleanMarkup = cleanForDocumentExport(bodyMarkup + paperussReferencesSectionHtml(currentNote, bodyMarkup));
     const title = getActiveLeafTitle(currentNote) || "Untitled";
     const activeLeaf = getActiveLeaf(currentNote), layout = currentDocumentOutputLayout(), margins = layout.margins;
     const hasDocx = !!(window.htmlDocx && typeof window.htmlDocx.asBlob === "function");

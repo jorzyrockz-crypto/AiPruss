@@ -2639,7 +2639,232 @@
     });
   }
 
-window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined };
+  // ------------------------------------------------------ PR D: interchange ---
+  // "Feed the stack, don't replace it": a reference list should leave as
+  // BibTeX or CSL-JSON and come back the same way. Export is pure string
+  // work; import writes only through upsertReferenceAndSyncLeaf, so imported
+  // entries get the References leaf resync and the PR C background DOI
+  // verification like any other citation. No network, no note mutation on
+  // export, and an imported entry always starts unverified.
+
+  function bibtexEscape(value) {
+    return String(value == null ? "" : value).replace(/([{}])/g, "\\$1");
+  }
+
+  function bibtexKeyFor(ref, used) {
+    let surnames = [];
+    try { surnames = citationSurnameList(ref && ref.authors) || []; } catch (_) { surnames = []; }
+    let first = String(surnames[0] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!first) {
+      first = String((ref && ref.title) || "ref").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) || "ref";
+    }
+    const yearMatch = String((ref && ref.year) || "").match(/(19|20)\d{2}/);
+    const base = first + (yearMatch ? yearMatch[0] : "nd");
+    let key = base;
+    let suffix = 0;
+    while (used.has(key)) {
+      key = base + String.fromCharCode(97 + (suffix % 26));
+      suffix++;
+    }
+    used.add(key);
+    return key;
+  }
+
+  function entryToBibTeX(ref, key) {
+    const authors = String((ref && ref.authors) || "")
+      .split(/\s*;\s*/)
+      .filter(Boolean)
+      .join(" and ");
+    const isArticle = !!(ref && ref.source);
+    const fields = [
+      "title={" + bibtexEscape((ref && ref.title) || "Untitled") + "}",
+      "author={" + bibtexEscape(authors || "Unknown") + "}"
+    ];
+    if (isArticle) fields.push("journal={" + bibtexEscape(ref.source) + "}");
+    else if (ref.source) fields.push("publisher={" + bibtexEscape(ref.source) + "}");
+    if (ref && ref.year) fields.push("year={" + bibtexEscape(ref.year) + "}");
+    if (ref && ref.doi) fields.push("doi={" + bibtexEscape(ref.doi) + "}");
+    if (ref && ref.url) fields.push("url={" + bibtexEscape(ref.url) + "}");
+    return "@" + (isArticle ? "article" : "book") + "{" + key + ",\n" + fields.map((f) => "    " + f).join(",\n") + "\n}";
+  }
+
+  function exportBibTeX(refs) {
+    const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+    if (!list.length) return "";
+    const used = new Set();
+    return list.map((r) => entryToBibTeX(r, bibtexKeyFor(r, used))).join("\n\n") + "\n";
+  }
+
+  function cslAuthors(ref) {
+    return String((ref && ref.authors) || "")
+      .split(/\s*;\s*/)
+      .filter(Boolean)
+      .map((part) => {
+        const cleaned = part.replace(/\bet al\.?/i, "").trim() || part.trim();
+        const comma = cleaned.indexOf(",");
+        if (comma > 0) return { family: cleaned.slice(0, comma).trim(), given: cleaned.slice(comma + 1).trim() };
+        const words = cleaned.split(/\s+/);
+        return words.length > 1 ? { family: words[words.length - 1], given: words.slice(0, -1).join(" ") } : { family: cleaned };
+      });
+  }
+
+  function entryToCSL(ref) {
+    const item = {};
+    let id = "";
+    try { id = String(normalizePaperKey(ref) || ""); } catch (_) { id = ""; }
+    if (id) item.id = id;
+    item.type = ref && ref.source ? "article-journal" : "book";
+    if (ref && ref.title) item.title = ref.title;
+    const authors = cslAuthors(ref);
+    if (authors.length) item.author = authors;
+    const yearMatch = String((ref && ref.year) || "").match(/(19|20)\d{2}/);
+    if (yearMatch) item.issued = { "date-parts": [[parseInt(yearMatch[0], 10)]] };
+    if (ref && ref.source) item[item.type === "article-journal" ? "container-title" : "publisher"] = ref.source;
+    if (ref && ref.doi) item.DOI = ref.doi;
+    if (ref && ref.url) item.URL = ref.url;
+    return item;
+  }
+
+  function exportCSLJSON(refs) {
+    const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+    return JSON.stringify(list.map(entryToCSL), null, 2) + "\n";
+  }
+
+  function bibSplitFields(body) {
+    // Top-level comma split, honouring {}/"" nesting and backslash escapes.
+    const fields = [];
+    let depth = 0;
+    let inQuote = false;
+    let start = 0;
+    for (let j = 0; j < body.length; j++) {
+      const ch = body[j];
+      if (ch === "\\") { j++; continue; }
+      if (ch === '"' && depth === 0) inQuote = !inQuote;
+      if (inQuote) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === "," && depth === 0) { fields.push(body.slice(start, j)); start = j + 1; }
+    }
+    if (start < body.length) fields.push(body.slice(start));
+    return fields;
+  }
+
+  function bibEntryToRef(type, body) {
+    const raw = {};
+    let bibKey = "";
+    bibSplitFields(body).forEach((f, i) => {
+      const eq = f.indexOf("=");
+      if (eq < 0) {
+        if (i === 0 && !bibKey) bibKey = f.trim();
+        return;
+      }
+      const name = f.slice(0, eq).trim().toLowerCase();
+      let value = f.slice(eq + 1).trim();
+      if (value.startsWith("{") && value.endsWith("}")) value = value.slice(1, -1);
+      else if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+      value = value.replace(/\\([{}"])/g, "$1").replace(/\s+/g, " ").trim();
+      if (name) raw[name] = value;
+    });
+    return {
+      bibKey,
+      bibType: type,
+      title: raw.title || "Untitled",
+      authors: String(raw.author || "").split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean).join("; "),
+      year: raw.year || "",
+      source: raw.journal || raw.booktitle || raw.publisher || raw.series || "",
+      doi: String(raw.doi || "").trim(),
+      url: raw.url || ""
+    };
+  }
+
+  function parseBibTeX(text) {
+    const src = String(text || "");
+    const out = [];
+    let i = 0;
+    while (i < src.length) {
+      const at = src.indexOf("@", i);
+      if (at < 0) break;
+      const m = /^@(\w+)\s*[{]/.exec(src.slice(at, at + 40));
+      if (!m) { i = at + 1; continue; }
+      let depth = 0;
+      let j = at + m[0].length - 1;
+      let end = -1;
+      for (; j < src.length; j++) {
+        const ch = src[j];
+        if (ch === "\\") { j++; continue; }
+        if (ch === "{") depth++;
+        else if (ch === "}") { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end < 0) break;
+      const type = m[1].toLowerCase();
+      const body = src.slice(at + m[0].length, end);
+      i = end + 1;
+      if (type === "comment" || type === "string" || type === "preamble") continue;
+      out.push(bibEntryToRef(type, body));
+    }
+    return out;
+  }
+
+  function parseCSLJSON(text) {
+    const parsed = JSON.parse(String(text || "")); // throws on malformed input; the UI catches
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    return list.filter(Boolean).map((item) => {
+      const authors = Array.isArray(item.author)
+        ? item.author
+            .map((a) => {
+              if (a && typeof a === "object") {
+                const family = String(a.family || "").trim();
+                const given = String(a.given || "").trim();
+                if (family && given) return family + ", " + given;
+                return family || given || "";
+              }
+              return String(a || "");
+            })
+            .filter(Boolean)
+            .join("; ")
+        : String(item.author || "");
+      let year = "";
+      const parts = item.issued && item.issued["date-parts"] && item.issued["date-parts"][0];
+      if (Array.isArray(parts) && parts[0]) year = String(parts[0]);
+      return {
+        title: String(item.title || "Untitled"),
+        authors,
+        year: year || String(item["year"] || ""),
+        source: String(item["container-title"] || item.publisher || ""),
+        doi: String(item.DOI || item.doi || "").trim(),
+        url: String(item.URL || item.url || "")
+      };
+    });
+  }
+
+  function importReferences(note, text) {
+    const empty = { ok: false, format: "", total: 0, added: 0, updated: 0 };
+    if (!note) return Object.assign({ error: "Open or create a Note first." }, empty);
+    const src = String(text || "").trim();
+    if (!src) return Object.assign({ error: "The file is empty." }, empty);
+    let entries = [];
+    let format = "";
+    if (src.startsWith("[") || src.startsWith("{")) {
+      try { entries = parseCSLJSON(src); format = "csljson"; }
+      catch (_) { return Object.assign({ error: "That is not valid CSL-JSON." }, empty); }
+    } else if (/@\w+\s*[{]/.test(src)) {
+      entries = parseBibTeX(src);
+      format = "bibtex";
+    }
+    if (!format) return Object.assign({ error: "No BibTeX entries or CSL-JSON found in that file." }, empty);
+    if (!Array.isArray(note.references)) note.references = [];
+    let added = 0;
+    let updated = 0;
+    entries.forEach((entry) => {
+      if (!entry || !entry.title) return;
+      const res = upsertReferenceAndSyncLeaf(note, entry);
+      if (res && res.added) added++;
+      else updated++;
+    });
+    return { ok: true, format, total: added + updated, added, updated };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined, bibtex: typeof exportBibTeX === "function" ? exportBibTeX : undefined, csljson: typeof exportCSLJSON === "function" ? exportCSLJSON : undefined, importReferences: typeof importReferences === "function" ? importReferences : undefined };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
