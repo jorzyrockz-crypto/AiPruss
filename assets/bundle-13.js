@@ -1297,14 +1297,26 @@
      pages / 35k characters: past that a dossier is a context-window problem,
      not an attachment. */
   let pdfJsPromise = null;
+  // Vendored pdf.js (assets/vendor/pdfjs-5.7.284) loads first so PDF text decoding works
+  // with the network unplugged; the pinned jsDelivr build stays as the
+  // fallback for installs that predate the vendor folder.
+  const PDFJS_VENDOR_BASE = "assets/vendor/pdfjs-5.7.284/";
+  const PDFJS_CDN_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/";
+  function paperussPdfJsUrl(name) {
+    try { return new URL(PDFJS_VENDOR_BASE + name, document.baseURI).href; }
+    catch(_) { return PDFJS_VENDOR_BASE + name; }
+  }
+  function loadPdfJsModule(moduleUrl, workerUrl) {
+    return import(moduleUrl).then(mod => {
+      try { mod.GlobalWorkerOptions.workerSrc = workerUrl; } catch(_) {}
+      return mod;
+    });
+  }
   function ensurePdfTextRuntime() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     if (pdfJsPromise) return pdfJsPromise;
-    pdfJsPromise = import("https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.min.mjs")
-      .then(mod => {
-        try { mod.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.worker.min.mjs"; } catch(_) {}
-        return mod;
-      })
+    pdfJsPromise = loadPdfJsModule(paperussPdfJsUrl("pdf.min.js"), paperussPdfJsUrl("pdf.worker.js"))
+      .catch(() => loadPdfJsModule(PDFJS_CDN_BASE + "pdf.min.mjs", PDFJS_CDN_BASE + "pdf.worker.min.mjs"))
       .catch(err => { pdfJsPromise = null; throw err; });
     return pdfJsPromise;
   }
