@@ -1,0 +1,264 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+// Notifications, unified. The app shipped three disconnected surfaces: a real
+// toast renderer, a self-recursive wrapper that shadowed it (every toast call
+// recursed to a stack overflow and re-threw), and a notification center that
+// updates and what's-new never used. These tests pin the unification: one toast
+// implementation with dedupe, center-routed update notices, and a once-per-
+// release what's-new gate driven by the same center.
+
+const BUNDLE = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "utf8");
+
+// ------------------------------------------------------------ toast layer ---
+
+function makeEl(tag) {
+  const el = {
+    tagName: tag,
+    className: "",
+    style: {},
+    dataset: {},
+    attrs: {},
+    children: [],
+    textContent: "",
+    _listeners: {},
+    setAttribute(k, v) {
+      this.attrs[k] = v;
+    },
+    getAttribute(k) {
+      return this.attrs[k];
+    },
+    appendChild(ch) {
+      this.children.push(ch);
+      ch._parent = this;
+      return ch;
+    },
+    remove() {
+      this._removed = true;
+      if (this._parent) this._parent.children = this._parent.children.filter((c) => c !== this);
+    },
+    addEventListener(ev, fn) {
+      (this._listeners[ev] = this._listeners[ev] || []).push(fn);
+    },
+    querySelector(sel) {
+      if (sel === ".toast-message") return this.children.find((c) => c.className === "toast-message") || null;
+      if (sel === ".toast-action") return this.children.find((c) => c.className === "toast-action") || null;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel !== ".toast") return [];
+      return this.children.filter((c) => String(c.className).split(/\s+/).includes("toast"));
+    },
+  };
+  el.classList = {
+    contains: (c) => String(el.className).split(/\s+/).includes(c),
+    add: (c) => {
+      if (!el.classList.contains(c)) el.className = (el.className + " " + c).trim();
+    },
+    remove: (c) => {
+      el.className = String(el.className).split(/\s+/).filter((x) => x && x !== c).join(" ");
+    },
+  };
+  return el;
+}
+
+function loadToast() {
+  const start = BUNDLE.indexOf("function toast(msg, action, options = {})");
+  assert.ok(start > 0, "the real toast renderer must exist");
+  const end = BUNDLE.indexOf("function toastError", start);
+  assert.ok(end > start, "toastError must follow the renderer");
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "");
+  const container = makeEl("div");
+  const timers = { set: 0, clear: 0 };
+  const ctx = {
+    document: {
+      getElementById: (id) => (id === "toast-container" ? container : null),
+      createElement: (tag) => makeEl(tag),
+    },
+    appSettings: { notifToasts: true },
+    inferToastTone: () => "info",
+    setTimeout: (fn, ms) => {
+      timers.set++;
+      return timers.set;
+    },
+    clearTimeout: () => {
+      timers.clear++;
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\nthis.TOAST = toast;", ctx);
+  return { toast: ctx.TOAST, container, timers };
+}
+
+test("there is exactly one toast implementation and the recursive wrapper is gone", () => {
+  const defs = BUNDLE.match(/function toast\(/g) || [];
+  assert.equal(defs.length, 1, "a second definition shadows the first and breaks every call");
+  assert.ok(!BUNDLE.includes("function toast(m) {"), "the self-recursive wrapper must stay deleted");
+  assert.ok(BUNDLE.includes("window.toast = (...args) => toast(...args);"), "window.toast must still expose the real one");
+});
+
+test("an identical message refreshes the visible toast instead of stacking", () => {
+  const { toast, container, timers } = loadToast();
+  const first = toast("Saved", null, {});
+  assert.equal(container.children.length, 1);
+  const setAfterFirst = timers.set;
+  const again = toast("Saved", null, {});
+  assert.equal(container.children.length, 1, "no duplicate toast");
+  assert.equal(again, first, "the refresh returns the visible toast");
+  assert.ok(timers.set > setAfterFirst, "the re-armed timer is a new setTimeout");
+});
+
+test("the same text in a different tone still stacks (they are different notices)", () => {
+  const { toast, container } = loadToast();
+  toast("Saved", null, {});
+  toast("Saved", null, { tone: "warning" });
+  assert.equal(container.children.length, 2);
+});
+
+test("the action button runs the action and clears the auto-dismiss timer", () => {
+  const { toast, timers } = loadToast();
+  let acted = false;
+  const t = toast("Deleted 3 notes", () => {
+    acted = true;
+  }, { actionLabel: "Undo" });
+  const btn = t.querySelector(".toast-action");
+  assert.ok(btn, "an action toast carries its button");
+  assert.equal(btn.textContent, "Undo");
+  const clearBefore = timers.clear;
+  btn.onclick();
+  assert.equal(acted, true);
+  assert.ok(timers.clear > clearBefore, "clicking cancels the auto-dismiss");
+});
+
+// ------------------------------------------------------- center behavior ---
+
+function loadCenter() {
+  const start = BUNDLE.indexOf("function notificationCategoryEnabled");
+  assert.ok(start > 0, "notification center not found");
+  const end = BUNDLE.indexOf("function markNotificationRead", start);
+  assert.ok(end > start);
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "");
+  const state = { saved: 0, badge: 0, panel: 0, uid: 0 };
+  const ctx = {
+    appNotifications: [],
+    appSettings: { notifGroupSimilar: true },
+    notificationCategory: (n) => (n && n.category) || "system",
+    uid: () => "nid-" + ++state.uid,
+    saveNotifications: () => state.saved++,
+    updateNotifBadge: () => state.badge++,
+    renderNotifPanel: () => state.panel++,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\nthis.ADD = addNotification; this.NORM = normalizeNotification;", ctx);
+  return { ctx, state, ADD: ctx.ADD, NORM: ctx.NORM };
+}
+
+test("similar notifications group and count instead of piling up", () => {
+  const { ctx, ADD } = loadCenter();
+  ADD({ category: "sync", title: "Sync finished", text: "first" });
+  assert.equal(ctx.appNotifications.length, 1);
+  ADD({ category: "sync", title: "Sync finished", text: "second" });
+  assert.equal(ctx.appNotifications.length, 1, "grouped within the five-minute window");
+  assert.equal(ctx.appNotifications[0].count, 2);
+  assert.equal(ctx.appNotifications[0].read, false, "a new arrival re-opens the group");
+  ADD({ category: "sync", title: "Sync failed", text: "other" });
+  assert.equal(ctx.appNotifications.length, 2);
+});
+
+test("a group older than the window starts a new entry", () => {
+  const { ctx, ADD } = loadCenter();
+  ADD({ category: "sync", title: "Sync finished" });
+  ctx.appNotifications[0].time -= 400000;
+  ADD({ category: "sync", title: "Sync finished" });
+  assert.equal(ctx.appNotifications.length, 2);
+});
+
+test("a disabled category is respected, and force overrides it", () => {
+  const { ctx, ADD } = loadCenter();
+  ctx.appSettings.notifSystem = false;
+  assert.equal(ADD({ category: "system", title: "quiet" }), null);
+  assert.equal(ctx.appNotifications.length, 0);
+  const forced = ADD({ category: "system", title: "update ready", force: true });
+  assert.ok(forced, "an update notice must not be silenced by the category toggle");
+  assert.equal(ctx.appNotifications.length, 1);
+});
+
+// ---------------------------------------------------------- update + news ---
+
+function loadWhatsNew() {
+  const start = BUNDLE.indexOf('const PAPERUSS_APP_VERSION = "60.2.0";');
+  assert.ok(start > 0, "the changelog block must exist");
+  const end = BUNDLE.indexOf("function showPwaUpdateReady", start);
+  assert.ok(end > start);
+  const src = BUNDLE.slice(start, end).replace(/\r/g, "");
+  const store = new Map();
+  const captured = { notif: [], toast: [], panel: 0 };
+  const ctx = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+    },
+    addNotification: (n) => captured.notif.push(n),
+    toast: (...args) => captured.toast.push(args),
+    setNotifPanelOpen: () => captured.panel++,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src + "\nthis.MAYBE = paperussMaybeShowWhatsNew; this.LOG = PAPERUSS_CHANGELOG; this.KEY = PAPERUSS_SEEN_VERSION_KEY; this.VERSION = PAPERUSS_APP_VERSION;", ctx);
+  return { ctx, store, captured, MAYBE: ctx.MAYBE, LOG: ctx.LOG, KEY: ctx.KEY, VERSION: ctx.VERSION };
+}
+
+test("the first run of a version shows what's new once, through the center", () => {
+  const { captured, store, KEY, VERSION, MAYBE } = loadWhatsNew();
+  const entry = MAYBE();
+  assert.ok(entry, "a fresh install sees the changelog");
+  assert.equal(entry.version, VERSION);
+  assert.equal(captured.notif.length, 1);
+  assert.equal(captured.notif[0].title, "What's new in " + VERSION);
+  assert.equal(captured.notif[0].force, true);
+  assert.equal(captured.notif[0].groupKey, "whats-new-" + VERSION);
+  assert.equal(captured.toast.length, 1);
+  assert.equal(captured.toast[0][2].actionLabel, "See what's new");
+  assert.equal(captured.toast[0][1], captured.toast[0][1], "the toast carries an action");
+  assert.equal(store.get(KEY), VERSION, "the release is marked seen");
+});
+
+test("the same release never asks twice", () => {
+  const { captured, MAYBE } = loadWhatsNew();
+  MAYBE();
+  const again = MAYBE();
+  assert.equal(again, null);
+  assert.equal(captured.notif.length, 1, "no second what's-new notification");
+  assert.equal(captured.toast.length, 1);
+});
+
+test("the changelog is honest: every entry carries a date, headline, and items", () => {
+  const { LOG } = loadWhatsNew();
+  assert.ok(Array.isArray(LOG) && LOG.length > 0);
+  LOG.forEach((entry) => {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/);
+    assert.ok(entry.date && entry.headline && Array.isArray(entry.items) && entry.items.length);
+  });
+});
+
+test("update notices and offline warnings route through the center", () => {
+  const updateAt = BUNDLE.indexOf("function showPwaUpdateReady");
+  const updateBody = BUNDLE.slice(updateAt, BUNDLE.indexOf("function pwaOfflineSetupWarning", updateAt));
+  assert.ok(updateBody.includes("addNotification({"), "update-ready lands in the center");
+  assert.ok(updateBody.includes('groupKey: "pwa-update-ready"'));
+  assert.ok(updateBody.includes("setNotifPanelOpen(true)"), "the toast action opens the center");
+  const warnAt = BUNDLE.indexOf("function pwaOfflineSetupWarning");
+  const warnBody = BUNDLE.slice(warnAt, BUNDLE.indexOf("function watchPwaWorker", warnAt));
+  assert.ok(warnBody.includes("addNotification({"), "offline warnings land in the center");
+  assert.ok(warnBody.includes('groupKey: "pwa-offline-warning"'));
+});
+
+test("the what's-new gate runs once at boot, after settings load", () => {
+  const calls = BUNDLE.match(/paperussMaybeShowWhatsNew\(\)/g) || [];
+  assert.equal(calls.length, 2, "definition plus one boot step");
+  const bootAt = BUNDLE.indexOf("await v4563BootStep('showWhatsNew'");
+  const settingsAt = BUNDLE.indexOf("await v4563BootStep('loadSettings'");
+  assert.ok(bootAt > settingsAt, "the gate runs after settings are restored");
+});

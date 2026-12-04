@@ -90,9 +90,11 @@ test("bundle-13 exports are extended additively - old keys all remain", () => {
   // The new keys use safe-typeof guards: tests/prose.test.js evals a slice of
   // bundle-13 that contains the _paperussCitations export line but not
   // formatInTextCitation's definition, and a bare reference would throw there.
+  // The tail is intentionally unpinned: later PRs may append additive keys
+  // (PR B added entryHtml) - the bibliography suite pins those instead.
   assert.match(
     DOI,
-    /window\._paperussCitations = \{ audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" \? formatInTextCitation : undefined, paperKey: normalizePaperKey \};/
+    /window\._paperussCitations = \{ audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" \? formatInTextCitation : undefined, paperKey: normalizePaperKey/
   );
   assert.match(
     DOI,

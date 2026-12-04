@@ -5415,6 +5415,17 @@
     if (typeof options === "string") options = { tone: options };
     const tone = options.tone || inferToastTone(msg);
     if (typeof appSettings !== "undefined" && appSettings?.notifToasts === false && !options.force && tone !== "error" && tone !== "warning") return null;
+    // Refinement: the same message twice in a row refreshes the visible toast
+    // instead of stacking a duplicate - fast edits used to pile up identical
+    // toasts. The refresh re-arms the existing toast's timer.
+    const dupToast = Array.prototype.find.call(c.querySelectorAll(".toast"), (el) => {
+      const m = el.querySelector && el.querySelector(".toast-message");
+      return !!(m && m.textContent === String(msg ?? "") && el.classList && el.classList.contains("toast-" + tone));
+    });
+    if (dupToast && dupToast.__paperussToast && typeof dupToast.__paperussToast.rearm === "function") {
+      dupToast.__paperussToast.rearm();
+      return dupToast;
+    }
     const actionLabel = options.actionLabel || "Undo";
     const t = document.createElement("div");
     t.className = `toast toast-${tone}`;
@@ -5455,6 +5466,9 @@
     t.addEventListener("mouseleave", armTimer);
     t.addEventListener("focusin", () => clearTimeout(timer));
     t.addEventListener("focusout", armTimer);
+    // The dedup pass refreshes an already-visible identical toast through this
+    // handle; it is internal and never read outside the toast system.
+    t.__paperussToast = { rearm: armTimer, remove: remove };
     armTimer();
     return t;
   }
@@ -10322,7 +10336,14 @@
           '<button type="button" id="paperussCitationClose" aria-label="Close citation picker" style="padding:6px 10px;font-size:11.5px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;">Esc</button>' +
         "</div>" +
         '<div id="paperussCitationResults" style="max-height:46vh;overflow-y:auto;padding:6px 8px;"></div>' +
-        '<div style="padding:7px 12px;font-size:11px;color:var(--fg-muted,#8a8a80);border-top:1px solid var(--border,#eceae4);">Enter inserts the first result. Crossref hits are filed into the References leaf automatically.</div>' +
+        '<div style="padding:7px 12px 5px;font-size:11px;color:var(--fg-muted,#8a8a80);border-top:1px solid var(--border,#eceae4);">Enter inserts the first result. Crossref hits are filed into the References leaf automatically.</div>' +
+        '<div style="display:flex;gap:6px;align-items:center;padding:6px 12px 9px;">' +
+          '<button type="button" id="paperussCiteExportBib" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Download this reference list as BibTeX">Export .bib</button>' +
+          '<button type="button" id="paperussCiteExportCsl" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Download this reference list as CSL-JSON">Export .json</button>' +
+          '<button type="button" id="paperussCiteImportBtn" style="padding:5px 9px;font-size:11px;border:1px solid var(--border,#d8d8d2);border-radius:8px;background:transparent;color:inherit;cursor:pointer;" title="Import references from a .bib or CSL-JSON file">Import\u2026</button>' +
+          '<input type="file" id="paperussCiteImportFile" accept=".bib,.csl,.json,text/plain,application/json" style="display:none;">' +
+          '<span id="paperussCiteInteropMsg" style="font-size:11px;color:var(--fg-muted,#8a8a80);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
+        '</div>' +
       "</div>";
     document.body.appendChild(host);
     const input = host.querySelector("#paperussCitationQuery");
@@ -10330,6 +10351,49 @@
     const closeBtn = host.querySelector("#paperussCitationClose");
     let searchSeq = 0;
     let debounceTimer = 0;
+    // PR D: interchange - the reference list leaves as BibTeX or CSL-JSON and comes
+    // back the same way. Import writes through upsert, so imported entries get the
+    // References leaf resync and the background DOI verification like any citation.
+    const interopMsg = host.querySelector("#paperussCiteInteropMsg");
+    function setInteropMsg(text, bad) {
+      if (!interopMsg) return;
+      interopMsg.textContent = text || "";
+      interopMsg.style.color = bad ? "#b45309" : "";
+    }
+    function exportRefs(which) {
+      const api = window._paperussCitations || {};
+      const refs = note.references || [];
+      if (!refs.length) { setInteropMsg("No references to export yet.", true); return; }
+      let text = "";
+      let ext = "";
+      if (which === "bib" && typeof api.bibtex === "function") { text = api.bibtex(refs); ext = "bib"; }
+      else if (which === "csl" && typeof api.csljson === "function") { text = api.csljson(refs); ext = "json"; }
+      if (!text) { setInteropMsg("Export is unavailable in this build.", true); return; }
+      const mime = ext === "bib" ? "application/x-bibtex;charset=utf-8" : "application/json;charset=utf-8";
+      downloadDocumentBlob(new Blob([text], { type: mime }), safeFileName(note.title || "references") + "." + ext);
+      setInteropMsg("Exported " + refs.length + " reference" + (refs.length === 1 ? "" : "s") + " as " + (ext === "bib" ? "BibTeX" : "CSL-JSON") + ".");
+    }
+    host.querySelector("#paperussCiteExportBib").onclick = () => exportRefs("bib");
+    host.querySelector("#paperussCiteExportCsl").onclick = () => exportRefs("csl");
+    const importFile = host.querySelector("#paperussCiteImportFile");
+    host.querySelector("#paperussCiteImportBtn").onclick = () => importFile.click();
+    importFile.onchange = async () => {
+      const file = importFile.files && importFile.files[0];
+      importFile.value = "";
+      if (!file) return;
+      setInteropMsg("Importing " + file.name + "\u2026");
+      try {
+        const text = await file.text();
+        const api = window._paperussCitations || {};
+        if (typeof api.importReferences !== "function") { setInteropMsg("Import is unavailable in this build.", true); return; }
+        const res = api.importReferences(note, text);
+        if (!res || !res.ok) { setInteropMsg((res && res.error) || "Import failed.", true); return; }
+        setInteropMsg("Imported " + res.total + " (" + res.added + " new, " + res.updated + " updated) from " + (res.format === "bibtex" ? "BibTeX" : "CSL-JSON") + ".");
+        refresh();
+      } catch (_) {
+        setInteropMsg("That file could not be read.", true);
+      }
+    };
     function close() {
       clearTimeout(debounceTimer);
       document.removeEventListener("keydown", onKey, true);
@@ -10452,7 +10516,79 @@
     refresh();
     input.focus();
   }
-  window._paperussCitationChips = {
+    // --- References section for print/PDF composition (CITATION-CHIP-SPEC PR B) ---
+  // Appended to the composed body HTML before pagination, so screen Print
+  // View, the detached print sheet, and every composeDocumentPages consumer
+  // stay in sync through one injection point (the split callback is the only
+  // caller of splitContentIntoPages in the repo). Pure function of
+  // (note, bodyHtml): it never mutates the note and never rewrites chip
+  // labels - stored chips keep their APA-style labels so auditCitations keeps
+  // matching them and print write-back stays honest. IEEE [n] in-text
+  // rendering is deliberately deferred: bibliography entries are numbered,
+  // chips are not. Returns "" whenever there is nothing to list: no
+  // references, no chips and no References leaf, or the active leaf IS the
+  // References leaf (its synced list already serves that page).
+  function paperussReferencesSectionHtml(note, bodyHtml) {
+    try {
+      if (!note) return "";
+      const activeLeaf = typeof getActiveLeaf === "function" ? getActiveLeaf(note) : null;
+      if (/^references$/i.test(String((activeLeaf && activeLeaf.title) || "").trim())) return "";
+      const refs = Array.isArray(note.references) ? note.references.filter(Boolean) : [];
+      if (!refs.length) return "";
+      const style = note.referenceStyle === "ieee" ? "ieee" : "apa";
+      const includeUncited = note.biblioIncludeUncited !== false;
+      const html = typeof bodyHtml === "string" ? bodyHtml
+        : (typeof getDocumentBodyHtml === "function" ? String(getDocumentBodyHtml(note) || "") : "");
+      const citedKeys = [];
+      const seen = {};
+      const chipRe = /data-cite-key="([^"]*)"/g;
+      let m;
+      while ((m = chipRe.exec(html)) !== null) {
+        const k = String(m[1] || "");
+        if (k && !seen[k]) { seen[k] = true; citedKeys.push(k); }
+      }
+      const hasRefsLeaf = Array.isArray(note.leaves) && note.leaves.some((l) => /^references$/i.test(String((l && l.title) || "").trim()));
+      if (!citedKeys.length && !hasRefsLeaf) return "";
+      const api = window._paperussCitations || {};
+      const keyOf = (r) => {
+        if (typeof api.paperKey === "function") {
+          try { return String(api.paperKey(r) || ""); } catch (_) {}
+        }
+        return r && r.doi ? "doi:" + String(r.doi).toLowerCase() : "";
+      };
+      const cited = [];
+      citedKeys.forEach((k) => {
+        const r = refs.find((x) => keyOf(x) === k);
+        if (r && cited.indexOf(r) === -1) cited.push(r);
+      });
+      let ordered = cited;
+      if (includeUncited) {
+        const uncited = refs.filter((r) => cited.indexOf(r) === -1);
+        if (style === "apa") uncited.sort((a, b) => String(a.authors || "").localeCompare(String(b.authors || "")));
+        ordered = cited.concat(uncited);
+      }
+      if (!ordered.length) return "";
+      const listTag = style === "ieee" ? "ol" : "ul";
+      const listStyle = style === "ieee" ? "padding-left:22px;" : "list-style:none;padding-left:0;";
+      let items = "";
+      ordered.forEach((r, i) => {
+        if (typeof api.entryHtml === "function") {
+          try { items += api.entryHtml(r, style, i); return; } catch (_) {}
+        }
+        const authors = String((r && r.authors) || "Unknown Authors");
+        const title = String((r && r.title) || "Untitled");
+        const year = String((r && r.year) || "n.d.");
+        items += "<li>" + esc(authors + " (" + year + "). " + title) + "</li>";
+      });
+      return '<div class="paperuss-references-section" data-references-section="1">' +
+        "<h1>References</h1>" +
+        "<" + listTag + ' class="paperuss-references-list" style="' + listStyle + '">' + items + "</" + listTag + ">" +
+        "</div>";
+    } catch (_) {
+      return "";
+    }
+  }
+window._paperussCitationChips = {
     open: paperussOpenCitationPicker,
     insert: paperussInsertCitationChip,
     buildHtml: paperussBuildCitationChipHtml,
@@ -15695,7 +15831,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   function pageCompositionSignature(note){
     if(!note)return "none";ensurePageFurniture(note);ensureDocumentModel(note);const leaf=getActiveLeaf(note);
     const physical=[appSettings.pageSize||"a4",appSettings.pageOrientation||"portrait",appSettings.pageMargins||"normal",note.fontStyle||"sans",getLeafDefaultFontFamily(note)].join("|");
-    return [PAGE_COMPOSITION_CONTRACT_VERSION,note.id,leaf?.id||"",getDocumentRevision(note),physical,pageContractHash(getDocumentBodyHtml(note)),pageContractHash(JSON.stringify(ensurePageFurniture(note)))].join(":");
+    return [PAGE_COMPOSITION_CONTRACT_VERSION,note.id,leaf?.id||"",getDocumentRevision(note),physical,pageContractHash(getDocumentBodyHtml(note)),pageContractHash(JSON.stringify(ensurePageFurniture(note))),pageContractHash(JSON.stringify(note.references||[])+"|"+(note.referenceStyle||"apa")+"|"+(note.biblioIncludeUncited!==false?"inc":"cited-only"))].join(":");
   }
   function validatePageComposition(composition){
     const dims=pageDimensionsPx(),issues=[];if(!composition||composition.totalPages!==composition.pages?.length)issues.push("page-count");
@@ -15727,7 +15863,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       force:!!options.force,
       cache:pageCompositionCache,
       split:(guess)=>{
-        if(rawHtml===undefined)rawHtml=getDocumentBodyHtml(note);
+        if(rawHtml===undefined){rawHtml=getDocumentBodyHtml(note);rawHtml+=paperussReferencesSectionHtml(note,rawHtml);}
         const resolver=(pageIndex)=>getPageFurnitureMetrics(note,pageIndex+1,guess).bodyMaxPx;
         return splitContentIntoPages(rawHtml,resolver,note);
       },
@@ -21958,16 +22094,82 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       showPwaInstallHelp();
     }
   }
-  function showPwaUpdateReady() {
+    // ------------------------------------------------------------ What's new ---
+  // One honest changelog for the whole app, shown once per release through the
+  // same notification center the update notices use. No second UI surface: the
+  // bell badge, the panel, and the toast all speak for it.
+  const PAPERUSS_APP_VERSION = "60.2.0";
+  const PAPERUSS_SEEN_VERSION_KEY = "paperuss:whatsnew-seen-version";
+  const PAPERUSS_CHANGELOG = [
+    {
+      version: "60.2.0",
+      date: "2026-12-03",
+      headline: "Citations that verify, an assistant that knows the house player, and one notification system",
+      items: [
+        "References compose into Print View, PDF, and Word (.docx) exports, cited sources first.",
+        "Citations verify live against Crossref at insert; chips and the Citations pane show what is confirmed.",
+        "Reference lists export and import as BibTeX or CSL-JSON from the citation picker.",
+        "Ask ButterflAI to play music and the Zen Sanctuary player starts.",
+        "Updates and what's new now land in the notification center under the bell."
+      ]
+    }
+  ];
+  function paperussWhatsNewEntry(version) {
+    return PAPERUSS_CHANGELOG.find((c) => c.version === version) || null;
+  }
+  function paperussMaybeShowWhatsNew() {
+    let seen = "";
+    try { seen = localStorage.getItem(PAPERUSS_SEEN_VERSION_KEY) || ""; } catch (_) { seen = ""; }
+    if (seen === PAPERUSS_APP_VERSION) return null;
+    const entry = paperussWhatsNewEntry(PAPERUSS_APP_VERSION);
+    if (!entry) return null;
+    try { localStorage.setItem(PAPERUSS_SEEN_VERSION_KEY, PAPERUSS_APP_VERSION); } catch (_) {}
+    addNotification({
+      type: "update",
+      category: "system",
+      priority: "high",
+      force: true,
+      title: "What's new in " + entry.version,
+      text: entry.headline + " - " + entry.items.join(" "),
+      groupKey: "whats-new-" + entry.version
+    });
+    toast("What's new in " + entry.version + ": " + entry.headline + ".",
+      () => setNotifPanelOpen(true),
+      { force: true, duration: 12000, actionLabel: "See what's new" });
+    return entry;
+  }
+
+function showPwaUpdateReady() {
     if (pwaState.updateReady) return;
     pwaState.updateReady = true;
     updatePwaControls();
-    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.", null,
-      { force: true, duration: 15000 });
+    // Unified: an update lands in the notification center as well, so it
+    // survives a dismissed toast and waits under the bell badge until read.
+    addNotification({
+      type: "update",
+      category: "system",
+      priority: "critical",
+      force: true,
+      title: "AiPruss update ready",
+      text: "Save your work, then close all AiPruss tabs and reopen. The new shell is already downloaded.",
+      groupKey: "pwa-update-ready"
+    });
+    toast("An AiPruss update is ready. Save your work, then close all AiPruss tabs and reopen.",
+      () => setNotifPanelOpen(true),
+      { force: true, duration: 15000, actionLabel: "View in center" });
   }
   function pwaOfflineSetupWarning() {
     if (pwaState.setupWarningShown) return;
     pwaState.setupWarningShown = true;
+    addNotification({
+      type: "system",
+      category: "system",
+      priority: "high",
+      force: true,
+      title: "Offline setup incomplete",
+      text: "The offline service worker could not finish installing. Reconnect and reopen AiPruss to try again.",
+      groupKey: "pwa-offline-warning"
+    });
     toast("Offline setup could not finish. Reconnect and reopen AiPruss to try again.", null,
       { tone: "warning", force: true, duration: 12000 });
   }
@@ -25727,7 +25929,12 @@ button:disabled,.btn:disabled,[aria-disabled="true"]{
       return;
     }
     if (!paperussDocumentReadyForOutput(currentNote)) return;
-    const cleanMarkup = cleanForDocumentExport(getDocumentOutputHtml(currentNote));
+    const bodyMarkup = getDocumentOutputHtml(currentNote);
+    // PR D: DOCX export bypasses composeDocumentPages, so the References section
+    // PR B injects into print composition never reached it. The same builder runs
+    // here on the same body HTML: cited-first, style-aware, and empty when there
+    // is nothing to list or the active leaf IS the list.
+    const cleanMarkup = cleanForDocumentExport(bodyMarkup + paperussReferencesSectionHtml(currentNote, bodyMarkup));
     const title = getActiveLeafTitle(currentNote) || "Untitled";
     const activeLeaf = getActiveLeaf(currentNote), layout = currentDocumentOutputLayout(), margins = layout.margins;
     const hasDocx = !!(window.htmlDocx && typeof window.htmlDocx.asBlob === "function");
@@ -28258,7 +28465,8 @@ ${bodyText}
 
               '<div class="ai-meter-tab-pane" data-ai-modal-pane="citations">' +
                 '<div class="plagiarism-head">' +
-                  '<div><strong>Citations</strong><small>Matches in-text citations against this note\u2019s reference list. Local text matching \u2014 it cannot tell whether a source exists or whether you read it.</small></div>' +
+                  '<div><strong>Citations</strong><small>Matches in-text citations against this note\u2019s reference list locally \u2014 \u201cunverified\u201d means the text did not match an entry, never that a source is fake. Verify DOIs checks entries against Crossref: a registry hit proves a source exists, not that it was read.</small></div>' +
+                  '<button type="button" class="btn btn-primary" id="aiMeterCiteVerifyBtn" style="padding:4px 10px;font-size:11.5px;">Verify DOIs</button>' +
                 '</div>' +
                 '<div class="ai-meter-stats" id="aiMeterCiteStats"></div>' +
                 '<div class="plagiarism-list" id="aiMeterCiteList" style="max-height:260px;"></div>' +
@@ -28408,7 +28616,8 @@ ${bodyText}
             stat("Entries", audit.entryCount),
             stat("In-text citations", audit.citationCount),
             stat("Unverified", audit.unverified.length),
-            stat("Uncited entries", audit.uncited.length)
+            stat("Uncited entries", audit.uncited.length),
+            stat("Crossref-verified", audit.verifiedCount || 0)
           ].join("");
         }
         if (citeListEl && audit) {
@@ -28459,9 +28668,36 @@ ${bodyText}
           if (!rerun) return;
           if (citeStatsEl) {
             const stat = (label, value) => `<div class="ai-meter-stat"><span>${label}</span><strong>${value}</strong></div>`;
-            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length)].join("");
+            citeStatsEl.innerHTML = [stat("Entries", rerun.entryCount), stat("In-text citations", rerun.citationCount), stat("Unverified", rerun.unverified.length), stat("Uncited entries", rerun.uncited.length), stat("Crossref-verified", rerun.verifiedCount || 0)].join("");
           }
         };
+        // PR C: the Citations pane can run the registry check itself. The
+        // outcome is persisted onto the entries by _paperussCitations.verify,
+        // so rerunAudit reports the post-verification state and the chips
+        // stay in sync.
+        const citeVerifyBtn = root.querySelector("#aiMeterCiteVerifyBtn");
+        if (citeVerifyBtn && window._paperussCitations && typeof window._paperussCitations.verify === "function") {
+          citeVerifyBtn.onclick = async () => {
+            citeVerifyBtn.disabled = true;
+            const originalLabel = citeVerifyBtn.textContent;
+            citeVerifyBtn.textContent = "Verifying\u2026";
+            try {
+              const res = await window._paperussCitations.verify(note);
+              rerunAudit();
+              const counts = res.counts || {};
+              const bad = (counts.mismatch || 0) + (counts.notFound || 0);
+              const verifiedNow = counts.match || 0;
+              if (bad) notify(bad + " of " + res.total + " entries need attention - open the DOI Verifier panel for details.", true);
+              else if (!res.total) notify("No entries with a DOI to verify yet.", true);
+              else if (counts.unavailable && !verifiedNow) notify("Crossref did not answer. Try again, or check your connection.", true);
+              else notify(verifiedNow + " entr" + (verifiedNow === 1 ? "y" : "ies") + " verified against Crossref.");
+            } catch (_) {
+              notify("Verification could not run on this note.", true);
+            }
+            citeVerifyBtn.disabled = false;
+            citeVerifyBtn.textContent = originalLabel;
+          };
+        }
         root.querySelectorAll("[data-cite-add]").forEach((btn) => {
           btn.onclick = () => {
             const item = citeRows[Number(btn.dataset.citeAdd)];
@@ -34835,7 +35071,10 @@ window._paperussChecklistUI = function () { return checklistUI; };
   function jsTry(fn, fb) { try { return fn(); } catch (e) { return fb; } }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function toast(m) { try { if (typeof toast === "function") toast(m); } catch (e) { if (typeof window !== "undefined" && window.toast) window.toast(m); } }
+  // The old self-recursive toast wrapper used to shadow the real toast across
+  // the whole closure: every call recursed to a stack overflow, was caught, and
+  // re-threw through window.toast. The implementation further down is the only
+  // toast now; window.toast still exposes it at boot.
 
   /* -------------------------------------------------------------------------
    * projects.core — the Project entity + storage
@@ -76782,6 +77021,7 @@ function bootstrap(){installLazyGate()}
     await v4563BootStep('loadCalendarEvents',()=>loadCalendarEvents(),{optional:true});
     await v4563BootStep('loadNotifications',()=>loadNotifications(),{optional:true});
     await v4563BootStep('loadSettings',()=>loadSettings(),{optional:true});
+    await v4563BootStep('showWhatsNew',()=>paperussMaybeShowWhatsNew(),{optional:true});
     // Leaf is the app-wide default entry for text: flip persisted Canopy
     // defaults exactly once, before the first Note is opened.
     await v4563BootStep('migrateLeafDefaultViews',()=>migrateLeafDefaultViewsOnce(),{optional:true});

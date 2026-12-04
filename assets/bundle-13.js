@@ -2432,6 +2432,7 @@
       citedCount: citations.length - unverified.length,
       unverified,
       uncited,
+      verifiedCount: entries.filter((e) => e.ref && e.ref.verified === true).length,
       ok: unverified.length === 0 && uncited.length === 0
     };
   }
@@ -2484,7 +2485,386 @@
     return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey };
+    // ---------------------------------------------------- PR C: verification ---
+  // The DOI Verifier could always compare an entry with its Crossref record,
+  // but the outcome stopped at the notification. These helpers write the
+  // outcome onto the stored entry (verified / verifiedAt / verifiedIssue),
+  // flip data-cite-status on the chips that cite it, and run automatically
+  // when a source with a DOI is inserted. A registry hit proves the source
+  // exists and its metadata matches - it never claims the writer read it.
+
+  const registryVerifyPending = new Set();
+
+  function registryIssueText(comparison) {
+    const issues = comparison && Array.isArray(comparison.issues) ? comparison.issues : [];
+    return issues.map((i) => i.field + ": filed \"" + i.filed + "\", Crossref has \"" + i.registry + "\"").join("; ");
+  }
+
+  function entryVerificationFields(comparison) {
+    const ok = !!(comparison && comparison.ok);
+    return {
+      verified: ok,
+      verifiedAt: Date.now(),
+      verifiedIssue: ok ? "" : registryIssueText(comparison)
+    };
+  }
+
+  // Flips data-cite-status on every chip whose key belongs to a verification
+  // result. The chip builder emits data-cite-key, then data-cite-label, then
+  // data-cite-status in that fixed order, so the attribute is patched in place
+  // without reparsing the leaf. Stored leaves and the live editor DOM are both
+  // updated; a failed patch never blocks the verification write.
+  function patchVerifiedChipStatuses(note, results) {
+    if (!note) return 0;
+    const wanted = new Map();
+    (results || []).forEach((r) => {
+      if (!r || !r.entry) return;
+      let key = "";
+      try { key = String(normalizePaperKey(r.entry) || ""); } catch (_) { return; }
+      if (!key) return;
+      const ok = r.status === "found" && !!(r.comparison && r.comparison.ok);
+      wanted.set(key, ok ? "verified" : "unverified");
+    });
+    if (!wanted.size) return 0;
+    let patched = 0;
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const applyToHtml = (html, key, status) => {
+      if (typeof html !== "string" || html.indexOf('data-cite-key="' + key + '"') < 0) return html;
+      const re = new RegExp('(data-cite-key="' + escapeRe(key) + '"[^>]*?data-cite-status=")(unverified|verified)(")', "g");
+      return html.replace(re, (m, head, mid, tail) => {
+        if (mid === status) return m;
+        patched++;
+        return head + status + tail;
+      });
+    };
+    (note.leaves || []).forEach((leaf) => {
+      if (!leaf || typeof leaf.content !== "string") return;
+      let next = leaf.content;
+      wanted.forEach((status, key) => { next = applyToHtml(next, key, status); });
+      if (next === leaf.content) return;
+      leaf.content = next;
+      try {
+        if (window._paperussCanopyApp && typeof window._paperussCanopyApp.normalizeDocumentModel === "function") {
+          leaf.documentModel = window._paperussCanopyApp.normalizeDocumentModel(null, next);
+        } else if (typeof normalizeDocumentModel === "function") {
+          leaf.documentModel = normalizeDocumentModel(null, next);
+        }
+      } catch (_) {}
+    });
+    if (typeof document !== "undefined" && document.querySelectorAll) {
+      try {
+        wanted.forEach((status, key) => {
+          document.querySelectorAll('.paperuss-citation-chip[data-cite-key="' + key + '"]').forEach((chip) => {
+            if (chip.getAttribute("data-cite-status") !== status) chip.setAttribute("data-cite-status", status);
+          });
+        });
+      } catch (_) {}
+    }
+    return patched;
+  }
+
+  // Persists a verify-all run onto the stored entries. Only "found" rows
+  // write: a 404, a malformed DOI, or an outage is absence of evidence and
+  // must not downgrade an entry that an earlier check confirmed.
+  async function runReferenceVerification(note, opts = {}) {
+    if (!note || !Array.isArray(note.references)) return { changed: 0, counts: null, total: 0, results: [] };
+    const summary = await verifyReferenceList(note, {
+      fetchImpl: opts.fetchImpl,
+      onResult: opts.onResult
+    });
+    let changed = 0;
+    (summary.results || []).forEach((r) => {
+      if (!r || r.status !== "found") return;
+      const idx = typeof r.index === "number" ? r.index : -1;
+      const entry = idx >= 0 && note.references[idx] ? note.references[idx] : r.entry;
+      if (!entry) return;
+      const fields = entryVerificationFields(r.comparison);
+      if (entry.verified === fields.verified && (entry.verifiedIssue || "") === fields.verifiedIssue) return;
+      entry.verified = fields.verified;
+      entry.verifiedAt = fields.verifiedAt;
+      entry.verifiedIssue = fields.verifiedIssue;
+      changed++;
+    });
+    if (changed > 0) {
+      patchVerifiedChipStatuses(note, summary.results);
+      if (typeof syncReferencesLeafHtml === "function") {
+        try { syncReferencesLeafHtml(note); } catch (_) {}
+      }
+      if (typeof schedulePrimaryPersist === "function") {
+        try { schedulePrimaryPersist(); } catch (_) {}
+      }
+    }
+    return { changed, counts: summary.counts, total: summary.total, results: summary.results };
+  }
+
+  // Insert-time verification. Called from upsertReferenceAndSyncLeaf; it never
+  // blocks the insert and never toasts. The pending set keeps a double insert
+  // of the same source from firing two lookups, and the DOI verify cache keeps
+  // repeat citations free. An unreachable registry leaves the entry
+  // unverified - silence, not an error.
+  function scheduleRegistryVerification(note, entry) {
+    if (!note || !entry) return;
+    const doi = normalizeDoi(entry.doi || "");
+    if (!doi) return;
+    if (entry.verified === true) return;
+    let key = "";
+    try { key = String(normalizePaperKey(entry) || ""); } catch (_) { return; }
+    if (!key || registryVerifyPending.has(key)) return;
+    registryVerifyPending.add(key);
+    Promise.resolve().then(async () => {
+      try {
+        const record = await verifyDoiMetadata(doi);
+        if (!record) return;
+        const list = Array.isArray(note.references) ? note.references : [];
+        const idx = list.findIndex((r) => {
+          try { return normalizePaperKey(r) === key; } catch (_) { return false; }
+        });
+        if (idx < 0) return;
+        const target = list[idx];
+        const comparison = compareDoiRecord(target, record);
+        const fields = entryVerificationFields(comparison);
+        if (target.verified === fields.verified && (target.verifiedIssue || "") === fields.verifiedIssue) return;
+        target.verified = fields.verified;
+        target.verifiedAt = fields.verifiedAt;
+        target.verifiedIssue = fields.verifiedIssue;
+        patchVerifiedChipStatuses(note, [{ entry: target, status: "found", comparison }]);
+        if (typeof schedulePrimaryPersist === "function") {
+          try { schedulePrimaryPersist(); } catch (_) {}
+        }
+      } catch (_) {
+        // A failed lookup must never surface as an error on insert.
+      } finally {
+        registryVerifyPending.delete(key);
+      }
+    });
+  }
+
+  // ------------------------------------------------------ PR D: interchange ---
+  // "Feed the stack, don't replace it": a reference list should leave as
+  // BibTeX or CSL-JSON and come back the same way. Export is pure string
+  // work; import writes only through upsertReferenceAndSyncLeaf, so imported
+  // entries get the References leaf resync and the PR C background DOI
+  // verification like any other citation. No network, no note mutation on
+  // export, and an imported entry always starts unverified.
+
+  function bibtexEscape(value) {
+    return String(value == null ? "" : value).replace(/([{}])/g, "\\$1");
+  }
+
+  function bibtexKeyFor(ref, used) {
+    let surnames = [];
+    try { surnames = citationSurnameList(ref && ref.authors) || []; } catch (_) { surnames = []; }
+    let first = String(surnames[0] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!first) {
+      first = String((ref && ref.title) || "ref").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) || "ref";
+    }
+    const yearMatch = String((ref && ref.year) || "").match(/(19|20)\d{2}/);
+    const base = first + (yearMatch ? yearMatch[0] : "nd");
+    let key = base;
+    let suffix = 0;
+    while (used.has(key)) {
+      key = base + String.fromCharCode(97 + (suffix % 26));
+      suffix++;
+    }
+    used.add(key);
+    return key;
+  }
+
+  function entryToBibTeX(ref, key) {
+    const authors = String((ref && ref.authors) || "")
+      .split(/\s*;\s*/)
+      .filter(Boolean)
+      .join(" and ");
+    const isArticle = !!(ref && ref.source);
+    const fields = [
+      "title={" + bibtexEscape((ref && ref.title) || "Untitled") + "}",
+      "author={" + bibtexEscape(authors || "Unknown") + "}"
+    ];
+    if (isArticle) fields.push("journal={" + bibtexEscape(ref.source) + "}");
+    else if (ref.source) fields.push("publisher={" + bibtexEscape(ref.source) + "}");
+    if (ref && ref.year) fields.push("year={" + bibtexEscape(ref.year) + "}");
+    if (ref && ref.doi) fields.push("doi={" + bibtexEscape(ref.doi) + "}");
+    if (ref && ref.url) fields.push("url={" + bibtexEscape(ref.url) + "}");
+    return "@" + (isArticle ? "article" : "book") + "{" + key + ",\n" + fields.map((f) => "    " + f).join(",\n") + "\n}";
+  }
+
+  function exportBibTeX(refs) {
+    const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+    if (!list.length) return "";
+    const used = new Set();
+    return list.map((r) => entryToBibTeX(r, bibtexKeyFor(r, used))).join("\n\n") + "\n";
+  }
+
+  function cslAuthors(ref) {
+    return String((ref && ref.authors) || "")
+      .split(/\s*;\s*/)
+      .filter(Boolean)
+      .map((part) => {
+        const cleaned = part.replace(/\bet al\.?/i, "").trim() || part.trim();
+        const comma = cleaned.indexOf(",");
+        if (comma > 0) return { family: cleaned.slice(0, comma).trim(), given: cleaned.slice(comma + 1).trim() };
+        const words = cleaned.split(/\s+/);
+        return words.length > 1 ? { family: words[words.length - 1], given: words.slice(0, -1).join(" ") } : { family: cleaned };
+      });
+  }
+
+  function entryToCSL(ref) {
+    const item = {};
+    let id = "";
+    try { id = String(normalizePaperKey(ref) || ""); } catch (_) { id = ""; }
+    if (id) item.id = id;
+    item.type = ref && ref.source ? "article-journal" : "book";
+    if (ref && ref.title) item.title = ref.title;
+    const authors = cslAuthors(ref);
+    if (authors.length) item.author = authors;
+    const yearMatch = String((ref && ref.year) || "").match(/(19|20)\d{2}/);
+    if (yearMatch) item.issued = { "date-parts": [[parseInt(yearMatch[0], 10)]] };
+    if (ref && ref.source) item[item.type === "article-journal" ? "container-title" : "publisher"] = ref.source;
+    if (ref && ref.doi) item.DOI = ref.doi;
+    if (ref && ref.url) item.URL = ref.url;
+    return item;
+  }
+
+  function exportCSLJSON(refs) {
+    const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+    return JSON.stringify(list.map(entryToCSL), null, 2) + "\n";
+  }
+
+  function bibSplitFields(body) {
+    // Top-level comma split, honouring {}/"" nesting and backslash escapes.
+    const fields = [];
+    let depth = 0;
+    let inQuote = false;
+    let start = 0;
+    for (let j = 0; j < body.length; j++) {
+      const ch = body[j];
+      if (ch === "\\") { j++; continue; }
+      if (ch === '"' && depth === 0) inQuote = !inQuote;
+      if (inQuote) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === "," && depth === 0) { fields.push(body.slice(start, j)); start = j + 1; }
+    }
+    if (start < body.length) fields.push(body.slice(start));
+    return fields;
+  }
+
+  function bibEntryToRef(type, body) {
+    const raw = {};
+    let bibKey = "";
+    bibSplitFields(body).forEach((f, i) => {
+      const eq = f.indexOf("=");
+      if (eq < 0) {
+        if (i === 0 && !bibKey) bibKey = f.trim();
+        return;
+      }
+      const name = f.slice(0, eq).trim().toLowerCase();
+      let value = f.slice(eq + 1).trim();
+      if (value.startsWith("{") && value.endsWith("}")) value = value.slice(1, -1);
+      else if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+      value = value.replace(/\\([{}"])/g, "$1").replace(/\s+/g, " ").trim();
+      if (name) raw[name] = value;
+    });
+    return {
+      bibKey,
+      bibType: type,
+      title: raw.title || "Untitled",
+      authors: String(raw.author || "").split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean).join("; "),
+      year: raw.year || "",
+      source: raw.journal || raw.booktitle || raw.publisher || raw.series || "",
+      doi: String(raw.doi || "").trim(),
+      url: raw.url || ""
+    };
+  }
+
+  function parseBibTeX(text) {
+    const src = String(text || "");
+    const out = [];
+    let i = 0;
+    while (i < src.length) {
+      const at = src.indexOf("@", i);
+      if (at < 0) break;
+      const m = /^@(\w+)\s*[{]/.exec(src.slice(at, at + 40));
+      if (!m) { i = at + 1; continue; }
+      let depth = 0;
+      let j = at + m[0].length - 1;
+      let end = -1;
+      for (; j < src.length; j++) {
+        const ch = src[j];
+        if (ch === "\\") { j++; continue; }
+        if (ch === "{") depth++;
+        else if (ch === "}") { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end < 0) break;
+      const type = m[1].toLowerCase();
+      const body = src.slice(at + m[0].length, end);
+      i = end + 1;
+      if (type === "comment" || type === "string" || type === "preamble") continue;
+      out.push(bibEntryToRef(type, body));
+    }
+    return out;
+  }
+
+  function parseCSLJSON(text) {
+    const parsed = JSON.parse(String(text || "")); // throws on malformed input; the UI catches
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    return list.filter(Boolean).map((item) => {
+      const authors = Array.isArray(item.author)
+        ? item.author
+            .map((a) => {
+              if (a && typeof a === "object") {
+                const family = String(a.family || "").trim();
+                const given = String(a.given || "").trim();
+                if (family && given) return family + ", " + given;
+                return family || given || "";
+              }
+              return String(a || "");
+            })
+            .filter(Boolean)
+            .join("; ")
+        : String(item.author || "");
+      let year = "";
+      const parts = item.issued && item.issued["date-parts"] && item.issued["date-parts"][0];
+      if (Array.isArray(parts) && parts[0]) year = String(parts[0]);
+      return {
+        title: String(item.title || "Untitled"),
+        authors,
+        year: year || String(item["year"] || ""),
+        source: String(item["container-title"] || item.publisher || ""),
+        doi: String(item.DOI || item.doi || "").trim(),
+        url: String(item.URL || item.url || "")
+      };
+    });
+  }
+
+  function importReferences(note, text) {
+    const empty = { ok: false, format: "", total: 0, added: 0, updated: 0 };
+    if (!note) return Object.assign({ error: "Open or create a Note first." }, empty);
+    const src = String(text || "").trim();
+    if (!src) return Object.assign({ error: "The file is empty." }, empty);
+    let entries = [];
+    let format = "";
+    if (src.startsWith("[") || src.startsWith("{")) {
+      try { entries = parseCSLJSON(src); format = "csljson"; }
+      catch (_) { return Object.assign({ error: "That is not valid CSL-JSON." }, empty); }
+    } else if (/@\w+\s*[{]/.test(src)) {
+      entries = parseBibTeX(src);
+      format = "bibtex";
+    }
+    if (!format) return Object.assign({ error: "No BibTeX entries or CSL-JSON found in that file." }, empty);
+    if (!Array.isArray(note.references)) note.references = [];
+    let added = 0;
+    let updated = 0;
+    entries.forEach((entry) => {
+      if (!entry || !entry.title) return;
+      const res = upsertReferenceAndSyncLeaf(note, entry);
+      if (res && res.added) added++;
+      else updated++;
+    });
+    return { ok: true, format, total: added + updated, added, updated };
+  }
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined, bibtex: typeof exportBibTeX === "function" ? exportBibTeX : undefined, csljson: typeof exportCSLJSON === "function" ? exportCSLJSON : undefined, importReferences: typeof importReferences === "function" ? importReferences : undefined };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
@@ -2542,7 +2922,7 @@
     const itemsHtml = refs.length
       ? refs.map((r, i) => formatReferenceEntryHtml(r, style, i)).join("")
       : `<li style="color:#64748b;"><em>No references added yet. Use ButterflAI (/cite or /chapter) and click "Cite &amp; Add to References".</em></li>`;
-    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} carry a DOI &bull; Entries are not checked against the publisher unless you run the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
+    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} verified against Crossref &bull; Check the rest with the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
     const app = window._paperussCanopyApp;
     refLeaf.content = html;
     if (app?.normalizeDocumentModel) {
@@ -2597,6 +2977,11 @@
     }
     syncReferencesLeafHtml(note, styleOverride);
     const finalIndex = note.references.findIndex(r => normalizePaperKey(r) === key);
+    // PR C: inserting or re-citing a source with a DOI starts a Crossref check
+    // in the background. It never blocks the insert and never toasts: the entry
+    // is promoted when the registry confirms the metadata, and carries a named
+    // issue when it does not.
+    scheduleRegistryVerification(note, note.references[finalIndex >= 0 ? finalIndex : 0] || cleanEntry);
     return { added, index: finalIndex >= 0 ? finalIndex : 0, entry: cleanEntry };
   }
 
@@ -8503,6 +8888,10 @@
             <i data-lucide="sun"></i>
             <span>☀️ Daily Briefing</span>
           </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="play music">
+            <i data-lucide="music"></i>
+            <span>Play music (Zen Sanctuary)</span>
+          </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
             <i data-lucide="book-open"></i>
             <span>📖 Story Generator</span>
@@ -8777,11 +9166,107 @@
     // One controller owns the expanded state, split width, and responsive fallback.
     d._butterflaiSplitLayout = initButterflaiSplitControls(d);
 
-    function submitCurrentPrompt(){
+      // ------------------------------------------------- local music intent ---
+  // ButterflAI knows the house player. "play music" used to reach the model,
+  // which answered with advice about streaming apps it cannot reach - while
+  // the Zen Sanctuary stream player sat right there. These two functions keep
+  // playback a local capability: strict intent matching (questions stay with
+  // the model), and playback only through the existing playlist API, which is
+  // the single writer of paperuss_zen_track_idx. No new player, no index
+  // writes here.
+
+  const MUSIC_STATION_KEYWORDS = [
+    ["lofi-stream", ["lofi", "lo-fi", "lofi radio", "study beats", "beats"]],
+    ["classical-kusc", ["classical", "kusc", "orchestra", "symphony"]],
+    ["drone-zone", ["drone", "dronezone", "deep space", "ambient drone"]],
+    ["cozy-jazz", ["jazz", "coffeehouse", "swing"]],
+    ["rain-lofi", ["chill", "downtempo", "groove", "groovesalad", "groove salad", "rain", "chill lounge"]],
+    ["n5md-ambient", ["piano", "emotional", "n5md", "post-rock", "postrock"]],
+    ["christmas-lounge", ["christmas", "holiday", "xmas", "christmas lounge"]]
+  ];
+
+  function paperussMusicIntent(text) {
+    const t = String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!t) return null;
+    if (t.startsWith("/music")) {
+      const rest = t.replace(/^\/music\b\s*/, "").trim();
+      if (/^(stop|pause|off|quiet|silence)$/.test(rest)) return { action: "stop" };
+      if (/^(next|skip)$/.test(rest)) return { action: "next" };
+      if (/^(prev|previous|back)$/.test(rest)) return { action: "prev" };
+      return { action: "play", query: rest };
+    }
+    // A question is for the model, not the mixer.
+    if (t.endsWith("?")) return null;
+    if (/^(please\s+)?(play|start|resume)\s+(the\s+|some\s+)?music[.!]*$/.test(t)) return { action: "play", query: "" };
+    if (/^(please\s+)?(stop|pause|end|quit|mute|silence)\s+(the\s+)?(music|station|radio|stream|player)[.!]*$/.test(t)) return { action: "stop" };
+    const m = t.match(/^(?:please\s+)?(?:play\s+|start\s+)(?:some\s+|the\s+)?([a-z0-9 .,&'+-]{2,40})[.!]*$/);
+    if (m) {
+      const q = m[1].trim();
+      if (!/^(music|audio|song|songs|tunes)$/.test(q)) return { action: "play", query: q };
+    }
+    return null;
+  }
+
+  function paperussRunMusicIntent(intent) {
+    const pl = window.paperussZenPlaylist;
+    if (!pl || typeof pl.playTrack !== "function") {
+      return "The Zen Sanctuary player is not available in this build, so I cannot start it from here.";
+    }
+    const all = typeof pl.getAllTracks === "function" ? pl.getAllTracks() : Array.isArray(pl.presets) ? pl.presets : [];
+    if (intent.action === "stop") {
+      if (!pl.isPlaying) return "Nothing is playing right now.";
+      if (typeof pl.pause === "function") pl.pause();
+      return 'Paused. Say "play music" to pick up where it stopped.';
+    }
+    if (intent.action === "next" || intent.action === "prev") {
+      if (intent.action === "next") { if (typeof pl.next === "function") pl.next(); }
+      else if (typeof pl.prev === "function") pl.prev();
+      const t = pl.currentTrack;
+      return t ? "Now playing: " + t.title + " (" + t.source + ")." : "Switched stations.";
+    }
+    const q = String(intent.query || "").trim();
+    let track = null;
+    if (q) {
+      const ql = q.toLowerCase();
+      let best = null;
+      MUSIC_STATION_KEYWORDS.forEach(([id, keywords]) => {
+        keywords.forEach((kw) => {
+          if (ql.includes(kw) && (!best || kw.length > best.kw.length)) best = { id: id, kw: kw };
+        });
+      });
+      if (best) track = all.find((t) => t.id === best.id) || null;
+      if (!track) {
+        track = all.find((t) => ((t.id || "") + " " + (t.title || "") + " " + (t.source || "")).toLowerCase().includes(ql)) || null;
+      }
+      if (!track) {
+        return 'I do not know a station called "' + intent.query + '". The house player carries: ' + (all.map((t) => t.title).join(", ") || "nothing yet") + ".";
+      }
+    } else {
+      track = pl.currentTrack || all[pl.currentIndex] || all[0] || null;
+    }
+    if (!track) return "The player has no stations to start.";
+    pl.playTrack(track);
+    return "Starting " + track.title + " (" + track.source + ") in the Zen Sanctuary player. I can pause it, skip, or switch stations when you ask.";
+  }
+
+function submitCurrentPrompt(){
       if (butterflaiRetryInProgress()) return;
       const p = document.getElementById("paperussAiPrompt") || d.querySelector("#paperussAiPrompt");
       if (!p) return;
       let text = p.value.trim();
+      // Local music intent: the house player is a first-class capability, so
+      // "play music" starts Zen Sanctuary instead of the model guessing at
+      // streaming apps it cannot reach.
+      const musicIntent = paperussMusicIntent(text);
+      if (musicIntent) {
+        addMessage("user", text);
+        p.value = "";
+        if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
+        stagedAttachments = []; renderStagedAttachments();
+        addMessage("assistant", paperussRunMusicIntent(musicIntent));
+        renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        return;
+      }
       if (text.toLowerCase().startsWith("/cite")) {
         const rawQuery = text.replace(/^\/cite/i, "").trim();
         const fallbackQuery = state.context?.selectedText || state.context?.leafTitle || state.context?.leafText?.slice(0, 120) || "";
