@@ -6,7 +6,7 @@
 "use strict";
 
 
-const SHELL_REVISION = "sha256-005db70be45b3c6c2162";
+const SHELL_REVISION = "sha256-be8d8de751cfa28ed405";
 
 const SHELL_ASSETS = [
   "./PapeRuss-v60.1.0-tablet-edition.html",
