@@ -29,13 +29,29 @@ test("dashboard summarizes live workspace data and routes its primary actions", 
   assert.match(bundle, /window\.paperussZenPlaylist/);
   assert.match(bundle, /p\?\.togglePlay\?\.\(\)/);
   assert.match(bundle, /data-dash-music="open"/);
+  assert.match(bundle, /data-dash-update="check"/);
+  assert.match(bundle, /data-dash-update="apply"/);
+  assert.match(bundle, /checkForPwaUpdate\(true\)/);
+  assert.match(bundle, /paperussApplyPwaUpdateNow\(\)/);
+  assert.match(bundle, /A new version is downloaded and ready/);
+  assert.match(bundle, /accentForTrack\?\.\(t\)/);
+  assert.match(bundle, /setInterval\(\(\)=>\{syncMusicCard\(\);syncUpdateCard\(\)\},900\)/);
+  assert.match(css, /\.ap-dash-shell:before/);
+  assert.match(css, /\.ap-dashboard\.ap-dash-audio-active \.ap-dash-shell:before/);
+  assert.match(css, /@keyframes apDashMeshDrift/);
   assert.match(css, /\.ap-dash-music-card/);
+  assert.match(css, /\.ap-dash-music-card\{position:fixed/);
+  assert.match(css, /bottom:calc\(14px \+ env\(safe-area-inset-bottom/);
+  assert.match(css, /\.ap-dash-main\{padding-bottom:145px\}/);
 });
 
 test("dashboard has responsive editorial styling and a reduced-motion fallback", () => {
   assert.match(css, /\.ap-dashboard\.is-open/);
   assert.match(css, /\.ap-dash-welcome/);
   assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /@media\(min-width:761px\) and \(max-width:1100px\)/);
+  assert.match(css, /orientation:landscape/);
+  assert.match(css, /pointer:coarse/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css, /@keyframes apDashRise/);
   assert.match(css, /@keyframes apDashBreath/);
