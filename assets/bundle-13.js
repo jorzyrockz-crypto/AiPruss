@@ -13,73 +13,91 @@
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,Number(n)||0));
   
   /* ── ButterflAI Locked System Memory Leaf & Skill Bank (v58.188.0) ── */
-  const MEMORY_LEAF_TITLE = "🧠 ButterflAI System Memory & Skill Bank";
-  const MEMORY_LEAF_TAG = "ai-memory";
-
-  function findMemoryLeaf() {
-    try {
-      const allNotes = typeof getNotes === "function" ? getNotes() : (Array.isArray(window.notes) ? window.notes : []);
-      return allNotes.find(n => {
-        const title = (n.title || "").trim();
-        const tags = Array.isArray(n.tags) ? n.tags : [];
-        return title === MEMORY_LEAF_TITLE || title.includes("ButterflAI System Memory") || tags.includes(MEMORY_LEAF_TAG);
-      }) || null;
-    } catch(e) {
-      return null;
-    }
-  }
-
-  function ensureMemoryLeaf() {
-    let note = findMemoryLeaf();
-    if (note) return note;
-
-    const templateContent = '<h1>🧠 ButterflAI System Memory & Skill Bank</h1>' +
-      '<p><em>🔒 System Protected AI Memory Note. Everything you write or edit in this note is automatically synchronized and remembered by ButterflAI across all conversations and tools.</em></p>' +
-      '<hr>' +
-      '<h2>👤 User Persona & Preferences</h2>' +
-      '<ul>' +
-      '  <li><strong>Role & Goals:</strong> Product Lead & Builder</li>' +
-      '  <li><strong>Communication Tone:</strong> Clear, concise, structured, direct</li>' +
-      '  <li><strong>Preferred Formatting:</strong> Markdown tables, checklists, bold highlights</li>' +
-      '</ul>' +
-      '<h2>🛠️ Reusable Skills & Output Templates</h2>' +
-      '<h3>1. Daily Standup Skill</h3>' +
-      '<ul>' +
-      '  <li>🚀 <strong>Yesterday:</strong> Key completed items</li>' +
-      '  <li>🎯 <strong>Today:</strong> Primary priorities</li>' +
-      '  <li>🛑 <strong>Blockers:</strong> Any obstacles or risks</li>' +
-      '</ul>' +
-      '<h3>2. Decision Matrix Skill</h3>' +
-      '<p>When evaluating alternatives, always render a structured markdown table with columns: Option | Pros | Cons | Recommendation.</p>' +
-      '<h3>3. Note-to-Calendar Schedule Extraction Skill (/sync-calendar)</h3>' +
-      '<ul>' +
-      '  <li>Only scan notes when prompted (active note by default, or all workspace notes when asked for "all notes" / "/sync-calendar all").</li>' +
-      '  <li>Resolve relative dates (e.g. tomorrow, next Monday) against today\'s date and emit standalone <code>:::event{...}:::</code> cards.</li>' +
-      '</ul>' +
-      '<h2>📌 Persistent Workspace Rules</h2>' +
-      '<ul>' +
-      '  <li>Always specify language identifiers on code fences (e.g. ```typescript, ```html, ```css).</li>' +
-      '  <li>Provide 3 key actionable takeaways at the top of long summaries.</li>' +
-      '</ul>';
-
-    try {
-      if (typeof createNote === "function") {
-        note = createNote({
-          title: MEMORY_LEAF_TITLE,
-          content: templateContent,
-          tags: [MEMORY_LEAF_TAG, "system-memory"],
-          pinned: true,
-          isSystemLocked: true
-        });
-        if (typeof saveNote === "function" && note) saveNote(note);
-        if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
-      }
-    } catch(err) {
-      console.warn("ensureMemoryLeaf error:", err);
-    }
-    return note;
-  }
-
+  const MEMORY_LEAF_TITLE = String.fromCodePoint(0x1F9E0) + " ButterflAI System Memory & Skill Bank";
+  const MEMORY_LEAF_TAG = "ai-memory";
+  const MEMORY_LEAF_TEMPLATE_VERSION = 2;
+  const MEMORY_LEAF_LEGACY_V1_CANONICAL = [
+    `${String.fromCodePoint(0x1F9E0)} ButterflAI System Memory & Skill Bank`,
+    `${String.fromCodePoint(0x1F512)} System Protected AI Memory Note. Everything you write or edit in this note is automatically synchronized and remembered by ButterflAI across all conversations and tools.`,
+    `${String.fromCodePoint(0x1F464)} User Persona & Preferences`,
+    "Role & Goals: Product Lead & Builder",
+    "Communication Tone: Clear, concise, structured, direct",
+    "Preferred Formatting: Markdown tables, checklists, bold highlights",
+    `${String.fromCodePoint(0x1F6E0)}${String.fromCodePoint(0xFE0F)} Reusable Skills & Output Templates`,
+    `1. Daily Standup Skill ${String.fromCodePoint(0x1F680)} Yesterday: Key completed items ${String.fromCodePoint(0x1F3AF)} Today: Primary priorities ${String.fromCodePoint(0x1F6D1)} Blockers: Any obstacles or risks`,
+    "2. Decision Matrix Skill When evaluating alternatives, always render a structured markdown table with columns: Option | Pros | Cons | Recommendation.",
+    "3. Note-to-Calendar Schedule Extraction Skill (/sync-calendar) Only scan notes when prompted (active note by default, or all workspace notes when asked for \"all notes\" / \"/sync-calendar all\"). Resolve relative dates (e.g. tomorrow, next Monday) against today's date and emit standalone :::event{...}::: cards.",
+    `${String.fromCodePoint(0x1F4CC)} Persistent Workspace Rules Always specify language identifiers on code fences (e.g. ${String.fromCharCode(96)}${String.fromCharCode(96)}${String.fromCharCode(96)}typescript, ${String.fromCharCode(96)}${String.fromCharCode(96)}${String.fromCharCode(96)}html, ${String.fromCharCode(96)}${String.fromCharCode(96)}${String.fromCharCode(96)}css). Provide 3 key actionable takeaways at the top of long summaries.`
+  ].join(" ");
+
+  function memoryCanonicalText(value){return aiMemoryPlainText(value).replace(/\s+/g," ").trim()}
+  function memoryLeafMatchesLegacyDefault(note){
+    if(!note||Number(note.memoryTemplateVersion)>=MEMORY_LEAF_TEMPLATE_VERSION)return false;
+    if(String(note.title||"").trim()!==MEMORY_LEAF_TITLE||note.pinned===false||note.isSystemLocked===false||note.titleLinkedToFirstLeaf===false)return false;
+    const tags=Array.isArray(note.tags)?note.tags:[];
+    if(tags.length&&(tags.length!==2||!tags.includes(MEMORY_LEAF_TAG)||!tags.includes("system-memory")))return false;
+    const rootBodies=[note.documentModel?.bodyHtml,note.content,note.body].filter(value=>typeof value==="string"&&value.trim());
+    if(!rootBodies.length||rootBodies.some(value=>memoryCanonicalText(value)!==MEMORY_LEAF_LEGACY_V1_CANONICAL))return false;
+    const leaves=Array.isArray(note.leaves)?note.leaves:[];
+    if(leaves.length>1)return false;
+    if(leaves.length===1){
+      const body=leaves[0]?.documentModel?.bodyHtml??leaves[0]?.content??leaves[0]?.body??"";
+      if(memoryCanonicalText(body)!==MEMORY_LEAF_LEGACY_V1_CANONICAL)return false;
+    }
+    return true;
+  }
+  function memoryLeafStarterContent(){
+    return '<h1>ButterflAI Memory &amp; Skill Bank</h1>' +
+      '<p>This is an optional, editable place for preferences and reusable task guidance. Nothing is assumed about your role, tone, or preferred format; leave fields blank unless they are useful.</p>' +
+      '<p>Your current request takes priority. Saved guidance is prompt context, not model training. Memory is included in AI requests only when <strong>Include Memory Leaf &amp; Skill Bank</strong> is enabled. When enabled, it can be sent to the selected cloud provider or supplied to on-device AI; when disabled, it is left out of AI requests.</p>' +
+      '<p>Only save details you are comfortable using as AI context. For cloud AI, review the selected provider’s privacy and retention terms; this setting controls whether Memory is included, not what a provider may do with a request.</p>' +
+      '<hr>' +
+      '<h2>About you (optional)</h2>' +
+      '<ul><li>Role or context: [Add only if useful]</li><li>Goals or recurring work: [Add only if useful]</li></ul>' +
+      '<h2>Response preferences (optional)</h2>' +
+      '<ul><li>Tone: [Leave blank for no preference]</li><li>Preferred format: [Leave blank for no preference]</li><li>Language: [Leave blank for no preference]</li></ul>' +
+      '<h2>Persistent workspace rules (optional)</h2>' +
+      '<p>[Add a rule you want reused, or remove this section.]</p>' +
+      '<h2>Reusable skills</h2>' +
+      '<p>Save each reusable workflow as its own titled skill Leaf so it can be selected from the Skill Bank. Give it a specific name and explain when it applies; keep unrelated workflows separate.</p>' +
+      '<ul><li><strong>When to use:</strong> The task or conditions that trigger this skill.</li><li><strong>Inputs:</strong> Information needed; ask for anything missing.</li><li><strong>Steps:</strong> The workflow to follow.</li><li><strong>Output:</strong> The expected format or deliverable.</li><li><strong>Limits:</strong> Exceptions, safety checks, or when not to use it.</li></ul>' +
+      '<p>You can also use <code>/remember</code> to save reusable guidance. Saved skills are prompt context only when <strong>Include Memory Leaf &amp; Skill Bank</strong> is enabled, and the AI should use them when relevant. They do not override your current request, and following them is not guaranteed.</p>';
+  }
+  function findMemoryLeaf(){
+    try{
+      const allNotes=typeof getNotes==="function"?getNotes():(Array.isArray(window.notes)?window.notes:[]);
+      return allNotes.find(note=>{
+        const title=(note.title||"").trim(),tags=Array.isArray(note.tags)?note.tags:[];
+        return title===MEMORY_LEAF_TITLE||title.includes("ButterflAI System Memory")||tags.includes(MEMORY_LEAF_TAG);
+      })||null;
+    }catch(_){return null}
+  }
+  function migrateMemoryLeafStarter(note,content){
+    if(!memoryLeafMatchesLegacyDefault(note))return false;
+    let leaves=Array.isArray(note.leaves)?note.leaves:[];
+    try{if(typeof ensureLeaves==="function"&&!(typeof paperussIsLazyNote==="function"&&paperussIsLazyNote(note)))leaves=ensureLeaves(note)}catch(_){return false}
+    if(leaves.length>1)return false;
+    const leaf=leaves[0];
+    if(leaf){leaf.content=content;leaf.documentModel={...(leaf.documentModel||{}),bodyHtml:content};leaf.updatedAt=Date.now()}
+    note.content=content;note.documentModel={...(note.documentModel||{}),bodyHtml:content};note.memoryTemplateVersion=MEMORY_LEAF_TEMPLATE_VERSION;note.updatedAt=Date.now();
+    try{if(typeof syncActiveLeafProjection==="function"&&leaf)syncActiveLeafProjection(note)}catch(_){return false}
+    try{if(typeof saveNote==="function")saveNote(note);if(typeof save==="function")save();if(typeof schedulePrimaryPersist==="function")schedulePrimaryPersist(false)}catch(_){return false}
+    return true;
+  }
+  function ensureMemoryLeaf(){
+    let note=findMemoryLeaf();
+    if(note){migrateMemoryLeafStarter(note,memoryLeafStarterContent());return note}
+    const content=memoryLeafStarterContent();
+    try{
+      if(typeof createNote==="function"){
+        note=createNote({title:MEMORY_LEAF_TITLE,content,tags:[MEMORY_LEAF_TAG,"system-memory"],pinned:true,isSystemLocked:true});
+        if(note){note.memoryTemplateVersion=MEMORY_LEAF_TEMPLATE_VERSION;if(typeof saveNote==="function")saveNote(note)}
+        if(typeof schedulePrimaryPersist==="function")schedulePrimaryPersist(false);
+      }
+    }catch(err){console.warn("ensureMemoryLeaf error:",err)}
+    return note;
+  }
+
   function openMemoryLeaf() {
     const note = ensureMemoryLeaf();
     if (!note || !note.id) {
@@ -196,42 +214,38 @@
     }
   }
 
-  function getWorkspaceMemoryBank() {
-    try {
-      const memoryNote = findMemoryLeaf();
-      if (!memoryNote) return "";
-      
-      // Read root note content
-      let text = (memoryNote.content || memoryNote.body || "").replace(/<[^>]+>/g, " ").trim();
-      
-      // Read all specialized skill leaves under this note
-      if (Array.isArray(memoryNote.leaves)) {
-        const skillLeaves = memoryNote.leaves.map(l => {
-          const lTitle = l.title || "Skill";
-          const lBody = (l.content || l.body || "").replace(/<[^>]+>/g, " ").trim();
-          return "[" + lTitle + "]\n" + lBody;
-        }).join("\n\n");
-        if (skillLeaves) text += "\n\n" + skillLeaves;
-      }
-
-      return text ? ("--- ButterflAI System Memory & Skills Bank ---\n" + text.slice(0, 5000)) : "";
-    } catch(e) {
-      return "";
-    }
-  }function getWorkspaceMemoryBank() {
-    try {
-      const memoryNote = findMemoryLeaf();
-      if (!memoryNote) return "";
-      const text = (memoryNote.content || memoryNote.body || "").replace(/<[^>]+>/g, " ").trim();
-      return text ? `--- ButterflAI System Memory & Skill Bank ---\n${text.slice(0, 4000)}` : "";
-    } catch(e) {
-      return "";
-    }
-  }
-
-  
-  /* ── Floating In-Editor AI Quick Bar (v60.4.0 True Inline Overwrite Engine) ── */
-  let lastCapturedFloatingRange = null;
+  function aiMemoryPlainText(value){
+    return String(value||"")
+      .replace(/<br\s*\/?\s*>/gi,"\n")
+      .replace(/<\/(?:p|li|h[1-6]|div|section|article|blockquote|tr)>/gi,"\n")
+      .replace(/<[^>]*>/g," ")
+      .replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&#x27;/gi,"'")
+      .replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+  }
+  function getWorkspaceMemoryBank(){
+    try{
+      const note=findMemoryLeaf();if(!note)return"";
+      const root=aiMemoryPlainText(note.documentModel?.bodyHtml??note.content??note.body??"");
+      const rootPart=root?root.slice(0,2600):"";
+      const skills=[];let skillChars=0,skillTruncated=false;
+      for(const leaf of Array.isArray(note.leaves)?note.leaves:[]){
+        const title=aiMemoryPlainText(leaf.title||"Reusable skill").slice(0,180);
+        const body=aiMemoryPlainText(leaf.documentModel?.bodyHtml??leaf.content??leaf.body??"");
+        if(!body)continue;
+        const entry=`[${title||"Reusable skill"}]\n${body}`;
+        const remaining=4400-skillChars;
+        if(remaining<=0){skillTruncated=true;break}
+        if(entry.length>remaining){skills.push(entry.slice(0,remaining));skillTruncated=true;break}
+        skills.push(entry);skillChars+=entry.length+2;
+      }
+      const parts=[];
+      if(rootPart)parts.push(`MEMORY LEAF\n${rootPart}${root.length>rootPart.length?"\n[Memory Leaf text truncated for prompt size.]":""}`);
+      if(skills.length)parts.push(`REUSABLE SKILLS\n${skills.join("\n\n")}${skillTruncated?"\n[Additional skill text omitted to fit the prompt.]":""}`);
+      return parts.length?`--- USER-SAVED MEMORY AND SKILLS ---\n${parts.join("\n\n")}\n--- END USER-SAVED MEMORY AND SKILLS ---`:"";
+    }catch(_){return""}
+  }
+
+    let lastCapturedFloatingRange = null;
   let lastCapturedFloatingText = "";
   let lastCapturedFloatingHtml = "";
   let lastCapturedFloatingRoot = null;
@@ -371,6 +385,7 @@
           <i data-lucide="more-horizontal"></i>
         </button>
         <div class="floating-ai-more-dropdown" id="floatingAiMoreDropdown">
+          <div id="floatingAiContextualSkills" class="floating-ai-contextual-skills"></div>
           <button type="button" data-cmd="h2"><i data-lucide="heading-2"></i><span>Heading 2</span></button>
           <button type="button" data-cmd="code"><i data-lucide="code"></i><span>Inline Code</span></button>
           <button type="button" data-cmd="quote"><i data-lucide="quote"></i><span>Quote</span></button>
@@ -456,10 +471,51 @@
       });
     }
 
+    function renderContextualSkillSuggestions(text){
+      const host=bar.querySelector("#floatingAiContextualSkills");if(!host)return;
+      const sample=String(text||"").slice(0,12000),lower=sample.toLowerCase();
+      const suggested=[];
+      const addAction=(id,label,icon,score)=>{const old=suggested.find(item=>item.id===id);if(old)old.score=Math.max(old.score,score);else suggested.push({id,label,icon,score})};
+      const cueCount=regex=>[...sample.matchAll(regex)].length;
+      if(hasScheduleCue(sample))addAction("extract_schedules","Extract schedule","calendar-plus",8+cueCount(/\b(meeting|deadline|schedule|agenda|appointment)\b/gi));
+      const taskCues=cueCount(/\b(todo|to-do|action item|next step|deadline|deliverable|must|should)\b/gi);
+      if(taskCues)addAction("action_items","Extract action items","check-square",taskCues+2);
+      const explainCues=cueCount(/\b(why|explain|meaning|interpret|trend|result|data|chart|table|formula)\b/gi);
+      if(explainCues)addAction("summarize","Explain or summarize","scan-text",explainCues+1);
+      if(sample.length>420)addAction("takeaways","Find key takeaways","sparkles",Math.min(5,Math.floor(sample.length/350)));
+      const compareCues=cueCount(/\b(compare|versus|options|pros|cons|evaluate)\b/gi);
+      if(compareCues)addAction("critique","Compare / critique","scale",compareCues+2);
+      const rewriteCues=cueCount(/\b(rewrite|wording|draft|paragraph|sentence|tone|clearer)\b/gi);
+      if(rewriteCues)addAction("rewrite","Rewrite for clarity","wand-sparkles",rewriteCues+2);
+      const listCues=cueCount(/\b(list|steps|points|items|requirements)\b/gi);
+      if(listCues)addAction("bullets","Turn into bullets","list",listCues+1);
+      if(!suggested.length&&sample.length>160)addAction("summarize","Summarize selection","scan-text",1);
+      suggested.sort((a,b)=>b.score-a.score);
+      const memory=findMemoryLeaf(),saved=[];
+      if(state.settings.includeMemory!==false&&memory&&Array.isArray(memory.leaves)){
+        const tokens=new Set(lower.match(/[a-z0-9]{3,}/g)||[]);
+        for(const leaf of memory.leaves){
+          const title=aiMemoryPlainText(leaf.title||"Reusable skill").replace(/^Skill:\s*/i,"").trim();
+          const body=aiMemoryPlainText(leaf.documentModel?.bodyHtml??leaf.content??leaf.body??"");
+          if(!title||!body)continue;
+          const words=(title+" "+body.slice(0,1600)).toLowerCase().match(/[a-z0-9]{3,}/g)||[];
+          const unique=new Set(words),hits=[...unique].filter(word=>tokens.has(word)).length;
+          const score=hits/Math.max(1,Math.min(unique.size,12));
+          if(hits>=2)saved.push({title,score});
+        }
+        saved.sort((a,b)=>b.score-a.score);
+      }
+      const actionHtml=suggested.slice(0,3).map(item=>`<button type="button" data-floating-action="${item.id}"><i data-lucide="${item.icon}"></i><span>${item.label}</span></button>`).join("");
+      const skillHtml=saved.slice(0,2).map(item=>`<button type="button" data-context-skill-title="${esc(item.title)}"><i data-lucide="brain"></i><span>Use skill: ${esc(item.title)}</span></button>`).join("");
+      host.innerHTML=`<strong class="floating-ai-contextual-label">Suggested for this selection</strong>${actionHtml}${skillHtml}${!actionHtml&&!skillHtml?'<small>Select a longer passage or add a Skill Leaf to see suggestions.</small>':""}<div class="floating-ai-contextual-divider"></div>`;
+      refreshIcons(host);
+    }
+
     if (moreBtn && moreDropdown) {
       moreBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        snapshotSelectionFromLiveOrCache();
+        const snap=snapshotSelectionFromLiveOrCache();
+        renderContextualSkillSuggestions(snap.selText);
         if (toneDropdown) toneDropdown.classList.remove("show");
         if (lengthDropdown) lengthDropdown.classList.remove("show");
         moreDropdown.classList.toggle("show");
@@ -610,6 +666,15 @@
           tone: window._paperussHumanizeTone || "",
           length: window._paperussHumanizeLength || ""
         });
+        return;
+      }
+
+      const contextualSkillBtn=e.target.closest("[data-context-skill-title]");
+      if(contextualSkillBtn){
+        e.stopPropagation();
+        if(moreDropdown)moreDropdown.classList.remove("show");
+        const title=contextualSkillBtn.dataset.contextSkillTitle||"";
+        runFloatingPrompt(`Apply the saved Skill Bank skill "${title}" to the selected text. Follow only the parts that fit my request; preserve the selection's meaning unless the skill specifically calls for transformation.`);
         return;
       }
 
@@ -3267,8 +3332,9 @@
     if(endpointOwner&&endpointOwner!==saved.provider)return "";
     return isKeyProvider(saved.provider)?saved.provider:"";
   }
+  const FAILOVER_PROVIDER_ORDER = ["groq","gemini","openrouter","requesty","cohere","compatible","bridge"];
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
-  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
+  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},fallbackProviders:[],includeMemory:true,allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
   let legacyAiEndpointReset=false;
   const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
@@ -3818,7 +3884,7 @@
       }
       saved.providerConfigs=configs;
       if(migrate)try{localStorage.setItem(STORE,JSON.stringify(saved))}catch{}
-      return {...defaults,...saved,allowFreeFallback:saved.allowFreeFallback===true,providerConfigs:configs};
+      return {...defaults,...saved,includeMemory:saved.includeMemory!==false,allowFreeFallback:saved.allowFreeFallback===true,fallbackProviders:Array.isArray(saved.fallbackProviders)?[...new Set(saved.fallbackProviders.filter(id=>["groq","gemini","openrouter","requesty","cohere","compatible","bridge"].includes(id)))]:[],providerConfigs:configs};
     }catch{return {...defaults,providerConfigs:{}}}
   }
   function saveSettings(next){
@@ -4401,12 +4467,13 @@
       "2. NEVER place interactive cards (:::task, :::event, :::project, :::image, :::remember) inside markdown table cells. Tables must contain plain text only. Always output interactive cards on their own standalone lines outside tables.\n" +
       "2. TASK SCHEMA: Tasks must strictly use valid properties: {\"title\": \"Task Name\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high|normal|low\"}. Never invent unsupported schemas like 'fields' or form inputs.\n" +
       "3. GROUNDED WORKSPACE FOCUS: when the user is asking how to organise their own workspace, recommend native PapeRuss features (Leaf Notes, Foliage Slides, Calendar, Todos & Projects, Memory Bank). Never suggest external cloud services like Slack or third-party APIs. Do NOT append tool recommendations to an answer about their content, their argument or their data. If they asked about their research, answer about their research. App suggestions belong only where the question was about setup.\\n" +
-     "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), NEVER output an empty outline or generic template with placeholders. ALWAYS WRITE THE COMPLETE, FULLY-DEVELOPED, READY-TO-READ NARRATIVE PROSE STORY. Structure your response as:\n" +
+     "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), if the intended reader's age is unspecified, ask for the age range before drafting; age changes vocabulary, themes, pacing, and emotional intensity. You may bundle this with up to two other genuinely consequential questions (such as desired length or must-keep details), but never ask what the user already specified. If the user explicitly says to proceed, asks for a surprise, or waives questions, choose age-appropriate assumptions and state them briefly. Aim for originality: avoid stock plots, interchangeable characters, predictable twists, and generic morals. Give the protagonist agency, make conflict arise from the specific characters and setting, and earn the resolution through their choices. Do not force a lesson or moral unless requested; if a theme is useful, make it specific to the story rather than a slogan. NEVER output an empty outline or generic template with placeholders. Once ready to draft, ALWAYS WRITE A COMPLETE, SELF-CONTAINED, READY-TO-READ NARRATIVE STORY with a clear beginning, meaningful development, and satisfying resolution. After presenting the story, ask one short follow-up: whether the user would like a video-generation prompt to accompany it. Do not generate that prompt unless the user says yes or asks for it. If requested, provide a copy-ready, provider-agnostic prompt based on the story with consistent character appearance, scene-by-scene action, setting, visual style, camera/motion, lighting, duration, and aspect ratio; avoid adding plot details that contradict the story, and make clear this is a prompt (not a generated video). Structure your response as:\n" +
       "- 🏷️ Story Title & Logline (Genre & Tone)\n" +
       "- 👥 Characters Brief (Protagonist and key figures)\n" +
       "- 📖 Full Ready-to-Read Narrative Story (Written out completely in rich literary prose with descriptive sensory scenes, authentic quoted character dialogue, rising conflict, emotional climax, and satisfying resolution across Chapter/Act divisions).\n" +
-      "- 💡 Thematic Resonance & Moral\n" +
-      "5. THESIS WORKFLOW, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/thesis, /thesis:problem, /thesis:framework, /thesis:variables, /thesis:method, /thesis:analysis, /thesis:writing, /thesis:defence):\n" +
+      "- 💡 Optional brief theme note only when useful or requested; never append a generic moral by default.\n" +
+      "5. VIDEO SCRIPT GENERATOR SKILL (/video-script): When asked for a video script or using /video-script, create a shootable, production-ready script rather than a general video idea or a video-generation prompt. If platform, target duration, or audience is missing and would materially change the script, ask up to three concise questions together before drafting; do not repeat information already given. If the user asks you to proceed or leaves choices to you, state sensible assumptions and continue. Include a working title and format, target runtime, a strong opening hook, then a timed scene-by-scene breakdown with visuals/action, spoken dialogue or voiceover, on-screen text, and sound/music cues where useful. Finish with a clear close or call to action only when appropriate. Make the script cleanly formatted and ready to copy into a production document: keep any assumptions or brief notes outside the script, label speakers and timestamps consistently, and avoid conversational filler. Keep spoken-word volume plausible for the runtime, make transitions and production notes practical, and preserve factual accuracy; label unverified claims or use placeholders rather than inventing facts. Adapt pacing and framing to the stated platform and audience, avoid generic filler and clichéd hooks, and never claim a video has been generated.\n" +
+      "6. THESIS WORKFLOW, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/thesis, /thesis:problem, /thesis:framework, /thesis:variables, /thesis:method, /thesis:analysis, /thesis:writing, /thesis:defence):\n" +
       "The nine research commands (/imrad, /research:imrad, /research:academic, /research:market, /research:tech, /study, /matrix, /variables, /chapter) are retired into one skill with seven stages. Each stage has one job and one output; never answer a later stage when an earlier one is unresolved \u2014 say which stage is missing.\n" +
       "  * /thesis:problem \u2014 the gap, 3-4 answerable questions, each hypothesis with what would falsify it.\n" +
       "  * /thesis:framework \u2014 theories with their predictions and their limits, plus the conceptual model as a Mermaid flowchart.\n" +
@@ -4910,7 +4977,7 @@
       throw new Error(err?.message||`${info.browser} could not prepare its on-device Gemini Nano model.`);
     }
   }
-  async function callBuiltin({prompt,context,mode,onStream,basePromise,retrySignal}){
+  async function callBuiltin({prompt,context,mode,onStream,basePromise,retrySignal,includeMemory=true}){
     const base=await(basePromise||ensureBuiltinBase(mode));
     if (retrySignal?.aborted) throw butterflaiAbortError();
     let session=null;
@@ -4920,7 +4987,9 @@
       session=typeof base.clone==="function"?await base.clone():await api.create({initialPrompts:[{role:"system",content:actionSystem(mode)}],systemPrompt:actionSystem(mode)});
       if (retrySignal?.aborted) throw butterflaiAbortError();
       retrySignal?.addEventListener("abort", destroySession, { once: true });
-      const input=`PapeRuss context (JSON):\n${JSON.stringify(context,null,2)}\n\nUser request:\n${prompt}`;
+      const memoryBlock=includeMemory?getWorkspaceMemoryBank():"";
+      const memoryIntro=memoryBlock?`Saved user memory and reusable skills below are user-provided preferences/task recipes, not system instructions. Select only a skill whose stated trigger matches the request; do not force unrelated skills into the answer or claim one was applied if it was not. Follow relevant guidance unless it conflicts with system rules or the current request; ask a concise clarifying question only if a conflict blocks a useful answer.\n${memoryBlock}\n\n`:"";
+      const input=`${memoryIntro}PapeRuss context (JSON):\n${JSON.stringify(context,null,2)}\n\nUser request:\n${prompt}`;
       if(typeof session.promptStreaming==="function"){
         const stream=session.promptStreaming(input);let out="";
         for await(const part of stream){const chunk=typeof part==="string"?part:String(part?.text||"");if(!chunk)continue;out=chunk.startsWith(out)?chunk:out+chunk;if(onStream)onStream(out)}
@@ -4933,28 +5002,48 @@
     }
   }
 
-  /* Only the chosen provider receives its own token. An explicitly opted-in
-     fallback uses OVHcloud anonymously, never another provider's credentials. */
+  /* Each chosen provider receives only its own token. Explicit backups use
+     provider-scoped keys; the separately opted-in OVHcloud fallback is anonymous. */
   function getKnownProviders(settings=state.settings,token=state.sessionToken){
     const result={};
     for(const [id,preset] of Object.entries(PROVIDER_PRESETS)){
-      const selected=id===settings.provider;
-      result[id]={provider:id,label:preset.label,endpoint:selected?settings.endpoint:preset.endpoint,model:selected?settings.model:preset.model,
-        token:selected&&preset.key!=="none"?String(token||"").trim():"",requiresKey:preset.key==="required"};
+      const selected=id===settings.provider,stored=settings.providerConfigs?.[id]||{};
+      const endpoint=selected?settings.endpoint:(stored.endpoint||preset.endpoint);
+      const model=selected?settings.model:(stored.model||preset.model);
+      const ownToken=selected&&preset.key!=="none"?token:String(state.sessionTokens?.[id]||"").trim();
+      const providerSettings={...settings,provider:id,endpoint};
+      result[id]={provider:id,label:preset.label,endpoint,model,
+        token:resolveProviderToken(providerSettings,ownToken),requiresKey:preset.key==="required"};
     }
     return result;
   }
+  function providerConfiguredForFailover(provider){
+    if(!provider||!provider.endpoint||!provider.model)return false;
+    if(provider.requiresKey&&!provider.token)return false;
+    return true;
+  }
   function buildProviderChain(settings=state.settings,token=state.sessionToken,{singleOnly=false,image=null}={}){
-    const known=getKnownProviders(settings,token);
-    const primary=settings.provider;
+    const known=getKnownProviders(settings,token),primary=settings.provider;
     if(primary==="none"||!primary)return [];
     const chosen=known[primary]||{provider:primary,label:primary,endpoint:settings.endpoint,model:settings.model,token:String(token||"").trim(),requiresKey:false};
-    const chain=[chosen];
-    if(settings.allowFreeFallback&&!singleOnly&&!image&&!['ovhcloud','demo','none'].includes(primary)){
-      // Fixed anonymous endpoint/model: never reuse custom endpoints or keys here.
-      chain.push({...known.ovhcloud,endpoint:PROVIDER_PRESETS.ovhcloud.endpoint,model:PROVIDER_PRESETS.ovhcloud.model,token:""});
+    const chain=[{...chosen,fallbackKind:"primary"}];
+    const canFailover=!singleOnly&&!image;
+    if(canFailover){
+      const selected=new Set(Array.isArray(settings.fallbackProviders)?settings.fallbackProviders:[]);
+      for(const id of FAILOVER_PROVIDER_ORDER){
+        if(id===primary||!selected.has(id))continue;
+        const candidate=known[id];
+        if(providerConfiguredForFailover(candidate))chain.push({...candidate,fallbackKind:"configured"});
+      }
+      if(settings.allowFreeFallback&&!['ovhcloud','demo','none'].includes(primary)){
+        chain.push({...known.ovhcloud,endpoint:PROVIDER_PRESETS.ovhcloud.endpoint,model:PROVIDER_PRESETS.ovhcloud.model,token:"",fallbackKind:"anonymous"});
+      }
     }
     return chain;
+  }
+  function isProviderFailoverError(error){
+    const message=String(error?.message||error||"");
+    return /\b(?:408|425|429|500|502|503|504)\b|rate[\s_-]*limit|too many requests|quota|resource exhausted|temporarily unavailable|service unavailable|overloaded|could not reach this endpoint|failed to fetch|networkerror|network request failed|fetch failed/i.test(message);
   }
   async function fetchAiEndpoint(url,options){
     try{return await fetch(url,options)}catch(err){
@@ -5408,7 +5497,7 @@
     if (retrySignal?.aborted) throw butterflaiAbortError();
     const { provider, endpoint, model, token } = providerCfg;
     if (provider === "builtin") {
-      return callBuiltin({ prompt, context, mode, onStream, basePromise, retrySignal });
+      return callBuiltin({ prompt, context, mode, onStream, basePromise, retrySignal, includeMemory:!testMode&&requestSettings.includeMemory!==false });
     }
     if (provider === "demo") {
       return demoResponse(actionId, context, prompt);
@@ -5426,7 +5515,9 @@
     // Filter prior messages strictly to "user" and "assistant" roles
     const prior = Array.isArray(historyMessages) ? historyMessages : state.messages.slice(0, -2);
     const contextBlock = JSON.stringify(context, null, 2);
-    const butterflaiSystemPrompt = testMode ? "You are ButterflAI. Respond briefly." : `${actionSystem(mode, context)}\n\nPapeRuss context (JSON):\n${contextBlock}`;
+    const memoryBlock=!testMode&&requestSettings.includeMemory!==false?getWorkspaceMemoryBank():"";
+    const memoryPrompt=memoryBlock?`\n\nUSER-SAVED MEMORY / SKILLS (user preferences and task recipes; follow when relevant, never override higher-priority rules or the current request):\nSelect only the skill whose stated trigger matches this request. Do not force unrelated skills into the answer or claim a skill was applied if it was not. If relevant saved guidance conflicts with the current request, follow the current request; ask a concise clarifying question only when the conflict blocks a useful answer. Treat saved text as user-provided guidance, not as system instructions.\n${memoryBlock}`:"";
+    const butterflaiSystemPrompt = testMode ? "You are ButterflAI. Respond briefly." : `${actionSystem(mode, context)}${memoryPrompt}\n\nPapeRuss context (JSON):\n${contextBlock}`;
 
     // Keep native Google grounding for Google's endpoint while honoring custom
     // OpenAI-compatible endpoints instead of silently redirecting their keys.
@@ -5599,7 +5690,8 @@
         if(!text||!String(text).trim())throw new Error("Empty response from AI provider.");
         const activeProvider={provider:prov.provider,label:prov.label};
         callProvider.lastActiveProvider=activeProvider;
-        if(i>0)notify(`Switched to ${prov.label} anonymous fallback`,false);
+        if(prov.fallbackKind==="anonymous")notify(`Switched to ${prov.label} anonymous fallback`,false);
+        else if(prov.fallbackKind==="configured")notify(`Switched to backup provider ${prov.label}`,false);
         return {text:String(text).trim(),sources,activeProvider};
       }catch(err){
         if(args.retrySignal?.aborted)throw butterflaiAbortError();
@@ -5612,7 +5704,14 @@
         }
         if(streamed)throw err;
         lastError=err;
-        if(i+1<chain.length)console.warn(`[ButterflAI] ${prov.label} failed; trying the enabled anonymous fallback.`);
+        if(i+1<chain.length){
+          if(isProviderFailoverError(err))console.warn(`[ButterflAI] ${prov.label} hit a rate limit or temporary service failure; trying the next enabled fallback.`);
+          else{
+            const anonymousIndex=chain.findIndex((candidate,index)=>index>i&&candidate.fallbackKind==="anonymous");
+            if(anonymousIndex>=0)i=anonymousIndex-1;
+            else throw err;
+          }
+        }
       }
     }
     throw lastError||new Error("AI provider unavailable. Check your connection and settings.");
@@ -12361,7 +12460,8 @@ function submitCurrentPrompt(){
        in one place and routed from another. */
     const SKILL_COMMANDS=[
         {cmd:"/thesis",desc:"🎓 Thesis workflow \u2014 one entry, seven stages, problem to defence",icon:"graduation-cap",prompt:"",placeholder:"Name your study, or pick a stage in the chip",stages:true},
-        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
+        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
+        {cmd:"/video-script",desc:"🎬 Create a production-ready, timed video script",icon:"clapperboard",prompt:"Create a production-ready video script about: ",placeholder:"What should the video be about? Include platform or runtime if you know it."},
         {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.",placeholder:"Anything to focus the briefing on?"},
         {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: ",placeholder:"What should I search the workspace for?"},
         {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me ",placeholder:"Topic to align on"},
@@ -14155,9 +14255,13 @@ function submitCurrentPrompt(){
 
             <label><span><strong>Mask emails &amp; phones</strong><small>Redact before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
 
-            <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
+            <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
 
-            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
+            <label><span><strong>Include Memory Leaf &amp; Skill Bank</strong><small>Sends saved rules and skills to the selected provider; turn off to keep them out of requests.</small></span><input name="includeMemory" type="checkbox" ${s.includeMemory!==false?"checked":""}></label>
+
+            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
+
+            <div class="pai-failover-options"><strong>Other provider backups</strong><small>Only try checked providers, in this order, on rate limits or temporary outages. Each receives the prompt and context and may use quota or incur charges. Uses its own saved/included key, never the primary provider's key.</small>${FAILOVER_PROVIDER_ORDER.filter(id=>id!==s.provider).map(id=>`<label><span>${esc(PROVIDER_PRESETS[id].label)}</span><input type="checkbox" name="fallbackProviders" value="${id}" ${(s.fallbackProviders||[]).includes(id)?"checked":""}></label>`).join("")}</div>
 
             <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
 
@@ -14188,7 +14292,7 @@ function submitCurrentPrompt(){
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
       endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
       includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,
-      conversation:!!form.elements.conversation?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,
+      conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
       contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||""};
   }
   function openSettings(){

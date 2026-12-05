@@ -10291,7 +10291,9 @@
     return { ok: true, key: built.key, label: built.label, iid: built.iid };
   }
   function paperussChipCitationMatch(text) {
-    // Paste hygiene: a bare "(Garc�a et al., 2024)" parenthetical can become a
+
+    // Paste hygiene: a bare "(Garc�a et al., 2024)" parenthetical can become a
+
     // chip when this note already holds a matching reference. Anything else -
     // two citations, a year-less name, an unknown source - stays plain text.
     const t = String(text || "").trim();
@@ -42612,6 +42614,19 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
       cur.push(item);words+=wc;if(item.kind==="quote"&&cur.filter(x=>x.kind==="quote").length>=2)flush();
     });flush();return chunks;
   }
+  // Estimate wrapped display lines so generated text boxes receive space for their reading load.
+  function foliageEstimateTextLines(text,width,fontSize){
+    const clean=foliageCleanText(text);if(!clean)return 1;
+    const charsPerLine=Math.max(12,(Math.max(.08,Number(width)||.08)*960)/(Math.max(12,Number(fontSize)||22)*.52));
+    let lines=1,used=0;
+    clean.split(/\s+/).forEach(word=>{
+      const length=String(word).length;
+      if(used&&used+1+length>charsPerLine){lines++;used=length}
+      else used+=used?1+length:length;
+      while(used>charsPerLine){lines++;used-=charsPerLine}
+    });
+    return Math.max(1,lines);
+  }
   function foliageAssignImages(chunks,images){
     const assigned=chunks.map(()=>[]),leftovers=[];if(!chunks.length)return{assigned,leftovers:images.slice()};
     const centers=chunks.map((chunk,i)=>chunk.length?chunk.reduce((s,x)=>s+Number(x.seq||0),0)/chunk.length:i*10);
@@ -42714,7 +42729,7 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     const els=[],kind=plan.kind||"content",title=String(plan.title||"")+(plan.continuation?" (cont.)":""),imgs=Array.isArray(plan.images)?plan.images:[],font=clamp(plan.bodyFont||22,16,28),accent=theme.accent||"#315A45",titleColor=theme.titleColor||"#172033",bodyColor=theme.bodyColor||"#172033";
     const add=(raw)=>els.push(normalizeFoliageElement(raw,els.length));
     const addHeader=()=>{if(plan.contextTitle&&!foliageSameTitle(plan.contextTitle,plan.title))add({type:"text",role:"freeform",x:.07,y:.042,w:.86,h:.05,content:plan.contextTitle,style:{fontSize:11,bold:true,color:accent,autoFit:true}});if(title)add({type:"text",role:"title",x:.07,y:plan.contextTitle?.105:.07,w:.86,h:.17,content:title,style:{fontSize:34,bold:true,color:titleColor,autoFit:true,wrap:true}});add({type:"shape",shapeKind:"rectangle",x:.07,y:plan.contextTitle?.275:.245,w:.095,h:.008,style:{fill:accent,stroke:accent,strokeWidth:0,opacity:.95}})};
-    const addStack=(stack,x,y,w,h,baseFont=font)=>{const src=stack||[];if(!src.length)return;const gap=.012,weights=src.map(it=>Math.min(2.4,Math.max(.9,foliageWordCount(it.text)/15))),total=weights.reduce((a,b)=>a+b,0),usable=Math.max(.08,h-gap*Math.max(0,src.length-1));let cy=y;
+    const addStack=(stack,x,y,w,h,baseFont=font)=>{const src=stack||[];if(!src.length)return;const gap=.012,weights=src.map(it=>foliageEstimateTextLines(it.text,w,it.kind==="subhead"?Math.min(22,baseFont):baseFont)),total=weights.reduce((a,b)=>a+b,0),usable=Math.max(.08,h-gap*Math.max(0,src.length-1));let cy=y;
       src.forEach((it,i)=>{const ih=usable*(weights[i]/total),indent=clamp(it.indent,0,3),prefix=it.kind==="bullet"?(it.marker||["• ","◦ ","▪ ","– "][indent]):"",isSub=it.kind==="subhead",isProse=it.kind==="prose",text=prefix+String(it.text||"");add({type:"text",role:"body",x:x+indent*.018,y:cy,w:Math.max(.08,w-indent*.018),h:ih,content:text,style:{fontSize:isSub?Math.min(22,baseFont):it.kind==="code"?Math.min(18,baseFont):baseFont,bold:isSub||(!isProse&&it.kind==="bullet"&&foliageWordCount(it.text)<=6),italic:it.kind==="quote",fontFamily:it.kind==="code"?"monospace":undefined,color:isSub?accent:bodyColor,autoFit:true,wrap:true}});cy+=ih+gap})};
     if(kind==="title"){
       if(imgs.length){add({type:"shape",shapeKind:"rectangle",x:0,y:0,w:.56,h:1,style:{fill:accent,stroke:accent,strokeWidth:0,opacity:1}});add({type:"text",role:"title",x:.075,y:.25,w:.40,h:.29,content:plan.title||"Untitled",style:{fontSize:42,bold:true,color:foliageContrastText(accent),autoFit:true,wrap:true}});if(plan.subtitle)add({type:"text",role:"body",x:.078,y:.57,w:.39,h:.16,content:plan.subtitle,style:{fontSize:18,color:foliageContrastText(accent),autoFit:true,wrap:true}});add({type:"image",x:.60,y:.16,w:.34,h:.68,mediaId:imgs[0].mediaId,alt:imgs[0].alt||imgs[0].caption||"",fit:"contain",style:{opacity:1,borderRadius:8,borderWidth:0}})}
@@ -43529,7 +43544,7 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     const canvas=overlay.querySelector(".foliage-present-canvas"),counter=overlay.querySelector(".foliage-present-counter"),bg=foliageSlideBackground(deck,slide);canvas.style.backgroundColor=bg;canvas.style.backgroundImage="";canvas.removeAttribute("data-foliage-bg-media-id");if(slide.background?.type==="image"){canvas.dataset.foliageBgMediaId=slide.background.mediaId;canvas.style.backgroundSize=slide.background.fit||"cover";canvas.style.backgroundPosition="center"}
     canvas.style.fontFamily=foliageFontStack(deck.theme);canvas.innerHTML=slide.elements.slice().sort((a,b)=>a.z-b.z).map(e=>foliageElementMarkup(e,deck,false,{readonly:true})).join("");counter.textContent=`${index+1} / ${deck.slides.length}`;foliageHydrateMedia(canvas);
   }
-  function foliageExitPresent(){if(!foliagePresenter)return;const o=foliagePresenter.overlay;foliagePresenter=null;o.remove();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});document.body.classList.remove("foliage-presenting")}
+  function foliageExitPresent(){document.body.style.cursor="";if(!foliagePresenter)return;const o=foliagePresenter.overlay;foliagePresenter=null;o.remove();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});document.body.classList.remove("foliage-presenting")}
   function foliagePresent(startIndex,opts={}){
     const cur=foliageCurrent();if(!cur)return;foliageExitPresent();const idx=Number.isFinite(startIndex)?clamp(startIndex,0,cur.deck.slides.length-1):Math.max(0,cur.deck.slides.findIndex(s=>s.id===cur.slide.id));
     const overlay=document.createElement("div");overlay.className="foliage-present-overlay";overlay.innerHTML='<div class="foliage-present-canvas-wrap"><div class="foliage-present-canvas"></div></div><div class="foliage-present-controls"><button type="button" data-present-prev aria-label="Previous slide">‹</button><span class="foliage-present-counter"></span><button type="button" data-present-next aria-label="Next slide">›</button><button type="button" data-present-exit aria-label="Exit presentation">×</button></div>';document.body.appendChild(overlay);document.body.classList.add("foliage-presenting");
@@ -44437,7 +44452,7 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
 
 
   // ---------- Foliage Starter Templates: 10 original deck layouts ----------
-  const FOLIAGE_STARTER_TEMPLATES_VERSION="starter-templates-r1";
+  const FOLIAGE_STARTER_TEMPLATES_VERSION="starter-templates-r2";
   const foliageTplText=(content,x,y,w,h,{role="body",fontSize=20,bold=false,italic=false,align="left",color="#172033",autoFit=true,wrap=false,rotation=0,z=10,groupId=""}={})=>({type:"text",role,x,y,w,h,rotation,z,groupId,content,style:{fontSize,baseFontSize:fontSize,bold,italic,underline:false,align,color,autoFit,wrap}});
   const foliageTplShape=(shapeKind,x,y,w,h,{fill="#DDE7E1",stroke=fill,strokeWidth=0,opacity=1,borderRadius=0,rotation=0,z=1,groupId=""}={})=>({type:"shape",role:"freeform",shapeKind,x,y,w,h,rotation,z,groupId,style:{fill,stroke,strokeWidth,opacity,borderRadius}});
   const foliageTplRule=(x,y,w,color,opacity=1,z=2)=>foliageTplShape("rectangle",x,y,w,.006,{fill:color,stroke:color,opacity,z});
@@ -44701,6 +44716,57 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
       ],{type:"color",color:"#FFF7FB"})
     ]}},
 
+    researchBrief:{label:"Research Brief",vibe:"Question / evidence / implications / next steps",icon:"book-open",deck:{theme:foliageTplTheme("#F4F6F2","#315A45","#1D2E24","#495C50","sans"),slides:[
+      foliageTplSlide([
+        foliageTplLabel("RESEARCH BRIEF",.09,.14,.34,.05,"#315A45"),
+        foliageTplTitle("Research Brief",.09,.27,.78,.20,"#1D2E24",44),
+        foliageTplBody("[Working title or research question]",.10,.53,.72,.10,"#495C50",21),
+        foliageTplRule(.10,.72,.14,"#315A45",1,3),
+        foliageTplBody("[Author]  /  [Date]",.10,.79,.55,.07,"#495C50",15)
+      ],{type:"color",color:"#F4F6F2"}),
+      foliageTplSlide([
+        foliageTplLabel("01  /  FRAME THE STUDY",.08,.08,.40,.05,"#315A45"),
+        foliageTplTitle("Research question",.08,.18,.78,.13,"#1D2E24",34),
+        foliageTplBody("[State the question in one clear sentence.]",.10,.38,.80,.19,"#1D2E24",27,"left"),
+        foliageTplRule(.10,.65,.12,"#315A45",1,3),
+        foliageTplBody("Why it matters: [one sentence of context or significance]",.10,.72,.78,.11,"#495C50",17)
+      ],{type:"color",color:"#F4F6F2"}),
+      foliageTplSlide([
+        foliageTplLabel("02  /  MAIN RESULT",.08,.08,.34,.05,"#315A45"),
+        foliageTplTitle("What the evidence shows",.08,.18,.82,.13,"#1D2E24",32),
+        foliageTplBody("[Key finding - one sentence, faithful to the source.]",.10,.36,.80,.18,"#1D2E24",25,"left"),
+        foliageTplBody("[Supporting result or observation 1]",.13,.62,.75,.07,"#495C50",17),
+        foliageTplBody("[Supporting result or observation 2]",.13,.73,.75,.07,"#495C50",17)
+      ],{type:"color",color:"#F4F6F2"}),
+      foliageTplSlide([
+        foliageTplLabel("03  /  SOURCE & EVIDENCE",.08,.08,.40,.05,"#315A45"),
+        foliageTplTitle("Show your evidence",.08,.18,.78,.13,"#1D2E24",32),
+        foliageTplShape("rectangle",.49,.34,.004,.48,{fill:"#CAD5CC",stroke:"#CAD5CC",z:2}),
+        foliageTplLabel("SOURCE",.09,.34,.30,.05,"#315A45"),
+        foliageTplBody("[Author, year, title, DOI or URL]",.09,.43,.34,.15,"#1D2E24",19),
+        foliageTplLabel("SUPPORTS",.56,.34,.30,.05,"#315A45"),
+        foliageTplBody("[What this source directly supports]",.56,.43,.34,.15,"#1D2E24",19),
+        foliageTplBody("[Method, sample, or context worth noting]",.09,.68,.82,.10,"#495C50",16)
+      ],{type:"color",color:"#F4F6F2"}),
+      foliageTplSlide([
+        foliageTplLabel("04  /  INTERPRET WITH CARE",.08,.08,.42,.05,"#315A45"),
+        foliageTplTitle("Implications & limits",.08,.18,.82,.13,"#1D2E24",32),
+        foliageTplShape("rounded-rectangle",.08,.36,.39,.40,{fill:"#E6ECE6",stroke:"#CAD5CC",strokeWidth:1,borderRadius:12,z:2}),
+        foliageTplShape("rounded-rectangle",.53,.36,.39,.40,{fill:"#F0EDE5",stroke:"#D8D0C2",strokeWidth:1,borderRadius:12,z:2}),
+        foliageTplLabel("IMPLICATION",.12,.41,.28,.05,"#315A45",5),
+        foliageTplBody("[What may follow from this finding?]",.12,.50,.31,.17,"#1D2E24",18,"left",5),
+        foliageTplLabel("LIMIT / CAVEAT",.57,.41,.28,.05,"#725D3D",5),
+        foliageTplBody("[What does the evidence not establish?]",.57,.50,.31,.17,"#4D463B",18,"left",5)
+      ],{type:"color",color:"#F4F6F2"}),
+      foliageTplSlide([
+        foliageTplLabel("05  /  TAKEAWAY",.08,.10,.30,.05,"#315A45"),
+        foliageTplTitle("What to remember",.08,.22,.80,.15,"#1D2E24",38),
+        foliageTplBody("[One careful, evidence-based conclusion.]",.10,.44,.78,.17,"#1D2E24",24),
+        foliageTplRule(.10,.68,.12,"#315A45",1,3),
+        foliageTplBody("Next step: [question, action, or follow-up to pursue]",.10,.75,.78,.10,"#495C50",17)
+      ],{type:"color",color:"#F4F6F2"})
+    ]}},
+
     monoGrid:{label:"Mono Grid",vibe:"Structured · professional grid system",icon:"grid-3x3",deck:{theme:foliageTplTheme("#FFFFFF","#4B5563","#111827","#374151","sans"),slides:[
       foliageTplSlide([
         [.08,.25,.42,.59,.76,.92].map(x=>foliageTplShape("rectangle",x,.06,.0015,.88,{fill:"#D1D5DB",stroke:"#D1D5DB",opacity:.45,z:1})),
@@ -44747,17 +44813,17 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     ensureLeaves(note);const leaf=note.leaves.find(l=>l.id===created.id)||getActiveLeaf(note);if(!leaf)return null;
     leaf.slideDeck=foliageStarterDeck(key,title);note.activeLeafId=leaf.id;state2.currentLeafId=leaf.id;syncActiveLeafProjection(note);leaf.updatedAt=note.updatedAt=Date.now();
     const first=leaf.slideDeck.slides[0];foliageUiState.selectedSlideByLeaf.set(leaf.id,first.id);foliageUiState.selectedElementByLeaf.delete(leaf.id);foliageUiState.selectedElementsByLeaf?.delete?.(leaf.id);save();renderAll();
-    const live=getLeaf(note,leaf.id)||leaf;if(isFoliageLeaf(live))renderFoliageLeaf(note,live);toast(`${spec.label} ready · ${live.slideDeck?.slides?.length||4} starter slides`);return live;
+    const live=getLeaf(note,leaf.id)||leaf;if(isFoliageLeaf(live))renderFoliageLeaf(note,live);toast(`${spec.label} ready · ${live.slideDeck?.slides?.length||spec.deck.slides.length} starter slides`);return live;
   }
   function foliageStarterSheetMarkup(deck,slide,extra=""){
     const bg=foliageSlideBackground(deck,slide),els=slide.elements.slice().sort((a,b)=>a.z-b.z).map(e=>foliageElementMarkup(e,deck,false,{readonly:true,thumb:true})).join("");return `<div class="foliage-starter-sheet ${extra}" style="background:${bg};font-family:${foliageFontStack(deck)}">${els}</div>`;
   }
   function foliageStarterCardMarkup(key,spec,active=false){const deck=foliageStarterDeck(key),slide=deck.slides[0];return `<button type="button" class="foliage-starter-card" data-foliage-starter="${esc(key)}" aria-pressed="${active?"true":"false"}"><div class="foliage-starter-card-preview">${foliageStarterSheetMarkup(deck,slide)}</div><span class="foliage-starter-card-copy"><strong>${esc(spec.label)}</strong><small>${esc(spec.vibe)}</small></span></button>`}
-  function foliageStarterPreviewMarkup(key){const spec=foliageStarterTemplates[key],deck=foliageStarterDeck(key);if(!spec||!deck)return"";return `<div class="foliage-starter-preview-head"><div><strong>${esc(spec.label)}</strong><span>${esc(spec.vibe)}</span></div><span>4 starter slides</span></div><div class="foliage-starter-preview-grid">${deck.slides.map((s,i)=>`<div class="foliage-starter-preview-item"><span>${i+1}</span>${foliageStarterSheetMarkup(deck,s)}</div>`).join("")}</div>`}
+  function foliageStarterPreviewMarkup(key){const spec=foliageStarterTemplates[key],deck=foliageStarterDeck(key);if(!spec||!deck)return"";return `<div class="foliage-starter-preview-head"><div><strong>${esc(spec.label)}</strong><span>${esc(spec.vibe)}</span></div><span>${deck.slides.length} starter slides</span></div><div class="foliage-starter-preview-grid">${deck.slides.map((s,i)=>`<div class="foliage-starter-preview-item"><span>${i+1}</span>${foliageStarterSheetMarkup(deck,s)}</div>`).join("")}</div>`}
 
   function foliageOpenStarterDialog(noteId,options={}){
     const note=getNote(noteId),root=document.getElementById("modalRoot");if(!note||!root)return;const count=ensureLeaves(note).filter(isFoliageLeaf).length,defaultName=`Foliage ${count+1}`,keys=Object.keys(foliageStarterTemplates);let mode=options?.mode==="templates"?"templates":"blank",selected=keys[0],nameTouched=false;
-    root.innerHTML=`<div class="modal-overlay"><form class="modal paperuss-form-dialog foliage-starter-modal" role="dialog" aria-modal="true" aria-labelledby="foliageStarterTitle"><div class="paperuss-dialog-header"><span class="paperuss-dialog-icon"><i data-lucide="presentation"></i></span><div class="paperuss-dialog-heading"><h3 id="foliageStarterTitle">New Foliage</h3><p>Start clean or begin with a designed four-slide deck. Everything remains editable.</p></div></div><div class="foliage-starter-body"><label class="foliage-starter-name">Foliage name<input type="text" maxlength="180" value="${esc(defaultName)}" data-foliage-starter-name></label><div class="foliage-starter-mode"><button type="button" data-foliage-starter-mode="blank" aria-pressed="${mode==="blank"}"><i data-lucide="file-plus-2"></i><span><strong>Blank deck</strong><small>Start with one clean editable slide.</small></span></button><button type="button" data-foliage-starter-mode="templates" aria-pressed="${mode==="templates"}"><i data-lucide="layout-template"></i><span><strong>Start from a layout</strong><small>Choose one of 10 original Foliage decks.</small></span></button></div><section class="foliage-starter-browser" data-foliage-starter-browser ${mode==="templates"?"":"hidden"}><div class="foliage-starter-gallery">${keys.map((key,i)=>foliageStarterCardMarkup(key,foliageStarterTemplates[key],i===0)).join("")}</div><aside class="foliage-starter-detail" data-foliage-starter-preview>${foliageStarterPreviewMarkup(selected)}</aside></section></div><div class="modal-actions"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" data-foliage-starter-submit><i data-lucide="plus"></i><span>${mode==="templates"?`Use ${foliageStarterTemplates[selected].label}`:"Create Blank Foliage"}</span></button></div></form></div>`;
+    root.innerHTML=`<div class="modal-overlay"><form class="modal paperuss-form-dialog foliage-starter-modal" role="dialog" aria-modal="true" aria-labelledby="foliageStarterTitle"><div class="paperuss-dialog-header"><span class="paperuss-dialog-icon"><i data-lucide="presentation"></i></span><div class="paperuss-dialog-heading"><h3 id="foliageStarterTitle">New Foliage</h3><p>Start clean or choose an editable starter deck; slide counts vary by layout.</p></div></div><div class="foliage-starter-body"><label class="foliage-starter-name">Foliage name<input type="text" maxlength="180" value="${esc(defaultName)}" data-foliage-starter-name></label><div class="foliage-starter-mode"><button type="button" data-foliage-starter-mode="blank" aria-pressed="${mode==="blank"}"><i data-lucide="file-plus-2"></i><span><strong>Blank deck</strong><small>Start with one clean editable slide.</small></span></button><button type="button" data-foliage-starter-mode="templates" aria-pressed="${mode==="templates"}"><i data-lucide="layout-template"></i><span><strong>Start from a layout</strong><small>Choose one of 11 original Foliage decks.</small></span></button></div><section class="foliage-starter-browser" data-foliage-starter-browser ${mode==="templates"?"":"hidden"}><div class="foliage-starter-gallery">${keys.map((key,i)=>foliageStarterCardMarkup(key,foliageStarterTemplates[key],i===0)).join("")}</div><aside class="foliage-starter-detail" data-foliage-starter-preview>${foliageStarterPreviewMarkup(selected)}</aside></section></div><div class="modal-actions"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" data-foliage-starter-submit><i data-lucide="plus"></i><span>${mode==="templates"?`Use ${foliageStarterTemplates[selected].label}`:"Create Blank Foliage"}</span></button></div></form></div>`;
     const form=root.querySelector(".foliage-starter-modal"),browser=form.querySelector("[data-foliage-starter-browser]"),preview=form.querySelector("[data-foliage-starter-preview]"),nameInput=form.querySelector("[data-foliage-starter-name]"),submit=form.querySelector("[data-foliage-starter-submit]"),close=()=>root.innerHTML="";
     const setMode=next=>{mode=next==="templates"?"templates":"blank";form.querySelectorAll("[data-foliage-starter-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.foliageStarterMode===mode?"true":"false"));browser.hidden=mode!=="templates";submit.querySelector("span").textContent=mode==="templates"?`Use ${foliageStarterTemplates[selected].label}`:"Create Blank Foliage";if(mode==="templates"&&!nameTouched&&nameInput.value===defaultName)nameInput.value=foliageStarterTemplates[selected].label};
     const setTemplate=key=>{if(!foliageStarterTemplates[key])return;const prev=selected;selected=key;form.querySelectorAll("[data-foliage-starter]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.foliageStarter===key?"true":"false"));preview.innerHTML=foliageStarterPreviewMarkup(key);submit.querySelector("span").textContent=`Use ${foliageStarterTemplates[key].label}`;if(!nameTouched&&(nameInput.value===defaultName||nameInput.value===foliageStarterTemplates[prev]?.label))nameInput.value=foliageStarterTemplates[key].label;refreshIcons?.()};
@@ -61047,6 +61113,7 @@ document.addEventListener("click",e=>{const b=e.target.closest?.('[data-foliage-
       hud.classList.remove("is-idle");
       clearTimeout(hudTimer);
       hudTimer = setTimeout(() => {
+        if (!overlay.isConnected) return;
         if (!isHudHovered && !isNotesDragging && !isDrawerOpen) {
           hud.classList.add("is-idle");
           if (!isPenActive && !isLaserActive) document.body.style.cursor = "none";
@@ -77379,6 +77446,38 @@ function bootstrap(){installLazyGate()}
   /* END PapeRuss v44.7.1 - Regression & Runtime Hardening Lab. */
 
   /* PAPERUSS_BUILD is declared once with the storage/package constants. */
+  function paperussDashboardInstall(){
+    if(window._paperussWorkspaceDashboard)return window._paperussWorkspaceDashboard;
+    let panel=null;
+    const safe=(v)=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
+    const activeNotes=()=>((window._paperussCanopyApp?.getNotes?.()||[]).filter(n=>n&&!n.archived&&!n.trashedAt).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)));
+    const tasks=()=>{try{return window._paperussTasks?.list?.()||[]}catch(_){return[]}};
+    const projects=()=>{try{return window._paperussProjects?.list?.()||[]}catch(_){return[]}};
+    const events=()=>Array.isArray(window.calendarEvents)?window.calendarEvents:[];
+    const todayKey=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+    const show=()=>{
+      if(!panel?.isConnected)return;
+      const notes=activeNotes(),todo=tasks().filter(t=>!t.done&&!t.completedAt),proj=projects().filter(p=>!p.archived&&p.status!=="done"),today=events().filter(e=>String(e.start||e.date||"").slice(0,10)===todayKey()).sort((a,b)=>String(a.start||"").localeCompare(String(b.start||"")));
+      const now=new Date(),greeting=now.getHours()<12?"Good morning":now.getHours()<18?"Good afternoon":"Good evening";
+      const dateLabel=now.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
+      const recent=notes.slice(0,5).map(n=>`<button class="ap-dash-recent" data-dash-note="${safe(n.id)}"><span class="ap-dash-note-icon">N</span><span><strong>${safe(n.title||"Untitled Note")}</strong><small>${safe(new Date(Number(n.updatedAt)||Date.now()).toLocaleDateString(undefined,{month:"short",day:"numeric"}))}${Array.isArray(n.leaves)?` \xb7 ${n.leaves.length} Leaves`:""}</small></span><span class="ap-dash-arrow">\u203a</span></button>`).join("")||'<div class="ap-dash-empty">Your library is ready for its first note.</div>';
+      const agenda=today.slice(0,4).map(e=>`<div class="ap-dash-agenda-row"><span class="ap-dash-time">${safe(e.start?new Date(e.start).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):"Today")}</span><span><strong>${safe(e.title||"Untitled event")}</strong><small>${safe(e.location||e.category||"Calendar event")}</small></span></div>`).join("")||'<div class="ap-dash-empty">A clear day. Add an event or protect time for focused work.</div>';
+      const projectHtml=proj.slice(0,3).map(p=>`<div class="ap-dash-project"><span class="ap-dash-project-mark"></span><span><strong>${safe(p.name||p.title||"Untitled project")}</strong><small>${safe(p.step||p.status||"In progress")}</small></span><b>${Math.max(0,Math.min(100,Number(p.progress)||0))}%</b></div>`).join("")||'<div class="ap-dash-empty">Your active projects will appear here.</div>';
+      panel.innerHTML=`<div class="ap-dash-shell"><header class="ap-dash-top"><a class="ap-dash-brand" href="#" data-dash-action="close"><span class="ap-dash-brandmark">A</span><span><strong>AiPruss</strong><small>YOUR CREATIVE WORKSPACE</small></span></a><div class="ap-dash-top-right"><span class="ap-dash-date">${safe(dateLabel)}</span><button class="ap-dash-continue" data-dash-action="close">Continue to workspace <span>\u2192</span></button></div></header><main class="ap-dash-main"><section class="ap-dash-welcome"><div><div class="ap-dash-eyebrow">A CALM PLACE TO BEGIN</div><h1>${greeting}.</h1><p>Your ideas, research, plans, and pages \u2014 all in one thoughtful workspace.</p></div><div class="ap-dash-welcome-art" aria-hidden="true"><span class="ap-dash-orbit orbit-one"></span><span class="ap-dash-orbit orbit-two"></span><span class="ap-dash-sprout">\u2733</span></div></section><section class="ap-dash-quick" aria-label="Quick actions"><button data-dash-action="new"><span class="ap-dash-action-icon green">\uff0b</span><span><strong>New note</strong><small>Start with a blank page</small></span></button><button data-dash-action="ai"><span class="ap-dash-action-icon plum">\u2726</span><span><strong>Ask ButterflAI</strong><small>Think, write, or explore</small></span></button><button data-dash-action="tasks"><span class="ap-dash-action-icon gold">\u2713</span><span><strong>Plan your work</strong><small>${todo.length} open task${todo.length===1?"":"s"}</small></span></button><button data-dash-action="calendar"><span class="ap-dash-action-icon blue">\u25f7</span><span><strong>Open calendar</strong><small>${today.length?`${today.length} event${today.length===1?"":"s"} today`:"Make room for what matters"}</small></span></button></section><section class="ap-dash-stats" aria-label="Workspace overview"><article><span class="ap-dash-stat-icon">\u25a4</span><strong>${notes.length}</strong><small>Notes in your library</small></article><article><span class="ap-dash-stat-icon">\u2713</span><strong>${todo.length}</strong><small>Open tasks</small></article><article><span class="ap-dash-stat-icon">\u25f7</span><strong>${today.length}</strong><small>Events today</small></article><article><span class="ap-dash-stat-icon">\u25c7</span><strong>${proj.length}</strong><small>Active projects</small></article></section><section class="ap-dash-grid"><article class="ap-dash-card ap-dash-recent-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recent notes</h2></div><button data-dash-action="library">View library <span>\u2192</span></button></div><div class="ap-dash-recent-list">${recent}</div><button class="ap-dash-card-footer" data-dash-action="new">Create a new note <span>\uff0b</span></button></article><div class="ap-dash-side-stack"><article class="ap-dash-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">MAKE TODAY YOURS</span><h2>On the agenda</h2></div><button class="ap-dash-round" data-dash-action="calendar" aria-label="Open calendar">\u2192</button></div><div class="ap-dash-agenda">${agenda}</div></article><article class="ap-dash-card ap-dash-project-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">KEEP MOMENTUM</span><h2>Active projects</h2></div><button class="ap-dash-round" data-dash-action="tasks" aria-label="Open projects">\u2192</button></div><div>${projectHtml}</div></article></div></section><footer class="ap-dash-footer"><span>Made for thoughtful work.</span><span>Private by design <i>\xb7</i> Ready when you are</span></footer></main></div>`;
+      panel.classList.add("is-open");
+    };
+    const close=()=>{panel?.classList.remove("is-open");document.body.classList.remove("ap-dashboard-open")};
+    const open=()=>{if(!panel)return;show();document.body.classList.add("ap-dashboard-open")};
+    const route=(action)=>{close();if(action==="new"){const n=window.createNote?.();if(n?.id)window.selectNote?.(n.id);return}if(action==="ai"){window.openDrawer?.();return}const filter=action==="tasks"?"tasks":action==="calendar"?"calendar":"all";document.querySelector(`.nav-btn[data-filter="${filter}"]`)?.click()};
+    panel=document.createElement("section");panel.id="apWorkspaceDashboard";panel.className="ap-dashboard";panel.setAttribute("role","dialog");panel.setAttribute("aria-label","AiPruss workspace dashboard");document.body.appendChild(panel);
+    panel.addEventListener("click",e=>{const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){close();window.selectNote?.(noteBtn.dataset.dashNote);return}const btn=e.target.closest("[data-dash-action]");if(btn){e.preventDefault();const a=btn.dataset.dashAction;if(a==="close")close();else if(a==="library")route("library");else route(a)}});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel?.classList.contains("is-open"))close()});
+    const header=document.querySelector(".header-primary-cluster"),newBtn=document.getElementById("newNoteBtn");
+    if(header&&newBtn&&!document.getElementById("apDashboardHomeBtn")){const home=document.createElement("button");home.type="button";home.id="apDashboardHomeBtn";home.className="btn ap-dashboard-home-btn";home.innerHTML='<span aria-hidden="true">\u2302</span><span>Home</span>';home.title="Open workspace dashboard";home.addEventListener("click",open);header.insertBefore(home,newBtn)}
+    const api={open,close,refresh:show};window._paperussWorkspaceDashboard=api;
+    open();return api;
+  }
+
   async function init() {
     const appMount=document.getElementById('app')||document.body;
     await v4563BootStep('renderAppShell',()=>renderAppShell(appMount));
@@ -77427,6 +77526,7 @@ function bootstrap(){installLazyGate()}
     await v4563BootStep('protectStartupLeaf',()=>v44531ProtectStartupLeaf(),{optional:true});
 
     await v4563BootStep('renderCoreUi',()=>v4563BootRender(),{optional:true});
+    await v4563BootStep('installWorkspaceDashboard',()=>paperussDashboardInstall(),{optional:true});
     v4563BootState.coreReady=!!document.getElementById('noteList')&&!!document.getElementById('editor');
 
     // Everything below this line is an accessory to the core document shell.

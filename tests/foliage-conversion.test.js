@@ -73,3 +73,17 @@ test("omission warnings distinguish unsupported content from selected exclusions
   assert.match(warnings, /1 table omitted by Skip tables/i);
   assert.match(warnings, /1 widget or table of contents/i);
 });
+
+test("slide text-space estimates grow with content and shrink in narrow columns", () => {
+  const h = loadPlannerHelpers();
+  const short = "A concise point.";
+  const long = "This paragraph has many words and will naturally wrap across several lines when it is placed into a slide text box.";
+  assert.equal(h.foliageEstimateTextLines(short, 0.84, 22), 1);
+  assert.ok(h.foliageEstimateTextLines(long, 0.84, 22) > h.foliageEstimateTextLines(short, 0.84, 22));
+  assert.ok(h.foliageEstimateTextLines(long, 0.37, 22) > h.foliageEstimateTextLines(long, 0.84, 22));
+  assert.ok(h.foliageEstimateTextLines(long, 0.84, 28) > h.foliageEstimateTextLines(long, 0.84, 18));
+});
+
+test("generated slide text boxes allocate height by estimated wrapped lines", () => {
+  assert.match(bundle, /weights=src\.map\(it=>foliageEstimateTextLines\(it\.text,w,it\.kind==="subhead"\?Math\.min\(22,baseFont\):baseFont\)\)/);
+});

@@ -409,6 +409,19 @@ test("the whole system prompt survives concatenation", () => {
     "RESPONSE STRUCTURE & LIST FORMATTING RULES",
     "BOLD ACTION TITLES",
     "CONTEXT HONESTY",
+    "ask for the age range before drafting",
+    "up to two other genuinely consequential questions",
+    "Aim for originality: avoid stock plots, interchangeable characters",
+    "Do not force a lesson or moral unless requested",
+    "ask one short follow-up: whether the user would like a video-generation prompt",
+    "Do not generate that prompt unless the user says yes or asks for it",
+    "copy-ready, provider-agnostic prompt based on the story",
+    "VIDEO SCRIPT GENERATOR SKILL (/video-script)",
+    "timed scene-by-scene breakdown",
+    "ready to copy into a production document",
+    "avoid conversational filler",
+    "never claim a video has been generated",
+    "If the user explicitly says to proceed, asks for a surprise",
     "Always format responses with clean, structured markdown"
   ]) {
     assert.ok(PROMPT.includes(section), `missing section: ${section}`);
