@@ -40804,3 +40804,65 @@ body.ap-dashboard-open{overflow:hidden}
 @media(min-width:761px) and (max-width:1100px) and (pointer:coarse){
   .ap-dash-quick>button{min-height:62px}.ap-dash-card-head>button:not(.ap-dash-round),.ap-dash-round{min-height:40px;min-width:40px}.ap-dash-recent{min-height:54px}.ap-dash-music-open,.ap-dash-check-update,.ap-dash-apply-update{min-height:42px}
 }
+/* Apply the app's tablet scaling model to Home only; leave editor sizing untouched. */
+@media screen and (pointer:coarse) and (min-width:700px){
+  #apWorkspaceDashboard{font-size:clamp(16px,2.38095vw,20px)}
+  #apWorkspaceDashboard .ap-dash-top{min-height:4.35em;padding-left:2em;padding-right:2em}
+  #apWorkspaceDashboard .ap-dash-brandmark{width:2.15em;height:2.15em;border-radius:.68em;font-size:1.2em}
+  #apWorkspaceDashboard .ap-dash-brand strong{font-size:1.08em}#apWorkspaceDashboard .ap-dash-brand small{font-size:.5em}
+  #apWorkspaceDashboard .ap-dash-date{font-size:.72em}#apWorkspaceDashboard .ap-dash-continue{padding:.65em 1em;font-size:.68em}
+  #apWorkspaceDashboard .ap-dash-main{padding-top:2em;padding-bottom:9.8em}
+  #apWorkspaceDashboard .ap-dash-welcome{min-height:9.6em;padding:1.1em 2.2em;border-radius:1.25em}
+  #apWorkspaceDashboard .ap-dash-welcome h1{font-size:2.35em}
+  #apWorkspaceDashboard .ap-dash-welcome p{font-size:.78em}
+  #apWorkspaceDashboard .ap-dash-welcome-art{width:10em;height:8em}
+  #apWorkspaceDashboard .ap-dash-sprout{font-size:3.8em}
+  #apWorkspaceDashboard .ap-dash-quick{gap:.55em;margin:1em 0}
+  #apWorkspaceDashboard .ap-dash-quick>button{min-height:3.25em;padding:.72em .62em;gap:.55em;border-radius:.75em}
+  #apWorkspaceDashboard .ap-dash-action-icon{width:1.9em;height:1.9em;border-radius:.6em;font-size:1.1em}
+  #apWorkspaceDashboard .ap-dash-quick strong{font-size:.72em}#apWorkspaceDashboard .ap-dash-quick small{font-size:.58em}
+  #apWorkspaceDashboard .ap-dash-stats{gap:.55em;margin-bottom:.9em}
+  #apWorkspaceDashboard .ap-dash-stats article{padding:.78em .7em;grid-template-columns:1.9em 1fr;column-gap:.5em;border-radius:.72em}
+  #apWorkspaceDashboard .ap-dash-stat-icon{width:1.8em;height:1.8em;border-radius:.6em}
+  #apWorkspaceDashboard .ap-dash-stats article strong{font-size:1.25em}#apWorkspaceDashboard .ap-dash-stats article small{font-size:.55em}
+  #apWorkspaceDashboard .ap-dash-grid{gap:.8em}
+  #apWorkspaceDashboard .ap-dash-side-stack{gap:.8em}
+  #apWorkspaceDashboard .ap-dash-card{padding:1.05em;border-radius:.95em}
+  #apWorkspaceDashboard .ap-dash-card-head{margin-bottom:.75em}
+  #apWorkspaceDashboard .ap-dash-card-head h2{font-size:1.22em}
+  #apWorkspaceDashboard .ap-dash-eyebrow{font-size:.55em}
+  #apWorkspaceDashboard .ap-dash-recent{min-height:3.2em;padding:.58em .25em;gap:.65em}
+  #apWorkspaceDashboard .ap-dash-note-icon{width:1.9em;height:2.25em;font-size:.85em}
+  #apWorkspaceDashboard .ap-dash-recent strong{font-size:.68em}#apWorkspaceDashboard .ap-dash-recent small{font-size:.55em}
+  #apWorkspaceDashboard .ap-dash-empty{font-size:.66em}
+  #apWorkspaceDashboard .ap-dash-card-footer{padding:.72em;font-size:.62em}
+  #apWorkspaceDashboard .ap-dash-agenda-row,#apWorkspaceDashboard .ap-dash-project{gap:.7em;padding:.65em 0}
+  #apWorkspaceDashboard .ap-dash-time{width:3.4em;font-size:.6em}
+  #apWorkspaceDashboard .ap-dash-agenda-row strong,#apWorkspaceDashboard .ap-dash-project strong{font-size:.65em}
+  #apWorkspaceDashboard .ap-dash-agenda-row small,#apWorkspaceDashboard .ap-dash-project small{font-size:.55em}
+  #apWorkspaceDashboard .ap-dash-music-card{gap:.75em;padding:.78em 1em;border-radius:.95em}
+  #apWorkspaceDashboard .ap-dash-music-art{width:3.6em;height:3.6em;border-radius:1em}
+  #apWorkspaceDashboard .ap-dash-music-copy h2{font-size:1.05em}
+  #apWorkspaceDashboard .ap-dash-music-copy p{font-size:.58em}
+  #apWorkspaceDashboard .ap-dash-player-controls button{width:2.35em;height:2.35em;font-size:.78em}
+  #apWorkspaceDashboard .ap-dash-player-controls .ap-dash-play{width:2.65em;height:2.65em}
+  #apWorkspaceDashboard .ap-dash-music-open{padding:.65em .8em;font-size:.58em}
+  #apWorkspaceDashboard .ap-dash-update-card{gap:.75em;padding:.82em 1em}
+  #apWorkspaceDashboard .ap-dash-update-icon{width:2.3em;height:2.3em;border-radius:.72em}
+  #apWorkspaceDashboard .ap-dash-update-copy h2{font-size:1em}
+  #apWorkspaceDashboard .ap-dash-update-copy p{font-size:.58em}
+  #apWorkspaceDashboard .ap-dash-check-update,#apWorkspaceDashboard .ap-dash-apply-update{min-height:2.5em;padding:.62em .82em;font-size:.58em}
+  #apWorkspaceDashboard .ap-dash-footer{font-size:.55em}
+}
+@media screen and (pointer:coarse) and (min-width:640px) and (min-height:600px){
+  #apWorkspaceDashboard button,#apWorkspaceDashboard [role="tab"],#apWorkspaceDashboard select,#apWorkspaceDashboard summary{min-height:2.5rem}
+  #apWorkspaceDashboard .ap-dash-player-controls button{min-width:2.5rem}
+}
+/* Tablet-wide app scaling for coarse-pointer devices. The Home dashboard has
+   its own matching scope; this rule now carries the same scale into the app. */
+@media screen and (pointer:coarse) and (min-width:700px){
+  html{font-size:clamp(16px,2.38095vw,20px)}
+}
+@media screen and (pointer:coarse) and (min-width:640px) and (min-height:600px){
+  button,[role="tab"],select,summary{min-height:2.5rem}
+}

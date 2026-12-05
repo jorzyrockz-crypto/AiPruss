@@ -53,6 +53,9 @@ test("dashboard has responsive editorial styling and a reduced-motion fallback",
   assert.match(css, /orientation:landscape/);
   assert.match(css, /pointer:coarse/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(css, /@media screen and \(pointer:coarse\) and \(min-width:700px\)/);
+  assert.match(css, /#apWorkspaceDashboard\{font-size:clamp\(16px,2\.38095vw,20px\)\}/);
+  assert.match(css, /#apWorkspaceDashboard button,#apWorkspaceDashboard \[role="tab"\],#apWorkspaceDashboard select,#apWorkspaceDashboard summary\{min-height:2\.5rem\}/);
   assert.match(css, /@keyframes apDashRise/);
   assert.match(css, /@keyframes apDashBreath/);
   assert.match(css, /:focus-visible/);
