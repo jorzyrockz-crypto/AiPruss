@@ -49,6 +49,9 @@ test("dashboard has responsive editorial styling and a reduced-motion fallback",
   assert.match(css, /\.ap-dashboard\.is-open/);
   assert.match(css, /\.ap-dash-welcome/);
   assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /@media\(min-width:761px\) and \(max-width:1100px\)/);
+  assert.match(css, /orientation:landscape/);
+  assert.match(css, /pointer:coarse/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css, /@keyframes apDashRise/);
   assert.match(css, /@keyframes apDashBreath/);
