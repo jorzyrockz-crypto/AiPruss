@@ -25,6 +25,11 @@ test("dashboard summarizes live workspace data and routes its primary actions", 
   }
   assert.match(bundle, /data-dash-note/);
   assert.match(bundle, /window\.selectNote\?\.\(noteBtn\.dataset\.dashNote\)/);
+  assert.match(bundle, /data-dash-music="play"/);
+  assert.match(bundle, /window\.paperussZenPlaylist/);
+  assert.match(bundle, /p\?\.togglePlay\?\.\(\)/);
+  assert.match(bundle, /data-dash-music="open"/);
+  assert.match(css, /\.ap-dash-music-card/);
 });
 
 test("dashboard has responsive editorial styling and a reduced-motion fallback", () => {
@@ -32,4 +37,8 @@ test("dashboard has responsive editorial styling and a reduced-motion fallback",
   assert.match(css, /\.ap-dash-welcome/);
   assert.match(css, /@media\(max-width:760px\)/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(css, /@keyframes apDashRise/);
+  assert.match(css, /@keyframes apDashBreath/);
+  assert.match(css, /:focus-visible/);
+  assert.match(bundle, /performance\.now\(\),duration=640/);
 });
