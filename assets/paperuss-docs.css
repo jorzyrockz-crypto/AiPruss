@@ -40858,3 +40858,11 @@ body.ap-dashboard-open{overflow:hidden}
   #apWorkspaceDashboard button,#apWorkspaceDashboard [role="tab"],#apWorkspaceDashboard select,#apWorkspaceDashboard summary{min-height:2.5rem}
   #apWorkspaceDashboard .ap-dash-player-controls button{min-width:2.5rem}
 }
+/* Tablet-wide app scaling for coarse-pointer devices. The Home dashboard has
+   its own matching scope; this rule now carries the same scale into the app. */
+@media screen and (pointer:coarse) and (min-width:700px){
+  html{font-size:clamp(16px,2.38095vw,20px)}
+}
+@media screen and (pointer:coarse) and (min-width:640px) and (min-height:600px){
+  button,[role="tab"],select,summary{min-height:2.5rem}
+}
