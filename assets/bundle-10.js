@@ -43544,7 +43544,7 @@ function foliageTouch(note,leaf,{nav=false,immediate=false}={}){if(!note||!leaf)
     const canvas=overlay.querySelector(".foliage-present-canvas"),counter=overlay.querySelector(".foliage-present-counter"),bg=foliageSlideBackground(deck,slide);canvas.style.backgroundColor=bg;canvas.style.backgroundImage="";canvas.removeAttribute("data-foliage-bg-media-id");if(slide.background?.type==="image"){canvas.dataset.foliageBgMediaId=slide.background.mediaId;canvas.style.backgroundSize=slide.background.fit||"cover";canvas.style.backgroundPosition="center"}
     canvas.style.fontFamily=foliageFontStack(deck.theme);canvas.innerHTML=slide.elements.slice().sort((a,b)=>a.z-b.z).map(e=>foliageElementMarkup(e,deck,false,{readonly:true})).join("");counter.textContent=`${index+1} / ${deck.slides.length}`;foliageHydrateMedia(canvas);
   }
-  function foliageExitPresent(){if(!foliagePresenter)return;const o=foliagePresenter.overlay;foliagePresenter=null;o.remove();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});document.body.classList.remove("foliage-presenting")}
+  function foliageExitPresent(){document.body.style.cursor="";if(!foliagePresenter)return;const o=foliagePresenter.overlay;foliagePresenter=null;o.remove();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});document.body.classList.remove("foliage-presenting")}
   function foliagePresent(startIndex,opts={}){
     const cur=foliageCurrent();if(!cur)return;foliageExitPresent();const idx=Number.isFinite(startIndex)?clamp(startIndex,0,cur.deck.slides.length-1):Math.max(0,cur.deck.slides.findIndex(s=>s.id===cur.slide.id));
     const overlay=document.createElement("div");overlay.className="foliage-present-overlay";overlay.innerHTML='<div class="foliage-present-canvas-wrap"><div class="foliage-present-canvas"></div></div><div class="foliage-present-controls"><button type="button" data-present-prev aria-label="Previous slide">‹</button><span class="foliage-present-counter"></span><button type="button" data-present-next aria-label="Next slide">›</button><button type="button" data-present-exit aria-label="Exit presentation">×</button></div>';document.body.appendChild(overlay);document.body.classList.add("foliage-presenting");
@@ -61113,6 +61113,7 @@ document.addEventListener("click",e=>{const b=e.target.closest?.('[data-foliage-
       hud.classList.remove("is-idle");
       clearTimeout(hudTimer);
       hudTimer = setTimeout(() => {
+        if (!overlay.isConnected) return;
         if (!isHudHovered && !isNotesDragging && !isDrawerOpen) {
           hud.classList.add("is-idle");
           if (!isPenActive && !isLaserActive) document.body.style.cursor = "none";
