@@ -77448,7 +77448,7 @@ function bootstrap(){installLazyGate()}
   /* PAPERUSS_BUILD is declared once with the storage/package constants. */
   function paperussDashboardInstall(){
     if(window._paperussWorkspaceDashboard)return window._paperussWorkspaceDashboard;
-    let panel=null;
+    let panel=null,playerSyncTimer=null;
     const safe=(v)=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
     const activeNotes=()=>((window._paperussCanopyApp?.getNotes?.()||[]).filter(n=>n&&!n.archived&&!n.trashedAt).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)));
     const tasks=()=>{try{return window._paperussTasks?.list?.()||[]}catch(_){return[]}};
@@ -77476,11 +77476,11 @@ function bootstrap(){installLazyGate()}
         el.textContent="0";requestAnimationFrame(tick);
       });
     };
-    const close=()=>{panel?.classList.remove("is-open");document.body.classList.remove("ap-dashboard-open")};
-    const open=()=>{if(!panel)return;show();document.body.classList.add("ap-dashboard-open")};
+    const close=()=>{panel?.classList.remove("is-open");panel?.classList.remove("ap-dash-audio-active");document.body.classList.remove("ap-dashboard-open");if(playerSyncTimer){clearInterval(playerSyncTimer);playerSyncTimer=null}};
+    const open=()=>{if(!panel)return;show();document.body.classList.add("ap-dashboard-open");syncMusicCard();if(!playerSyncTimer)playerSyncTimer=setInterval(syncMusicCard,900)};
     const route=(action)=>{close();if(action==="new"){const n=window.createNote?.();if(n?.id)window.selectNote?.(n.id);return}if(action==="ai"){window.openDrawer?.();return}const filter=action==="tasks"?"tasks":action==="calendar"?"calendar":"all";document.querySelector(`.nav-btn[data-filter="${filter}"]`)?.click()};
     panel=document.createElement("section");panel.id="apWorkspaceDashboard";panel.className="ap-dashboard";panel.setAttribute("role","dialog");panel.setAttribute("aria-label","AiPruss workspace dashboard");document.body.appendChild(panel);
-    const syncMusicCard=()=>{const p=window.paperussZenPlaylist,t=p?.currentTrack,title=panel.querySelector("[data-dash-music-title]"),source=panel.querySelector("[data-dash-music-source]"),play=panel.querySelector('[data-dash-music="play"]');if(title)title.textContent=t?.title||"A little room to focus";if(source)source.textContent=t?.source||(t?"Zen Audio":"Choose a soundscape to begin");if(play){play.textContent=p?.isPlaying?"\u275a\u275a":"\u25b6";play.setAttribute("aria-label",p?.isPlaying?"Pause":"Play");play.title=p?.isPlaying?"Pause":"Play"}panel.querySelector(".ap-dash-music-card")?.classList.toggle("is-playing",!!p?.isPlaying)};
+    const syncMusicCard=()=>{const p=window.paperussZenPlaylist,t=p?.currentTrack,title=panel.querySelector("[data-dash-music-title]"),source=panel.querySelector("[data-dash-music-source]"),play=panel.querySelector('[data-dash-music="play"]');if(title)title.textContent=t?.title||"A little room to focus";if(source)source.textContent=t?.source||(t?"Zen Audio":"Choose a soundscape to begin");if(play){play.textContent=p?.isPlaying?"\u275a\u275a":"\u25b6";play.setAttribute("aria-label",p?.isPlaying?"Pause":"Play");play.title=p?.isPlaying?"Pause":"Play"}const accent=t? p?.accentForTrack?.(t):null;panel.style.setProperty("--dash-mesh-accent",accent||"#78936e");panel.classList.toggle("ap-dash-audio-active",!!p?.isPlaying);panel.querySelector(".ap-dash-music-card")?.classList.toggle("is-playing",!!p?.isPlaying)};
     panel.addEventListener("click",e=>{const musicBtn=e.target.closest("[data-dash-music]");if(musicBtn){e.preventDefault();const p=window.paperussZenPlaylist,action=musicBtn.dataset.dashMusic;if(action==="play")p?.togglePlay?.();else if(action==="next")p?.next?.();else if(action==="prev")p?.prev?.();else if(action==="open"){close();document.getElementById("zenAudioMenuBtn")?.click()}setTimeout(syncMusicCard,90);return}const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){close();window.selectNote?.(noteBtn.dataset.dashNote);return}const btn=e.target.closest("[data-dash-action]");if(btn){e.preventDefault();const a=btn.dataset.dashAction;if(a==="close")close();else if(a==="library")route("library");else route(a)}});
     document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel?.classList.contains("is-open"))close()});
     const header=document.querySelector(".header-primary-cluster"),newBtn=document.getElementById("newNoteBtn");

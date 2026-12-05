@@ -29,6 +29,11 @@ test("dashboard summarizes live workspace data and routes its primary actions", 
   assert.match(bundle, /window\.paperussZenPlaylist/);
   assert.match(bundle, /p\?\.togglePlay\?\.\(\)/);
   assert.match(bundle, /data-dash-music="open"/);
+  assert.match(bundle, /accentForTrack\?\.\(t\)/);
+  assert.match(bundle, /setInterval\(syncMusicCard,900\)/);
+  assert.match(css, /\.ap-dash-shell:before/);
+  assert.match(css, /\.ap-dashboard\.ap-dash-audio-active \.ap-dash-shell:before/);
+  assert.match(css, /@keyframes apDashMeshDrift/);
   assert.match(css, /\.ap-dash-music-card/);
 });
 
