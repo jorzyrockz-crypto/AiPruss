@@ -10291,7 +10291,9 @@
     return { ok: true, key: built.key, label: built.label, iid: built.iid };
   }
   function paperussChipCitationMatch(text) {
+
     // Paste hygiene: a bare "(Garc�a et al., 2024)" parenthetical can become a
+
     // chip when this note already holds a matching reference. Anything else -
     // two citations, a year-less name, an unknown source - stays plain text.
     const t = String(text || "").trim();
