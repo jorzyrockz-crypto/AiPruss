@@ -29,8 +29,13 @@ test("dashboard summarizes live workspace data and routes its primary actions", 
   assert.match(bundle, /window\.paperussZenPlaylist/);
   assert.match(bundle, /p\?\.togglePlay\?\.\(\)/);
   assert.match(bundle, /data-dash-music="open"/);
+  assert.match(bundle, /data-dash-update="check"/);
+  assert.match(bundle, /data-dash-update="apply"/);
+  assert.match(bundle, /checkForPwaUpdate\(true\)/);
+  assert.match(bundle, /paperussApplyPwaUpdateNow\(\)/);
+  assert.match(bundle, /A new version is downloaded and ready/);
   assert.match(bundle, /accentForTrack\?\.\(t\)/);
-  assert.match(bundle, /setInterval\(syncMusicCard,900\)/);
+  assert.match(bundle, /setInterval\(\(\)=>\{syncMusicCard\(\);syncUpdateCard\(\)\},900\)/);
   assert.match(css, /\.ap-dash-shell:before/);
   assert.match(css, /\.ap-dashboard\.ap-dash-audio-active \.ap-dash-shell:before/);
   assert.match(css, /@keyframes apDashMeshDrift/);
