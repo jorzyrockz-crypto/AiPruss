@@ -5,18 +5,21 @@
  */
 "use strict";
 
-const SHELL_REVISION = "sha256-f6db76174684eace86ac";
+const SHELL_REVISION = "sha256-41bea45229ef08d29f15";
 const SHELL_ASSETS = [
   "./PapeRuss-v60.1.0-tablet-edition.html",
   "./manifest.webmanifest",
   "./assets/bundle-1.js?v=6064",
   "./assets/bundle-3.js?v=6064",
   "./assets/bundle-4.js?v=6066",
-  "./assets/paperuss-docs.css?v=6262",
-  "./assets/bundle-10.js?v=6262",
+  "./assets/paperuss-docs.css?v=6300",
+  "./assets/bundle-10.js?v=6300",
   "./assets/canopy-blog.js?v=6086",
   "./assets/doc-surface-adapter.js?v=6110",
-  "./assets/bundle-13.js?v=6262",
+  "./assets/bundle-13.js?v=6300",
+  "./assets/vendor/pdfjs-5.7.284/pdf.min.js",
+  "./assets/vendor/pdfjs-5.7.284/pdf.worker.js",
+  "./assets/vendor/pdflib-1.17.1/pdf-lib.min.js",
   "./assets/icons/paperuss-192.png",
   "./assets/icons/paperuss-512.png",
   "./assets/icons/paperuss-maskable-512.png",
@@ -78,6 +81,17 @@ self.addEventListener("install", event => {
     // Deliberately do not skipWaiting: other open editors keep their old shell
     // until every controlled AiPruss tab/window has closed.
   })());
+});
+
+self.addEventListener("message", event => {
+  const data = event && event.data ? event.data : {};
+  // Opt-in only: a tab that explicitly asks to apply the already-downloaded
+  // update skips waiting, and the page reloads onto the new shell. Every
+  // other window keeps the default flow (close all tabs and reopen), so the
+  // install-time guarantee above still holds for them.
+  if (data.type === "PAPERUSS_APPLY_UPDATE") {
+    event.waitUntil(Promise.resolve(self.skipWaiting()).catch(() => {}));
+  }
 });
 
 self.addEventListener("activate", event => {

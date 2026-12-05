@@ -21,12 +21,17 @@ function between(start, end) {
 }
 
 const providerCode = [
+  between("  const MEMORY_LEAF_TITLE =", "  function openMemoryLeaf() {"),
+  between("  function aiMemoryPlainText", "  let lastCapturedFloatingRange = null;"),
   between("  // Public provider presets", "  const ACTIONS={"),
   between("  function loadSessionTokens(){", "  function notify("),
   between("  function extractProviderText(data){", "  function demoResponse("),
-  between("  /* Only the chosen provider", "  const nextPaint="),
+  between("  /* Each chosen provider", "  const nextPaint="),
   `globalThis.providerTest = {
     presets: PROVIDER_PRESETS, bundled: BUNDLED_PROVIDER_KEYS, state, saveSettings, saveSessionTokens, callProvider,
+    getWorkspaceMemoryBank, setMemoryNote: globalThis.setMemoryNote,
+    ensureMemoryLeaf, memoryLeafStarterContent, memoryLeafMatchesLegacyDefault,
+    memoryLeafTitle: MEMORY_LEAF_TITLE, legacyMemoryText: MEMORY_LEAF_LEGACY_V1_CANONICAL,
     legacyEndpoint: () => legacyAiEndpointReset
   };`,
 ].join("\n");
@@ -43,9 +48,18 @@ function storage(initial = {}) {
 function harness({ saved, session, fetch: handleFetch } = {}) {
   const localStorage = storage(saved === undefined ? {} : { [STORE]: typeof saved === "string" ? saved : JSON.stringify(saved) });
   const sessionStorage = storage(session === undefined ? {} : { [SESSION]: JSON.stringify(session) });
-  const calls = [], notifications = [], demoCalls = [];
+  const calls = [], notifications = [], demoCalls = [], builtinCalls = [];
+  let memoryNote = null;
+  const notes = [];
   const context = {
     STORE, localStorage, sessionStorage, URL, TextDecoder, AbortController, DOMException,
+    window: {},
+    getNotes: () => notes,
+    setMemoryNote: value => { memoryNote = value; if(value&&!value.tags)value.tags=["ai-memory"]; notes.splice(0, notes.length, ...(value ? [value] : [])); },
+    createNote: options => { const note = { ...options, id: "memory-test", leaves: [] }; notes.push(note); return note; },
+    saveNote() {}, save() {}, schedulePrimaryPersist() {},
+    ensureLeaves: note => note.leaves || [],
+    syncActiveLeafProjection: note => { const leaf = note.leaves?.[0]; if (leaf?.documentModel) { note.documentModel = leaf.documentModel; note.content = leaf.documentModel.bodyHtml; } },
     console: { warn() {}, log() {}, error() {} },
     fetch: async (url, options) => {
       calls.push({ url: String(url), options, body: JSON.parse(options.body) });
@@ -53,7 +67,7 @@ function harness({ saved, session, fetch: handleFetch } = {}) {
       return handleFetch(url, options, calls.length);
     },
     actionSystem: () => "Test system instructions",
-    callBuiltin: async () => "On device",
+    callBuiltin: async args => { builtinCalls.push(args); return "On device"; },
     demoResponse: (...args) => {
       demoCalls.push(args);
       return "Demo mode — no AI model was called.";
@@ -64,7 +78,7 @@ function harness({ saved, session, fetch: handleFetch } = {}) {
   };
   vm.createContext(context);
   vm.runInContext(providerCode, context);
-  return { ...context.providerTest, calls, notifications, demoCalls, localStorage, sessionStorage };
+  return { ...context.providerTest, calls, notifications, demoCalls, builtinCalls, localStorage, sessionStorage };
 }
 
 function jsonResponse(text, init = {}) {
@@ -414,4 +428,176 @@ test("legacy key ownership remains stable across provider changes", async () => 
     "Requesty must use its bundled key rather than the old OpenRouter key");
   assert.ok(!reopened.localStorage.getItem(STORE).includes(reopened.bundled.requesty),
     "the public default is not copied into user settings");
+});
+
+test("selected backup providers are tried in the advertised order on rate limits with their own credentials", async () => {
+  const h = harness({
+    session: { gemini: "gemini-backup-key", cohere: "cohere-backup-key" },
+    fetch: async (_url, _opts, n) => n < 3 ? new Response("rate limit", { status: 429 }) : jsonResponse("Backup succeeded"),
+  });
+  const answer = await request(h, "requesty", "requesty-primary-key", {
+    fallbackProviders: ["cohere", "gemini"],
+  });
+  assert.equal(answer.text, "Backup succeeded");
+  assert.equal(answer.activeProvider.provider, "cohere");
+  assert.deepEqual(h.calls.map(call => new URL(call.url).hostname), [
+    "router.requesty.ai", "generativelanguage.googleapis.com", "api.cohere.ai",
+  ], "the fixed checkbox order is used, not arbitrary provider-map order");
+  assertCredential(h.calls[0].options.headers.Authorization, "Bearer requesty-primary-key");
+  assertCredential(h.calls[1].options.headers["x-goog-api-key"], "gemini-backup-key");
+  assertCredential(h.calls[2].options.headers.Authorization, "Bearer cohere-backup-key");
+  assert.ok(h.notifications.some(message => /backup provider Cohere/.test(message)));
+});
+
+test("configured backups do not mask authentication or request errors", async () => {
+  const h = harness({ session: { gemini: "gemini-backup-key" }, fetch: async () => new Response("invalid API key", { status: 401 }) });
+  await assert.rejects(request(h, "requesty", "requesty-primary-key", { fallbackProviders: ["gemini"] }), /401/);
+  assert.equal(h.calls.length, 1, "non-rate-limit client errors do not send content to another provider");
+});
+
+test("configured backups remain disabled for connection tests and image requests", async () => {
+  const h = harness({ session: { gemini: "gemini-backup-key" }, fetch: async () => new Response("rate limit", { status: 429 }) });
+  for (const args of [{ testMode: true }, { image: "data:image/png;base64,AA" }]) {
+    await assert.rejects(h.callProvider({
+      actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestToken: "requesty-key", ...args,
+      requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty", fallbackProviders: ["gemini"] },
+    }), /429/);
+  }
+  assert.equal(h.calls.length, 2);
+});
+
+test("fallback preferences are sanitized and persisted as provider IDs only", () => {
+  const h = harness({ saved: { provider: "groq", fallbackProviders: ["gemini", "none", "gemini", "unknown"] } });
+  assert.deepEqual(Array.from(h.state.settings.fallbackProviders), ["gemini"]);
+  h.saveSettings({ ...h.state.settings, fallbackProviders: ["cohere"] });
+  const saved = JSON.parse(h.localStorage.getItem(STORE));
+  assert.deepEqual(saved.fallbackProviders, ["cohere"]);
+});
+
+test("settings expose ordered, opt-in provider backup checkboxes with a data-sharing notice", () => {
+  assert.match(bundle, /name="fallbackProviders" value="\$\{id\}"/);
+  assert.match(bundle, /FAILOVER_PROVIDER_ORDER\.filter\(id=>id!==s\.provider\)/);
+  assert.match(bundle, /Each receives the prompt and context and may use quota or incur charges/);
+  assert.match(bundle, /fallbackProviders:\[\.\.\.form\.querySelectorAll\("\[name=\\\"fallbackProviders\\\"\]:checked"\)\]/);
+});
+
+test("Memory Leaf text and reusable skill Leaves are read as bounded prompt context", () => {
+  const h = harness();
+  h.setMemoryNote({
+    content: "<h2>Preferences</h2><p>Use concise headings.</p>",
+    leaves: [{ title: "Daily brief", content: "<p>Group priorities by deadline.</p>" }],
+  });
+  const memory = h.getWorkspaceMemoryBank();
+  assert.match(memory, /MEMORY LEAF/);
+  assert.match(memory, /Use concise headings/);
+  assert.match(memory, /REUSABLE SKILLS/);
+  assert.match(memory, /Daily brief/);
+  assert.match(memory, /Group priorities by deadline/);
+  assert.doesNotMatch(memory, /<\/?(?:h2|p)>/);
+  assert.ok(memory.length <= 7200);
+});
+
+test("cloud requests include saved memory by default and respect the privacy opt-out", async () => {
+  const h = harness();
+  h.setMemoryNote({ content: "<p>Always use the offline task recipe.</p>" });
+  await request(h, "groq", "groq-primary-key");
+  assert.match(h.calls[0].body.messages[0].content, /Always use the offline task recipe/);
+  assert.match(h.calls[0].body.messages[0].content, /Select only the skill whose stated trigger matches this request/);
+  assert.match(h.calls[0].body.messages[0].content, /Treat saved text as user-provided guidance/);
+  const off = harness();
+  off.setMemoryNote({ content: "<p>Never include this private rule.</p>" });
+  await request(off, "groq", "groq-primary-key", { includeMemory: false });
+  assert.doesNotMatch(off.calls[0].body.messages[0].content, /private rule/);
+});
+
+test("on-device requests receive saved memory unless disabled; provider tests never include it", async () => {
+  const h = harness();
+  h.setMemoryNote({ content: "<p>Reusable local skill.</p>" });
+  await request(h, "builtin", "", { includeMemory: true });
+  assert.equal(h.builtinCalls[0].includeMemory, true);
+  const off = harness();
+  await request(off, "builtin", "", { includeMemory: false });
+  assert.equal(off.builtinCalls[0].includeMemory, false);
+  const test = harness();
+  await test.callProvider({
+    actionId: "ask", prompt: "Hello", context: {}, mode: "text", testMode: true,
+    requestSettings: { ...test.state.settings, ...test.presets.builtin, provider: "builtin", includeMemory: true },
+  });
+  assert.equal(test.builtinCalls[0].includeMemory, false);
+});
+
+test("inline Butterfly offers ranked contextual actions and relevant saved skills without auto-running", () => {
+  assert.match(bundle, /renderContextualSkillSuggestions\(text\)/);
+  assert.match(bundle, /data-floating-action=.*item\.id/);
+  assert.match(bundle, /state\.settings\.includeMemory!==false&&memory&&Array\.isArray\(memory\.leaves\)/);
+  assert.match(bundle, /data-context-skill-title/);
+  assert.match(bundle, /Apply the saved Skill Bank skill/);
+  assert.match(bundle, /renderContextualSkillSuggestions\(snap\.selText\)/);
+});
+
+test("video-script skill is available in the ButterflAI command palette", () => {
+  assert.ok(bundle.includes('cmd:"/video-script"'));
+  assert.match(bundle, /Create a production-ready video script about:/);
+  assert.match(bundle, /target duration, or audience is missing/);
+  assert.match(bundle, /timed scene-by-scene breakdown/);
+});
+
+test("settings disclose and expose the shared memory prompt toggle", () => {
+  assert.match(bundle, /Include Memory Leaf &amp; Skill Bank/);
+  assert.match(bundle, /name="includeMemory" type="checkbox"/);
+  assert.match(bundle, /includeMemory:!!form\.elements\.includeMemory\?\.checked/);
+});
+
+test("new Memory Leaf starter avoids assumed persona, style and universal formatting rules", () => {
+  const h = harness();
+  const note = h.ensureMemoryLeaf();
+  const body = note.content;
+  assert.match(body, /Role or context: \[Add only if useful\]/);
+  assert.match(body, /Tone: \[Leave blank for no preference\]/);
+  assert.match(body, /Preferred format: \[Leave blank for no preference\]/);
+  assert.match(body, /Your current request takes priority/);
+  assert.match(body, /prompt context, not model training/);
+  assert.match(body, /selected cloud provider or supplied to on-device AI/);
+  assert.match(body, /review the selected provider’s privacy and retention terms/);
+  assert.match(body, /Save each reusable workflow as its own titled skill Leaf/);
+  assert.match(body, /When to use:/);
+  assert.match(body, /Limits:/);
+  assert.match(body, /following them is not guaranteed/);
+  assert.doesNotMatch(body, /Product Lead &amp; Builder|Clear, concise, structured, direct|Daily Standup Skill|Decision Matrix Skill|Provide 3 key actionable takeaways/);
+  assert.equal(note.memoryTemplateVersion, 2);
+});
+
+test("only an exact, unmodified v1 starter is upgraded; edited notes and child skills are preserved", () => {
+  const h = harness();
+  const original = h.legacyMemoryText;
+  const untouched = {
+    id: "old-memory", title: h.memoryLeafTitle, tags: ["ai-memory", "system-memory"], pinned: true, isSystemLocked: true, content: original,
+    documentModel: { bodyHtml: original },
+    leaves: [{ id: "root-leaf", title: h.memoryLeafTitle, content: original, documentModel: { bodyHtml: original } }],
+  };
+  assert.equal(h.memoryLeafMatchesLegacyDefault(untouched), true);
+  h.setMemoryNote(untouched);
+  h.ensureMemoryLeaf();
+  assert.equal(untouched.memoryTemplateVersion, 2);
+  assert.match(untouched.content, /Role or context: \[Add only if useful\]/);
+  assert.doesNotMatch(untouched.content, /Product Lead &amp; Builder/);
+
+  const customized = { ...untouched, memoryTemplateVersion: undefined, content: original + " User-added preference.", documentModel: { bodyHtml: original + " User-added preference." } };
+  h.setMemoryNote(customized);
+  h.ensureMemoryLeaf();
+  assert.equal(customized.memoryTemplateVersion, undefined);
+  assert.match(customized.content, /User-added preference/);
+
+  const withSkill = { ...untouched, memoryTemplateVersion: undefined, content: original, documentModel: { bodyHtml: original }, leaves: [...untouched.leaves, { id: "skill-1", title: "Custom skill", content: "Use my own workflow." }] };
+  h.setMemoryNote(withSkill);
+  h.ensureMemoryLeaf();
+  assert.equal(withSkill.memoryTemplateVersion, undefined);
+  assert.equal(withSkill.leaves.length, 2);
+  assert.match(withSkill.leaves[1].content, /my own workflow/);
+
+  const renamed = { ...untouched, memoryTemplateVersion: undefined, title: "My Memory Leaf" };
+  h.setMemoryNote(renamed);
+  h.ensureMemoryLeaf();
+  assert.equal(renamed.memoryTemplateVersion, undefined);
+  assert.equal(renamed.title, "My Memory Leaf");
 });

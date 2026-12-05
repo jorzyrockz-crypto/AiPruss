@@ -178,6 +178,18 @@ test("a note with no reference list and no citations is clean, not alarming", ()
   assert.equal(r.entryCount, 0);
 });
 
+test("the audit counts Crossref-verified entries separately from text matching", () => {
+  // PR C: verification is a registry fact stored on the entry, not a text
+  // match - the pane badge reads it straight from the flag.
+  const r = CITE.audit(
+    { references: [{ authors: "Reyes, A. B.", year: 2019, title: "Coastal change", verified: true }, { authors: "Cruz, C.", year: 2021, title: "Emissions" }] },
+    "<p>Documented elsewhere (Reyes, 2019), and again later (Cruz, 2021).</p>"
+  );
+  assert.equal(r.verifiedCount, 1);
+  assert.equal(r.unverified.length, 0);
+  assert.equal(r.ok, true);
+});
+
 // ---------------------------------------------------------- style drift ---
 // A long manuscript mixes spellings, capitalises a term inconsistently and
 // drifts between tenses. All three are text matching, all three are local.
@@ -309,6 +321,23 @@ test("a long document keeps both its head and its tail", () => {
   assert.equal(r.omittedChars, doc.length - 18000);
 });
 
+test("a Leaf longer than the old 50k adapter cap reports its true size", () => {
+  // The app adapter used to slice the Leaf body at 50,000 characters before
+  // this block ever saw it, so a longer Leaf was told to the model as exactly
+  // "50000 characters" and the DOI census only counted the first slice. The
+  // adapter now passes the body through uncapped; the block must report the
+  // true totals of whatever it receives.
+  const doc = "word ".repeat(20000) + "doi:10.1007/s40299-023-00718-0";
+  assert.ok(doc.length > 50000, "the fixture must outgrow the old adapter cap");
+  const r = buildBlock({ title: "Long", text: doc, limit: 18000 });
+  assert.equal(r.totalChars, doc.length);
+  assert.equal(r.headChars, 12600);
+  assert.equal(r.tailChars, 5400);
+  assert.equal(r.omittedChars, doc.length - 18000);
+  assert.match(r.leafText, new RegExp(`this text is ${doc.length} characters`));
+  assert.ok(r.leafText.includes("10.1007/s40299-023-00718-0"), "the closing DOI must survive");
+});
+
 test("truncation is stated in the text, not implied", () => {
   const r = buildBlock({ title: "t", text: "x".repeat(5000), limit: 1000 });
   assert.match(r.leafText, /PARTIAL VIEW/);
@@ -380,6 +409,19 @@ test("the whole system prompt survives concatenation", () => {
     "RESPONSE STRUCTURE & LIST FORMATTING RULES",
     "BOLD ACTION TITLES",
     "CONTEXT HONESTY",
+    "ask for the age range before drafting",
+    "up to two other genuinely consequential questions",
+    "Aim for originality: avoid stock plots, interchangeable characters",
+    "Do not force a lesson or moral unless requested",
+    "ask one short follow-up: whether the user would like a video-generation prompt",
+    "Do not generate that prompt unless the user says yes or asks for it",
+    "copy-ready, provider-agnostic prompt based on the story",
+    "VIDEO SCRIPT GENERATOR SKILL (/video-script)",
+    "timed scene-by-scene breakdown",
+    "ready to copy into a production document",
+    "avoid conversational filler",
+    "never claim a video has been generated",
+    "If the user explicitly says to proceed, asks for a surprise",
     "Always format responses with clean, structured markdown"
   ]) {
     assert.ok(PROMPT.includes(section), `missing section: ${section}`);

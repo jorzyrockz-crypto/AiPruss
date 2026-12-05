@@ -13,73 +13,91 @@
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,Number(n)||0));
   
   /* ── ButterflAI Locked System Memory Leaf & Skill Bank (v58.188.0) ── */
-  const MEMORY_LEAF_TITLE = "🧠 ButterflAI System Memory & Skill Bank";
-  const MEMORY_LEAF_TAG = "ai-memory";
-
-  function findMemoryLeaf() {
-    try {
-      const allNotes = typeof getNotes === "function" ? getNotes() : (Array.isArray(window.notes) ? window.notes : []);
-      return allNotes.find(n => {
-        const title = (n.title || "").trim();
-        const tags = Array.isArray(n.tags) ? n.tags : [];
-        return title === MEMORY_LEAF_TITLE || title.includes("ButterflAI System Memory") || tags.includes(MEMORY_LEAF_TAG);
-      }) || null;
-    } catch(e) {
-      return null;
-    }
-  }
-
-  function ensureMemoryLeaf() {
-    let note = findMemoryLeaf();
-    if (note) return note;
-
-    const templateContent = '<h1>🧠 ButterflAI System Memory & Skill Bank</h1>' +
-      '<p><em>🔒 System Protected AI Memory Note. Everything you write or edit in this note is automatically synchronized and remembered by ButterflAI across all conversations and tools.</em></p>' +
-      '<hr>' +
-      '<h2>👤 User Persona & Preferences</h2>' +
-      '<ul>' +
-      '  <li><strong>Role & Goals:</strong> Product Lead & Builder</li>' +
-      '  <li><strong>Communication Tone:</strong> Clear, concise, structured, direct</li>' +
-      '  <li><strong>Preferred Formatting:</strong> Markdown tables, checklists, bold highlights</li>' +
-      '</ul>' +
-      '<h2>🛠️ Reusable Skills & Output Templates</h2>' +
-      '<h3>1. Daily Standup Skill</h3>' +
-      '<ul>' +
-      '  <li>🚀 <strong>Yesterday:</strong> Key completed items</li>' +
-      '  <li>🎯 <strong>Today:</strong> Primary priorities</li>' +
-      '  <li>🛑 <strong>Blockers:</strong> Any obstacles or risks</li>' +
-      '</ul>' +
-      '<h3>2. Decision Matrix Skill</h3>' +
-      '<p>When evaluating alternatives, always render a structured markdown table with columns: Option | Pros | Cons | Recommendation.</p>' +
-      '<h3>3. Note-to-Calendar Schedule Extraction Skill (/sync-calendar)</h3>' +
-      '<ul>' +
-      '  <li>Only scan notes when prompted (active note by default, or all workspace notes when asked for "all notes" / "/sync-calendar all").</li>' +
-      '  <li>Resolve relative dates (e.g. tomorrow, next Monday) against today\'s date and emit standalone <code>:::event{...}:::</code> cards.</li>' +
-      '</ul>' +
-      '<h2>📌 Persistent Workspace Rules</h2>' +
-      '<ul>' +
-      '  <li>Always specify language identifiers on code fences (e.g. ```typescript, ```html, ```css).</li>' +
-      '  <li>Provide 3 key actionable takeaways at the top of long summaries.</li>' +
-      '</ul>';
-
-    try {
-      if (typeof createNote === "function") {
-        note = createNote({
-          title: MEMORY_LEAF_TITLE,
-          content: templateContent,
-          tags: [MEMORY_LEAF_TAG, "system-memory"],
-          pinned: true,
-          isSystemLocked: true
-        });
-        if (typeof saveNote === "function" && note) saveNote(note);
-        if (typeof schedulePrimaryPersist === "function") schedulePrimaryPersist(false);
-      }
-    } catch(err) {
-      console.warn("ensureMemoryLeaf error:", err);
-    }
-    return note;
-  }
-
+  const MEMORY_LEAF_TITLE = String.fromCodePoint(0x1F9E0) + " ButterflAI System Memory & Skill Bank";
+  const MEMORY_LEAF_TAG = "ai-memory";
+  const MEMORY_LEAF_TEMPLATE_VERSION = 2;
+  const MEMORY_LEAF_LEGACY_V1_CANONICAL = [
+    `${String.fromCodePoint(0x1F9E0)} ButterflAI System Memory & Skill Bank`,
+    `${String.fromCodePoint(0x1F512)} System Protected AI Memory Note. Everything you write or edit in this note is automatically synchronized and remembered by ButterflAI across all conversations and tools.`,
+    `${String.fromCodePoint(0x1F464)} User Persona & Preferences`,
+    "Role & Goals: Product Lead & Builder",
+    "Communication Tone: Clear, concise, structured, direct",
+    "Preferred Formatting: Markdown tables, checklists, bold highlights",
+    `${String.fromCodePoint(0x1F6E0)}${String.fromCodePoint(0xFE0F)} Reusable Skills & Output Templates`,
+    `1. Daily Standup Skill ${String.fromCodePoint(0x1F680)} Yesterday: Key completed items ${String.fromCodePoint(0x1F3AF)} Today: Primary priorities ${String.fromCodePoint(0x1F6D1)} Blockers: Any obstacles or risks`,
+    "2. Decision Matrix Skill When evaluating alternatives, always render a structured markdown table with columns: Option | Pros | Cons | Recommendation.",
+    "3. Note-to-Calendar Schedule Extraction Skill (/sync-calendar) Only scan notes when prompted (active note by default, or all workspace notes when asked for \"all notes\" / \"/sync-calendar all\"). Resolve relative dates (e.g. tomorrow, next Monday) against today's date and emit standalone :::event{...}::: cards.",
+    `${String.fromCodePoint(0x1F4CC)} Persistent Workspace Rules Always specify language identifiers on code fences (e.g. ${String.fromCharCode(96)}${String.fromCharCode(96)}${String.fromCharCode(96)}typescript, ${String.fromCharCode(96)}${String.fromCharCode(96)}${String.fromCharCode(96)}html, ${String.fromCharCode(96)}${String.fromCharCode(96)}${String.fromCharCode(96)}css). Provide 3 key actionable takeaways at the top of long summaries.`
+  ].join(" ");
+
+  function memoryCanonicalText(value){return aiMemoryPlainText(value).replace(/\s+/g," ").trim()}
+  function memoryLeafMatchesLegacyDefault(note){
+    if(!note||Number(note.memoryTemplateVersion)>=MEMORY_LEAF_TEMPLATE_VERSION)return false;
+    if(String(note.title||"").trim()!==MEMORY_LEAF_TITLE||note.pinned===false||note.isSystemLocked===false||note.titleLinkedToFirstLeaf===false)return false;
+    const tags=Array.isArray(note.tags)?note.tags:[];
+    if(tags.length&&(tags.length!==2||!tags.includes(MEMORY_LEAF_TAG)||!tags.includes("system-memory")))return false;
+    const rootBodies=[note.documentModel?.bodyHtml,note.content,note.body].filter(value=>typeof value==="string"&&value.trim());
+    if(!rootBodies.length||rootBodies.some(value=>memoryCanonicalText(value)!==MEMORY_LEAF_LEGACY_V1_CANONICAL))return false;
+    const leaves=Array.isArray(note.leaves)?note.leaves:[];
+    if(leaves.length>1)return false;
+    if(leaves.length===1){
+      const body=leaves[0]?.documentModel?.bodyHtml??leaves[0]?.content??leaves[0]?.body??"";
+      if(memoryCanonicalText(body)!==MEMORY_LEAF_LEGACY_V1_CANONICAL)return false;
+    }
+    return true;
+  }
+  function memoryLeafStarterContent(){
+    return '<h1>ButterflAI Memory &amp; Skill Bank</h1>' +
+      '<p>This is an optional, editable place for preferences and reusable task guidance. Nothing is assumed about your role, tone, or preferred format; leave fields blank unless they are useful.</p>' +
+      '<p>Your current request takes priority. Saved guidance is prompt context, not model training. Memory is included in AI requests only when <strong>Include Memory Leaf &amp; Skill Bank</strong> is enabled. When enabled, it can be sent to the selected cloud provider or supplied to on-device AI; when disabled, it is left out of AI requests.</p>' +
+      '<p>Only save details you are comfortable using as AI context. For cloud AI, review the selected provider’s privacy and retention terms; this setting controls whether Memory is included, not what a provider may do with a request.</p>' +
+      '<hr>' +
+      '<h2>About you (optional)</h2>' +
+      '<ul><li>Role or context: [Add only if useful]</li><li>Goals or recurring work: [Add only if useful]</li></ul>' +
+      '<h2>Response preferences (optional)</h2>' +
+      '<ul><li>Tone: [Leave blank for no preference]</li><li>Preferred format: [Leave blank for no preference]</li><li>Language: [Leave blank for no preference]</li></ul>' +
+      '<h2>Persistent workspace rules (optional)</h2>' +
+      '<p>[Add a rule you want reused, or remove this section.]</p>' +
+      '<h2>Reusable skills</h2>' +
+      '<p>Save each reusable workflow as its own titled skill Leaf so it can be selected from the Skill Bank. Give it a specific name and explain when it applies; keep unrelated workflows separate.</p>' +
+      '<ul><li><strong>When to use:</strong> The task or conditions that trigger this skill.</li><li><strong>Inputs:</strong> Information needed; ask for anything missing.</li><li><strong>Steps:</strong> The workflow to follow.</li><li><strong>Output:</strong> The expected format or deliverable.</li><li><strong>Limits:</strong> Exceptions, safety checks, or when not to use it.</li></ul>' +
+      '<p>You can also use <code>/remember</code> to save reusable guidance. Saved skills are prompt context only when <strong>Include Memory Leaf &amp; Skill Bank</strong> is enabled, and the AI should use them when relevant. They do not override your current request, and following them is not guaranteed.</p>';
+  }
+  function findMemoryLeaf(){
+    try{
+      const allNotes=typeof getNotes==="function"?getNotes():(Array.isArray(window.notes)?window.notes:[]);
+      return allNotes.find(note=>{
+        const title=(note.title||"").trim(),tags=Array.isArray(note.tags)?note.tags:[];
+        return title===MEMORY_LEAF_TITLE||title.includes("ButterflAI System Memory")||tags.includes(MEMORY_LEAF_TAG);
+      })||null;
+    }catch(_){return null}
+  }
+  function migrateMemoryLeafStarter(note,content){
+    if(!memoryLeafMatchesLegacyDefault(note))return false;
+    let leaves=Array.isArray(note.leaves)?note.leaves:[];
+    try{if(typeof ensureLeaves==="function"&&!(typeof paperussIsLazyNote==="function"&&paperussIsLazyNote(note)))leaves=ensureLeaves(note)}catch(_){return false}
+    if(leaves.length>1)return false;
+    const leaf=leaves[0];
+    if(leaf){leaf.content=content;leaf.documentModel={...(leaf.documentModel||{}),bodyHtml:content};leaf.updatedAt=Date.now()}
+    note.content=content;note.documentModel={...(note.documentModel||{}),bodyHtml:content};note.memoryTemplateVersion=MEMORY_LEAF_TEMPLATE_VERSION;note.updatedAt=Date.now();
+    try{if(typeof syncActiveLeafProjection==="function"&&leaf)syncActiveLeafProjection(note)}catch(_){return false}
+    try{if(typeof saveNote==="function")saveNote(note);if(typeof save==="function")save();if(typeof schedulePrimaryPersist==="function")schedulePrimaryPersist(false)}catch(_){return false}
+    return true;
+  }
+  function ensureMemoryLeaf(){
+    let note=findMemoryLeaf();
+    if(note){migrateMemoryLeafStarter(note,memoryLeafStarterContent());return note}
+    const content=memoryLeafStarterContent();
+    try{
+      if(typeof createNote==="function"){
+        note=createNote({title:MEMORY_LEAF_TITLE,content,tags:[MEMORY_LEAF_TAG,"system-memory"],pinned:true,isSystemLocked:true});
+        if(note){note.memoryTemplateVersion=MEMORY_LEAF_TEMPLATE_VERSION;if(typeof saveNote==="function")saveNote(note)}
+        if(typeof schedulePrimaryPersist==="function")schedulePrimaryPersist(false);
+      }
+    }catch(err){console.warn("ensureMemoryLeaf error:",err)}
+    return note;
+  }
+
   function openMemoryLeaf() {
     const note = ensureMemoryLeaf();
     if (!note || !note.id) {
@@ -196,42 +214,38 @@
     }
   }
 
-  function getWorkspaceMemoryBank() {
-    try {
-      const memoryNote = findMemoryLeaf();
-      if (!memoryNote) return "";
-      
-      // Read root note content
-      let text = (memoryNote.content || memoryNote.body || "").replace(/<[^>]+>/g, " ").trim();
-      
-      // Read all specialized skill leaves under this note
-      if (Array.isArray(memoryNote.leaves)) {
-        const skillLeaves = memoryNote.leaves.map(l => {
-          const lTitle = l.title || "Skill";
-          const lBody = (l.content || l.body || "").replace(/<[^>]+>/g, " ").trim();
-          return "[" + lTitle + "]\n" + lBody;
-        }).join("\n\n");
-        if (skillLeaves) text += "\n\n" + skillLeaves;
-      }
-
-      return text ? ("--- ButterflAI System Memory & Skills Bank ---\n" + text.slice(0, 5000)) : "";
-    } catch(e) {
-      return "";
-    }
-  }function getWorkspaceMemoryBank() {
-    try {
-      const memoryNote = findMemoryLeaf();
-      if (!memoryNote) return "";
-      const text = (memoryNote.content || memoryNote.body || "").replace(/<[^>]+>/g, " ").trim();
-      return text ? `--- ButterflAI System Memory & Skill Bank ---\n${text.slice(0, 4000)}` : "";
-    } catch(e) {
-      return "";
-    }
-  }
-
-  
-  /* ── Floating In-Editor AI Quick Bar (v60.4.0 True Inline Overwrite Engine) ── */
-  let lastCapturedFloatingRange = null;
+  function aiMemoryPlainText(value){
+    return String(value||"")
+      .replace(/<br\s*\/?\s*>/gi,"\n")
+      .replace(/<\/(?:p|li|h[1-6]|div|section|article|blockquote|tr)>/gi,"\n")
+      .replace(/<[^>]*>/g," ")
+      .replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&#x27;/gi,"'")
+      .replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+  }
+  function getWorkspaceMemoryBank(){
+    try{
+      const note=findMemoryLeaf();if(!note)return"";
+      const root=aiMemoryPlainText(note.documentModel?.bodyHtml??note.content??note.body??"");
+      const rootPart=root?root.slice(0,2600):"";
+      const skills=[];let skillChars=0,skillTruncated=false;
+      for(const leaf of Array.isArray(note.leaves)?note.leaves:[]){
+        const title=aiMemoryPlainText(leaf.title||"Reusable skill").slice(0,180);
+        const body=aiMemoryPlainText(leaf.documentModel?.bodyHtml??leaf.content??leaf.body??"");
+        if(!body)continue;
+        const entry=`[${title||"Reusable skill"}]\n${body}`;
+        const remaining=4400-skillChars;
+        if(remaining<=0){skillTruncated=true;break}
+        if(entry.length>remaining){skills.push(entry.slice(0,remaining));skillTruncated=true;break}
+        skills.push(entry);skillChars+=entry.length+2;
+      }
+      const parts=[];
+      if(rootPart)parts.push(`MEMORY LEAF\n${rootPart}${root.length>rootPart.length?"\n[Memory Leaf text truncated for prompt size.]":""}`);
+      if(skills.length)parts.push(`REUSABLE SKILLS\n${skills.join("\n\n")}${skillTruncated?"\n[Additional skill text omitted to fit the prompt.]":""}`);
+      return parts.length?`--- USER-SAVED MEMORY AND SKILLS ---\n${parts.join("\n\n")}\n--- END USER-SAVED MEMORY AND SKILLS ---`:"";
+    }catch(_){return""}
+  }
+
+    let lastCapturedFloatingRange = null;
   let lastCapturedFloatingText = "";
   let lastCapturedFloatingHtml = "";
   let lastCapturedFloatingRoot = null;
@@ -371,6 +385,7 @@
           <i data-lucide="more-horizontal"></i>
         </button>
         <div class="floating-ai-more-dropdown" id="floatingAiMoreDropdown">
+          <div id="floatingAiContextualSkills" class="floating-ai-contextual-skills"></div>
           <button type="button" data-cmd="h2"><i data-lucide="heading-2"></i><span>Heading 2</span></button>
           <button type="button" data-cmd="code"><i data-lucide="code"></i><span>Inline Code</span></button>
           <button type="button" data-cmd="quote"><i data-lucide="quote"></i><span>Quote</span></button>
@@ -456,10 +471,51 @@
       });
     }
 
+    function renderContextualSkillSuggestions(text){
+      const host=bar.querySelector("#floatingAiContextualSkills");if(!host)return;
+      const sample=String(text||"").slice(0,12000),lower=sample.toLowerCase();
+      const suggested=[];
+      const addAction=(id,label,icon,score)=>{const old=suggested.find(item=>item.id===id);if(old)old.score=Math.max(old.score,score);else suggested.push({id,label,icon,score})};
+      const cueCount=regex=>[...sample.matchAll(regex)].length;
+      if(hasScheduleCue(sample))addAction("extract_schedules","Extract schedule","calendar-plus",8+cueCount(/\b(meeting|deadline|schedule|agenda|appointment)\b/gi));
+      const taskCues=cueCount(/\b(todo|to-do|action item|next step|deadline|deliverable|must|should)\b/gi);
+      if(taskCues)addAction("action_items","Extract action items","check-square",taskCues+2);
+      const explainCues=cueCount(/\b(why|explain|meaning|interpret|trend|result|data|chart|table|formula)\b/gi);
+      if(explainCues)addAction("summarize","Explain or summarize","scan-text",explainCues+1);
+      if(sample.length>420)addAction("takeaways","Find key takeaways","sparkles",Math.min(5,Math.floor(sample.length/350)));
+      const compareCues=cueCount(/\b(compare|versus|options|pros|cons|evaluate)\b/gi);
+      if(compareCues)addAction("critique","Compare / critique","scale",compareCues+2);
+      const rewriteCues=cueCount(/\b(rewrite|wording|draft|paragraph|sentence|tone|clearer)\b/gi);
+      if(rewriteCues)addAction("rewrite","Rewrite for clarity","wand-sparkles",rewriteCues+2);
+      const listCues=cueCount(/\b(list|steps|points|items|requirements)\b/gi);
+      if(listCues)addAction("bullets","Turn into bullets","list",listCues+1);
+      if(!suggested.length&&sample.length>160)addAction("summarize","Summarize selection","scan-text",1);
+      suggested.sort((a,b)=>b.score-a.score);
+      const memory=findMemoryLeaf(),saved=[];
+      if(state.settings.includeMemory!==false&&memory&&Array.isArray(memory.leaves)){
+        const tokens=new Set(lower.match(/[a-z0-9]{3,}/g)||[]);
+        for(const leaf of memory.leaves){
+          const title=aiMemoryPlainText(leaf.title||"Reusable skill").replace(/^Skill:\s*/i,"").trim();
+          const body=aiMemoryPlainText(leaf.documentModel?.bodyHtml??leaf.content??leaf.body??"");
+          if(!title||!body)continue;
+          const words=(title+" "+body.slice(0,1600)).toLowerCase().match(/[a-z0-9]{3,}/g)||[];
+          const unique=new Set(words),hits=[...unique].filter(word=>tokens.has(word)).length;
+          const score=hits/Math.max(1,Math.min(unique.size,12));
+          if(hits>=2)saved.push({title,score});
+        }
+        saved.sort((a,b)=>b.score-a.score);
+      }
+      const actionHtml=suggested.slice(0,3).map(item=>`<button type="button" data-floating-action="${item.id}"><i data-lucide="${item.icon}"></i><span>${item.label}</span></button>`).join("");
+      const skillHtml=saved.slice(0,2).map(item=>`<button type="button" data-context-skill-title="${esc(item.title)}"><i data-lucide="brain"></i><span>Use skill: ${esc(item.title)}</span></button>`).join("");
+      host.innerHTML=`<strong class="floating-ai-contextual-label">Suggested for this selection</strong>${actionHtml}${skillHtml}${!actionHtml&&!skillHtml?'<small>Select a longer passage or add a Skill Leaf to see suggestions.</small>':""}<div class="floating-ai-contextual-divider"></div>`;
+      refreshIcons(host);
+    }
+
     if (moreBtn && moreDropdown) {
       moreBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        snapshotSelectionFromLiveOrCache();
+        const snap=snapshotSelectionFromLiveOrCache();
+        renderContextualSkillSuggestions(snap.selText);
         if (toneDropdown) toneDropdown.classList.remove("show");
         if (lengthDropdown) lengthDropdown.classList.remove("show");
         moreDropdown.classList.toggle("show");
@@ -610,6 +666,15 @@
           tone: window._paperussHumanizeTone || "",
           length: window._paperussHumanizeLength || ""
         });
+        return;
+      }
+
+      const contextualSkillBtn=e.target.closest("[data-context-skill-title]");
+      if(contextualSkillBtn){
+        e.stopPropagation();
+        if(moreDropdown)moreDropdown.classList.remove("show");
+        const title=contextualSkillBtn.dataset.contextSkillTitle||"";
+        runFloatingPrompt(`Apply the saved Skill Bank skill "${title}" to the selected text. Follow only the parts that fit my request; preserve the selection's meaning unless the skill specifically calls for transformation.`);
         return;
       }
 
@@ -1297,14 +1362,26 @@
      pages / 35k characters: past that a dossier is a context-window problem,
      not an attachment. */
   let pdfJsPromise = null;
+  // Vendored pdf.js (assets/vendor/pdfjs-5.7.284) loads first so PDF text decoding works
+  // with the network unplugged; the pinned jsDelivr build stays as the
+  // fallback for installs that predate the vendor folder.
+  const PDFJS_VENDOR_BASE = "assets/vendor/pdfjs-5.7.284/";
+  const PDFJS_CDN_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/";
+  function paperussPdfJsUrl(name) {
+    try { return new URL(PDFJS_VENDOR_BASE + name, document.baseURI).href; }
+    catch(_) { return PDFJS_VENDOR_BASE + name; }
+  }
+  function loadPdfJsModule(moduleUrl, workerUrl) {
+    return import(moduleUrl).then(mod => {
+      try { mod.GlobalWorkerOptions.workerSrc = workerUrl; } catch(_) {}
+      return mod;
+    });
+  }
   function ensurePdfTextRuntime() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     if (pdfJsPromise) return pdfJsPromise;
-    pdfJsPromise = import("https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.min.mjs")
-      .then(mod => {
-        try { mod.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/build/pdf.worker.min.mjs"; } catch(_) {}
-        return mod;
-      })
+    pdfJsPromise = loadPdfJsModule(paperussPdfJsUrl("pdf.min.js"), paperussPdfJsUrl("pdf.worker.js"))
+      .catch(() => loadPdfJsModule(PDFJS_CDN_BASE + "pdf.min.mjs", PDFJS_CDN_BASE + "pdf.worker.min.mjs"))
       .catch(err => { pdfJsPromise = null; throw err; });
     return pdfJsPromise;
   }
@@ -2174,7 +2251,7 @@
     return { count: found.length, sample: found.slice(0, 5).map((d) => d.doi) };
   }
 
-  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText, parseEntries: parseReferenceEntries, fileEntries: fileParsedReferences, census: doiCensus };
+  window._paperussDoi = { lookup: doiLookup, compare: compareDoiRecord, verifyList: verifyReferenceList, normalize: normalizeDoi, extract: extractDois, pull: pullDoiRecord, verifyPasted: verifyPastedDois, file: fileReferenceFromDoi, referenceLeafText, parseEntries: parseReferenceEntries, fileEntries: fileParsedReferences, census: doiCensus, search: typeof searchAcademicPapers === "function" ? searchAcademicPapers : undefined };
 
 
   /* --- Thesis stages (local, no model) ------------------------------------
@@ -2432,6 +2509,7 @@
       citedCount: citations.length - unverified.length,
       unverified,
       uncited,
+      verifiedCount: entries.filter((e) => e.ref && e.ref.verified === true).length,
       ok: unverified.length === 0 && uncited.length === 0
     };
   }
@@ -2484,7 +2562,488 @@
     return { characters: raw.length, dois, urls, years, citations, hasDoi: dois.length > 0 };
   }
 
-  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence };
+    // ---------------------------------------------------- PR C: verification ---
+  // The DOI Verifier could always compare an entry with its Crossref record,
+  // but the outcome stopped at the notification. These helpers write the
+  // outcome onto the stored entry (verified / verifiedAt / verifiedIssue),
+  // flip data-cite-status on the chips that cite it, and run automatically
+  // when a source with a DOI is inserted. A registry hit proves the source
+  // exists and its metadata matches - it never claims the writer read it.
+
+  const registryVerifyPending = new Set();
+
+  function registryIssueText(comparison) {
+    const issues = comparison && Array.isArray(comparison.issues) ? comparison.issues : [];
+    return issues.map((i) => i.field + ": filed \"" + i.filed + "\", Crossref has \"" + i.registry + "\"").join("; ");
+  }
+
+  function entryVerificationFields(comparison) {
+    const ok = !!(comparison && comparison.ok);
+    return {
+      verified: ok,
+      verifiedAt: Date.now(),
+      verifiedIssue: ok ? "" : registryIssueText(comparison)
+    };
+  }
+
+  // Flips data-cite-status on every chip whose key belongs to a verification
+  // result. The chip builder emits data-cite-key, then data-cite-label, then
+  // data-cite-status in that fixed order, so the attribute is patched in place
+  // without reparsing the leaf. Stored leaves and the live editor DOM are both
+  // updated; a failed patch never blocks the verification write.
+  function patchVerifiedChipStatuses(note, results) {
+    if (!note) return 0;
+    const wanted = new Map();
+    (results || []).forEach((r) => {
+      if (!r || !r.entry) return;
+      let key = "";
+      try { key = String(normalizePaperKey(r.entry) || ""); } catch (_) { return; }
+      if (!key) return;
+      const ok = r.status === "found" && !!(r.comparison && r.comparison.ok);
+      wanted.set(key, ok ? "verified" : "unverified");
+    });
+    if (!wanted.size) return 0;
+    let patched = 0;
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const applyToHtml = (html, key, status) => {
+      if (typeof html !== "string" || html.indexOf('data-cite-key="' + key + '"') < 0) return html;
+      const re = new RegExp('(data-cite-key="' + escapeRe(key) + '"[^>]*?data-cite-status=")(unverified|verified)(")', "g");
+      return html.replace(re, (m, head, mid, tail) => {
+        if (mid === status) return m;
+        patched++;
+        return head + status + tail;
+      });
+    };
+    (note.leaves || []).forEach((leaf) => {
+      if (!leaf || typeof leaf.content !== "string") return;
+      let next = leaf.content;
+      wanted.forEach((status, key) => { next = applyToHtml(next, key, status); });
+      if (next === leaf.content) return;
+      leaf.content = next;
+      try {
+        if (window._paperussCanopyApp && typeof window._paperussCanopyApp.normalizeDocumentModel === "function") {
+          leaf.documentModel = window._paperussCanopyApp.normalizeDocumentModel(null, next);
+        } else if (typeof normalizeDocumentModel === "function") {
+          leaf.documentModel = normalizeDocumentModel(null, next);
+        }
+      } catch (_) {}
+    });
+    if (typeof document !== "undefined" && document.querySelectorAll) {
+      try {
+        wanted.forEach((status, key) => {
+          document.querySelectorAll('.paperuss-citation-chip[data-cite-key="' + key + '"]').forEach((chip) => {
+            if (chip.getAttribute("data-cite-status") !== status) chip.setAttribute("data-cite-status", status);
+          });
+        });
+      } catch (_) {}
+    }
+    return patched;
+  }
+
+  // Persists a verify-all run onto the stored entries. Only "found" rows
+  // write: a 404, a malformed DOI, or an outage is absence of evidence and
+  // must not downgrade an entry that an earlier check confirmed.
+  async function runReferenceVerification(note, opts = {}) {
+    if (!note || !Array.isArray(note.references)) return { changed: 0, counts: null, total: 0, results: [] };
+    const summary = await verifyReferenceList(note, {
+      fetchImpl: opts.fetchImpl,
+      onResult: opts.onResult
+    });
+    let changed = 0;
+    (summary.results || []).forEach((r) => {
+      if (!r || r.status !== "found") return;
+      const idx = typeof r.index === "number" ? r.index : -1;
+      const entry = idx >= 0 && note.references[idx] ? note.references[idx] : r.entry;
+      if (!entry) return;
+      const fields = entryVerificationFields(r.comparison);
+      if (entry.verified === fields.verified && (entry.verifiedIssue || "") === fields.verifiedIssue) return;
+      entry.verified = fields.verified;
+      entry.verifiedAt = fields.verifiedAt;
+      entry.verifiedIssue = fields.verifiedIssue;
+      changed++;
+    });
+    if (changed > 0) {
+      patchVerifiedChipStatuses(note, summary.results);
+      if (typeof syncReferencesLeafHtml === "function") {
+        try { syncReferencesLeafHtml(note); } catch (_) {}
+      }
+      if (typeof schedulePrimaryPersist === "function") {
+        try { schedulePrimaryPersist(); } catch (_) {}
+      }
+    }
+    return { changed, counts: summary.counts, total: summary.total, results: summary.results };
+  }
+
+  // Insert-time verification. Called from upsertReferenceAndSyncLeaf; it never
+  // blocks the insert and never toasts. The pending set keeps a double insert
+  // of the same source from firing two lookups, and the DOI verify cache keeps
+  // repeat citations free. An unreachable registry leaves the entry
+  // unverified - silence, not an error.
+  function scheduleRegistryVerification(note, entry) {
+    if (!note || !entry) return;
+    const doi = normalizeDoi(entry.doi || "");
+    if (!doi) return;
+    if (entry.verified === true) return;
+    let key = "";
+    try { key = String(normalizePaperKey(entry) || ""); } catch (_) { return; }
+    if (!key || registryVerifyPending.has(key)) return;
+    registryVerifyPending.add(key);
+    Promise.resolve().then(async () => {
+      try {
+        const record = await verifyDoiMetadata(doi);
+        if (!record) return;
+        const list = Array.isArray(note.references) ? note.references : [];
+        const idx = list.findIndex((r) => {
+          try { return normalizePaperKey(r) === key; } catch (_) { return false; }
+        });
+        if (idx < 0) return;
+        const target = list[idx];
+        const comparison = compareDoiRecord(target, record);
+        const fields = entryVerificationFields(comparison);
+        if (target.verified === fields.verified && (target.verifiedIssue || "") === fields.verifiedIssue) return;
+        target.verified = fields.verified;
+        target.verifiedAt = fields.verifiedAt;
+        target.verifiedIssue = fields.verifiedIssue;
+        patchVerifiedChipStatuses(note, [{ entry: target, status: "found", comparison }]);
+        if (typeof schedulePrimaryPersist === "function") {
+          try { schedulePrimaryPersist(); } catch (_) {}
+        }
+      } catch (_) {
+        // A failed lookup must never surface as an error on insert.
+      } finally {
+        registryVerifyPending.delete(key);
+      }
+    });
+  }
+
+  // ------------------------------------------------------ PR D: interchange ---
+  // "Feed the stack, don't replace it": a reference list should leave as
+  // BibTeX or CSL-JSON and come back the same way. Export is pure string
+  // work; import writes only through upsertReferenceAndSyncLeaf, so imported
+  // entries get the References leaf resync and the PR C background DOI
+  // verification like any other citation. No network, no note mutation on
+  // export, and an imported entry always starts unverified.
+
+  function bibtexEscape(value) {
+    return String(value == null ? "" : value).replace(/([{}])/g, "\\$1");
+  }
+
+  function bibtexKeyFor(ref, used) {
+    let surnames = [];
+    try { surnames = citationSurnameList(ref && ref.authors) || []; } catch (_) { surnames = []; }
+    let first = String(surnames[0] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!first) {
+      first = String((ref && ref.title) || "ref").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) || "ref";
+    }
+    const yearMatch = String((ref && ref.year) || "").match(/(19|20)\d{2}/);
+    const base = first + (yearMatch ? yearMatch[0] : "nd");
+    let key = base;
+    let suffix = 0;
+    while (used.has(key)) {
+      key = base + String.fromCharCode(97 + (suffix % 26));
+      suffix++;
+    }
+    used.add(key);
+    return key;
+  }
+
+  function entryToBibTeX(ref, key) {
+    const authors = String((ref && ref.authors) || "")
+      .split(/\s*;\s*/)
+      .filter(Boolean)
+      .join(" and ");
+    const isArticle = !!(ref && ref.source);
+    const fields = [
+      "title={" + bibtexEscape((ref && ref.title) || "Untitled") + "}",
+      "author={" + bibtexEscape(authors || "Unknown") + "}"
+    ];
+    if (isArticle) fields.push("journal={" + bibtexEscape(ref.source) + "}");
+    else if (ref.source) fields.push("publisher={" + bibtexEscape(ref.source) + "}");
+    if (ref && ref.year) fields.push("year={" + bibtexEscape(ref.year) + "}");
+    if (ref && ref.doi) fields.push("doi={" + bibtexEscape(ref.doi) + "}");
+    if (ref && ref.url) fields.push("url={" + bibtexEscape(ref.url) + "}");
+    return "@" + (isArticle ? "article" : "book") + "{" + key + ",\n" + fields.map((f) => "    " + f).join(",\n") + "\n}";
+  }
+
+  function exportBibTeX(refs) {
+    const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+    if (!list.length) return "";
+    const used = new Set();
+    return list.map((r) => entryToBibTeX(r, bibtexKeyFor(r, used))).join("\n\n") + "\n";
+  }
+
+  function cslAuthors(ref) {
+    return String((ref && ref.authors) || "")
+      .split(/\s*;\s*/)
+      .filter(Boolean)
+      .map((part) => {
+        const cleaned = part.replace(/\bet al\.?/i, "").trim() || part.trim();
+        const comma = cleaned.indexOf(",");
+        if (comma > 0) return { family: cleaned.slice(0, comma).trim(), given: cleaned.slice(comma + 1).trim() };
+        const words = cleaned.split(/\s+/);
+        return words.length > 1 ? { family: words[words.length - 1], given: words.slice(0, -1).join(" ") } : { family: cleaned };
+      });
+  }
+
+  function entryToCSL(ref) {
+    const item = {};
+    let id = "";
+    try { id = String(normalizePaperKey(ref) || ""); } catch (_) { id = ""; }
+    if (id) item.id = id;
+    item.type = ref && ref.source ? "article-journal" : "book";
+    if (ref && ref.title) item.title = ref.title;
+    const authors = cslAuthors(ref);
+    if (authors.length) item.author = authors;
+    const yearMatch = String((ref && ref.year) || "").match(/(19|20)\d{2}/);
+    if (yearMatch) item.issued = { "date-parts": [[parseInt(yearMatch[0], 10)]] };
+    if (ref && ref.source) item[item.type === "article-journal" ? "container-title" : "publisher"] = ref.source;
+    if (ref && ref.doi) item.DOI = ref.doi;
+    if (ref && ref.url) item.URL = ref.url;
+    return item;
+  }
+
+  function exportCSLJSON(refs) {
+    const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+    return JSON.stringify(list.map(entryToCSL), null, 2) + "\n";
+  }
+
+  function bibSplitFields(body) {
+    // Top-level comma split, honouring {}/"" nesting and backslash escapes.
+    const fields = [];
+    let depth = 0;
+    let inQuote = false;
+    let start = 0;
+    for (let j = 0; j < body.length; j++) {
+      const ch = body[j];
+      if (ch === "\\") { j++; continue; }
+      if (ch === '"' && depth === 0) inQuote = !inQuote;
+      if (inQuote) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === "," && depth === 0) { fields.push(body.slice(start, j)); start = j + 1; }
+    }
+    if (start < body.length) fields.push(body.slice(start));
+    return fields;
+  }
+
+  function bibEntryToRef(type, body) {
+    const raw = {};
+    let bibKey = "";
+    bibSplitFields(body).forEach((f, i) => {
+      const eq = f.indexOf("=");
+      if (eq < 0) {
+        if (i === 0 && !bibKey) bibKey = f.trim();
+        return;
+      }
+      const name = f.slice(0, eq).trim().toLowerCase();
+      let value = f.slice(eq + 1).trim();
+      if (value.startsWith("{") && value.endsWith("}")) value = value.slice(1, -1);
+      else if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+      value = value.replace(/\\([{}"])/g, "$1").replace(/\s+/g, " ").trim();
+      if (name) raw[name] = value;
+    });
+    return {
+      bibKey,
+      bibType: type,
+      title: raw.title || "Untitled",
+      authors: String(raw.author || "").split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean).join("; "),
+      year: raw.year || "",
+      source: raw.journal || raw.booktitle || raw.publisher || raw.series || "",
+      doi: String(raw.doi || "").trim(),
+      url: raw.url || ""
+    };
+  }
+
+  function parseBibTeX(text) {
+    const src = String(text || "");
+    const out = [];
+    let i = 0;
+    while (i < src.length) {
+      const at = src.indexOf("@", i);
+      if (at < 0) break;
+      const m = /^@(\w+)\s*[{]/.exec(src.slice(at, at + 40));
+      if (!m) { i = at + 1; continue; }
+      let depth = 0;
+      let j = at + m[0].length - 1;
+      let end = -1;
+      for (; j < src.length; j++) {
+        const ch = src[j];
+        if (ch === "\\") { j++; continue; }
+        if (ch === "{") depth++;
+        else if (ch === "}") { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end < 0) break;
+      const type = m[1].toLowerCase();
+      const body = src.slice(at + m[0].length, end);
+      i = end + 1;
+      if (type === "comment" || type === "string" || type === "preamble") continue;
+      out.push(bibEntryToRef(type, body));
+    }
+    return out;
+  }
+
+  function parseCSLJSON(text) {
+    const parsed = JSON.parse(String(text || "")); // throws on malformed input; the UI catches
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    return list.filter(Boolean).map((item) => {
+      const authors = Array.isArray(item.author)
+        ? item.author
+            .map((a) => {
+              if (a && typeof a === "object") {
+                const family = String(a.family || "").trim();
+                const given = String(a.given || "").trim();
+                if (family && given) return family + ", " + given;
+                return family || given || "";
+              }
+              return String(a || "");
+            })
+            .filter(Boolean)
+            .join("; ")
+        : String(item.author || "");
+      let year = "";
+      const parts = item.issued && item.issued["date-parts"] && item.issued["date-parts"][0];
+      if (Array.isArray(parts) && parts[0]) year = String(parts[0]);
+      return {
+        title: String(item.title || "Untitled"),
+        authors,
+        year: year || String(item["year"] || ""),
+        source: String(item["container-title"] || item.publisher || ""),
+        doi: String(item.DOI || item.doi || "").trim(),
+        url: String(item.URL || item.url || "")
+      };
+    });
+  }
+
+  function importReferences(note, text) {
+    const empty = { ok: false, format: "", total: 0, added: 0, updated: 0 };
+    if (!note) return Object.assign({ error: "Open or create a Note first." }, empty);
+    const src = String(text || "").trim();
+    if (!src) return Object.assign({ error: "The file is empty." }, empty);
+    let entries = [];
+    let format = "";
+    if (src.startsWith("[") || src.startsWith("{")) {
+      try { entries = parseCSLJSON(src); format = "csljson"; }
+      catch (_) { return Object.assign({ error: "That is not valid CSL-JSON." }, empty); }
+    } else if (/@\w+\s*[{]/.test(src)) {
+      entries = parseBibTeX(src);
+      format = "bibtex";
+    }
+    if (!format) return Object.assign({ error: "No BibTeX entries or CSL-JSON found in that file." }, empty);
+    if (!Array.isArray(note.references)) note.references = [];
+    let added = 0;
+    let updated = 0;
+    entries.forEach((entry) => {
+      if (!entry || !entry.title) return;
+      const res = upsertReferenceAndSyncLeaf(note, entry);
+      if (res && res.added) added++;
+      else updated++;
+    });
+    return { ok: true, format, total: added + updated, added, updated };
+  }
+  // ---------------------------------------------------- PR E: Zotero interop ---
+  // The scan rule for the reference layer: interoperate, do not compete. The
+  // list already travels both ways as BibTeX or CSL-JSON; what was missing is
+  // the item-level link back to the library. A pasted Zotero item link or key
+  // becomes a normal reference entry carrying its Zotero key, so re-cites and
+  // re-imports never drop it, and the picker can open the item where it lives.
+  // The lookup follows the Crossref engine pattern: an injectable fetch (tests
+  // never touch the network) and honest failure - an unreachable or private
+  // library returns a reason, never a stub entry.
+
+  function parseZoteroUri(input) {
+    const raw = String(input == null ? "" : input).trim();
+    if (!raw) return null;
+    // zotero://select/items/<KEY> - the desktop protocol; carries no library.
+    let m = /^zotero:\/\/select\/(?:library\/)?items\/([A-Za-z0-9]{4,12})\/?$/i.exec(raw);
+    if (m) return { key: m[1].toUpperCase(), owner: "", ownerType: "" };
+    // zotero.org/{users/<id>|groups/<id>}/items/<KEY> - the public web link;
+    // carries the owner, so the data API can resolve the item.
+    m = /^https?:\/\/(?:www\.)?zotero\.org\/(users|groups)\/(\d+)\/items\/([A-Za-z0-9]{4,12})\/?(?:\?[^\s]*)?$/i.exec(raw);
+    if (m) return { key: m[3].toUpperCase(), owner: m[2], ownerType: m[1] === "groups" ? "group" : "user" };
+    // A bare item key pasted into the picker.
+    if (/^[A-Za-z0-9]{6,12}$/.test(raw)) return { key: raw.toUpperCase(), owner: "", ownerType: "" };
+    return null;
+  }
+
+  function zoteroApiUrl(parsed) {
+    const lib = parsed && parsed.ownerType === "group" ? "groups" : "users";
+    return "https://api.zotero.org/" + lib + "/" + encodeURIComponent(String((parsed && parsed.owner) || "")) + "/items/" + encodeURIComponent(String((parsed && parsed.key) || ""));
+  }
+
+  async function fetchZoteroItem(parsed, opts = {}) {
+    if (!parsed || !parsed.key) return { ok: false, reason: "No Zotero item key to look up." };
+    if (!parsed.owner) return { ok: false, reason: "That Zotero link carries no library - paste the full zotero.org link (zotero.org/users/.../items/...) so the item can be fetched." };
+    const doFetch = (opts && opts.fetchImpl) || (typeof fetch === "function" ? fetch : null);
+    if (!doFetch) return { ok: false, reason: "Zotero lookup is unavailable in this build." };
+    let res;
+    try {
+      res = await doFetch(zoteroApiUrl(parsed));
+    } catch (_) {
+      return { ok: false, reason: "Zotero lookup failed - you appear to be offline." };
+    }
+    if (!res || res.ok !== true) {
+      const status = res ? Number(res.status) : 0;
+      if (status === 404) return { ok: false, reason: "Zotero could not find that item - it may be private, deleted, or the key is wrong." };
+      if (status === 401 || status === 403) return { ok: false, reason: "That Zotero library does not allow public reads." };
+      return { ok: false, reason: "Zotero responded with HTTP " + (status || "?") + "." };
+    }
+    let item = null;
+    try { item = await res.json(); } catch (_) { return { ok: false, reason: "Zotero sent a response this build cannot read." }; }
+    return { ok: true, item: item || {} };
+  }
+
+  function zoteroItemToEntry(item, parsed) {
+    const data = item && item.data && typeof item.data === "object" ? item.data : (item || {});
+    const title = String(data.title || "").trim();
+    // Attachments, notes, and other non-reference items carry no title.
+    if (!title) return null;
+    let authors = "";
+    if (Array.isArray(data.creator) && data.creator.length) {
+      authors = data.creator
+        .filter((c) => !c || !c.creatorType || c.creatorType === "author")
+        .map((c) => [String((c && c.lastName) || "").trim(), String((c && c.firstName) || "").trim()].filter(Boolean).join(", "))
+        .filter(Boolean)
+        .join("; ");
+    } else if (Array.isArray(data.author)) {
+      authors = data.author
+        .map((a) => (a && typeof a === "object" ? [a.family, a.given].filter(Boolean).join(", ") : String(a || "")))
+        .filter(Boolean)
+        .join("; ");
+    }
+    let year = "";
+    const parts = data.issued && data.issued["date-parts"] && data.issued["date-parts"][0];
+    if (Array.isArray(parts) && parts[0]) year = String(parts[0]);
+    if (!year) {
+      const m = String(data.date || "").match(/(19|20)\d{2}/);
+      if (m) year = m[0];
+    }
+    return {
+      title,
+      authors: authors || "Unknown Authors",
+      year: year || "n.d.",
+      source: String(data.containerTitle || data["container-title"] || data.publisher || "").trim(),
+      doi: String(data.DOI || data.doi || "").trim(),
+      url: String(data.URL || data.url || "").trim(),
+      zoteroKey: String((parsed && parsed.key) || data.key || "").toUpperCase(),
+      zoteroOwner: String((parsed && parsed.owner) || ""),
+      zoteroOwnerType: String((parsed && parsed.ownerType) || "")
+    };
+  }
+
+  async function fileZoteroReference(note, input, opts = {}) {
+    if (!note) return { ok: false, reason: "Open or create a Note first." };
+    const parsed = parseZoteroUri(input);
+    if (!parsed) return { ok: false, reason: "That is not a Zotero item link or key." };
+    const fetched = await fetchZoteroItem(parsed, opts);
+    if (!fetched.ok) return { ok: false, reason: fetched.reason };
+    const entry = zoteroItemToEntry(fetched.item, parsed);
+    if (!entry) return { ok: false, reason: "Zotero returned an item without a title - attachments and notes cannot be filed as references." };
+    const res = upsertReferenceAndSyncLeaf(note, entry, note.referenceStyle);
+    return { ok: true, added: !!(res && res.added), entry: (res && res.entry) || entry };
+  }
+
+
+  window._paperussCitations = { audit: auditCitations, surnames: citationSurnameList, addFromCitation: addReferenceFromCitation, removeReference, evidence: documentEvidence, formatInText: typeof formatInTextCitation === "function" ? formatInTextCitation : undefined, paperKey: normalizePaperKey, entryHtml: typeof formatReferenceEntryHtml === "function" ? formatReferenceEntryHtml : undefined, verify: typeof runReferenceVerification === "function" ? runReferenceVerification : undefined, bibtex: typeof exportBibTeX === "function" ? exportBibTeX : undefined, csljson: typeof exportCSLJSON === "function" ? exportCSLJSON : undefined, importReferences: typeof importReferences === "function" ? importReferences : undefined, zoteroUri: typeof parseZoteroUri === "function" ? parseZoteroUri : undefined, fileZotero: typeof fileZoteroReference === "function" ? fileZoteroReference : undefined };
 
 
   function formatReferenceEntryHtml(ref, style = "apa", index = 0) {
@@ -2542,7 +3101,7 @@
     const itemsHtml = refs.length
       ? refs.map((r, i) => formatReferenceEntryHtml(r, style, i)).join("")
       : `<li style="color:#64748b;"><em>No references added yet. Use ButterflAI (/cite or /chapter) and click "Cite &amp; Add to References".</em></li>`;
-    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} carry a DOI &bull; Entries are not checked against the publisher unless you run the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
+    const html = `<h1>References</h1><p><em>${refs.length} source${refs.length === 1 ? "" : "s"} in this list &bull; Style: ${esc(style.toUpperCase())} &bull; ${refs.filter(r => r && r.verified).length} verified against Crossref &bull; Check the rest with the DOI Verifier</em></p><hr><${listTag} id="paperuss-references-list" style="${listStyle}">${itemsHtml}</${listTag}>`;
     const app = window._paperussCanopyApp;
     refLeaf.content = html;
     if (app?.normalizeDocumentModel) {
@@ -2589,6 +3148,14 @@
       chapterTitle: idx >= 0 ? (note.references[idx].chapterTitle || chapterTitle) : chapterTitle,
       addedAt: idx >= 0 ? note.references[idx].addedAt : Date.now()
     };
+    // The Zotero link rides along: a filing that carries a key stores it, and
+    // the update spread below never drops a key an entry already earned.
+    const zoteroKey = String(citation.zoteroKey || "").trim();
+    if (zoteroKey) {
+      cleanEntry.zoteroKey = zoteroKey.toUpperCase();
+      cleanEntry.zoteroOwner = String(citation.zoteroOwner || "").trim();
+      cleanEntry.zoteroOwnerType = citation.zoteroOwnerType === "group" ? "group" : "user";
+    }
     if (idx >= 0) {
       note.references[idx] = { ...note.references[idx], ...cleanEntry };
     } else {
@@ -2597,6 +3164,11 @@
     }
     syncReferencesLeafHtml(note, styleOverride);
     const finalIndex = note.references.findIndex(r => normalizePaperKey(r) === key);
+    // PR C: inserting or re-citing a source with a DOI starts a Crossref check
+    // in the background. It never blocks the insert and never toasts: the entry
+    // is promoted when the registry confirms the metadata, and carries a named
+    // issue when it does not.
+    scheduleRegistryVerification(note, note.references[finalIndex >= 0 ? finalIndex : 0] || cleanEntry);
     return { added, index: finalIndex >= 0 ? finalIndex : 0, entry: cleanEntry };
   }
 
@@ -2760,8 +3332,9 @@
     if(endpointOwner&&endpointOwner!==saved.provider)return "";
     return isKeyProvider(saved.provider)?saved.provider:"";
   }
+  const FAILOVER_PROVIDER_ORDER = ["groq","gemini","openrouter","requesty","cohere","compatible","bridge"];
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
-  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
+  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},fallbackProviders:[],includeMemory:true,allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
   let legacyAiEndpointReset=false;
   const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
@@ -3258,24 +3831,7 @@
     pdf_missing:{label:"Audit Missing Fields",icon:"list-checks",mode:"text",prompt:"Audit all interactive form fields and required fields in this PDF. Identify which fields are currently empty, which are completed, and flag any missing required fields that need immediate attention."},
     pdf_extract:{label:"Extract Key Data",icon:"scan-text",mode:"text",prompt:"Extract and tabulate all structured entities, key data points, table entries, and dates from this PDF into a clean CommonMark markdown table."}
   };
-  const OLD_ACTIONS_DEF={
-    rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
-    shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
-    expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
-    summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
-    bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as concise presentation-ready bullet points. Use one bullet per line, beginning each line with •. Return only the bullets."},
-    foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text for a presentation slide: concise, scannable, strong wording, no filler. Preserve key facts. Return only the slide-ready text."},
-    foliage_title:{label:"Improve title",icon:"type",mode:"text",prompt:"Improve this Foliage slide title. Make it short, specific, memorable, and faithful to the content. Return one title only."},
-    foliage_notes:{label:"Speaker notes",icon:"notebook-pen",mode:"notes",prompt:"Write useful speaker notes for this slide. Expand the visible slide content into a natural speaking guide, add transitions or explanation where supported, and avoid simply reading the slide verbatim. Return only the notes."},
-    foliage_takeaway:{label:"Slide takeaway",icon:"message-square-quote",mode:"text",prompt:"Write one concise takeaway sentence for this slide that captures the most important message. Return only the sentence."},
-    foliage_slide:{label:"Create next slide",icon:"square-plus",mode:"slide_json",prompt:"Create one strong next slide based on the supplied context. Return strict JSON only with this schema: {\"title\":\"...\",\"body\":[\"bullet 1\",\"bullet 2\"],\"notes\":\"...\",\"layout\":\"title-content\"}. Allowed layout values: title, title-content, section, two-column, comparison, image-text, statement, blank."},
-    foliage_deck:{label:"Compose deck",icon:"panels-top-left",mode:"deck_json",prompt:"Turn the supplied Leaf/context into a coherent presentation deck. Return strict JSON only: {\"deckTitle\":\"...\",\"slides\":[{\"title\":\"...\",\"body\":[\"...\"],\"notes\":\"...\",\"layout\":\"title-content\"}]}. Use 5-12 slides unless the source clearly calls for fewer. Allowed layout values: title, title-content, section, two-column, comparison, image-text, statement, blank. Keep slides concise and preserve source facts."},
-    fly_explain:{label:"Explain chart",icon:"chart-column",mode:"text",prompt:"Explain this FlyChart clearly. Describe what it shows, the main pattern, and any important comparison visible in the provided values. Do not invent causes. Return a concise explanation."},
-    fly_insight:{label:"Key insight",icon:"lightbulb",mode:"text",prompt:"Identify the single strongest evidence-based insight from this FlyChart. Mention the relevant categories/series or values when useful. Return one concise insight."},
-    fly_type:{label:"Better chart type",icon:"chart-no-axes-combined",mode:"chart_json",prompt:"Recommend the most appropriate chart type for these data from: column, bar, line, area, pie, donut. Return strict JSON only: {\"kind\":\"column\",\"reason\":\"brief reason\"}. Consider comparison, trend, part-to-whole, number of categories, and readability."},
-    calc_explain:{label:"Explain data",icon:"table-properties",mode:"text",prompt:"Explain the selected CalcuLeaf table/cell in plain language. Describe what the values or formula are doing and any visible pattern. Do not invent missing data."},
-    calc_formula:{label:"Explain formula",icon:"sigma",mode:"text",prompt:"Explain the active CalcuLeaf formula step by step in plain language, including what each referenced cell/range contributes. If no formula is supplied, explain the active cell/table context instead."}
-  };
+  
 
   function loadSessionTokens(){
     try{
@@ -3328,7 +3884,7 @@
       }
       saved.providerConfigs=configs;
       if(migrate)try{localStorage.setItem(STORE,JSON.stringify(saved))}catch{}
-      return {...defaults,...saved,allowFreeFallback:saved.allowFreeFallback===true,providerConfigs:configs};
+      return {...defaults,...saved,includeMemory:saved.includeMemory!==false,allowFreeFallback:saved.allowFreeFallback===true,fallbackProviders:Array.isArray(saved.fallbackProviders)?[...new Set(saved.fallbackProviders.filter(id=>["groq","gemini","openrouter","requesty","cohere","compatible","bridge"].includes(id)))]:[],providerConfigs:configs};
     }catch{return {...defaults,providerConfigs:{}}}
   }
   function saveSettings(next){
@@ -3420,7 +3976,7 @@
   function trimText(s,limit=state.settings.contextLimit){s=redact(String(s||""));return s.length>limit?s.slice(0,limit)+"\n[Context truncated by PapeRuss AI]":s}
   function textFromRange(range){try{return String(range?.toString?.()||"").trim()}catch{return""}}
   function selectionInside(root){const sel=window.getSelection?.();if(!sel?.rangeCount||!root)return null;const r=sel.getRangeAt(0);if(!root.contains(r.commonAncestorContainer))return null;return r.cloneRange()}
-  function closestBlock(node,root){let el=node?.nodeType===1?node:node?.parentElement;while(el&&el!==root){if(/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE|TABLE|FIGURE)$/.test(el.tagName))return el;el=el.parentElement}return null}
+  
   function documentFlyChart(range){let n=range?.commonAncestorContainer;n=n?.nodeType===1?n:n?.parentElement;return n?.closest?.(".paperuss-flychart")||state.lastFlyChart?.isConnected&&state.lastFlyChart||null}
   function decodeFlyChart(fig){try{return fig&&window._paperussFlyCharts?.decode?.(fig.dataset.flychartModel)||null}catch{return null}}
   function appContext(){try{return window._paperussAiApp?.context?.()||null}catch{return null}}
@@ -3441,7 +3997,7 @@
       const h = window._paperussHerbariumAI;
       if (!h || typeof h.context !== "function") return null;
       const before = h.context();
-      if (!before) { state.pdfCoverage = null; return null; }
+      if (!before) { state.pdfCoverage = null; state.pdfDoiCensus = null; return null; }
       const budget = Math.max(4000, Number(state.settings?.contextLimit) || 40000);
       const firstPage = (state.scope === "page" && before.currentPage) ? before.currentPage : 1;
       const blank = String(before.text || "").trim().length < 200;
@@ -3472,8 +4028,17 @@
       } else {
         state.pdfCoverage = null;
       }
+      // Census the whole document, not just the visible slice: a reference
+      // list past the request budget must still be able to stop the model
+      // saying "this PDF has no DOIs". The open-time background extraction
+      // fills the text cache, so this usually scans the full text; when it
+      // cannot finish, the count is a lower bound over what was decoded.
+      try {
+        const censusSrc = String(after?.text || "").trim() || state.pdfText || "";
+        state.pdfDoiCensus = censusSrc && typeof doiCensus === "function" ? doiCensus(censusSrc) : null;
+      } catch(_) { state.pdfDoiCensus = null; }
       return state.pdfCoverage;
-    } catch(_) { state.pdfCoverage = null; return null; }
+    } catch(_) { state.pdfCoverage = null; state.pdfDoiCensus = null; return null; }
   }
 
   /* The line the model is given about its own coverage. Silent when the whole
@@ -3485,6 +4050,19 @@
     if (c.endPage >= c.totalPages) return "";
     return `[Coverage: pages ${c.startPage}-${c.endPage} of ${c.totalPages} are in this request (${c.pagesRead} pages read).`
       + ` Cite only pages in that range — do not cite a page you were not given. If the answer needs a later page, say which page range you would need.]`;
+  }
+
+  /* The companion to the coverage note: how many DOIs the FULL PDF holds,
+     counted on this device from the decoded text cache. Silent when the
+     whole document is in the request; otherwise it names what the visible
+     pages do not show, so a reference list outside the budget can never
+     be reported as "the document has no DOIs". */
+  function pdfDoiCensusNote() {
+    const c = state.pdfDoiCensus;
+    if (!c || !c.count) return "";
+    const cov = state.pdfCoverage;
+    if (cov && cov.totalPages && cov.endPage >= cov.totalPages) return "";
+    return `[DOI CENSUS: the FULL PDF contains ${c.count} DOI${c.count === 1 ? "" : "s"} (for example ${c.sample.join(", ")}), counted on this device from its decoded text. If some are not visible in this request they sit on pages outside the visible range - say they are outside the visible range, never that the document has none.]:`
   }
 
   function captureContext({preserveScope=true,silent=false}={}){
@@ -3771,6 +4349,7 @@
           scope:"page",
           currentPage:h.currentPage||1,
           pageText:trimText(h.pageText||""),
+          doiCensusNote:pdfDoiCensusNote()||undefined,
           fields:(h.fields||[]).filter(f=>f.page===h.currentPage)
         };
       }
@@ -3779,8 +4358,12 @@
         scope:"leaf",
         documentText: (() => {
           const body = trimText(state.pdfText || ctx.bodyText || h.text || "");
+          const parts = [body];
           const note = pdfCoverageNote();
-          return note ? `${body}\n\n${note}` : body;
+          if (note) parts.push(note);
+          const census = pdfDoiCensusNote();
+          if (census) parts.push(census);
+          return parts.join("\n\n");
         })(),
         fields:h.fields||[]
       };
@@ -3789,6 +4372,7 @@
       representation:ctx.representation||"Canopy",
       noteTitle:ctx.noteTitle,
       leafTitle:ctx.leafTitle,
+      printPages:ctx.printPages||undefined,
       calendar:calendar.length?calendar:undefined,
       todos:todos.length?todos:undefined,
       projects:projects.length?projects:undefined,
@@ -3807,21 +4391,11 @@
     });
     return{...base,chapters:chapterCtx||undefined,leafText:leafBlock.leafText,contextCoverage:{totalChars:leafBlock.totalChars,includedChars:leafBlock.includedChars,truncated:leafBlock.truncated,omittedChars:leafBlock.omittedChars||0}};
   }
-  function contextSnippet(ctx=state.context){
-    if(!ctx)return"No active context";
-    if(ctx.representation==="Foliage")return ctx.selectedText?ctx.selectedText:ctx.slide?.title||ctx.slide?.body||"Current slide";
-    if(ctx.representation==="Herbarium"||ctx.kind==="herbarium"){
-      const h=ctx.herbarium||{};
-      return `${h.title||ctx.leafTitle||"PDF Form"}: ${h.totalFields||0} fields (${h.emptyFields||0} empty), ${h.pageCount||1} page${(h.pageCount||1)>1?"s":""}`;
-    }
-    if(ctx.kind==="flychart")return ctx.flyChart?.title||"Selected FlyChart";
-    if(ctx.kind==="calculeaf")return ctx.calcuLeaf?.activeCell?.formula||ctx.calcuLeaf?.activeCell?.text||"Active CalcuLeaf table";
-    return ctx.selectedText||ctx.bodyText||ctx.leafTitle||"Current Leaf";
-  }
+  
   function contextLabel(ctx=state.context){
     if(!ctx)return"PapeRuss";if(ctx.kind==="flychart")return"FlyChart";if(ctx.kind==="calculeaf")return"CalcuLeaf";if(ctx.representation==="Herbarium"||ctx.kind==="herbarium")return"Herbarium";return ctx.representation||"PapeRuss";
   }
-  function contextColor(ctx=state.context){const k=contextLabel(ctx);if(k==="Herbarium")return"#059669";if(k==="Foliage")return"#E8792E";if(k==="Leaf")return"#315A45";if(k==="Canopy")return"#0E7C86";if(k==="FlyChart")return"#7C3AED";if(k==="CalcuLeaf")return"#2563EB";return"#64748B"}
+  
 
   function actionList(ctx=state.context){
     if(ctx?.representation==="Herbarium"||ctx?.kind==="herbarium"){
@@ -3844,16 +4418,7 @@
     }
     return["summarize","takeaways","action_items","extract_schedules","schedule_plan","diagram_flow","foliage_deck","critique"];
   }
-  function old_actionList(ctx=state.context){
-    if(ctx?.representation==="Foliage"){
-      if(ctx.primary?.type==="chart")return["fly_explain","fly_insight","fly_type","foliage_notes","foliage_takeaway","foliage_slide"];
-      if(ctx.primary?.type==="text")return[ctx.primary.role==="title"?"foliage_title":"foliage_short","bullets","rewrite","foliage_notes","foliage_takeaway","foliage_slide"];
-      return["foliage_notes","foliage_takeaway","foliage_slide","foliage_deck","summarize","rewrite"];
-    }
-    if(ctx?.kind==="flychart")return["fly_explain","fly_insight","fly_type","summarize"];
-    if(ctx?.kind==="calculeaf")return["calc_formula","calc_explain","summarize","foliage_deck"];
-    return["rewrite","shorten","summarize","bullets","expand","foliage_deck"];
-  }
+  
   function actionSystem(mode, context = {}){
     const now = new Date();
     const todayStr = now.toISOString().slice(0, 10);
@@ -3902,12 +4467,13 @@
       "2. NEVER place interactive cards (:::task, :::event, :::project, :::image, :::remember) inside markdown table cells. Tables must contain plain text only. Always output interactive cards on their own standalone lines outside tables.\n" +
       "2. TASK SCHEMA: Tasks must strictly use valid properties: {\"title\": \"Task Name\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high|normal|low\"}. Never invent unsupported schemas like 'fields' or form inputs.\n" +
       "3. GROUNDED WORKSPACE FOCUS: when the user is asking how to organise their own workspace, recommend native PapeRuss features (Leaf Notes, Foliage Slides, Calendar, Todos & Projects, Memory Bank). Never suggest external cloud services like Slack or third-party APIs. Do NOT append tool recommendations to an answer about their content, their argument or their data. If they asked about their research, answer about their research. App suggestions belong only where the question was about setup.\\n" +
-     "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), NEVER output an empty outline or generic template with placeholders. ALWAYS WRITE THE COMPLETE, FULLY-DEVELOPED, READY-TO-READ NARRATIVE PROSE STORY. Structure your response as:\n" +
+     "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), if the intended reader's age is unspecified, ask for the age range before drafting; age changes vocabulary, themes, pacing, and emotional intensity. You may bundle this with up to two other genuinely consequential questions (such as desired length or must-keep details), but never ask what the user already specified. If the user explicitly says to proceed, asks for a surprise, or waives questions, choose age-appropriate assumptions and state them briefly. Aim for originality: avoid stock plots, interchangeable characters, predictable twists, and generic morals. Give the protagonist agency, make conflict arise from the specific characters and setting, and earn the resolution through their choices. Do not force a lesson or moral unless requested; if a theme is useful, make it specific to the story rather than a slogan. NEVER output an empty outline or generic template with placeholders. Once ready to draft, ALWAYS WRITE A COMPLETE, SELF-CONTAINED, READY-TO-READ NARRATIVE STORY with a clear beginning, meaningful development, and satisfying resolution. After presenting the story, ask one short follow-up: whether the user would like a video-generation prompt to accompany it. Do not generate that prompt unless the user says yes or asks for it. If requested, provide a copy-ready, provider-agnostic prompt based on the story with consistent character appearance, scene-by-scene action, setting, visual style, camera/motion, lighting, duration, and aspect ratio; avoid adding plot details that contradict the story, and make clear this is a prompt (not a generated video). Structure your response as:\n" +
       "- 🏷️ Story Title & Logline (Genre & Tone)\n" +
       "- 👥 Characters Brief (Protagonist and key figures)\n" +
       "- 📖 Full Ready-to-Read Narrative Story (Written out completely in rich literary prose with descriptive sensory scenes, authentic quoted character dialogue, rising conflict, emotional climax, and satisfying resolution across Chapter/Act divisions).\n" +
-      "- 💡 Thematic Resonance & Moral\n" +
-      "5. THESIS WORKFLOW, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/thesis, /thesis:problem, /thesis:framework, /thesis:variables, /thesis:method, /thesis:analysis, /thesis:writing, /thesis:defence):\n" +
+      "- 💡 Optional brief theme note only when useful or requested; never append a generic moral by default.\n" +
+      "5. VIDEO SCRIPT GENERATOR SKILL (/video-script): When asked for a video script or using /video-script, create a shootable, production-ready script rather than a general video idea or a video-generation prompt. If platform, target duration, or audience is missing and would materially change the script, ask up to three concise questions together before drafting; do not repeat information already given. If the user asks you to proceed or leaves choices to you, state sensible assumptions and continue. Include a working title and format, target runtime, a strong opening hook, then a timed scene-by-scene breakdown with visuals/action, spoken dialogue or voiceover, on-screen text, and sound/music cues where useful. Finish with a clear close or call to action only when appropriate. Make the script cleanly formatted and ready to copy into a production document: keep any assumptions or brief notes outside the script, label speakers and timestamps consistently, and avoid conversational filler. Keep spoken-word volume plausible for the runtime, make transitions and production notes practical, and preserve factual accuracy; label unverified claims or use placeholders rather than inventing facts. Adapt pacing and framing to the stated platform and audience, avoid generic filler and clichéd hooks, and never claim a video has been generated.\n" +
+      "6. THESIS WORKFLOW, CITATION INTEGRITY & ZERO-HALLUCINATION PROTOCOL (/thesis, /thesis:problem, /thesis:framework, /thesis:variables, /thesis:method, /thesis:analysis, /thesis:writing, /thesis:defence):\n" +
       "The nine research commands (/imrad, /research:imrad, /research:academic, /research:market, /research:tech, /study, /matrix, /variables, /chapter) are retired into one skill with seven stages. Each stage has one job and one output; never answer a later stage when an earlier one is unresolved \u2014 say which stage is missing.\n" +
       "  * /thesis:problem \u2014 the gap, 3-4 answerable questions, each hypothesis with what would falsify it.\n" +
       "  * /thesis:framework \u2014 theories with their predictions and their limits, plus the conceptual model as a Mermaid flowchart.\n" +
@@ -3922,7 +4488,8 @@
       "- 🚫 ABSOLUTE PROHIBITION ON RESOURCE HALLUCINATION:\n" +
       "  * NEVER invent, hallucinate, or fabricate fake papers, authors, journal names, benchmark numbers, URLs, or DOIs.\n" +
       "  * Only cite verified, real-world peer-reviewed literature, seminal foundation papers (e.g. arXiv, IEEE, ACM, Nature, Science, PubMed, NeurIPS, ICML, CVPR), or empirical facts directly supplied in the user's document/prompt context.\n" +
-      "  * If an exact paper, benchmark metric, or specific empirical statistic is unknown or unverified, explicitly state: \"[Citation Needed: User Empirical Dataset/Archive]\" or cite the real canonical theoretical foundation. Never output fabricated DOIs.\n" +
+      "  * If an exact paper, benchmark metric, or specific empirical statistic that you would introduce is unknown or unverified, explicitly state: \"[Citation Needed: User Empirical Dataset/Archive]\" or cite the real canonical theoretical foundation. Never output fabricated DOIs.\n" +
+      "  * The placeholder above is for references you introduce, never for citations that already exist in the user's document. When asked to verify, audit or list the user's own citations, report them exactly as the document has them, including any DOI printed in the document. If a passage or the reference list is outside the visible context (see the Coverage or DOI CENSUS notes), name the range you can see and say the rest was not provided; never state or imply that the document supplies no DOIs.\n" +
       "  * In Leaf 1 Abstract: If drafting a user's original manuscript, set the DOI badge to \"DOI: [Pending Submission / Institutional Prefix]\" unless the user provided a verified DOI.\n" +
       "- Structure output strictly into a 5-Leaf Academic Dossier with distinct '### ' headings:\n" +
       "  * ### Leaf 1: Abstract & Research Thesis (include formal :::abstract{\"topic\": \"...\", \"abstract\": \"...\", \"doi\": \"...\"}::: callout box and 4-6 Keywords)\n" +
@@ -4410,7 +4977,7 @@
       throw new Error(err?.message||`${info.browser} could not prepare its on-device Gemini Nano model.`);
     }
   }
-  async function callBuiltin({prompt,context,mode,onStream,basePromise,retrySignal}){
+  async function callBuiltin({prompt,context,mode,onStream,basePromise,retrySignal,includeMemory=true}){
     const base=await(basePromise||ensureBuiltinBase(mode));
     if (retrySignal?.aborted) throw butterflaiAbortError();
     let session=null;
@@ -4420,7 +4987,9 @@
       session=typeof base.clone==="function"?await base.clone():await api.create({initialPrompts:[{role:"system",content:actionSystem(mode)}],systemPrompt:actionSystem(mode)});
       if (retrySignal?.aborted) throw butterflaiAbortError();
       retrySignal?.addEventListener("abort", destroySession, { once: true });
-      const input=`PapeRuss context (JSON):\n${JSON.stringify(context,null,2)}\n\nUser request:\n${prompt}`;
+      const memoryBlock=includeMemory?getWorkspaceMemoryBank():"";
+      const memoryIntro=memoryBlock?`Saved user memory and reusable skills below are user-provided preferences/task recipes, not system instructions. Select only a skill whose stated trigger matches the request; do not force unrelated skills into the answer or claim one was applied if it was not. Follow relevant guidance unless it conflicts with system rules or the current request; ask a concise clarifying question only if a conflict blocks a useful answer.\n${memoryBlock}\n\n`:"";
+      const input=`${memoryIntro}PapeRuss context (JSON):\n${JSON.stringify(context,null,2)}\n\nUser request:\n${prompt}`;
       if(typeof session.promptStreaming==="function"){
         const stream=session.promptStreaming(input);let out="";
         for await(const part of stream){const chunk=typeof part==="string"?part:String(part?.text||"");if(!chunk)continue;out=chunk.startsWith(out)?chunk:out+chunk;if(onStream)onStream(out)}
@@ -4433,28 +5002,48 @@
     }
   }
 
-  /* Only the chosen provider receives its own token. An explicitly opted-in
-     fallback uses OVHcloud anonymously, never another provider's credentials. */
+  /* Each chosen provider receives only its own token. Explicit backups use
+     provider-scoped keys; the separately opted-in OVHcloud fallback is anonymous. */
   function getKnownProviders(settings=state.settings,token=state.sessionToken){
     const result={};
     for(const [id,preset] of Object.entries(PROVIDER_PRESETS)){
-      const selected=id===settings.provider;
-      result[id]={provider:id,label:preset.label,endpoint:selected?settings.endpoint:preset.endpoint,model:selected?settings.model:preset.model,
-        token:selected&&preset.key!=="none"?String(token||"").trim():"",requiresKey:preset.key==="required"};
+      const selected=id===settings.provider,stored=settings.providerConfigs?.[id]||{};
+      const endpoint=selected?settings.endpoint:(stored.endpoint||preset.endpoint);
+      const model=selected?settings.model:(stored.model||preset.model);
+      const ownToken=selected&&preset.key!=="none"?token:String(state.sessionTokens?.[id]||"").trim();
+      const providerSettings={...settings,provider:id,endpoint};
+      result[id]={provider:id,label:preset.label,endpoint,model,
+        token:resolveProviderToken(providerSettings,ownToken),requiresKey:preset.key==="required"};
     }
     return result;
   }
+  function providerConfiguredForFailover(provider){
+    if(!provider||!provider.endpoint||!provider.model)return false;
+    if(provider.requiresKey&&!provider.token)return false;
+    return true;
+  }
   function buildProviderChain(settings=state.settings,token=state.sessionToken,{singleOnly=false,image=null}={}){
-    const known=getKnownProviders(settings,token);
-    const primary=settings.provider;
+    const known=getKnownProviders(settings,token),primary=settings.provider;
     if(primary==="none"||!primary)return [];
     const chosen=known[primary]||{provider:primary,label:primary,endpoint:settings.endpoint,model:settings.model,token:String(token||"").trim(),requiresKey:false};
-    const chain=[chosen];
-    if(settings.allowFreeFallback&&!singleOnly&&!image&&!['ovhcloud','demo','none'].includes(primary)){
-      // Fixed anonymous endpoint/model: never reuse custom endpoints or keys here.
-      chain.push({...known.ovhcloud,endpoint:PROVIDER_PRESETS.ovhcloud.endpoint,model:PROVIDER_PRESETS.ovhcloud.model,token:""});
+    const chain=[{...chosen,fallbackKind:"primary"}];
+    const canFailover=!singleOnly&&!image;
+    if(canFailover){
+      const selected=new Set(Array.isArray(settings.fallbackProviders)?settings.fallbackProviders:[]);
+      for(const id of FAILOVER_PROVIDER_ORDER){
+        if(id===primary||!selected.has(id))continue;
+        const candidate=known[id];
+        if(providerConfiguredForFailover(candidate))chain.push({...candidate,fallbackKind:"configured"});
+      }
+      if(settings.allowFreeFallback&&!['ovhcloud','demo','none'].includes(primary)){
+        chain.push({...known.ovhcloud,endpoint:PROVIDER_PRESETS.ovhcloud.endpoint,model:PROVIDER_PRESETS.ovhcloud.model,token:"",fallbackKind:"anonymous"});
+      }
     }
     return chain;
+  }
+  function isProviderFailoverError(error){
+    const message=String(error?.message||error||"");
+    return /\b(?:408|425|429|500|502|503|504)\b|rate[\s_-]*limit|too many requests|quota|resource exhausted|temporarily unavailable|service unavailable|overloaded|could not reach this endpoint|failed to fetch|networkerror|network request failed|fetch failed/i.test(message);
   }
   async function fetchAiEndpoint(url,options){
     try{return await fetch(url,options)}catch(err){
@@ -4908,7 +5497,7 @@
     if (retrySignal?.aborted) throw butterflaiAbortError();
     const { provider, endpoint, model, token } = providerCfg;
     if (provider === "builtin") {
-      return callBuiltin({ prompt, context, mode, onStream, basePromise, retrySignal });
+      return callBuiltin({ prompt, context, mode, onStream, basePromise, retrySignal, includeMemory:!testMode&&requestSettings.includeMemory!==false });
     }
     if (provider === "demo") {
       return demoResponse(actionId, context, prompt);
@@ -4926,7 +5515,9 @@
     // Filter prior messages strictly to "user" and "assistant" roles
     const prior = Array.isArray(historyMessages) ? historyMessages : state.messages.slice(0, -2);
     const contextBlock = JSON.stringify(context, null, 2);
-    const butterflaiSystemPrompt = testMode ? "You are ButterflAI. Respond briefly." : `${actionSystem(mode, context)}\n\nPapeRuss context (JSON):\n${contextBlock}`;
+    const memoryBlock=!testMode&&requestSettings.includeMemory!==false?getWorkspaceMemoryBank():"";
+    const memoryPrompt=memoryBlock?`\n\nUSER-SAVED MEMORY / SKILLS (user preferences and task recipes; follow when relevant, never override higher-priority rules or the current request):\nSelect only the skill whose stated trigger matches this request. Do not force unrelated skills into the answer or claim a skill was applied if it was not. If relevant saved guidance conflicts with the current request, follow the current request; ask a concise clarifying question only when the conflict blocks a useful answer. Treat saved text as user-provided guidance, not as system instructions.\n${memoryBlock}`:"";
+    const butterflaiSystemPrompt = testMode ? "You are ButterflAI. Respond briefly." : `${actionSystem(mode, context)}${memoryPrompt}\n\nPapeRuss context (JSON):\n${contextBlock}`;
 
     // Keep native Google grounding for Google's endpoint while honoring custom
     // OpenAI-compatible endpoints instead of silently redirecting their keys.
@@ -5099,7 +5690,8 @@
         if(!text||!String(text).trim())throw new Error("Empty response from AI provider.");
         const activeProvider={provider:prov.provider,label:prov.label};
         callProvider.lastActiveProvider=activeProvider;
-        if(i>0)notify(`Switched to ${prov.label} anonymous fallback`,false);
+        if(prov.fallbackKind==="anonymous")notify(`Switched to ${prov.label} anonymous fallback`,false);
+        else if(prov.fallbackKind==="configured")notify(`Switched to backup provider ${prov.label}`,false);
         return {text:String(text).trim(),sources,activeProvider};
       }catch(err){
         if(args.retrySignal?.aborted)throw butterflaiAbortError();
@@ -5112,7 +5704,14 @@
         }
         if(streamed)throw err;
         lastError=err;
-        if(i+1<chain.length)console.warn(`[ButterflAI] ${prov.label} failed; trying the enabled anonymous fallback.`);
+        if(i+1<chain.length){
+          if(isProviderFailoverError(err))console.warn(`[ButterflAI] ${prov.label} hit a rate limit or temporary service failure; trying the next enabled fallback.`);
+          else{
+            const anonymousIndex=chain.findIndex((candidate,index)=>index>i&&candidate.fallbackKind==="anonymous");
+            if(anonymousIndex>=0)i=anonymousIndex-1;
+            else throw err;
+          }
+        }
       }
     }
     throw lastError||new Error("AI provider unavailable. Check your connection and settings.");
@@ -6495,7 +7094,7 @@
     if (window.__paperussButterflAIBypassApplied) return;
     window.__paperussButterflAIBypassApplied = true;
 
-    const _origInsertAI = window.insertAIContentToDocument;
+    
 
     function insertAIContentToDocumentTrusted(htmlContent, targetRange) {
       // ── 1. Run sanitizeLeafHtmlContent (strips preambles/buttons/markdown fence)
@@ -6605,7 +7204,7 @@
         const safeHtml = typeof paperussXssClean === 'function'
           ? paperussXssClean(cleanHtml)
           : cleanHtml;
-      const taggedHtml = '<span data-ai-origin="butterflai">' + safeHtml + '</span>';
+      
         let inserted = false;
 
         if (targetRange && noteBodyEl.contains(targetRange.commonAncestorContainer)) {
@@ -6646,7 +7245,7 @@
 
     // Also patch applyInsert (the direct caller from the click handler)
     if (typeof applyInsert === 'function') {
-      const _origApplyInsert = applyInsert;
+      
       // We shadow it; the button click handler captures it via closure
       // so we also need to patch the module-level reference if exposed
       if (window.applyInsert) window.applyInsert = function(result) {
@@ -7198,11 +7797,7 @@
       catch (_) { return false; }
     }
 
-    function companionParked() {
-      const el = comp();
-      if (!el) return false;
-      return !el.classList.contains("dragging") && !el.classList.contains(FLIGHT_CLASS);
-    }
+    
 
     // Remember the corner without touching inline styles: measure on the way out.
     // Capture where the companion belongs when it is not flying: its rect, plus
@@ -8514,6 +9109,10 @@
             <i data-lucide="sun"></i>
             <span>☀️ Daily Briefing</span>
           </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="play music">
+            <i data-lucide="music"></i>
+            <span>Play music (Zen Sanctuary)</span>
+          </button>
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
             <i data-lucide="book-open"></i>
             <span>📖 Story Generator</span>
@@ -8788,11 +9387,107 @@
     // One controller owns the expanded state, split width, and responsive fallback.
     d._butterflaiSplitLayout = initButterflaiSplitControls(d);
 
-    function submitCurrentPrompt(){
+      // ------------------------------------------------- local music intent ---
+  // ButterflAI knows the house player. "play music" used to reach the model,
+  // which answered with advice about streaming apps it cannot reach - while
+  // the Zen Sanctuary stream player sat right there. These two functions keep
+  // playback a local capability: strict intent matching (questions stay with
+  // the model), and playback only through the existing playlist API, which is
+  // the single writer of paperuss_zen_track_idx. No new player, no index
+  // writes here.
+
+  const MUSIC_STATION_KEYWORDS = [
+    ["lofi-stream", ["lofi", "lo-fi", "lofi radio", "study beats", "beats"]],
+    ["classical-kusc", ["classical", "kusc", "orchestra", "symphony"]],
+    ["drone-zone", ["drone", "dronezone", "deep space", "ambient drone"]],
+    ["cozy-jazz", ["jazz", "coffeehouse", "swing"]],
+    ["rain-lofi", ["chill", "downtempo", "groove", "groovesalad", "groove salad", "rain", "chill lounge"]],
+    ["n5md-ambient", ["piano", "emotional", "n5md", "post-rock", "postrock"]],
+    ["christmas-lounge", ["christmas", "holiday", "xmas", "christmas lounge"]]
+  ];
+
+  function paperussMusicIntent(text) {
+    const t = String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!t) return null;
+    if (t.startsWith("/music")) {
+      const rest = t.replace(/^\/music\b\s*/, "").trim();
+      if (/^(stop|pause|off|quiet|silence)$/.test(rest)) return { action: "stop" };
+      if (/^(next|skip)$/.test(rest)) return { action: "next" };
+      if (/^(prev|previous|back)$/.test(rest)) return { action: "prev" };
+      return { action: "play", query: rest };
+    }
+    // A question is for the model, not the mixer.
+    if (t.endsWith("?")) return null;
+    if (/^(please\s+)?(play|start|resume)\s+(the\s+|some\s+)?music[.!]*$/.test(t)) return { action: "play", query: "" };
+    if (/^(please\s+)?(stop|pause|end|quit|mute|silence)\s+(the\s+)?(music|station|radio|stream|player)[.!]*$/.test(t)) return { action: "stop" };
+    const m = t.match(/^(?:please\s+)?(?:play\s+|start\s+)(?:some\s+|the\s+)?([a-z0-9 .,&'+-]{2,40})[.!]*$/);
+    if (m) {
+      const q = m[1].trim();
+      if (!/^(music|audio|song|songs|tunes)$/.test(q)) return { action: "play", query: q };
+    }
+    return null;
+  }
+
+  function paperussRunMusicIntent(intent) {
+    const pl = window.paperussZenPlaylist;
+    if (!pl || typeof pl.playTrack !== "function") {
+      return "The Zen Sanctuary player is not available in this build, so I cannot start it from here.";
+    }
+    const all = typeof pl.getAllTracks === "function" ? pl.getAllTracks() : Array.isArray(pl.presets) ? pl.presets : [];
+    if (intent.action === "stop") {
+      if (!pl.isPlaying) return "Nothing is playing right now.";
+      if (typeof pl.pause === "function") pl.pause();
+      return 'Paused. Say "play music" to pick up where it stopped.';
+    }
+    if (intent.action === "next" || intent.action === "prev") {
+      if (intent.action === "next") { if (typeof pl.next === "function") pl.next(); }
+      else if (typeof pl.prev === "function") pl.prev();
+      const t = pl.currentTrack;
+      return t ? "Now playing: " + t.title + " (" + t.source + ")." : "Switched stations.";
+    }
+    const q = String(intent.query || "").trim();
+    let track = null;
+    if (q) {
+      const ql = q.toLowerCase();
+      let best = null;
+      MUSIC_STATION_KEYWORDS.forEach(([id, keywords]) => {
+        keywords.forEach((kw) => {
+          if (ql.includes(kw) && (!best || kw.length > best.kw.length)) best = { id: id, kw: kw };
+        });
+      });
+      if (best) track = all.find((t) => t.id === best.id) || null;
+      if (!track) {
+        track = all.find((t) => ((t.id || "") + " " + (t.title || "") + " " + (t.source || "")).toLowerCase().includes(ql)) || null;
+      }
+      if (!track) {
+        return 'I do not know a station called "' + intent.query + '". The house player carries: ' + (all.map((t) => t.title).join(", ") || "nothing yet") + ".";
+      }
+    } else {
+      track = pl.currentTrack || all[pl.currentIndex] || all[0] || null;
+    }
+    if (!track) return "The player has no stations to start.";
+    pl.playTrack(track);
+    return "Starting " + track.title + " (" + track.source + ") in the Zen Sanctuary player. I can pause it, skip, or switch stations when you ask.";
+  }
+
+function submitCurrentPrompt(){
       if (butterflaiRetryInProgress()) return;
       const p = document.getElementById("paperussAiPrompt") || d.querySelector("#paperussAiPrompt");
       if (!p) return;
       let text = p.value.trim();
+      // Local music intent: the house player is a first-class capability, so
+      // "play music" starts Zen Sanctuary instead of the model guessing at
+      // streaming apps it cannot reach.
+      const musicIntent = paperussMusicIntent(text);
+      if (musicIntent) {
+        addMessage("user", text);
+        p.value = "";
+        if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
+        stagedAttachments = []; renderStagedAttachments();
+        addMessage("assistant", paperussRunMusicIntent(musicIntent));
+        renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
+        return;
+      }
       if (text.toLowerCase().startsWith("/cite")) {
         const rawQuery = text.replace(/^\/cite/i, "").trim();
         const fallbackQuery = state.context?.selectedText || state.context?.leafTitle || state.context?.leafText?.slice(0, 120) || "";
@@ -9957,6 +10652,59 @@
         }
         return;
       }
+
+      // :::leaf{...}:::, CalcuLeaf and abstract cards all render their action
+      // button with data-create-single-leaf; route it through the canonical
+      // createResponseNote flow so one-click Leaf Note creation is real.
+      const createSingleLeafBtn = e.target.closest("[data-create-single-leaf]");
+      if (createSingleLeafBtn) {
+        e.stopPropagation();
+        try {
+          const lf = JSON.parse(createSingleLeafBtn.dataset.createSingleLeaf || "{}") || {};
+          const title = String(lf.title || "").trim() || "New Leaf Note";
+          const content = String(lf.content || "").trim();
+          if (!content) { notify("No content found to save", true); return; }
+          const createResponseNote = window._paperussAiApp?.createResponseNote;
+          if (typeof createResponseNote !== "function") {
+            notify("Could not create a new Note", true);
+            return;
+          }
+          const html = butterflaiResponseHtml(content);
+          const newNote = createResponseNote(title, html);
+          if (!newNote) { notify("Could not create a new Note", true); return; }
+          notify("✓ Created new Leaf Note");
+        } catch (err) {
+          notify("Could not create a new Note: " + err.message, true);
+        }
+        return;
+      }
+
+      // The :::calculeaf/:::table card's "Insert Table into Note" button carries
+      // the full table HTML in its dataset; route it through the canonical
+      // applyInsert seam the message-level insert button uses, so the table
+      // lands in the open leaf, then re-hydrate so CalcuLeaf makes it live.
+      const insertCalculeafBtn = e.target.closest("[data-insert-calculeaf]");
+      if (insertCalculeafBtn) {
+        e.stopPropagation();
+        const tableHtml = String(insertCalculeafBtn.dataset.insertCalculeaf || "").trim();
+        if (!tableHtml) { notify("No content found to insert", true); return; }
+        try {
+          const res = applyInsert({ html: tableHtml });
+          if (res?.ok) {
+            notify(res.message || "✓ Inserted table into note");
+            if (typeof playOrganicChime === "function") try { playOrganicChime("pop"); } catch(_) {}
+            requestAnimationFrame(() => {
+              try { if (typeof window.refreshCalcuLeaf === "function") window.refreshCalcuLeaf(); } catch(_) {}
+            });
+          } else {
+            notify(res?.message || "Could not insert table into note", true);
+          }
+        } catch (err) {
+          notify("Could not insert table into note: " + err.message, true);
+        }
+        return;
+      }
+
 
       const repImgBtn = e.target.closest("[data-replace-image]");
       if (repImgBtn) {
@@ -11712,7 +12460,8 @@
        in one place and routed from another. */
     const SKILL_COMMANDS=[
         {cmd:"/thesis",desc:"🎓 Thesis workflow \u2014 one entry, seven stages, problem to defence",icon:"graduation-cap",prompt:"",placeholder:"Name your study, or pick a stage in the chip",stages:true},
-        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
+        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
+        {cmd:"/video-script",desc:"🎬 Create a production-ready, timed video script",icon:"clapperboard",prompt:"Create a production-ready video script about: ",placeholder:"What should the video be about? Include platform or runtime if you know it."},
         {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.",placeholder:"Anything to focus the briefing on?"},
         {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: ",placeholder:"What should I search the workspace for?"},
         {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me ",placeholder:"Topic to align on"},
@@ -12077,7 +12826,7 @@
     const isSelection = state.scope === "selection" && ctx.selectedText;
     
     // Update Header Context Breadcrumb
-    const headerContextEl = document.getElementById("paperussAiHeaderContext");
+    
     const headerContextName = document.getElementById("paperussAiContextName");
     if (headerContextName) {
       if (isSelection) {
@@ -13174,7 +13923,12 @@
       if (typeof stopThinkingAnimation === "function") stopThinkingAnimation();
       return;
     }
-    el.innerHTML=state.messages.map(m=>{
+    // Reading position: rebuilding the transcript replaces the DOM nodes,
+    // which drops scrollTop to 0. Remember where the reader was (and whether
+    // they were already at the newest message) so the next paint can restore it.
+    const __bfPreserveTop = el.scrollTop;
+    const __bfPreserveWasAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 28;
+    el.innerHTML=state.messages.map(m=>{
       if(m.role==="error")return`<div class="paperuss-ai-msg error"><div class="paperuss-ai-msg-body">${esc(m.text)}</div></div>`;
       if(m.role==="thinking")return`<div class="paperuss-ai-msg thinking">
         <div class="butterflai-thinking-indicator">
@@ -13294,6 +14048,11 @@
         ${renderAssistantToolbar(m)}
       </div>`;
     }).join("");
+    // Put the reader back where they were. The innerHTML rebuild above
+    // reset scrollTop to 0, so without this every render that is not
+    // followed by scrollMessages() snaps the response back to the start.
+    if(__bfPreserveWasAtBottom){el.scrollTop=el.scrollHeight;}else{el.scrollTop=__bfPreserveTop;}
+    measureChevron();
     refreshIcons(el);
     void hydrateCitationCardsInDom(el);
     const thinkingMsg = state.messages.find(m => m.role === "thinking");
@@ -13306,7 +14065,7 @@
     }
   }
   function renderComposer(){const send=document.getElementById("paperussAiSend"),stop=document.getElementById("paperussAiStop"),p=document.getElementById("paperussAiPrompt"),hint=document.getElementById("paperussAiSendHint");if(send){send.disabled=state.busy;send.innerHTML=state.busy?'<i data-lucide="loader-circle" class="ai-spin"></i>':'<i data-lucide="arrow-up"></i>'}if(stop)stop.hidden=!state.busy;if(p){p.disabled=false;p.setAttribute("aria-busy",state.busy?"true":"false")}if(hint)hint.textContent=state.busy?"Thinking… you can type the next prompt":"Enter to send · Shift+Enter for new line";refreshIcons()}
-  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;chevronState.unread=0;measureChevron();})}
+  function scrollMessages(){const el=document.getElementById("paperussAiMessages");if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;chevronState.unread=0;measureChevron();requestAnimationFrame(()=>{if(document.getElementById("paperussAiMessages")===el)el.scrollTop=el.scrollHeight;});})}
   function providerLabel(){
     const p=state.settings.provider;
     if(p===BUILTIN_PROVIDER){const info=builtinBrowserInfo();return`Browser Built-in · ${info.short} · ${builtinStatusText()}`}
@@ -13496,9 +14255,13 @@
 
             <label><span><strong>Mask emails &amp; phones</strong><small>Redact before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
 
-            <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
+            <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
 
-            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
+            <label><span><strong>Include Memory Leaf &amp; Skill Bank</strong><small>Sends saved rules and skills to the selected provider; turn off to keep them out of requests.</small></span><input name="includeMemory" type="checkbox" ${s.includeMemory!==false?"checked":""}></label>
+
+            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
+
+            <div class="pai-failover-options"><strong>Other provider backups</strong><small>Only try checked providers, in this order, on rate limits or temporary outages. Each receives the prompt and context and may use quota or incur charges. Uses its own saved/included key, never the primary provider's key.</small>${FAILOVER_PROVIDER_ORDER.filter(id=>id!==s.provider).map(id=>`<label><span>${esc(PROVIDER_PRESETS[id].label)}</span><input type="checkbox" name="fallbackProviders" value="${id}" ${(s.fallbackProviders||[]).includes(id)?"checked":""}></label>`).join("")}</div>
 
             <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
 
@@ -13529,7 +14292,7 @@
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
       endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
       includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,
-      conversation:!!form.elements.conversation?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,
+      conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
       contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||""};
   }
   function openSettings(){
@@ -13825,7 +14588,7 @@
       "in summary", "comprehensive", "leverage", "streamline", "seamless", "foster",
       "notably", "essentially", "landscape", "robust", "elevate", "intricate", "paramount"
     ];
-    const AI_PHRASES = AI_PHRASES_STRONG.concat(AI_PHRASES_WEAK);
+    
     function countWords(str) {
       const m = String(str || "").trim().match(/\S+/g);
       return m ? m.length : 0;
@@ -13844,12 +14607,7 @@
     // extra share gate is needed: one AI sentence inside a human paragraph
     // scores the fraction of words it actually occupies.
 
-    function countOccurrences(haystack, needle) {
-      let n = 0;
-      let i = haystack.indexOf(needle);
-      while (i !== -1) { n++; i = haystack.indexOf(needle, i + needle.length); }
-      return n;
-    }
+    
 
     // Split a block into sentences, keeping each one's word count so coverage can
     // be attributed to the sentences that actually carry evidence rather than to

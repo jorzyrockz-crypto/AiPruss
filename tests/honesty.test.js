@@ -126,3 +126,53 @@ test("the spell radar corrects in place instead of rewriting the paragraph", () 
   assert.equal(fix("i.e. the mean (i) is odd"), "i.e. the mean (I) is odd");
   assert.equal(fix("i recieve data, i.e. it occured"), "I receive data, i.e. it occurred");
 });
+
+// ---------------------------------------------------------------- leaf body ---
+// The adapter used to slice the Leaf body at 50,000 characters before the AI
+// layer ever saw it. buildLeafContextBlock reports the totals and counts DOIs
+// from what it receives, so the cap made longer Leaves claim to be exactly
+// 50,000 characters, undercounted the census, and left "raise the context
+// limit" unable to reveal the rest. Honest truncation now happens in one
+// place, bounded by the writer's Maximum context setting.
+test("the Leaf body reaches the honesty machinery uncapped", () => {
+  assert.doesNotMatch(EDITOR, /bodyText:body\.slice\(0,\s*50000\)/, "the adapter must not silently drop the tail of a long Leaf");
+  assert.match(EDITOR, /bodyText:body,/, "the stripped Leaf body must be passed through in full");
+  assert.match(AI, /PARTIAL VIEW/, "the AI layer must still state what it cannot see");
+});
+
+// ----------------------------------------------------------- pagination ---
+// A text Leaf has no page count of its own: pagination exists only once the
+// page composer has laid the body out into physical pages. The count sent to
+// the model must be the composed one — the number Print View shows — and the
+// context must stay silent when no composition matches the current document,
+// never an estimate dressed as a fact.
+test("the page count sent to the model is the composed one, or nothing", () => {
+  assert.match(EDITOR, /pageCompositionLRU\.get\(pageCompositionSignature\(note\)\)/, "pagination must come from the composition Print View uses");
+  assert.match(EDITOR, /if\(comp&&Number\(comp\.totalPages\)\)\{/, "an unmatched or missing composition must not produce a count");
+  assert.match(EDITOR, /rep!==\"Herbarium\"&&rep!==\"Foliage\"/, "PDF and slide Leaves carry their own counts");
+  assert.match(AI, /printPages:ctx\.printPages\|\|undefined/, "the request context must carry the pagination through");
+});
+
+// ------------------------------------------------------- reference audit ---
+// Asked to verify the DOIs of its own 35-page proposal, the assistant saw
+// roughly the first nine pages, stamped its own anti-hallucination
+// placeholder on all 63 real citations, and concluded the document supplied
+// no DOIs. The reference list on pages 27-35 holds 70 valid ones. The PDF
+// path now gets the census the text path always had, the open-time text
+// cache reaches the tail of the document, and the placeholder rule is
+// scoped to references the model itself would introduce.
+test("a citation audit reports the document's own citations, not placeholders", () => {
+  assert.match(AI, /never for citations that already exist in the user's document/);
+  assert.match(AI, /including any DOI printed in the document/);
+  assert.match(AI, /never state or imply that the document supplies no DOIs/);
+});
+
+test("the PDF path carries the same DOI census the text path has", () => {
+  assert.match(AI, /function pdfDoiCensusNote\(/);
+  assert.match(AI, /DOI CENSUS: the FULL PDF contains/);
+  assert.match(AI, /doiCensus\(censusSrc\)/, "the census must run over the decoded text, not the visible slice");
+  assert.match(AI, /const census = pdfDoiCensusNote\(\);/, "the herbarium request must carry the census note");
+  assert.match(AI, /doiCensusNote:pdfDoiCensusNote\(\)\|\|undefined/, "page scope carries it too");
+  assert.doesNotMatch(EDITOR, /pdfSmartExtractDocumentText\(20\)/, "the open-time cache must not stop at page 20");
+  assert.match(EDITOR, /pdfSmartExtractDocumentText\(400\)/, "background extraction covers the whole document");
+});
