@@ -43,6 +43,7 @@ test("dashboard summarizes live workspace data and routes its primary actions", 
   assert.match(css, /\.ap-dash-music-card\{position:fixed/);
   assert.match(css, /bottom:calc\(14px \+ env\(safe-area-inset-bottom/);
   assert.match(css, /\.ap-dash-main\{padding-bottom:145px\}/);
+  assert.match(css, /body\.ap-dashboard-open #paperussButterflaiCompanion\{display:none!important/);
 });
 
 test("dashboard has responsive editorial styling and a reduced-motion fallback", () => {

@@ -40866,3 +40866,5 @@ body.ap-dashboard-open{overflow:hidden}
 @media screen and (pointer:coarse) and (min-width:640px) and (min-height:600px){
   button,[role="tab"],select,summary{min-height:2.5rem}
 }
+/* The dashboard is a calm landing surface; keep the floating companion behind it. */
+body.ap-dashboard-open #paperussButterflaiCompanion{display:none!important;visibility:hidden!important;pointer-events:none!important}
