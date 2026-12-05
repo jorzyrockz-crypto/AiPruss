@@ -1,0 +1,35 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const bundle = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "latin1");
+const css = fs.readFileSync(path.join(__dirname, "..", "assets", "paperuss-docs.css"), "latin1");
+
+test("workspace dashboard is installed as the post-boot launch experience", () => {
+  const render = bundle.indexOf("await v4563BootStep('renderCoreUi'");
+  const dashboard = bundle.indexOf("await v4563BootStep('installWorkspaceDashboard'");
+  assert.ok(render >= 0 && dashboard > render, "dashboard waits until the app shell is rendered");
+  assert.match(bundle, /function paperussDashboardInstall\(\)/);
+  assert.match(bundle, /window\._paperussWorkspaceDashboard=api/);
+  assert.match(bundle, /home\.addEventListener\("click",open\)/);
+});
+
+test("dashboard summarizes live workspace data and routes its primary actions", () => {
+  assert.match(bundle, /window\._paperussCanopyApp\?\.getNotes\?\.\(\)/);
+  assert.match(bundle, /window\._paperussTasks\?\.list\?\.\(\)/);
+  assert.match(bundle, /window\._paperussProjects\?\.list\?\.\(\)/);
+  assert.match(bundle, /window\.calendarEvents/);
+  for (const action of ["new", "ai", "tasks", "calendar", "library"]) {
+    assert.ok(bundle.includes(`data-dash-action=\\"${action}\\"`) || bundle.includes(`data-dash-action="${action}"`), `missing dashboard action: ${action}`);
+  }
+  assert.match(bundle, /data-dash-note/);
+  assert.match(bundle, /window\.selectNote\?\.\(noteBtn\.dataset\.dashNote\)/);
+});
+
+test("dashboard has responsive editorial styling and a reduced-motion fallback", () => {
+  assert.match(css, /\.ap-dashboard\.is-open/);
+  assert.match(css, /\.ap-dash-welcome/);
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
+});
