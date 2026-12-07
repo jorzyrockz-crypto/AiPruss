@@ -3334,7 +3334,7 @@
   }
   const FAILOVER_PROVIDER_ORDER = ["groq","gemini","openrouter","requesty","cohere","compatible","bridge"];
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
-  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},fallbackProviders:[],includeMemory:true,allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:""};
+  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},fallbackProviders:[],includeMemory:true,allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:""};
   let legacyAiEndpointReset=false;
   const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
@@ -3607,36 +3607,428 @@
   })();
   STYLE.install();
 
-  function humanizeContract(opts = {}) {
-    const tone = String(opts.tone || "").trim();
-    const length = String(opts.length || "").trim();
-    let text = "Rewrite the provided text so it reads like a person wrote it, not a model. Work on structure, not synonyms.";
-    text += " Length and rhythm: vary sentence length so the standard deviation stays above 6 words; put at least one sentence under 8 words and one over 20. Never let three consecutive sentences be within 2 words of each other in length.";
-    text += " Openings: never begin with a label-and-colon (\"Topic: ...\"), \"It is important to note\", \"In today's ...\", or a restatement of the prompt.";
-    text += " Lists and punctuation: break any three-item list into a sentence that names the real items; use at most one em dash per 150 words; do not let a sentence carry more than two clauses.";
-    text += " Diction: prefer concrete nouns and active verbs; cut abstract framing (\"comprehensive\", \"robust\", \"holistic\", \"seamless\", \"pivotal\", \"leverage\").";
-    // The old prompt banned "furthermore", "moreover", "additionally" outright.
-    // Those are ordinary formal connectives, and forbidding them produced text
-    // that no longer matched the register the user asked for.
-    text += " Ordinary formality is fine: use \"furthermore\", \"moreover\" or \"additionally\" sparingly (at most one per 200 words) and never as a paragraph opener to smooth a transition.";
-    text += " Preserve: every fact, number, date, name, quotation and citation, in the same order, with the same meaning. Do not add claims, hedging or examples that were not there. Keep the paragraph structure and any links.";
-    if (tone) {
-      const toneText = ({
-        academic: "Use a formal, objective, third-person scholarly register. No contractions. Keep hedging where the evidence is uncertain.",
-        professional: "Use a crisp, polished, executive register. Direct sentences, minimal ceremony, no filler.",
-        casual: "Use a warm, conversational register. Contractions and first person are welcome where the original allowed them.",
-        confident: "Use a clear, confident, direct register. Remove hedging that the original did not need.",
-        friendly: "Use an approachable, empathetic register without becoming informal or gushing."
-      })[tone] || `Use a ${tone} register.`;
-      text += " Register: " + toneText + " The register instruction wins over the rhythm instruction where they conflict.";
-    }
-    if (length === "shorter") text += " Length: keep the meaning but cut the word count by roughly a third.";
-    else if (length === "longer") text += " Length: expand where it clarifies, by roughly a third, without inventing facts.";
-    else if (length === "same") text += " Length: match the original word count within about ten percent.";
-    text += " Output only the rewritten text, with no preamble, notes, explanation or quotation marks.";
-    return text;
-  }
-
+
+  /* ── Signs of machine-written text (local, no model, no network) ─────────
+     The humanizer's contract used to be a list of synonyms to avoid, which a
+     rewrite can satisfy without changing anything a reader notices. These are
+     the patterns a reader can point at: a staged run-up, a closer that explains
+     the example, borrowed authority, a fact dressed as a turning point.
+
+     Drawn from Wikipedia's "Signs of AI writing" guide, which is also the
+     source the blader/humanizer skill names. Two deliberate departures from
+     that list, both because this is a thesis tool:
+       * Nothing here is a scoring system. A finding is a sentence and a rule.
+       * A pattern that a careful writer may use on purpose is marked weak and
+         only reported when another tell shares the passage.
+     ────────────────────────────────────────────────────────────────────── */
+  const TELLS = (function () {
+    const plain = (html) => String(html || "")
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/(p|li|div|tr|h[1-6]|blockquote)>/gi, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, "\"")
+      .replace(/&#39;|&rsquo;/gi, "'")
+      .replace(/[ \t]+/g, " ")
+      .trim();
+
+    const passages = (text) => String(text || "")
+      .split(/\n{2,}/)
+      .map((p) => p.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+
+    const sentences = (text) => {
+      const out = [];
+      let buf = "";
+      const src = String(text || "");
+      for (let i = 0; i < src.length; i++) {
+        const ch = src[i];
+        buf += ch;
+        if (ch !== "." && ch !== "!" && ch !== "?") continue;
+        const next = src.slice(i + 1).match(/^\s+(\S)/);
+        if (!next) continue;
+        if (/\b(?:e\.g|i\.e|et al|cf|vs|Fig|Eq|Dr|Mr|Mrs|Ms|Prof|St|No|Vol|pp|p)\.$/.test(buf.slice(-6))) continue;
+        if (/\b[A-Z]\.$/.test(buf)) continue;
+        if (/\d\.$/.test(buf) && /\d/.test(src.slice(i + 1).trim()[0] || "")) continue;
+        out.push(buf.trim());
+        buf = "";
+      }
+      if (buf.trim()) out.push(buf.trim());
+      return out.filter(Boolean);
+    };
+
+    const words = (s) => (String(s || "").trim().match(/\S+/g) || []).length;
+    const excerpt = (s) => {
+      const t = String(s || "").replace(/\s+/g, " ").trim();
+      return t.length > 180 ? t.slice(0, 177).replace(/[,;:]$/, "") + "..." : t;
+    };
+
+    // Each rule: what it is called, how sure a single sighting is, what to do
+    // about it, and how to find it. `weak` rules are only reported when another
+    // tell is present in the same passage, because a careful writer may use one
+    // of them deliberately.
+    const RULES = [
+      {
+        id: "not-x-but-y", group: "Staging", strength: "strong",
+        label: "Not X but Y",
+        hint: "Name the thing itself instead of building it out of what it is not.",
+        test: (s) => /\b(?:it'?s|this is|that is|they'?re|we'?re) not (?:just |only |merely |simply )?[^.;]{2,60}[,;]? (?:it'?s|it is|this is|that'?s|they'?re|but )/i.test(s)
+          || /\b(?:isn'?t|aren'?t|wasn'?t|weren'?t) (?:just |only |merely )?[^.;]{2,60}[.;]? (?:it'?s|it is|they'?re|it was|they were)\b/i.test(s)
+          || /\bnot (?:merely|simply) an? [^.;]{2,50}[.;]?\s*(?:it|this) is\b/i.test(s)
+      },
+      {
+        id: "one-line-closer", group: "Staging", strength: "strong",
+        label: "One-line closer",
+        hint: "Cut the sentence. If it only restates the example above it, the example already did the work.",
+        test: (s) => /^(?:that'?s|that is) (?:the|what) (?:real|actual|whole) [a-z ]{2,30}\.?$/i.test(s)
+          || /\b(?:let that sink in|full stop|period\.|this is the (?:real|actual) (?:win|shift|point))\b/i.test(s)
+          || /\b(?:isn'?t just an? [^.]{2,40}[.;]?\s*it'?s a (?:shift|movement|revolution|new way))\b/i.test(s)
+      },
+      {
+        id: "sounds-deep", group: "Inflation", strength: "strong",
+        label: "A saying that sounds deep",
+        hint: "Replace it with the specific claim it is standing in for.",
+        test: (s) => /\bat its core\b/i.test(s)
+          || /\bwhat (?:really )?matters (?:most )?is\b/i.test(s)
+          || /\bthe (?:real|true) (?:measure|test|essence) of\b/i.test(s)
+          || /\bis the (?:language|currency|architecture|grammar) of\b/i.test(s)
+          || /\b(?:speaks|speak) (?:volumes|to the heart)\b/i.test(s)
+      },
+      {
+        id: "staged-run-up", group: "Staging", strength: "strong",
+        label: "Staged run-up before the point",
+        hint: "Delete the run-up and start at the point.",
+        test: (s) => /\b(?:let'?s dive in|let us dive in|here'?s the thing|here is the thing|the hard part|honestly\?|truth be told|the catch\?|plot twist)\b/i.test(s)
+          || /^(?:honestly|frankly|look)[,:]/i.test(s)
+          || /\bthe part (?:that|nobody|no one) /i.test(s)
+      },
+      {
+        id: "arguing-with-no-one", group: "Staging", strength: "strong",
+        label: "Arguing with no one",
+        hint: "Remove the objection nobody raised, or name who raised it.",
+        test: (s) => /\b(?:i'?m|i am) not saying\b/i.test(s)
+          || /\b(?:a tempting|one might|some might|critics might|could be tempted to) (?:approach|object|argue|say|think)\b/i.test(s)
+          || /\b(?:this isn'?t|this is not) (?:mainly |really )?about\b/i.test(s)
+      },
+      {
+        id: "borrowed-authority", group: "Inflation", strength: "strong",
+        label: "Borrowed authority",
+        hint: "Name the source and what it said, or drop the appeal.",
+        test: (s) => /\b(?:experts|researchers|studies|scientists|analysts|many|most) (?:say|says|believe|believes|agree|agrees|suggest|suggests|show|shows|have shown|argue)\b/i.test(s)
+          || /\bit (?:is|has been) (?:widely|generally|commonly) (?:believed|accepted|acknowledged|reported|noted)\b/i.test(s)
+          || /\baccording to (?:recent |several |many )?(?:studies|research|reports|sources)\b/i.test(s)
+      },
+      {
+        id: "inflation", group: "Inflation", strength: "strong",
+        label: "A fact dressed as a turning point",
+        hint: "Keep the fact and drop the significance; end on the last concrete thing.",
+        test: (s) => /\b(?:marks?|marked|represents?|signals?) (?:a|an) (?:pivotal|critical|defining|monumental|watershed|major turning)\b/i.test(s)
+          || /\b(?:pivotal|crucial|vital|essential) moment\b/i.test(s)
+          || /\b(?:the future looks|future looks bright|continues to thrive|remains to be seen how bright)\b/i.test(s)
+          || /\b(?:underscores?|highlights?|cements?) (?:the|its) (?:importance|significance|critical role)\b/i.test(s)
+      },
+      {
+        id: "shallow-ing", group: "Inflation", strength: "strong",
+        label: "A trailing -ing phrase that only decorates",
+        hint: "Say what actually happened, or cut the clause.",
+        test: (s) => /,\s*(?:symboli[sz]ing|reflecting|showcasing|highlighting|underscoring|emphasi[sz]ing|demonstrating|illustrating|reinforcing)\b/i.test(s)
+      },
+      {
+        id: "sales-language", group: "Inflation", strength: "strong",
+        label: "Sales language",
+        hint: "State what the thing is; drop the brochure.",
+        test: (s) => /\b(?:nestled|breathtaking|stunning|unforgettable|must-visit|hidden gem|a true gem)\b/i.test(s)
+          || /\b(?:seamlessly|effortlessly) (?:integrat|combin|blend)/i.test(s)
+          || /\b(?:unlock|unleash|supercharge|revolutioni[sz]e) (?:the|your) \w+/i.test(s)
+          || /\b(?:game[- ]changer|cutting[- ]edge|state[- ]of[- ]the[- ]art)\b/i.test(s)
+      },
+      {
+        id: "ai-words", group: "Diction", strength: "strong",
+        label: "An overused word doing no work",
+        hint: "Use the plain word.",
+        test: (s) => /\b(?:delve|delves|delving|testament|tapestry|landscape of|realm of|showcasing|showcases|underscore|underscores|myriad|plethora|utilize|utilizes|leverage|leverages|robust|holistic|multifaceted)\b/i.test(s)
+      },
+      {
+        id: "avoiding-is", group: "Diction", strength: "strong",
+        label: "Avoiding \"is\", \"are\" or \"has\"",
+        hint: "Write is, has, or does. \"Serves as\" and \"boasts\" are usually \"is\" and \"has\".",
+        test: (s) => /\b(?:serves? as|functions? as|boasts?|features? a|stands? as)\b/i.test(s)
+      },
+      {
+        id: "chatbot-residue", group: "Leftovers", strength: "strong",
+        label: "Chatbot wrapper left in the text",
+        hint: "Delete the wrapper; keep the content.",
+        test: (s) => /^(?:great|excellent|good|sure|certainly|absolutely)[!,]|^(?:great question|excellent question)\b/i.test(s)
+          || /\b(?:i hope this helps|hope this helps|let me know if you|feel free to reach out|as an ai)\b/i.test(s)
+      },
+      {
+        id: "knowledge-disclaimer", group: "Leftovers", strength: "strong",
+        label: "A disclaimer about what the writer does not know",
+        hint: "Say what the source does not show, or cut the sentence.",
+        test: (s) => /\bwhile (?:details|information|specifics) (?:are|is) (?:limited|scarce|unavailable)\b/i.test(s)
+          || /\bit (?:appears|seems) (?:that )?(?:[a-z]+ )?(?:based on|from) (?:the )?(?:available )?(?:sources|information)\b/i.test(s)
+          || /\b(?:based on|from) (?:the )?available (?:information|sources|data),? it (?:appears|seems)\b/i.test(s)
+      },
+      {
+        id: "writing-about-the-document", group: "Leftovers", strength: "weak",
+        label: "Writing about the document instead of its subject",
+        hint: "Describe the subject. A convention needs stating only when the reader cannot infer it.",
+        test: (s) => /\bthis (?:section|chapter|table|figure|document) (?:will|aims to|seeks to|discusses|explores|examines)\b/i.test(s)
+          || /\bthe (?:table|figure) below (?:compares|shows|summari[sz]es)\b/i.test(s)
+          || /\bcompiled from\b/i.test(s)
+      },
+      {
+        id: "forced-triad", group: "Rhythm", strength: "weak",
+        label: "A triad used for rhythm rather than meaning",
+        hint: "Use the number of items the meaning needs.",
+        test: (s) => {
+          const m = s.match(/\b([a-z]{4,}), ([a-z]{4,}),? and ([a-z]{4,})\b/i);
+          if (!m) return false;
+          // Three abstract nouns in a row is the shape; three concrete items is a list.
+          const abstract = /(?:tion|sion|ment|ance|ence|ity|ness|ism|ency)$/i;
+          return [m[1], m[2], m[3]].filter((w) => abstract.test(w)).length >= 3;
+        }
+      },
+      {
+        id: "repeated-openers", group: "Rhythm", strength: "weak",
+        label: "Repeated sentence openings",
+        hint: "Merge the sentences or change the subject.",
+        test: null // handled across sentences, below
+      },
+      {
+        id: "dash-everywhere", group: "Rhythm", strength: "weak",
+        label: "Dashes as the universal connector",
+        hint: "Use a full stop, comma, colon or brackets.",
+        test: (s) => (String(s).match(/[—–]/g) || []).length >= 2
+      },
+      {
+        id: "stacked-qualifiers", group: "Rhythm", strength: "weak",
+        label: "Stacked qualifiers",
+        hint: "Keep only the qualifiers the evidence supports.",
+        test: (s) => /\b(?:may|might|could) (?:potentially |possibly |perhaps )?(?:potentially |possibly )?(?:be )?(?:argued|suggested|considered)\b/i.test(s)
+          || /\b(?:somewhat|rather|fairly|quite|relatively) (?:somewhat|rather|fairly|quite|relatively)\b/i.test(s)
+      },
+      {
+        id: "bold-decoration", group: "Formatting", strength: "weak",
+        label: "Bold used as decoration",
+        hint: "Remove the bold; labelled bullets become prose when there are only two or three.",
+        test: null // handled on the raw HTML, below
+      }
+    ];
+
+    function analyse(input) {
+      const raw = String(input || "");
+      const text = plain(raw);
+      const found = [];
+      const list = passages(text);
+      let totalWords = 0;
+
+      list.forEach((passage, pIndex) => {
+        const told = [];
+        const sents = sentences(passage);
+        totalWords += words(passage);
+
+        sents.forEach((sentence) => {
+          RULES.forEach((rule) => {
+            if (typeof rule.test !== "function") return;
+            let hit = false;
+            try { hit = Boolean(rule.test(sentence)); } catch (_) { hit = false; }
+            if (hit) told.push({ rule, sentence, pIndex });
+          });
+        });
+
+        // Repeated openings need the whole passage to be visible.
+        const openers = sents.map((s) => (s.match(/^(\S+(?:\s+\S+)?)/) || [])[1] || "").map((s) => s.toLowerCase());
+        const counts = {};
+        openers.forEach((o) => { if (o.length > 3) counts[o] = (counts[o] || 0) + 1; });
+        Object.keys(counts).forEach((opener) => {
+          if (counts[opener] < 3) return;
+          const sentence = sents.find((s) => s.toLowerCase().startsWith(opener)) || "";
+          told.push({ rule: RULES.find((r) => r.id === "repeated-openers"), sentence, pIndex });
+        });
+
+        // Bold decoration is a property of the source HTML, not the plain text.
+        if (pIndex === 0) {
+          const boldCount = (raw.match(/<strong>|<b>/gi) || []).length;
+          const labelBold = /<strong>[^<]{1,40}:<\/strong>/i.test(raw);
+          if (boldCount >= 4 || labelBold) {
+            told.push({ rule: RULES.find((r) => r.id === "bold-decoration"), sentence: excerpt(list[0]), pIndex: 0, formatting: true });
+          }
+        }
+
+        // A weak rule is only a finding when the same passage carries another
+        // tell — a careful writer may use one of these on purpose.
+        const strongHere = told.filter((t) => t.rule.strength === "strong").length;
+        told.forEach((t) => {
+          if (t.rule.strength === "weak" && strongHere === 0) return;
+          found.push({
+            id: t.rule.id,
+            label: t.rule.label,
+            group: t.rule.group,
+            strength: t.rule.strength,
+            hint: t.rule.hint,
+            text: excerpt(t.sentence),
+            passage: pIndex + 1
+          });
+        });
+      });
+
+      // One finding per rule, holding the first place it appears; a list of the
+      // same label forty times is a wall nothing gets fixed from.
+      const seen = new Set();
+      const unique = found.filter((f) => {
+        const key = f.id + "|" + f.text;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      const byGroup = {};
+      unique.forEach((f) => { byGroup[f.group] = (byGroup[f.group] || 0) + 1; });
+      return {
+        findings: unique,
+        total: unique.length,
+        words: totalWords,
+        passages: list.length,
+        byGroup,
+        // Deliberately not a score: a count of what was found, not a verdict on
+        // who wrote it. Machine-written text can contain none of these, and a
+        // person can write all of them.
+        perThousandWords: totalWords ? Math.round((unique.length / totalWords) * 1000 * 10) / 10 : 0
+      };
+    }
+
+    function notes(result) {
+      const list = (result && result.findings) || [];
+      if (!list.length) {
+        return [{ text: "No tell from this list appears in the text. That is not proof a person wrote it: the list covers patterns, not authorship." }];
+      }
+      return list.map((f) => ({ text: `${f.label} — ${f.hint}`, quote: f.text }));
+    }
+
+    return { analyse, notes, rules: () => RULES.map((r) => ({ id: r.id, label: r.label, group: r.group, strength: r.strength, hint: r.hint })) };
+  })();
+
+  window._paperussTells = TELLS;
+
+
+  /* ── The writer's own voice (local) ───────────────────────────────────────
+     A style sample beats any list of banned words: two paragraphs of the
+     writer's own prose describe the rhythm, the punctuation and the quirks
+     that a rewrite should preserve. Stored with the settings, used only in the
+     humanize contract, and never sent anywhere except with that one request.
+     ────────────────────────────────────────────────────────────────────── */
+  function voiceSampleLimits() {
+    return { maxChars: 4000, minChars: 120 };
+  }
+
+  // What the sample can honestly tell a rewrite about. Computed here so the
+  // contract can name specifics rather than say "match my voice" and hope.
+  function voiceSampleProfile(sample) {
+    const text = String(sample || "").trim();
+    if (text.length < voiceSampleLimits().minChars) return null;
+    const words = (text.match(/\S+/g) || []);
+    const lengths = String(text).split(/(?<=[.!?])\s+/).map((s) => (s.match(/\S+/g) || []).length).filter((n) => n > 0);
+    const avg = lengths.length ? Math.round(lengths.reduce((a, c) => a + c, 0) / lengths.length) : 0;
+    const sorted = [...lengths].sort((a, b) => a - b);
+    const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+    const count = (re) => (text.match(re) || []).length;
+    return {
+      words: words.length,
+      sentences: lengths.length,
+      averageSentence: avg,
+      medianSentence: median,
+      shortest: sorted.length ? sorted[0] : 0,
+      longest: sorted.length ? sorted[sorted.length - 1] : 0,
+      contractions: count(/\b\w+'(?:s|t|re|ve|ll|d|m)\b/gi),
+      firstPerson: count(/\b(?:I|me|my|we|our|us)\b/g),
+      emDashes: count(/[—–]/g),
+      semicolons: count(/;/g),
+      colons: count(/:/g),
+      questions: count(/\?/g),
+      exclamations: count(/!/g),
+      parentheses: count(/\(/g)
+    };
+  }
+
+  // The sentence the contract uses to describe the sample. It names measured
+  // properties, never a guess about the person.
+  function voiceSampleBrief(sample) {
+    const p = voiceSampleProfile(sample);
+    if (!p) return "";
+    const bits = [
+      `sentences average ${p.averageSentence} words (median ${p.medianSentence}, shortest ${p.shortest}, longest ${p.longest})`,
+      p.contractions ? `${p.contractions} contractions` : "no contractions",
+      p.firstPerson ? `${p.firstPerson} first-person pronouns` : "no first person",
+      p.emDashes ? `${p.emDashes} dashes` : "no dashes",
+      p.semicolons ? `${p.semicolons} semicolons` : "no semicolons",
+      p.parentheses ? `${p.parentheses} parenthetical asides` : "no parentheticals"
+    ];
+    return `THE WRITER'S OWN VOICE, measured from ${p.words} words of their writing: ${bits.join("; ")}. Match this shape. If the sample uses dashes, dashes are allowed; if it does not, do not introduce them.`;
+  }
+
+  window._paperussVoice = { profile: voiceSampleProfile, brief: voiceSampleBrief, limits: voiceSampleLimits };
+
+  function humanizeContract(opts = {}) {
+    const tone = String(opts.tone || "").trim();
+    const length = String(opts.length || "").trim();
+    const sample = String(opts.voiceSample || "").trim();
+    let text = "Rewrite the provided text so it reads like a person wrote it, not a model. Work on structure, not synonyms: swapping a word for its synonym satisfies a ban and changes nothing a reader notices.";
+
+    // The patterns a reader can point at, strongest first. This list replaced a
+    // paragraph of banned adjectives, because a rewrite can obey a ban without
+    // removing the move that made the sentence sound generated.
+    text += " Remove these moves wherever they appear:";
+    text += " (1) \"Not X but Y\" constructions \u2014 state the thing itself;";
+    text += " (2) one-line closers that only restate the example above them (\"That is the real win.\", \"Let that sink in.\") \u2014 cut them;";
+    text += " (3) sayings that sound deep (\"At its core, what matters is...\", \"Trust is the currency of...\") \u2014 replace with the specific claim;";
+    text += " (4) a staged run-up before the point (\"Here\'s the thing\", \"Honestly?\", \"Let\'s dive in\", \"The hard part is...\") \u2014 delete it and start at the point;";
+    text += " (5) arguing with an objection nobody raised (\"I am not saying X, but...\", \"A tempting approach would be...\");";
+    text += " (6) borrowed authority (\"Experts believe\", \"Studies show\", \"It is widely accepted\") \u2014 name the source and what it said, or drop the claim;";
+    text += " (7) a fact dressed as a turning point (\"marking a pivotal moment\", \"underscores the importance of\") \u2014 keep the fact, drop the significance;";
+    text += " (8) a trailing -ing clause that only decorates (\"..., reflecting the\", \"..., showcasing the\") \u2014 say what happened or cut the clause;";
+    text += " (9) sales language (\"seamless\", \"robust\", \"holistic\", \"leverage\", \"cutting-edge\", \"game-changer\") \u2014 use the plain word;";
+    text += " (10) \"serves as\", \"features\", \"boasts\" where \"is\" or \"has\" would do.";
+
+    text += " Length and rhythm: vary sentence length so the standard deviation stays above 6 words; put at least one sentence under 8 words and one over 20. Never let three consecutive sentences be within 2 words of each other in length.";
+    text += " Openings: never begin with a label-and-colon (\"Topic: ...\"), \"It is important to note\", \"In today's ...\", or a restatement of the prompt.";
+    text += " Lists and punctuation: break any three-item list into a sentence that names the real items; use at most one em dash per 150 words; do not let a sentence carry more than two clauses.";
+    text += " Diction: prefer concrete nouns and active verbs.";
+    text += " Ordinary formality is fine: use \"furthermore\", \"moreover\" or \"additionally\" sparingly (at most one per 200 words) and never as a paragraph opener to smooth a transition.";
+    text += " Preserve: every fact, number, date, name, quotation and citation, in the same order, with the same meaning. Do not add claims, hedging or examples that were not there. Keep the paragraph structure and any links.";
+    // The one rule that separates this from the skill it was modelled on: a
+    // humanizer that invents a concrete detail to sound human has fabricated a
+    // source. In a thesis that is the defect the whole document is graded on.
+    text += " Do NOT add any fact, figure, name, date or detail that is not already in the text, even to make a sentence sound more specific or more human. If a passage is vague, make it shorter or clearer, never more detailed.";
+
+    // The slicer test loads this function alone, so reach the helper through the
+    // published seam rather than a free variable that may be absent.
+    const voiceBrief = typeof voiceSampleBrief === "function"
+      ? voiceSampleBrief
+      : (window._paperussVoice?.brief || null);
+    const brief = voiceBrief ? voiceBrief(sample) : "";
+    if (brief) text += " " + brief + " Do not copy the sample's subject matter or its words; copy its rhythm, punctuation and level of formality.";
+
+    if (tone) {
+      const toneText = ({
+        academic: "Use a formal, objective, third-person scholarly register. No contractions. Keep hedging where the evidence is uncertain.",
+        professional: "Use a crisp, polished, executive register. Direct sentences, minimal ceremony, no filler.",
+        casual: "Use a warm, conversational register. Contractions and first person are welcome where the original allowed them.",
+        confident: "Use a clear, confident, direct register. Remove hedging that the original did not need.",
+        friendly: "Use an approachable, empathetic register without becoming informal or gushing."
+      })[tone] || `Use a ${tone} register.`;
+      text += " Register: " + toneText + " The register instruction wins over the rhythm instruction where they conflict.";
+    }
+    if (length === "shorter") text += " Length: keep the meaning but cut the word count by roughly a third.";
+    else if (length === "longer") text += " Length: expand where it clarifies, by roughly a third, without inventing facts.";
+    else if (length === "same") text += " Length: match the original word count within about ten percent.";
+    text += " Output only the rewritten text, with no preamble, notes, explanation or quotation marks.";
+    return text;
+  }
   // Facts that a rewrite must not lose: numbers, years, percentages, currency,
   // dates, DOIs and quoted strings. Compared as multisets, because reordering a
   // paragraph legitimately reorders them.
@@ -4592,7 +4984,7 @@
     const a=ACTIONS[actionId];
     // Humanize composes its instruction from a contract; tone and length are
     // modifiers on that contract rather than separate actions that discard it.
-    const base=(actionId==="humanize"&&typeof humanizeContract==="function")?humanizeContract({tone:options.tone,length:options.length}):(a?a.prompt:"");
+    const base=(actionId==="humanize"&&typeof humanizeContract==="function")?humanizeContract({tone:options.tone,length:options.length,voiceSample:state.settings?.voiceSample}):(a?a.prompt:"");
     return a?`${base}${custom?`\n\nAdditional instruction from the user: ${custom}`:""}`:String(custom||"").trim();
   }
   function responseMode(actionId){return ACTIONS[actionId]?.mode||"text"}
@@ -14243,7 +14635,17 @@ function submitCurrentPrompt(){
 
           </div>
 
+        
+        <details class="paperuss-ai-privacy">
+          <summary><span>Your writing voice</span><small>Match your own style when humanising</small></summary>
+          <div class="pai-details-body">
+            <textarea name="voiceSample" rows="4" placeholder="Paste 2\u20133 paragraphs of your own writing. The humanizer will match its rhythm and punctuation instead of guessing.">${esc(s.voiceSample||"")}</textarea>
+            <div class="pai-details-foot">
+              <small>Stored on this device. Only used when you humanise, and sent only with that request.</small>
+            </div>
+          </div>
         </details>
+</details>
 
         <details class="paperuss-ai-privacy">
 
@@ -14293,7 +14695,7 @@ function submitCurrentPrompt(){
       endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
       includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,
       conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
-      contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||""};
+      contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||"",voiceSample:String(form.elements.voiceSample?.value||"").trim().slice(0,12000)};
   }
   function openSettings(){
     const root=document.getElementById("modalRoot");if(!root)return;
