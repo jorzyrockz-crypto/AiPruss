@@ -28872,6 +28872,11 @@ ${bodyText}
                   '<div><strong>Style consistency</strong><small>Spelling variants, capitalisation and tense drift, matched on this device. Nothing is changed \u2014 you choose what to fix.</small></div>' +
                 '</div>' +
                 '<div class="plagiarism-list" id="aiMeterStyleList" style="max-height:200px;"></div>' +
+                '<div class="plagiarism-head" style="margin-top:12px;">' +
+                  '<div><strong>Signs of machine-written text</strong><small>Patterns a reader can point at, found on this device. A count of what is in the text, not a verdict on who wrote it \u2014 generated text can contain none of these, and people write all of them.</small></div>' +
+                '</div>' +
+                '<div class="ai-meter-stats" id="aiMeterTellStats"></div>' +
+                '<div class="plagiarism-list" id="aiMeterTellList" style="max-height:260px;"></div>' +
                 '<div style="display:flex;gap:6px;margin-top:10px;">' +
                   '<button type="button" class="btn" id="aiMeterProseHeatBtn" title="Highlight long sentences in violet and passive constructions in amber">Toggle heatmap</button>' +
                 '</div>' +
@@ -29137,6 +29142,23 @@ ${bodyText}
           styleListEl.innerHTML = items.length
             ? items.map((f) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${f.kind === "spelling" ? "Spelling" : f.kind === "tense" ? "Tense" : "Capitalisation"}</span><strong>${esc(f.text)}</strong></div></div>`).join("")
             : '<div class="plagiarism-empty">No spelling variants, capitalisation conflicts or tense drift found in this Leaf.</div>';
+        }
+
+        const tellStatsEl = root.querySelector("#aiMeterTellStats");
+        const tellListEl = root.querySelector("#aiMeterTellList");
+        const tells = window._paperussTells?.analyse?.(html);
+        if (tellStatsEl && tells) {
+          const stat = (label, value, hint) => `<div class="ai-meter-stat"${hint ? ` title="${hint}"` : ""}><span>${label}</span><strong>${value}</strong></div>`;
+          tellStatsEl.innerHTML = [
+            stat("Tells found", tells.total, "Counted against a fixed list of patterns. Not a score, not an authorship verdict."),
+            stat("Per 1k words", tells.perThousandWords, "How often the patterns appear, so a long Leaf is not penalised for being long"),
+            stat("Passages", tells.passages)
+          ].join("");
+        }
+        if (tellListEl && tells) {
+          tellListEl.innerHTML = tells.findings.length
+            ? tells.findings.map((f) => `<div class="plagiarism-match-card"><div class="plagiarism-match-top"><span class="plagiarism-badge">${esc(f.group)}</span><strong>${esc(f.label)}</strong></div><div style="margin-top:4px;">${esc(f.hint)}</div><div class="ai-meter-evidence-quote" style="margin-top:4px;">${esc(f.text)}</div></div>`).join("")
+            : '<div class="plagiarism-empty">None of the patterns in the list appear in this Leaf. That is not proof a person wrote it \u2014 the list covers patterns, not authorship.</div>';
         }
 
         // A claim that "the document contains no DOIs" can be checked against
