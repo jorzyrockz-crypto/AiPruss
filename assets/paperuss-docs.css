@@ -40866,5 +40866,251 @@ body.ap-dashboard-open{overflow:hidden}
 @media screen and (pointer:coarse) and (min-width:640px) and (min-height:600px){
   button,[role="tab"],select,summary{min-height:2.5rem}
 }
+/* ── Tablet refinement (v61.x) ────────────────────────────────────────────
+   Measured, not guessed: this file carries 75 phone-width blocks and 8 in the
+   tablet band, and 309 font declarations under 10px. On the tablet edition the
+   two failures that matter are a footer whose pills are 24-26px tall (below the
+   44px tap minimum) and icon buttons that can take focus with no visible ring.
+   Both are fixed by class, so generated markup is covered too.
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* 1. Focus is visible on every tap target, including icon-only buttons that
+      shipped without a rule of their own. 84 outline:none declarations exist in
+      this file; this ring is the floor under them. */
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.footer-leaf-pill:focus-visible,
+.footer-ai-meter-pill:focus-visible,
+.footer-tag-pill:focus-visible,
+[role="tab"]:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent, #2563eb) !important;
+  outline-offset: 2px !important;
+  border-radius: 8px;
+}
+
+/* 2. The footer must be tappable on a tablet. The pills were sized for a mouse
+      cursor; the coarse-pointer floor at the end of this file only fires above
+      640x600, which leaves the footer pill 24px tall on a landscape phone. */
+@media (pointer: coarse) {
+  /* !important because the footer clusters set these to 26px with a two-class
+     selector, which outranks a single class. Without it the rule does nothing. */
+  .footer-status-cluster .footer-sync-pill,
+  .footer-context-cluster .doc-stats-pill,
+  .footer-context-cluster .footer-branch-pill,
+  .footer-context-cluster .footer-leaf-pill,
+  .footer-context-cluster .footer-tag-pill,
+  .footer-leaf-pill,
+  .footer-ai-meter-pill,
+  .footer-tag-pill {
+    min-height: 40px !important;
+    padding: 8px 12px !important;
+  }
+  .icon-btn { min-width: 40px !important; min-height: 40px !important; }
+}
+
+/* 3. A portrait tablet has 768-834px of width and the sidebar was collapsing to
+      just its icons at 68px. Give the tree enough room to read a note title
+      without opening the overlay every time. */
+@media (min-width: 641px) and (max-width: 1024px) and (orientation: portrait) {
+  .sidebar:not(.expanded) { width: 88px; }
+  .sidebar:not(.expanded) .nav-btn,
+  .sidebar:not(.expanded) .tag-btn { padding: 12px 8px; }
+}
+
+/* 4. Metadata floor. Calendar times, thumbnails and task percentages were set
+      at 6.5-7.5px. On a tablet held at arm's length that is unreadable, and
+      those are exactly the surfaces where a number must be read exactly.
+      This raises the floor; it does not restyle the components. */
+.v454-day-event,
+.v454-day-event time,
+.v454-day-more,
+.smart-cal-event-name,
+.cca-avatar,
+.pj-open-link-label,
+.thumb-footer,
+#noteList.v57-17-todo-navigator .v57-26-project-pct {
+  font-size: 10.5px !important;
+  line-height: 1.3;
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  .v454-day-event,
+  .v454-day-event time,
+  .smart-cal-event-name { font-size: 11.5px !important; }
+}
+
+/* 5. The tooltip system disables itself on coarse pointers, which left icon-only
+      buttons with no way to learn what they do on a tablet. Where a button has
+      an aria-label and no visible text, use the label as the tap target's
+      accessible name and let the browser show it on long-press. */
+@media (pointer: coarse) {
+  .icon-btn[aria-label]:not([title])::after { content: attr(aria-label); }
+}
+
+/* 6. The footer row must not overflow the viewport on a tablet. Six controls
+      sit in a flex row with gap:14px; at 768px portrait the row is wider than
+      the screen and the last pill is clipped rather than wrapped. Let it wrap,
+      and reduce the gap so two rows fit inside 44px each. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .editor-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 14px;
+  }
+  .editor-footer > * { flex: 0 1 auto; }
+}
+
+/* 7. A tablet in landscape has 1024px of width and a hardware keyboard is often
+      absent. The shortcut hints ("Alt+Z", "Ctrl+K") are dead weight there and
+      they were already hidden in portrait only. Hide them in landscape too. */
+@media (min-width: 641px) and (max-width: 1024px) and (orientation: landscape) {
+  .kbd, .tile-kbd { display: none; }
+}
+
+/* 8. Dialog headers on a tablet: the close button must sit on the true top-right
+      of the sheet rather than inside the padding box, or a thumb reaching for it
+      lands on the first field. */
+@media (pointer: coarse) and (min-width: 641px) {
+  [role="dialog"] .icon-btn[data-close],
+  [role="dialog"] .cw-inspector-close,
+  [role="dialog"] .paperuss-sites-cloud-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+   Portrait tablet refinement (v61.x)
+   Measured on main at 4a2da90. The portrait tablet is the app's primary
+   reading and writing shape, and it was the least-served band in this file:
+   three portrait blocks against 75 phone blocks. These fix the four defects
+   that a 768x1024 device actually meets.
+   ========================================================================== */
+
+/* P1. The editor page paints UNDER the floating header and status bar.
+      In portrait the header is fixed chrome (48px + safe area) and #editorFooter
+      is a sticky bar (46px + safe inset), but the page slot only pads for paper
+      margins. So the top line of a document sits behind the header and the last
+      line behind the footer. Give the scroll container room for both. */
+body.paperuss-tablet-mode.tablet-portrait .editor-scroll-container {
+  scroll-padding-top: calc(var(--tablet-header-h, 48px) + env(safe-area-inset-top, 0px) + 8px);
+  scroll-padding-bottom: calc(var(--tablet-footer-h, 46px) + env(safe-area-inset-bottom, 0px) + 12px);
+}
+body.paperuss-tablet-mode.tablet-portrait #deskBackdropArea {
+  padding-top: calc(var(--tablet-header-h, 48px) + env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: calc(var(--tablet-footer-h, 46px) + env(safe-area-inset-bottom, 0px) + 8px) !important;
+}
+
+/* P2. A portrait tablet has 768px to spend and the two-column workbenches below
+      ask for 360-420px of fixed column beside the content. At 768 that leaves
+      the primary column about 300px wide, narrower than the controls inside it.
+      Collapse to one column and let the panels stack. */
+@media (orientation: portrait) and (max-width: 1024px) {
+  .foliage-design-workbench,
+  .note-card-designer-layout-row,
+  .cap-size-custom-panel,
+  .cap-transition-settings {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .foliage-design-workbench > * { min-width: 0 !important; }
+  /* The design dialog asks for 1040px; on 768 it must use the screen width. */
+  .foliage-design-dialog,
+  .paperuss-ai-settings-dialog,
+  .foliage-converter-dialog {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+  }
+  .foliage-design-dialog .foliage-design-palette-grid,
+  .foliage-design-dialog .foliage-theme-grid,
+  .cap-transition-grid,
+  .cap-duration-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  /* The week grid divides whatever width it gets by seven, and at 768 portrait
+     that is about 90px a day, which clips every event title to a couple of
+     characters. .cal-canvas-container already scrolls on both axes, so give each
+     day a readable floor and let the canvas scroll instead of squeezing. */
+  #calWorkspace .cal-week-header-row,
+  #calWorkspace .cal-hour-track-row {
+    grid-template-columns: 48px repeat(7, minmax(88px, 1fr)) !important;
+  }
+  #calWorkspace .cal-weekly-view {
+    min-width: 700px;
+  }
+}
+
+/* P3. The off-canvas drawer is 68px wide with 300px of note list beside it,
+      which is fine - but the scrim blurs the whole document behind an 8px
+      backdrop-filter, which is the most expensive thing an older tablet renders
+      per frame, and it dims the very page the user is deciding about. Drop the
+      blur in portrait, keep the dim. */
+body.paperuss-tablet-mode.tablet-portrait .tablet-drawer-scrim {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+/* P4. Portrait is where the keyboard opens most. When it does, the sticky status
+      bar and the AI drawer both need to sit above it, and the drawer must not
+      take the full height of a screen that is already half occluded. */
+@media (orientation: portrait) {
+  body.virtual-keyboard-open.paperuss-tablet-mode #paperussAiDrawer.open.expanded {
+    max-height: calc(100dvh - var(--tablet-kb-offset, 0px) - var(--tablet-vv-top, 0px)) !important;
+  }
+  body.virtual-keyboard-open.paperuss-tablet-mode .editor-footer {
+    padding-bottom: max(6px, var(--paperuss-sab, 0px)) !important;
+  }
+}
+
+/* P5. Touch targets in the portrait toolbar. The header hides six buttons and
+      leaves a scrolling action strip; the strip's buttons were 28-34px. Give
+      them the same floor the footer pills got. */
+body.paperuss-tablet-mode.tablet-portrait .header-actions button,
+body.paperuss-tablet-mode.tablet-portrait #menuToggle,
+body.paperuss-tablet-mode.tablet-portrait #mobileActionsBtn,
+body.paperuss-tablet-mode.tablet-portrait .notif-bell-wrap > button {
+  min-width: 40px !important;
+  min-height: 40px !important;
+}
+
+/* P6. Reading measure. At 768 portrait the editor's `clamp(24px, 8%, 90px)`
+      side padding gives a 572px column, which is fine, but the line length was
+      still set for the 1024 landscape case. Cap the text measure so a portrait
+      page does not run edge to edge when the sidebar is collapsed. */
+body.paperuss-tablet-mode.tablet-portrait .note-editor {
+  padding-left: clamp(20px, 5.5vw, 56px) !important;
+  padding-right: clamp(20px, 5.5vw, 56px) !important;
+  font-size: 16px;
+  line-height: 1.72;
+}
+
 /* The dashboard is a calm landing surface; keep the floating companion behind it. */
-body.ap-dashboard-open #paperussButterflaiCompanion{display:none!important;visibility:hidden!important;pointer-events:none!important}
+body.ap-dashboard-open #paperussButterflaiCompanion{display:none!important;visibility:hidden!important;pointer-events:none!important}
+
+/* P7. The drawer's two panels are z-index 1050 and 1051 while the drawer's own
+      scrim sits at 1040, so the navy panel slides under the note list it is
+      meant to sit beside - at 68px wide only its right edge ever shows, and the
+      list's 24px slide animation covers it the whole way. Put the rail above
+      the list so the open drawer reads as rail-then-list, not one slab. */
+body.paperuss-tablet-mode.tablet-portrait #sidebar,
+body.paperuss-tablet-mode.tablet-portrait .sidebar {
+  z-index: 1052 !important;
+}
+
+/* P8. Both drawer panels are `top:0; height:100dvh`, so their first row sits
+      under the fixed 48px header that the closed drawer was hiding behind.
+      Offset them by the header and the top safe inset the page itself uses. */
+body.paperuss-tablet-mode.tablet-portrait #sidebar,
+body.paperuss-tablet-mode.tablet-portrait .sidebar,
+body.paperuss-tablet-mode.tablet-portrait #noteList,
+body.paperuss-tablet-mode.tablet-portrait .note-list {
+  padding-top: calc(var(--tablet-header-h, 48px) + env(safe-area-inset-top, 0px)) !important;
+  height: calc(100dvh - var(--tablet-header-h, 48px) - env(safe-area-inset-top, 0px)) !important;
+  bottom: auto !important;
+}
+/* The list header is already sticky at 52px; with the panel inset above it no
+   longer needs to reserve room for it, so the 60px pad that pushed the first
+   note clear of the header would open a dead band under the new inset. */
+body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+  padding-top: 0 !important;
+}
