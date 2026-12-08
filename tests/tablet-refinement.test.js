@@ -84,3 +84,107 @@ test("the refinement does not remove any existing media query", () => {
   assert.ok(tabletBand >= 17, `tablet-band rules dropped to ${tabletBand}`);
   assert.ok((CSS.match(/:focus-visible/g) || []).length >= 57, "existing focus rules were removed");
 });
+
+// ---------------------------------------------------------------------------
+// Portrait pass. The portrait tablet is the shape the app is read and written
+// in most, and it was the least-served band in the stylesheet (three portrait
+// blocks against 75 phone blocks). These pin the defects that pass fixed.
+// ---------------------------------------------------------------------------
+
+// This stylesheet uses CRLF endings, so every slice below is normalised before
+// it is matched - asserting against raw \r\n is what makes these tests lie.
+const portrait = (() => {
+  const i = CSS.indexOf("Portrait tablet refinement (v61.x)");
+  assert.ok(i > 0, "the portrait refinement block is missing");
+  return CSS.slice(i).replace(/\r\n/g, "\n");
+})();
+
+test("the portrait page clears the fixed header and the status bar", () => {
+  const i = portrait.indexOf(".editor-scroll-container {");
+  assert.ok(i > 0, "the editor's scroll container is not inset for the chrome");
+  const rule = portrait.slice(i, portrait.indexOf("}", i));
+  assert.match(rule, /scroll-padding-top:\s*calc\(var\(--tablet-header-h,\s*48px\)/);
+  assert.match(rule, /scroll-padding-bottom:\s*calc\(var\(--tablet-footer-h,\s*46px\)/);
+  // The desktop padding on #deskBackdropArea is a single class; the portrait
+  // override has to outrank it.
+  const d = portrait.indexOf("#deskBackdropArea {");
+  assert.ok(d > 0);
+  assert.match(portrait.slice(d, portrait.indexOf("}", d)), /padding-top:[^;]*!important/);
+});
+
+test("two-column workbenches collapse to one column on a portrait tablet", () => {
+  const i = portrait.indexOf("(orientation: portrait) and (max-width: 1024px)");
+  assert.ok(i > 0, "no portrait-band workbench rule");
+  const block = portrait.slice(i, portrait.indexOf("\n}\n", i) + 3);
+  for (const sel of [".foliage-design-workbench", ".note-card-designer-layout-row", ".cap-size-custom-panel"]) {
+    assert.ok(block.includes(sel), `${sel} still asks for its second column at 768px`);
+  }
+  assert.match(block, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*!important/);
+  // The palette grids keep two up rather than running four across 768px.
+  assert.match(block, /repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+});
+
+test("the week view gives each day a readable floor", () => {
+  const i = portrait.indexOf("cal-week-header-row");
+  assert.ok(i > 0, "the week header still divides by seven with no minimum");
+  const block = portrait.slice(i - 200, i + 500);
+  assert.match(block, /minmax\(88px,\s*1fr\)/);
+  assert.match(block, /\.cal-weekly-view\s*\{[^}]*min-width:\s*700px/);
+});
+
+test("the drawer scrim dims without blurring the page behind it", () => {
+  const i = portrait.indexOf(".tablet-drawer-scrim {");
+  assert.ok(i > 0, "the portrait scrim is unstyled");
+  const rule = portrait.slice(i, portrait.indexOf("}", i));
+  assert.match(rule, /backdrop-filter:\s*none\s*!important/);
+  assert.match(rule, /background:\s*rgba\(15,\s*23,\s*42,/);
+});
+
+test("the open drawer stacks rail above list and below the header offset", () => {
+  const rail = portrait.indexOf("body.paperuss-tablet-mode.tablet-portrait .sidebar {");
+  assert.ok(rail > 0, "the rail has no portrait z-index rule");
+  assert.match(portrait.slice(rail, portrait.indexOf("}", rail)), /z-index:\s*1052\s*!important/);
+  // Slice from P8: P1 also pads for the header, and it comes first in the block.
+  const p8 = portrait.slice(portrait.indexOf("P8. Both drawer panels"));
+  const pad = p8.indexOf("padding-top: calc(var(--tablet-header-h, 48px)");
+  assert.ok(pad > 0, "the drawer panels still start under the fixed header");
+  const rule = p8.slice(pad - 300, p8.indexOf("}", pad) + 1);
+  assert.match(rule, /height: calc\(100dvh - var\(--tablet-header-h/);
+  assert.match(rule, /bottom: auto !important/);
+});
+
+test("the keyboard does not push the AI drawer off a portrait screen", () => {
+  const i = portrait.indexOf("body.virtual-keyboard-open.paperuss-tablet-mode #paperussAiDrawer.open.expanded");
+  assert.ok(i > 0, "the expanded drawer ignores the keyboard offset in portrait");
+  assert.match(portrait.slice(i, portrait.indexOf("}", i)), /max-height:\s*calc\(100dvh - var\(--tablet-kb-offset/);
+});
+
+test("portrait chrome keeps the 40px touch floor and a sane text measure", () => {
+  const i = portrait.indexOf(".header-actions button");
+  assert.ok(i > 0, "the portrait action strip has no target floor");
+  assert.match(portrait.slice(i, portrait.indexOf("}", i)), /min-height:\s*40px\s*!important/);
+  const n = portrait.indexOf(".note-editor {");
+  assert.ok(n > 0);
+  const rule = portrait.slice(n, portrait.indexOf("}", n));
+  assert.match(rule, /padding-left:\s*clamp\(20px,\s*5\.5vw,\s*56px\)\s*!important/);
+  assert.match(rule, /line-height:\s*1\.72/);
+});
+
+test("every selector in the portrait block exists in the app", () => {
+  // Guards the failure mode where a plausible class name is styled but never
+  // rendered. Keep this list in sync by adding to the block, not by deleting.
+  const selectors = [
+    ".editor-scroll-container", "#deskBackdropArea", ".foliage-design-workbench",
+    ".note-card-designer-layout-row", ".cap-size-custom-panel", ".cap-transition-settings",
+    ".foliage-design-dialog", ".paperuss-ai-settings-dialog", ".foliage-converter-dialog",
+    ".foliage-design-palette-grid", ".foliage-theme-grid", ".cap-transition-grid",
+    ".cap-duration-presets", ".cal-week-header-row", ".cal-hour-track-row", ".cal-weekly-view",
+    ".tablet-drawer-scrim", ".note-editor", ".header-actions",
+  ];
+  const html = fs.readFileSync(path.join(__dirname, "..", "PapeRuss-v60.1.0-tablet-edition.html"), "utf8");
+  for (const sel of selectors) {
+    const bare = sel.slice(1);
+    const found = UI.includes(bare) || html.includes(bare) || CSS.split("Portrait tablet refinement")[0].includes(bare);
+    assert.ok(found, `${sel} is styled in the portrait block but never rendered`);
+  }
+});
