@@ -120,6 +120,32 @@ classes are outside the focus system (see #3).
 
 ---
 
+## Portrait tablet pass (9 December 2026)
+
+The portrait tablet is the shape the app is most often written in, and the
+stylesheet barely served it: **three** portrait blocks against 75 phone blocks
+and 23 at 720px. Measured on a 768x1024 viewport, and fixed in `d529e81`:
+
+| Defect | Measured | Fix |
+| --- | --- | --- |
+| Editor page under the chrome | 48px header + 46px status bar cover the first and last lines; the page slot only padded for paper margins | scroll-padding and page-slot padding for both, plus safe-area insets |
+| Foliage workbench | second column asks 360-420px, leaving ~300px for the primary column - narrower than its own controls | one column in the portrait band; palette grids two up; dialogs use screen width |
+| Week view | 768 / 7 ≈ 90px a day, every event title clipped | 88px per-day floor, canvas scrolls |
+| Drawer scrim | 8px backdrop-filter, the costliest per-frame effect on an older tablet, dimming the page being judged | dim kept, blur dropped in portrait |
+| Keyboard open | expanded AI drawer took full screen height on an already-half-occluded screen | clamped to the visible viewport |
+| Action strip | 28-34px targets | 40px floor |
+| Text measure | gutter set for the 1024 landscape case | 5.5vw gutter, 1.72 line height |
+| Drawer stacking | rail z-index 1050 under the list's 1051, so only its right edge showed | rail above the list |
+| Drawer offset | both panels started at top:0 under the header that had hidden them | offset by header + safe inset |
+
+Still deferred, and disclosed rather than fixed: the six `prompt()` dialogs, the
+single-surface dark mode, and the first-run tour are behavioural decisions, not
+layout bugs. The `.v453-todo-*` fixed column tracks still overrun a 572px
+writing column at 768px - they need a structural change to the todo editor, not
+a media query.
+
+---
+
 ## Not measured (and why)
 
 - **Click-through and task timing.** A full boot under jsdom times out; I did
