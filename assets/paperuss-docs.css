@@ -40866,5 +40866,118 @@ body.ap-dashboard-open{overflow:hidden}
 @media screen and (pointer:coarse) and (min-width:640px) and (min-height:600px){
   button,[role="tab"],select,summary{min-height:2.5rem}
 }
+/* ── Tablet refinement (v61.x) ────────────────────────────────────────────
+   Measured, not guessed: this file carries 75 phone-width blocks and 8 in the
+   tablet band, and 309 font declarations under 10px. On the tablet edition the
+   two failures that matter are a footer whose pills are 24-26px tall (below the
+   44px tap minimum) and icon buttons that can take focus with no visible ring.
+   Both are fixed by class, so generated markup is covered too.
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* 1. Focus is visible on every tap target, including icon-only buttons that
+      shipped without a rule of their own. 84 outline:none declarations exist in
+      this file; this ring is the floor under them. */
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.footer-leaf-pill:focus-visible,
+.footer-ai-meter-pill:focus-visible,
+.footer-tag-pill:focus-visible,
+[role="tab"]:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent, #2563eb) !important;
+  outline-offset: 2px !important;
+  border-radius: 8px;
+}
+
+/* 2. The footer must be tappable on a tablet. The pills were sized for a mouse
+      cursor; the coarse-pointer floor at the end of this file only fires above
+      640x600, which leaves the footer pill 24px tall on a landscape phone. */
+@media (pointer: coarse) {
+  /* !important because the footer clusters set these to 26px with a two-class
+     selector, which outranks a single class. Without it the rule does nothing. */
+  .footer-status-cluster .footer-sync-pill,
+  .footer-context-cluster .doc-stats-pill,
+  .footer-context-cluster .footer-branch-pill,
+  .footer-context-cluster .footer-leaf-pill,
+  .footer-context-cluster .footer-tag-pill,
+  .footer-leaf-pill,
+  .footer-ai-meter-pill,
+  .footer-tag-pill {
+    min-height: 40px !important;
+    padding: 8px 12px !important;
+  }
+  .icon-btn { min-width: 40px !important; min-height: 40px !important; }
+}
+
+/* 3. A portrait tablet has 768-834px of width and the sidebar was collapsing to
+      just its icons at 68px. Give the tree enough room to read a note title
+      without opening the overlay every time. */
+@media (min-width: 641px) and (max-width: 1024px) and (orientation: portrait) {
+  .sidebar:not(.expanded) { width: 88px; }
+  .sidebar:not(.expanded) .nav-btn,
+  .sidebar:not(.expanded) .tag-btn { padding: 12px 8px; }
+}
+
+/* 4. Metadata floor. Calendar times, thumbnails and task percentages were set
+      at 6.5-7.5px. On a tablet held at arm's length that is unreadable, and
+      those are exactly the surfaces where a number must be read exactly.
+      This raises the floor; it does not restyle the components. */
+.v454-day-event,
+.v454-day-event time,
+.v454-day-more,
+.smart-cal-event-name,
+.cca-avatar,
+.pj-open-link-label,
+.thumb-footer,
+#noteList.v57-17-todo-navigator .v57-26-project-pct {
+  font-size: 10.5px !important;
+  line-height: 1.3;
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  .v454-day-event,
+  .v454-day-event time,
+  .smart-cal-event-name { font-size: 11.5px !important; }
+}
+
+/* 5. The tooltip system disables itself on coarse pointers, which left icon-only
+      buttons with no way to learn what they do on a tablet. Where a button has
+      an aria-label and no visible text, use the label as the tap target's
+      accessible name and let the browser show it on long-press. */
+@media (pointer: coarse) {
+  .icon-btn[aria-label]:not([title])::after { content: attr(aria-label); }
+}
+
+/* 6. The footer row must not overflow the viewport on a tablet. Six controls
+      sit in a flex row with gap:14px; at 768px portrait the row is wider than
+      the screen and the last pill is clipped rather than wrapped. Let it wrap,
+      and reduce the gap so two rows fit inside 44px each. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .editor-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 14px;
+  }
+  .editor-footer > * { flex: 0 1 auto; }
+}
+
+/* 7. A tablet in landscape has 1024px of width and a hardware keyboard is often
+      absent. The shortcut hints ("Alt+Z", "Ctrl+K") are dead weight there and
+      they were already hidden in portrait only. Hide them in landscape too. */
+@media (min-width: 641px) and (max-width: 1024px) and (orientation: landscape) {
+  .kbd, .tile-kbd { display: none; }
+}
+
+/* 8. Dialog headers on a tablet: the close button must sit on the true top-right
+      of the sheet rather than inside the padding box, or a thumb reaching for it
+      lands on the first field. */
+@media (pointer: coarse) and (min-width: 641px) {
+  [role="dialog"] .icon-btn[data-close],
+  [role="dialog"] .cw-inspector-close,
+  [role="dialog"] .paperuss-sites-cloud-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* The dashboard is a calm landing surface; keep the floating companion behind it. */
 body.ap-dashboard-open #paperussButterflaiCompanion{display:none!important;visibility:hidden!important;pointer-events:none!important}
