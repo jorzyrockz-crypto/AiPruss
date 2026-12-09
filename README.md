@@ -1,52 +1,125 @@
 # AiPruss
 
-## Install and use offline
+**A local-first writing, slides and publishing studio that runs in your browser — for students, teachers and small teams who want their notes to stay on their own device.**
 
-AiPruss can be installed on supported browsers after it has been opened online over **HTTPS** (or `localhost` for development). On desktop, choose **File → Install AiPruss** or open the profile menu and choose **Install AiPruss**. On phones and narrow tablets, use the profile menu. When the browser does not provide an install prompt, use its install/Add to Home Screen command; on iPhone or iPad, open the app in Safari and choose **Share → Add to Home Screen**. Safari on Mac offers **File → Add to Dock**. Browser and operating-system support varies.
+[![Version](https://img.shields.io/badge/version-60.1.0-4c6f5a)](PapeRuss-v60.1.0-tablet-edition.html)
+[![License](https://img.shields.io/badge/license-not%20specified-lightgrey)](#license)
+[![Platform](https://img.shields.io/badge/platform-browser-4c6f5a)](docs/install.md)
+[![PWA](https://img.shields.io/badge/PWA-installable-4c6f5a)](docs/install.md)
 
-The first online visit must finish downloading and installing the app shell before an offline launch is possible. After that, the explicit app entry can open and locally saved Notes can be edited without a network connection. The worker caches only a fixed list of public application files; it does not cache Notes, API responses, authentication, uploaded files or cross-origin resources. Google Fonts, some PDF and Firebase dependencies, AI providers, cloud features and external images still require a connection and may be unavailable offline. There is no background sync or push integration.
+> **Screenshot placeholder.** Add `docs/media/aipruss-overview.png` at **1280 × 720 px** (16:9). Show the Leaf editor with the ButterflAI drawer open. Replace this block with:
+> `<img src="docs/media/aipruss-overview.png" alt="AiPruss editor with ButterflAI open" width="1280">`
 
-Notes and settings remain in browser-managed IndexedDB/local storage, not in the app-shell cache. Browser storage can be evicted or cleared, and an installed app may have separate data from the browser tab, especially on iOS. Export a `.pruss` backup before changing devices or switching to an installed app; installation does not sync or copy data automatically. Subdirectories on the same origin do **not** isolate browser databases or local storage. The existing **Reset Everything** action also clears local and session storage for the entire origin, so use a separate origin if other apps' storage must be protected. Reset leaves the app-shell cache and service-worker registrations intact, including those of other apps.
+## Why AiPruss
 
-When an update has downloaded, AiPruss shows **Update available** in the profile menu, lands a critical notice in the notification center, and offers **Reload now** on the update toast. With your work saved, you can opt in to the reload: choosing **Update available** or **Reload now** releases the waiting update and reloads that window onto the new shell about a second later. The app never reloads on its own; other open tabs and installed windows keep the old version until they are reopened. If no update is waiting in this tab, the action falls back to the classic flow: close **all** AiPruss tabs and installed windows, then reopen the app.
+- **Local-first.** Notes and settings live in your browser's IndexedDB and local storage, not on a server.
+- **Leaves, not pages.** Split a Note into Leaf sections, each with its own view, layout and print setup.
+- **Slides from prose.** Turn a Leaf into an editable Foliage deck without leaving the app.
+- **ButterflAI built in.** Chat, rewrite and generate with your own provider, or pick a local endpoint.
+- **Real citations.** Citation chips and a bibliography stay attached to the text that uses them.
+- **Works offline.** Install it as a PWA; locally saved Notes open and edit without a network.
+- **No build step.** One static folder: an HTML entry, two JS bundles, CSS, icons and a service worker.
+- **Portable backup.** Export a `.pruss` file to move or archive everything.
 
-### Static deployment and releases
+## Quick start
 
-- Deploy `PapeRuss-v60.1.0-tablet-edition.html`, `manifest.webmanifest`, `paperuss-sw.js` and the `assets/` directory together. Open or redirect users to the explicit HTML entry: this repository has no `index.html`, and an arbitrary `/` alias is not an offline fallback. The manifest and worker use relative URLs, so root and subdirectory deployments work. Keep the entry filename and location stable to preserve the install identity and worker scope.
-- Serve the shell as public, non-personalized files with correct HTML, JavaScript, CSS, manifest and PNG MIME types. Shell precaching omits credentials and refuses redirects, `Cache-Control: private`/`no-store`, and incorrect MIME types. Serve the worker, entry and manifest with revalidation (for example `Cache-Control: no-cache`), and deploy releases atomically. `file://` can still open the app, but cannot provide PWA installation or service-worker offline support.
-- The worker controls the explicit entry rather than the whole origin and intercepts only the exact shell URLs, including their version queries. Arbitrary query strings and other navigations are network-only; fragment links remain within the entry. External and API traffic is left to the browser.
-- When changing a shell file, update its version query in the HTML and the worker list where applicable. Add any new required local script, stylesheet or icon to `SHELL_ASSETS` in `paperuss-sw.js`, then run `node scripts/update-pwa-cache.js`. The content-derived revision makes the browser discover and install a fresh shell; the Node tests check that the list and revision are current. Do not force `skipWaiting` on a release while editors may be open.
+**Use it as an app.** Open the app over HTTPS (or `localhost` for development), then use the browser's install command. Full steps for desktop, iPhone, iPad and Mac are in [docs/install.md](docs/install.md).
 
-## ButterflAI text providers
+**Deploy it as a static site.** Copy these together:
 
-Open ButterflAI and select **AI Settings & Models** (the gear). Choose a provider, review its endpoint and model, enter your own API key if needed, then **Test** and **Save**. Provider choices and endpoint/model edits are saved separately. **Cancel** discards unsaved edits; clearing a personal key and saving removes it from the current session, reverting to an included key where available.
+```
+PapeRuss-v60.1.0-tablet-edition.html   ← app entry, keep the filename
+manifest.webmanifest
+paperuss-sw.js
+assets/
+index.html                             ← optional redirect at the site root
+```
 
-Additional text options include:
+Open the explicit HTML entry. The manifest and worker use relative URLs, so root and subdirectory hosting both work. MIME types, caching headers and the worker update flow are in [docs/deploy.md](docs/deploy.md).
 
-- **OVHcloud:** the default Olala model can be called anonymously, without a key. The published anonymous limit is approximately 2 requests per minute per IP and model. This option uses anonymous access only.
-- **Requesty:** a public test key is included for the official Requesty HTTPS endpoint; a personal key can override it. The default model is listed as free; new organizations currently get 200 requests per day and 20 per minute shared across free models. Other models may be paid, and the included key may be unavailable or rate-limited.
-- **Cohere:** a public test key is included for the official Cohere HTTPS endpoint; a personal key can override it. Free evaluation keys are limited to 1,000 API calls per month and are not for production; paid plans may incur charges. The included key's plan and availability may differ.
+## Key features
 
-These limits and model prices can change. Check the [OVHcloud model](https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/olala-v1-0-mini-7a1b/), [Requesty free-model list](https://docs.requesty.ai/features/free-models), and [Cohere rate limits](https://docs.cohere.com/docs/rate-limits) before use. Editing the endpoint or model can change availability, privacy terms, and cost. The native Gemini endpoint retains Google Search grounding; a custom OpenAI-compatible Gemini endpoint uses compatible chat instead.
+- **Leaves and documents.** Nested Leaves, a document outline, per-Leaf views, page setup, tables, images and task widgets.
+- **Foliage slides.** Generate an editable deck from the active Leaf or Canopy. Rule-based, offline and predictable. Details: [docs/foliage.md](docs/foliage.md).
+- **ButterflAI.** Chat with context from the open Note, selected text or memory, streaming answers, rewrite actions and an optional backup provider.
+- **Citations.** Structured citation chips, a shared bibliography and import/export support.
+- **Offline notes.** A service worker caches the app shell only; your Notes never enter that cache.
+- **Print and export.** Print View, Save as PDF, styled HTML and Word export share one page setup. Details: [docs/print-export.md](docs/print-export.md).
 
-The Groq, OpenRouter, Gemini, Requesty and Cohere keys are intentionally included in the app source. They are public and are used only with their respective official HTTPS hosts when no personal key is entered. Anyone can extract and use these keys, potentially consuming the owner's quota or incurring charges; do not treat them as private credentials. A personal key overrides the included key and is stored per provider in the current tab's `sessionStorage`. An older shared key already saved in local settings is retained and associated with its provider; it can be cleared explicitly in settings. Scripts running on the page can access these keys.
+## AI providers
 
-Only the selected provider receives a request by default. An optional, disabled-by-default setting permits a retry through anonymous OVHcloud after a provider fails; the prompt, document context and conversation history will be sent there. It is not used for images (including images in conversation history), connection tests, or after a partial streamed answer. Completed responses identify the provider used. Demo mode never calls a model.
+Choose a provider in **ButterflAI → AI Settings & Models**, then Test and Save. Endpoint and model are editable.
 
-The app calls the configured endpoint directly from the browser, so it must be browser-reachable and permit CORS. For a hosted preview, configure a suitable gateway or same-origin proxy rather than relying on the sandbox's loopback address. Network, provider and browser restrictions can prevent connections even when a key is valid.
+| Provider | What it needs |
+|---|---|
+| Groq | An API key. The included public key may be rate-limited or unavailable. |
+| Google Gemini | An API key. The native endpoint keeps Google Search grounding. |
+| OpenRouter | An API key. The included public key may be exhausted. |
+| OVHcloud | No key. Anonymous access, about 2 requests per minute. |
+| Requesty | An API key. The included public key uses free models (200 requests/day at the time of writing). |
+| Cohere | An API key. Free evaluation keys allow 1,000 calls per month. |
+| Local / compatible | Your own OpenAI-compatible endpoint, such as Ollama. Key optional. |
+| Bridge | A local bridge endpoint. Key optional. |
+| Browser built-in | A supported browser model. No key. |
+| Demo | Nothing. Never calls a model. |
 
-## Generate slides from a Leaf
+**Keys ship with the app for development.** The Groq, OpenRouter, Gemini, Requesty and Cohere keys are in the source on purpose. They are public. Anyone can copy them and spend the owner's quota. Do not treat them as private. A personal key in the current tab overrides them.
 
-With a document Leaf active, choose **File → Secondary Tools → Generate Foliage from Active Leaf/Canopy**. On a tablet, **Generate Foliage** is near the top of the File menu; on a phone or a narrow tablet, use **More document actions → Generate Foliage**. The tablet workbench keeps settings beside a larger preview; swipe or use its arrows, and open **Read slide text** for a larger, readable transcript of the current slide. After composing, the tablet toolbar has previous and next slide controls so you can navigate without opening the slide drawer. In short tablet landscapes, the editor fits slides to the available height when practical; use the zoom control to enlarge them. These actions remain available even when the source already has a linked deck; **Foliage Slides** opens the linked deck or its start screen. Name the presentation, adjust the density and images, and step through the slide preview or open its outline. **More options** contains the structure, layout, table and divider settings. The preview reports material that will be omitted, and the new editable Foliage retains a link to the unchanged source Leaf.
+Limits, privacy, failover behaviour and CORS notes: [docs/ai-providers.md](docs/ai-providers.md). The security review is in [docs/butterflai-assessment.md](docs/butterflai-assessment.md).
 
-Slide text, links and table layouts are simplified, so review the resulting slides and resize dense text if needed. Locally stored images are checked before composing; external or pasted images without a stored media ID, widgets, and media attachments are not converted. If stored images are missing or unreadable, restore them and select **Check again**, or explicitly **Skip unavailable images** to keep the available ones. **Text only** excludes all stored images. Availability and source changes are rechecked before composition. A deck is limited to 100 slides: if the plan is larger, reduce the number of slides or split the Leaf first; no partial deck is created.
+## Tech stack
 
-## Print and export page layout
+- Plain HTML, CSS and JavaScript. No framework, no compiler, no package install.
+- Two script bundles (`assets/bundle-10.js`, `assets/bundle-13.js`) plus a small vendor folder for pdf.js and pdf-lib.
+- Browser APIs: IndexedDB, local/session storage, Service Worker, Fetch and SSE streaming.
+- Node's built-in test runner for the test suite.
 
-In Print View, choose the paper size, orientation and margin preset for the active Leaf. Moderate uses 1-inch top and bottom margins and 0.75-inch sides; Wide uses 1-inch top and bottom and 1.5-inch sides; Thesis uses 1.5-inch top and left and 1-inch bottom and right. Print and Save as PDF use the same composed page geometry, with extra top or bottom clearance when Page Furniture needs it.
+```
+PapeRuss-v60.1.0-tablet-edition.html   app shell
+manifest.webmanifest                   PWA identity and icons
+paperuss-sw.js                         shell-only cache worker
+index.html                             root redirect to the entry
+assets/                                bundles, CSS, icons, vendored PDF tools
+docs/                                  guides and reviews
+scripts/update-pwa-cache.js            refresh the shell revision
+tests/                                 Node and optional browser tests
+```
 
-For Print or Save as PDF, use the matching paper size and orientation in the browser dialog, 100%/actual-size scaling, no additional browser margins, and turn off browser headers and footers. Browsers and printers can override page settings or impose unprintable areas. Styled HTML and Word exports carry the selected paper size, orientation and margins, but reflow in the receiving app and do not reproduce Print View pagination, Page Furniture or watermarks. When printing exported HTML, use the document's page settings rather than overriding its margins in the browser.
+## Roadmap
 
-## Tests
+Tracked in the review and the launch kit, not as promises:
 
-Run the built-in Node tests with `node --test tests/*.test.js`. Optional Chromium tests in `tests/*.browser.js` require `playwright-core` and a Chromium executable; most also require a running static app, as documented in their headers. `tests/pwa.browser.js` starts its own temporary server and checks install metadata, offline launch and Note persistence, subdirectory scope, private traffic, failed and waiting updates, reset, and mobile install guidance. It does not exercise a real OS install dialog or a physical iPhone/iPad. `tests/print-export-pdf.browser.js` and `tests/print-export-margins.browser.js` additionally require `pdfjs-dist` to inspect generated PDFs. The margin suite checks paper sizes, all presets, zoom, custom fonts, Word package properties, HTML printing, furniture clearance and dense content at page boundaries; it does not run Microsoft Word or a physical printer. `tests/foliage-conversion.browser.js` covers tablet touch and viewport behavior, the conversion preview, editable deck, stored images, PowerPoint package and Print-view edits. The provider browser tests, including `tests/bundled-provider-keys.browser.js`, use mocked endpoints and do not send keys or document data to a live service.
+- Remove the bundled development keys and add a quota-limited proxy if a free demo is needed.
+- Wrap document context as untrusted data for the model.
+- Move chat thread storage out of plain local storage.
+- Surface thread-write failures instead of dropping them.
+
+See [docs/butterflai-assessment.md](docs/butterflai-assessment.md) and [DISTRIBUTION-LAUNCH-KIT.md](DISTRIBUTION-LAUNCH-KIT.md).
+
+## Contributing
+
+- Run the tests with `node --test tests/*.test.js`. Optional Chromium suites are `tests/*.browser.js` and need `playwright-core`; their headers list the extra setup.
+- After changing any shell file, run `node scripts/update-pwa-cache.js` so the worker revision matches. The tests check it.
+- Keep the entry filename and the `SHELL_ASSETS` list accurate. Offline install depends on both.
+- Open a pull request with a short note on what changed and why.
+
+## License
+
+No license file is present in this repository. **TODO for the owner:** add a `LICENSE` file and name it here before inviting outside contributions. Until then, default copyright applies.
+
+## Docs
+
+| Document | What it covers |
+|---|---|
+| [docs/install.md](docs/install.md) | Install as a PWA, offline limits, storage and updates |
+| [docs/deploy.md](docs/deploy.md) | Static hosting, headers, worker scope, releases |
+| [docs/ai-providers.md](docs/ai-providers.md) | Provider setup, limits, keys, failover, CORS |
+| [docs/foliage.md](docs/foliage.md) | Generate slides from a Leaf, limits and image rules |
+| [docs/print-export.md](docs/print-export.md) | Page setup, printing and export behaviour |
+| [docs/butterflai-assessment.md](docs/butterflai-assessment.md) | Security and quality review of ButterflAI |
+| [docs/ux-audit-2026-12.md](docs/ux-audit-2026-12.md) | Interface audit |
+| [CITATION-CHIP-SPEC.md](CITATION-CHIP-SPEC.md) | Citation chip format |
+
+## Live demo
+
+**TODO for the owner:** no public URL is recorded in this repository. Deploy the static folder, then add the link here and in the repository description.

@@ -52,7 +52,7 @@ function harness({ saved, session, fetch: handleFetch } = {}) {
   let memoryNote = null;
   const notes = [];
   const context = {
-    STORE, localStorage, sessionStorage, URL, TextDecoder, AbortController, DOMException,
+    STORE, localStorage, sessionStorage, URL, TextDecoder, AbortController, DOMException, setTimeout, clearTimeout,
     window: {},
     getNotes: () => notes,
     setMemoryNote: value => { memoryNote = value; if(value&&!value.tags)value.tags=["ai-memory"]; notes.splice(0, notes.length, ...(value ? [value] : [])); },
@@ -600,4 +600,19 @@ test("only an exact, unmodified v1 starter is upgraded; edited notes and child s
   h.ensureMemoryLeaf();
   assert.equal(renamed.memoryTemplateVersion, undefined);
   assert.equal(renamed.title, "My Memory Leaf");
+});
+
+test("a stalled provider request times out with a clear error", async () => {
+  const h = harness({ fetch: async (_url, opts) => new Promise((_resolve, reject) => {
+    opts.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+  }) });
+  await assert.rejects(request(h, "requesty", "requesty-key", { requestTimeoutMs: 20 }), /did not answer within/);
+  assert.equal(h.calls.length, 1, "the stuck request is not retried");
+});
+
+test("the session guard stops a request loop before it reaches the provider", async () => {
+  const h = harness();
+  for (let i = 0; i < 20; i++) await request(h, "requesty", "requesty-key");
+  await assert.rejects(request(h, "requesty", "requesty-key"), /Too many requests to Requesty/);
+  assert.equal(h.calls.length, 20, "the guarded request must not be sent");
 });

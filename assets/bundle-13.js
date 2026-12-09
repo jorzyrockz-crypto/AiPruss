@@ -5468,160 +5468,6 @@
     else try{await reader.cancel()}catch{}
   }
 
-        async function callSingleProvider(providerCfg, {actionId, prompt, context, mode, onStream, basePromise, inlineOnly}){
-
-    const { provider, endpoint, model, token } = providerCfg;
-
-    if (provider === "builtin") {
-
-      return callBuiltin({ prompt, context, mode, onStream, basePromise });
-
-    }
-
-    if (provider === "demo") {
-
-      return demoResponse(actionId, context, prompt);
-
-    }
-
-    
-
-    const controller = new AbortController();
-
-    state.abort = controller;
-
-    const history = (state.settings.conversation && !inlineOnly)
-
-      ? state.messages.slice(-6).filter(m => m.role !== "thinking").map(m => ({ role: m.role, content: m.text }))
-
-      : [];
-
-    
-
-    const headers = { "Content-Type": "application/json" };
-
-    if (token) headers.Authorization = `Bearer ${token}`;
-
-    if (endpoint.includes("openrouter.ai")) {
-
-      headers["HTTP-Referer"] = "https://paperuss.app";
-
-      headers["X-Title"] = "PapeRuss AI";
-
-    }
-
-    
-
-    const contextBlock = JSON.stringify(context, null, 2);
-
-    const body = {
-
-      model,
-
-      messages: [
-
-        { role: "system", content: `${actionSystem(mode)}\n\nPapeRuss context (JSON):\n${contextBlock}` },
-
-        ...history,
-
-        { role: "user", content: prompt }
-
-      ],
-
-      stream: typeof onStream === "function"
-
-    };
-
-
-
-    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
-
-    if (!res.ok) {
-
-      const t = await res.text().catch(() => "");
-
-      throw new Error(`Endpoint ${res.status}: ${t.slice(0, 160)}`);
-
-    }
-
-
-
-    const contentType = res.headers.get("content-type") || "";
-
-    
-
-    // If it's an SSE stream
-
-    if (typeof onStream === "function" && contentType.includes("event-stream") && res.body && typeof res.body.getReader === "function") {
-
-      const reader = res.body.getReader();
-
-      const decoder = new TextDecoder("utf-8");
-
-      let buffer = "";
-
-      let fullText = "";
-
-      while (true) {
-
-        const { done, value } = await reader.read();
-
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split("\n");
-
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-
-          const trimmed = line.trim();
-
-          if (!trimmed || !trimmed.startsWith("data:")) continue;
-
-          if (trimmed === "data: [DONE]" || trimmed === "data:[DONE]") break;
-
-          try {
-
-            const json = JSON.parse(trimmed.slice(5).trim());
-
-            const chunk = json.choices?.[0]?.delta?.content || json.choices?.[0]?.text || "";
-
-            if (chunk) {
-
-              fullText += chunk;
-
-              onStream(fullText);
-
-            }
-
-          } catch (e) {}
-
-        }
-
-      }
-
-      if (fullText.trim()) return fullText.trim();
-
-    }
-
-
-
-    // Non-stream or regular JSON response
-
-    const rawData = contentType.includes("json") ? await res.json() : await res.text();
-
-    const text = extractProviderText(rawData);
-
-    if (!String(text).trim()) throw new Error("Empty response from AI provider.");
-
-    return String(text).trim();
-
-  }
-
-
-
   /* ── ButterflAI Smart Multi-Provider Auto-Switch & Failover Engine (v58.173.0) ── */
 
   /* ── Provider catalogue + drawer dropdown (v61.3.0) ───────────────────────
@@ -5900,6 +5746,10 @@
     if (providerCfg.requiresKey && !token) throw new Error(`Enter your ${providerCfg.label} API key in AI settings.`);
     const controller = new AbortController();
     if (!testMode) state.abort = controller;
+    const configuredTimeout=Number(requestSettings&&requestSettings.requestTimeoutMs);
+    const timeoutMs=configuredTimeout>0?configuredTimeout:AI_REQUEST_TIMEOUT_MS;
+    let timedOut=false;
+    const timeoutId=setTimeout(()=>{timedOut=true;controller.abort()},timeoutMs);
     const abortFromRetry=()=>controller.abort();
     retrySignal?.addEventListener("abort",abortFromRetry,{once:true});
     try {
@@ -6055,11 +5905,32 @@
     const text = extractProviderText(rawData);
     if (!String(text).trim()) throw new Error("Empty response from AI provider.");
     return String(text).trim();
+    } catch (err) {
+      if (timedOut) throw new Error(`The provider did not answer within ${Math.max(1, Math.round(timeoutMs / 1000))} seconds. Try again or switch provider.`);
+      throw err;
     } finally {
+      clearTimeout(timeoutId);
       retrySignal?.removeEventListener("abort",abortFromRetry);
     }
   }
 
+  const AI_REQUEST_TIMEOUT_MS=90000;
+  const AI_RATE_LIMIT_MAX=20;
+  const AI_RATE_LIMIT_WINDOW_MS=60000;
+  const aiRecentRequests=new Map();
+  function checkAiRateLimit(providerId){
+    const id=String(providerId||"");
+    if(!id||id==="builtin"||id==="demo"||id==="none")return;
+    const now=Date.now();
+    const times=(aiRecentRequests.get(id)||[]).filter(function(t){return now-t<AI_RATE_LIMIT_WINDOW_MS});
+    if(times.length>=AI_RATE_LIMIT_MAX){
+      const waitSeconds=Math.max(1,Math.ceil((AI_RATE_LIMIT_WINDOW_MS-(now-times[0]))/1000));
+      const label=(typeof PROVIDER_PRESETS!=="undefined"&&PROVIDER_PRESETS[id]&&PROVIDER_PRESETS[id].label)||id;
+      throw new Error(`Too many requests to ${label}. Wait about ${waitSeconds} seconds and try again.`);
+    }
+    times.push(now);
+    aiRecentRequests.set(id,times);
+  }
   async function callProvider(args){
     const requestSettings=args.requestSettings||state.settings;
     const enteredToken=args.requestToken===undefined?state.sessionTokens[requestSettings.provider]:args.requestToken;
@@ -6072,6 +5943,7 @@
     for(let i=0;i<chain.length;i++){
       if(args.retrySignal?.aborted)throw butterflaiAbortError();
       const prov=chain[i];
+      checkAiRateLimit(prov.provider);
       let streamed=false;
       const onStream=typeof args.onStream==="function"?text=>{streamed=true;args.onStream(text)}:undefined;
       try{
@@ -7256,7 +7128,10 @@
       s = s.replace(/!\[([^\]]*)\]\(([^\)]+)\)/g, function(_, alt, src){
         return sanitizeReplyMarkdownImage(alt, src, "max-width:100%;height:auto;border-radius:8px;");
       });
-      s = s.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      s = s.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, function(_, label, href){
+        const safe = safeAiLinkHref(href);
+        return safe ? '<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+      });
       s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
       s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
       s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
@@ -7491,9 +7366,13 @@
     function insertAIContentToDocumentTrusted(htmlContent, targetRange) {
       // ── 1. Run sanitizeLeafHtmlContent (strips preambles/buttons/markdown fence)
       //       but NOT sanitizeForStorage (which wipes formatting via DOMParser re-serialise)
-      const cleanHtml = (typeof sanitizeLeafHtmlContent === 'function')
+      let cleanHtml = (typeof sanitizeLeafHtmlContent === 'function')
         ? sanitizeLeafHtmlContent(htmlContent)
         : (typeof aiMarkdownToEditorHtml === 'function' ? aiMarkdownToEditorHtml(htmlContent) : htmlContent);
+      // Model output is untrusted: allow-list it, then run the editor's own
+      // XSS cleaner as a second pass before it reaches a Leaf.
+      if (typeof sanitizeAiReplyHtml === 'function') cleanHtml = sanitizeAiReplyHtml(cleanHtml);
+      if (typeof paperussXssClean === 'function') cleanHtml = paperussXssClean(cleanHtml);
 
       if (!cleanHtml) return { ok: false, message: 'No content to insert' };
 
@@ -7996,6 +7875,10 @@
       if (!bubble) {
         bubble = document.createElement("div");
         bubble.className = "butterflai-speech-bubble";
+        bubble.setAttribute("role", "status");
+        bubble.setAttribute("aria-live", "polite");
+        bubble.setAttribute("aria-atomic", "true");
+        window._paperussSyncCompanionBubbleSide?.();
         comp.appendChild(bubble);
       }
 
@@ -8006,6 +7889,7 @@
           <button type="button" class="butterflai-bubble-dismiss-btn">✕</button>
         </div>` : ''}
       `;
+      window._paperussSyncCompanionBubbleSide?.();
       bubble.classList.add("show");
 
       const actBtn = bubble.querySelector(".butterflai-bubble-action-btn");
@@ -8041,9 +7925,14 @@
       if (!bubble) {
         bubble = document.createElement("div");
         bubble.className = "butterflai-speech-bubble";
+        bubble.setAttribute("role", "status");
+        bubble.setAttribute("aria-live", "polite");
+        bubble.setAttribute("aria-atomic", "true");
+        window._paperussSyncCompanionBubbleSide?.();
         comp.appendChild(bubble);
       }
       bubble.textContent = message;
+      window._paperussSyncCompanionBubbleSide?.();
       bubble.classList.add("show");
 
       if (this.speechTimer) clearTimeout(this.speechTimer);
@@ -8550,18 +8439,22 @@
     if(comp)return comp;
     comp=document.createElement("div");
     comp.id="paperussButterflaiCompanion";
-    comp.setAttribute("title","ButterflAI Living Companion 3.0 (Click to toggle chat, hover for Radial Wheel)");
+    comp.setAttribute("title","ButterflAI Living Companion 3.0 (Click or press Enter to open chat; Tab for quick actions; hover for Radial Wheel)");
     
     comp.innerHTML=`
-      <div class="butterflai-radial-wheel" id="butterflaiRadialWheel">
-        <button type="button" class="butterflai-radial-petal" data-petal="1" data-comp-action="polish" title="🪄 Polish In-Place"><i data-lucide="wand-sparkles"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="2" data-comp-action="structure" title="📊 Structure Note"><i data-lucide="list-tree"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="3" data-comp-action="hub" title="🔔 Workspace Alerts & Tools Hub"><i data-lucide="bell"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="4" data-comp-action="pomodoro" title="☕ 25m Focus Sprint"><i data-lucide="timer"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="5" data-comp-action="open" title="💬 Open AI Assistant"><i data-lucide="message-square"></i></button>
+      <div class="butterflai-flight-body emotion-peaceful" role="button" tabindex="0" aria-label="ButterflAI companion. Open chat.">
+        ${butterflaiLivingSvg(28, "peaceful")}
+        <span class="butterflai-pulse-badge hidden">0</span>
+      </div>
+      <div class="butterflai-radial-wheel" id="butterflaiRadialWheel" role="group" aria-label="ButterflAI quick actions">
+        <button type="button" class="butterflai-radial-petal" data-petal="1" data-comp-action="polish" aria-label="Polish in place" title="🪄 Polish In-Place"><i data-lucide="wand-sparkles"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="2" data-comp-action="structure" aria-label="Structure note" title="📊 Structure Note"><i data-lucide="list-tree"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="3" id="butterflaiHubPetal" data-comp-action="hub" aria-label="Workspace alerts and tools" aria-controls="butterflaiNotificationHub" aria-expanded="false" title="🔔 Workspace Alerts & Tools Hub"><i data-lucide="bell"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="4" data-comp-action="pomodoro" aria-label="Start focus timer" title="☕ 25m Focus Sprint"><i data-lucide="timer"></i></button>
+        <button type="button" class="butterflai-radial-petal" data-petal="5" data-comp-action="open" aria-label="Open AI assistant" title="💬 Open AI Assistant"><i data-lucide="message-square"></i></button>
       </div>
 
-      <div class="butterflai-notification-hub" id="butterflaiNotificationHub">
+      <div class="butterflai-notification-hub" id="butterflaiNotificationHub" role="region" aria-label="ButterflAI workspace hub">
         <div class="butterflai-hub-header">
           <span class="butterflai-hub-title">${butterflaiLivingSvg(16, "peaceful")} <strong>ButterflAI Hub</strong></span>
           <button type="button" class="butterflai-hub-clear" data-clear-hub>Mark read</button>
@@ -8582,13 +8475,54 @@
           <button type="button" class="butterflai-hub-open-chat" data-open-chat>Open AI</button>
         </div>
       </div>
-      <div class="butterflai-flight-body emotion-peaceful">
-        ${butterflaiLivingSvg(28, "peaceful")}
-        <span class="butterflai-pulse-badge hidden">0</span>
-      </div>
     `;
     document.body.appendChild(comp);
     refreshIcons(comp);
+
+    // v61.9.0 · Keyboard access and edge-aware popovers.
+    // The mascot is a real button now: Enter or Space opens chat, Escape
+    // closes the hub, and popovers flip side when it is dragged left.
+    function syncCompanionBubbleSide() {
+      const r = comp.getBoundingClientRect();
+      if (!r.width) return; // hidden behind the dashboard or not laid out yet
+      const half = (window.innerWidth || 1024) / 2;
+      comp.classList.toggle("dock-left", r.left + r.width / 2 < half);
+    }
+    syncCompanionBubbleSide();
+    window.addEventListener("resize", syncCompanionBubbleSide);
+    window._paperussSyncCompanionBubbleSide = syncCompanionBubbleSide;
+
+    comp.addEventListener("keydown", (e) => {
+      const hub = comp.querySelector(".butterflai-notification-hub");
+      if (e.key === "Escape") {
+        if (hub && hub.classList.contains("active")) {
+          e.stopPropagation();
+          hub.classList.remove("active");
+          comp.querySelector(".butterflai-flight-body")?.focus();
+        }
+        return;
+      }
+      // Enter and Space open the drawer through the browser's native
+      // activation of the button role. A manual toggle here would run twice
+      // and immediately close what it just opened.
+    });
+
+    // A pointer press anywhere else closes the hub, like a normal popover.
+    document.addEventListener("pointerdown", (e) => {
+      if (comp.contains(e.target)) return;
+      const hub = comp.querySelector(".butterflai-notification-hub");
+      if (hub) hub.classList.remove("active");
+    }, true);
+
+    const hubEl = comp.querySelector(".butterflai-notification-hub");
+    const hubPetal = comp.querySelector("#butterflaiHubPetal");
+    const syncHubState = () => {
+      if (hubEl && hubPetal) hubPetal.setAttribute("aria-expanded", String(hubEl.classList.contains("active")));
+    };
+    syncHubState();
+    if (hubEl && typeof MutationObserver === "function") {
+      new MutationObserver(syncHubState).observe(hubEl, { attributes: true, attributeFilter: ["class"] });
+    }
 
     try { ButterflaiFlight.attach(); } catch(_) {}
 
@@ -8604,6 +8538,7 @@
     let isDragging=false,startX=0,startY=0,initialLeft=0,initialTop=0,hasMoved=false;
     comp.addEventListener("pointerdown",e=>{
       if(e.target.closest(".butterflai-notification-hub, .butterflai-speech-bubble, .butterflai-radial-wheel, button, a")) return;
+      syncCompanionBubbleSide();
       try { ButterflaiFlight.cancel(); } catch(_) {}
       isDragging=true;hasMoved=false;
       startX=e.clientX;startY=e.clientY;
@@ -8635,8 +8570,31 @@
       if(hasMoved){
         const rect=comp.getBoundingClientRect();
         try{localStorage.setItem("paperuss_butterflai_pos",JSON.stringify({x:rect.left,y:rect.top}))}catch{}
+        syncCompanionBubbleSide();
       }
     });
+
+    // Restore the saved drag position and keep the mascot on-screen after a
+    // resize or a tablet rotation.
+    function clampCompanionPosition() {
+      if (!comp.style.left) return;
+      const r = comp.getBoundingClientRect();
+      const maxX = Math.max(10, (window.innerWidth || 1024) - r.width - 10);
+      const maxY = Math.max(10, (window.innerHeight || 768) - r.height - 10);
+      comp.style.left = `${Math.min(maxX, Math.max(10, r.left))}px`;
+      comp.style.top = `${Math.min(maxY, Math.max(10, r.top))}px`;
+      syncCompanionBubbleSide();
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem("paperuss_butterflai_pos") || "null");
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+        comp.style.left = `${saved.x}px`;
+        comp.style.top = `${saved.y}px`;
+        clampCompanionPosition();
+      }
+    } catch (_) {}
+    window.addEventListener("resize", clampCompanionPosition);
+    window.addEventListener("orientationchange", () => setTimeout(clampCompanionPosition, 120));
 
     // Radial Action Petal Click Handlers
     comp.addEventListener("click", e => {
@@ -8868,6 +8826,7 @@
 
     let hubGraceTimer = null;
     function showHubGrace() {
+      syncCompanionBubbleSide();
       if (hubGraceTimer) { clearTimeout(hubGraceTimer); hubGraceTimer = null; }
       const hub = comp.querySelector(".butterflai-notification-hub");
       if (hub) {
@@ -9565,7 +9524,6 @@
       </div>
     </div>`;
     document.body.appendChild(d);
-
     // Conversation menus are click/touch/keyboard controlled, not hover-only.
     document.addEventListener("pointerdown", e => {
       const open = d.querySelector(".butterflai-action-more-wrap.open");
@@ -13471,6 +13429,93 @@ function submitCurrentPrompt(){
     });
   }
   window.renderButterflaiMessageWithGrill = renderButterflaiMessageWithGrill;
+  // ── ButterflAI reply sanitiser ────────────────────────────────────────────
+  // Model replies are untrusted text. `formatAiMarkdown` builds a small HTML
+  // subset; this allow-list rebuilds only that subset and drops scripts,
+  // event handlers, frames and unsafe URL schemes. It uses no DOM, so the
+  // node test suite can exercise it.
+  const AI_SAFE_TAGS = new Set(["p","br","hr","strong","b","em","i","u","s","del","mark","code","pre","blockquote","ul","ol","li","h1","h2","h3","h4","h5","h6","a","table","thead","tbody","tfoot","tr","th","td","div","span","figure","figcaption","img","button","label","input","sup","sub","small"]);
+  const AI_VOID_TAGS = new Set(["br","hr","img","input"]);
+  const AI_SAFE_ATTRS = new Set(["href","src","alt","title","class","style","colspan","rowspan","start","width","height","loading","type","checked","disabled","role","aria-label","aria-hidden","aria-expanded"]);
+  const AI_STRIPPED_BLOCKS = ["script","style","iframe","frame","frameset","object","embed","applet","noscript","template","textarea","svg","math","form","select","option","video","audio","source","track","link","meta","base"];
+  function safeAiLinkHref(url){
+    const raw = String(url == null ? "" : url).trim();
+    if (!raw) return "";
+    if (/[\u0000-\u001f\u007f]/.test(raw)) return "";
+    const compact = raw.replace(/[\u0000-\u0020\u00a0]+/g, "");
+    if (!/^(?:https?:\/\/|mailto:)/i.test(compact)) return "";
+    return raw;
+  }
+  function safeAiMediaSrc(url){
+    const raw = String(url == null ? "" : url).trim();
+    if (!raw) return "";
+    if (/^https:\/\//i.test(raw)) return raw;
+    if (/^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(raw)) return raw;
+    return "";
+  }
+  function sanitizeAiReplyHtml(html){
+    let text = String(html == null ? "" : html);
+    if (!text) return "";
+    function escAttr(value){
+      return String(value == null ? "" : value)
+        .replace(/&(?!(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;")
+        .replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    AI_STRIPPED_BLOCKS.forEach(function(tag){
+      const block = new RegExp("<" + tag + "\\b[^>]*>[\\s\\S]*?<\\/" + tag + "\\s*>", "gi");
+      let guard = 0;
+      while (block.test(text) && guard++ < 50) text = text.replace(block, " ");
+      text = text.replace(new RegExp("<\\/?" + tag + "\\b[^>]*>", "gi"), "");
+    });
+    text = text.replace(/<[^>]*>/g, function(tag){
+      if (!/^<\s*\/?\s*[a-zA-Z][^>]*>$/.test(tag)) return "";
+      const nameMatch = tag.match(/^<\s*\/?\s*([a-zA-Z][a-zA-Z0-9:-]*)/);
+      if (!nameMatch) return "";
+      const name = nameMatch[1].toLowerCase();
+      if (!AI_SAFE_TAGS.has(name)) return "";
+      if (/^<\s*\//.test(tag)) return "</" + name + ">";
+      const attrs = tag.slice(nameMatch[0].length, tag.lastIndexOf(">")).replace(/\/\s*$/, "");
+      const out = [];
+      const attrRe = /([a-zA-Z_:][a-zA-Z0-9_:.-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
+      let m;
+      while ((m = attrRe.exec(attrs))) {
+        const attr = m[1].toLowerCase();
+        const value = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : "";
+        if (attr.indexOf("on") === 0) continue;
+        if (/^(?:srcdoc|formaction|action|srcset|background|poster|xlink:href|http-equiv)$/.test(attr)) continue;
+        if (!AI_SAFE_ATTRS.has(attr) && attr.indexOf("data-") !== 0) continue;
+        if (attr === "href") {
+          const safe = safeAiLinkHref(value);
+          if (safe) out.push(["href", escAttr(safe)]);
+          continue;
+        }
+        if (attr === "src") {
+          const safe = safeAiMediaSrc(value);
+          if (safe) out.push(["src", escAttr(safe)]);
+          continue;
+        }
+        if (attr === "style") {
+          if (/(?:expression\s*\(|url\s*\(|@import|behavior\s*:|-moz-binding|javascript:)/i.test(value)) continue;
+          out.push(["style", escAttr(value)]);
+          continue;
+        }
+        if (attr === "type" && name === "input") {
+          const t = String(value).toLowerCase();
+          if (t !== "checkbox" && t !== "radio") continue;
+        }
+        out.push([attr, escAttr(value)]);
+      }
+      if (name === "a" && out.some(function(a){ return a[0] === "href"; })) {
+        if (!out.some(function(a){ return a[0] === "rel"; })) out.push(["rel", "noopener noreferrer"]);
+        if (!out.some(function(a){ return a[0] === "target"; })) out.push(["target", "_blank"]);
+      }
+      const attrText = out.map(function(a){ return " " + a[0] + "=\"" + a[1] + "\""; }).join("");
+      if (AI_VOID_TAGS.has(name)) return "<" + name + attrText + ">";
+      if (/\/\s*>$/.test(tag)) return "<" + name + attrText + "></" + name + ">";
+      return "<" + name + attrText + ">";
+    });
+    return text;
+  }
   function formatAiMarkdown(raw){
     if(!raw) return "";
     let text = String(raw).trim();
@@ -14118,14 +14163,27 @@ function submitCurrentPrompt(){
     if (eventCardsBatch.length >= 2) {
       output += '<div class="paperuss-ai-action-card event" style="margin-top:8px;"><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-create-all-events="' + esc(JSON.stringify(eventCardsBatch)) + '"><i data-lucide="calendar-check"></i> Add All ' + eventCardsBatch.length + ' Events to Calendar</button></div></div>';
     }
-    return output;
+        return sanitizeAiReplyHtml(output);
+
   }
+
   function isUnverifiedStockImageUrl(url) {
     const u = String(url || "").trim().toLowerCase();
     return /(?:images\.unsplash\.com|unsplash\.com\/photos|cdn\.pixabay\.com|pixabay\.com\/(?:photo|illustrations)|images\.pexels\.com|pexels\.com\/photo|shutterstock\.com|gettyimages\.com|istockphoto\.com|image\.pollinations\.ai)/.test(u);
   }
   function sanitizeReplyMarkdownImage(alt, src, imgStyle = "max-width:100%;height:auto;border-radius:10px;") {
     const raw = String(src || "").trim();
+    // One delegated listener keeps the image fallback working after the
+    // sanitiser strips inline onerror handlers from model output.
+    if (typeof document !== "undefined" && typeof window !== "undefined" && !window.__paperussAiImageFallbackBound) {
+      window.__paperussAiImageFallbackBound = true;
+      document.addEventListener("error", function(event){
+        const img = event.target;
+        if (!img || img.tagName !== "IMG" || !img.dataset || img.dataset.aiImgFallback !== "1") return;
+        delete img.dataset.aiImgFallback;
+        img.src = "https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=256";
+      }, true);
+    }
     if (!raw || /^(?:javascript|vbscript|data:text\/html):/i.test(raw)) {
       return '<span class="paperuss-ai-cite-badge" title="Blocked unsafe image URL"><i data-lucide="shield-alert"></i> Blocked unsafe image</span>';
     }
@@ -14142,7 +14200,7 @@ function submitCurrentPrompt(){
       }, 0);
       return '<figure class="leaf-figure"><img id="' + uid + '" src="https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=256" alt="' + esc(q) + '" style="' + imgStyle + '" loading="lazy" />' + (q ? '<figcaption style="font-size:11px;color:#64748b;margin-top:4px;">' + esc(q) + ' · <em>Vector Clip (Iconify)</em></figcaption>' : '') + '</figure>';
     }
-    return '<figure class="leaf-figure"><img src="' + esc(raw) + '" alt="' + esc(alt) + '" style="' + imgStyle + '" loading="lazy" onerror="this.onerror=null;this.src=\'https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=256\';" />' + (alt ? '<figcaption style="font-size:11px;color:#64748b;margin-top:4px;">' + esc(alt) + '</figcaption>' : '') + '</figure>';
+    return '<figure class="leaf-figure"><img src="' + esc(raw) + '" alt="' + esc(alt) + '" style="' + imgStyle + '" loading="lazy" data-ai-img-fallback="1" />' + (alt ? '<figcaption style="font-size:11px;color:#64748b;margin-top:4px;">' + esc(alt) + '</figcaption>' : '') + '</figure>';
   }
   function isCasualOrGreeting(text) {
     if (!text) return true;
@@ -14512,67 +14570,51 @@ function submitCurrentPrompt(){
     return`<div class="modal-overlay"><form class="modal paperuss-ai-settings-dialog">
 
       <div class="paperuss-dialog-header">
-
         <span class="paperuss-dialog-icon ai">${butterflaiIconSvg(22)}</span>
 
         <div class="paperuss-dialog-heading">
-
           <h3>PapeRuss AI</h3>
 
           <p>Pick a provider. PapeRuss works without one.</p>
-
         </div>
 
         <span class="cap-section-badge">Optional</span>
-
         <button type="button" class="icon-btn" data-close aria-label="Close settings" title="Close"><i data-lucide="x"></i></button>
 
       </div>
-
       <div class="paperuss-ai-settings-body">
 
         <section>
-
           <div class="paperuss-ai-provider-grid" role="group" aria-label="AI provider">
 
             ${PROVIDER_ORDER.map(k=>providerTile(k,k===s.provider)).join("")}
-
           </div>
 
         </section>
-
         ${builtin?`<section data-builtin-section>
 
           <div class="paperuss-ai-builtin-card">
-
             <div class="paperuss-ai-builtin-top">
 
               <span><i data-lucide="cpu"></i></span>
-
               <span class="paperuss-ai-builtin-copy">
 
                 <strong>${esc(info.browser)} • ${esc(info.model)}</strong>
-
                 <small>On-device • ~1.5 GB download</small>
 
               </span>
-
               <span class="paperuss-ai-builtin-status ${state.builtin.availability}" data-builtin-status>${esc(builtinStatusText())}</span>
 
             </div>
-
             <div class="paperuss-ai-builtin-progress-track ${state.builtin.availability==='available'?'hidden':''}" data-builtin-progress-track>
 
               <div class="paperuss-ai-builtin-progress-bar-wrap">
-
                 <div class="paperuss-ai-builtin-progress-bar" style="width: ${state.builtin.availability==='available'?100:Math.max(6, Math.round((state.builtin.progress||0.25)*100))}%;"></div>
 
               </div>
-
               <div class="paperuss-ai-builtin-progress-info">
 
                 <span><strong data-builtin-percent>${state.builtin.availability==='available'?'Ready':(state.builtin.progress?Math.round(state.builtin.progress*100)+'%':'Preparing')}</strong></span>
-
                 <small>~1.5 GB • 1–4 min</small>
 
               </div>
@@ -14652,11 +14694,9 @@ function submitCurrentPrompt(){
           <summary><span>Advanced &amp; Privacy</span><small>Context, masking, fallback</small></summary>
 
           <div class="paperuss-ai-setting-list">
-
             <label><span><strong>Include speaker notes</strong><small>Send the current slide’s notes.</small></span><input name="includeNotes" type="checkbox" ${s.includeNotes?"checked":""}></label>
 
             <label><span><strong>Mask emails &amp; phones</strong><small>Redact before sending context.</small></span><input name="maskPersonal" type="checkbox" ${s.maskPersonal?"checked":""}></label>
-
             <label><span><strong>Conversation context</strong><small>Send the last few turns.</small></span><input name="conversation" type="checkbox" ${s.conversation?"checked":""}></label>
 
             <label><span><strong>Include Memory Leaf &amp; Skill Bank</strong><small>Sends saved rules and skills to the selected provider; turn off to keep them out of requests.</small></span><input name="includeMemory" type="checkbox" ${s.includeMemory!==false?"checked":""}></label>
@@ -14666,11 +14706,9 @@ function submitCurrentPrompt(){
             <div class="pai-failover-options"><strong>Other provider backups</strong><small>Only try checked providers, in this order, on rate limits or temporary outages. Each receives the prompt and context and may use quota or incur charges. Uses its own saved/included key, never the primary provider's key.</small>${FAILOVER_PROVIDER_ORDER.filter(id=>id!==s.provider).map(id=>`<label><span>${esc(PROVIDER_PRESETS[id].label)}</span><input type="checkbox" name="fallbackProviders" value="${id}" ${(s.fallbackProviders||[]).includes(id)?"checked":""}></label>`).join("")}</div>
 
             <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
-
           </div>
 
         </details>
-
         <div class="paperuss-ai-test-status" data-test-status></div>
 
       </div>
@@ -14688,7 +14726,6 @@ function submitCurrentPrompt(){
       </div>
 
     </form></div>`;
-
   }
   function readFormSettings(form,base=state.settings){
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
@@ -14970,7 +15007,6 @@ function submitCurrentPrompt(){
   })();
 
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>setTimeout(bootstrap,0),{once:true});else setTimeout(bootstrap,0);
-
   // === Paperuss AI Generated Meter Engine (Provenance + Per-Block Heuristic) ===
   window._paperussAiMeter = (function() {
     // Two tiers. Multi-word, distinctive constructions are strong evidence on
