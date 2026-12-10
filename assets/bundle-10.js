@@ -4232,6 +4232,34 @@
 
       <div class="settings-row">
         <div class="settings-label">
+          <span>🦋 Companion size</span>
+          <small>Size of the floating ButterflAI body. The art stays sharp at every size.</small>
+        </div>
+        <select id="setCompanionSize" class="settings-control">
+          <option value="sm">Small (56 px)</option>
+          <option value="md">Standard (72 px)</option>
+          <option value="lg">Large (88 px)</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <div class="settings-label">
+          <span>🦋 Companion speech</span>
+          <small>Short lines before and after AI work. Turn it off to keep the alert badge only.</small>
+        </div>
+        <label class="settings-switch"><input type="checkbox" id="setCompanionSpeech"><span></span></label>
+      </div>
+      <div class="settings-row">
+        <div class="settings-label">
+          <span>🦋 Companion name</span>
+          <small>Used for a short greeting. Clear the field to stop greetings.</small>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input type="text" id="setCompanionName" class="settings-control" maxlength="24" placeholder="Your name" style="min-width:130px;">
+          <button type="button" class="btn" id="setCompanionNameClear">Clear</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="settings-label">
           <span>Theme</span>
           <small>Forest dark, warm paper light, or obsidian ember</small>
         </div>
@@ -12556,6 +12584,27 @@ window._paperussCitationChips = {
       return Number(api.restoreExternalState(imported))||0;
     }
   });
+  // Companion 3.1 memory travels with the library so a new device keeps it.
+  registerPaperussPrussExternalProvider("companionMemory", {
+    collect() {
+      try {
+        const raw = localStorage.getItem("paperuss.butterflai.memory.v1");
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    },
+    restore(value) {
+      try {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return 0;
+        const next = {};
+        for (const key of ["name", "tone", "pageSize", "provider", "lastActionAt"]) {
+          if (Object.prototype.hasOwnProperty.call(value, key)) next[key] = value[key];
+        }
+        localStorage.setItem("paperuss.butterflai.memory.v1", JSON.stringify(next));
+        try { window.ButterflaiCompanion?.applySize?.(); } catch (_) {}
+        return 1;
+      } catch (_) { return 0; }
+    }
+  });
   function collectPrussExternalState(){
     const out={};
     for(const [name,spec] of paperussPrussExternalProviders){try{out[name]=spec.collect()}catch(e){console.warn("PRUSS external-state provider collect failed",name,e)}}
@@ -12784,6 +12833,43 @@ window._paperussCitationChips = {
         }
       };
     }
+const companionSizeEl = document.getElementById("setCompanionSize");
+    if (companionSizeEl) {
+      companionSizeEl.value = localStorage.getItem("paperuss.butterflai.size") || "md";
+      companionSizeEl.onchange = (e) => {
+        const key = ["sm", "md", "lg"].includes(e.target.value) ? e.target.value : "md";
+        if (window.ButterflaiCompanion?.setSize) window.ButterflaiCompanion.setSize(key);
+        else localStorage.setItem("paperuss.butterflai.size", key);
+        toast?.(`🦋 Companion size: ${e.target.options[e.target.selectedIndex]?.text || key}`);
+      };
+    }
+    const companionSpeechEl = document.getElementById("setCompanionSpeech");
+    if (companionSpeechEl) {
+      companionSpeechEl.checked = window.ButterflaiCompanion?.voice?.enabled?.() ?? (localStorage.getItem("paperuss.butterflai.speech") !== "0");
+      companionSpeechEl.onchange = (e) => {
+        const on = !!e.target.checked;
+        if (window.ButterflaiCompanion?.setSpeech) window.ButterflaiCompanion.setSpeech(on);
+        else localStorage.setItem("paperuss.butterflai.speech", on ? "1" : "0");
+        toast?.(on ? "🦋 Companion speech: On" : "Companion speech: Off (badge stays)");
+      };
+    }
+    const companionNameEl = document.getElementById("setCompanionName");
+    const companionNameClearEl = document.getElementById("setCompanionNameClear");
+    if (companionNameEl) {
+      companionNameEl.value = window.ButterflaiCompanion?.memory?.read?.().name || "";
+      companionNameEl.onchange = (e) => {
+        const name = String(e.target.value || "").replace(/\s+/g, " ").trim().slice(0, 24);
+        e.target.value = name;
+        window.ButterflaiCompanion?.memory?.update?.({ name });
+      };
+    }
+    if (companionNameClearEl) {
+      companionNameClearEl.onclick = () => {
+        window.ButterflaiCompanion?.memory?.forgetName?.();
+        if (companionNameEl) companionNameEl.value = "";
+        toast?.("🦋 Companion name cleared. Greetings are off.");
+      };
+    }
 const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     if (canvasToggleEl) {
       canvasToggleEl.checked = localStorage.getItem("paperuss_workspace_canvas_themed") !== "0";
@@ -16802,7 +16888,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     // old page geometry is discarded. Untouched pagination fragments remain
     // view-only, while edited content is preserved for the new page size.
     flushPrintProjectionBeforeContextSwitch();
-    appSettings.pageSize = size;
+    appSettings.pageSize = size;
+    try { window.ButterflaiCompanion?.memory?.update?.({ pageSize: size }); } catch (_) {}
     captureActiveLeafPageSettings();
     applyPrintConfiguration();
     renderDiscretePageContainers();

@@ -6528,6 +6528,14 @@
       saveCurrentThread();
       return requestAIImageGeneration(promptText, options);
     }
+    const actionStartedAt = Date.now();
+    let actionFailed = false;
+    if (!isInline) {
+      try {
+        if (typeof CompanionVoice !== "undefined") CompanionVoice.begin(actionId);
+        if (typeof CompanionMemory !== "undefined") CompanionMemory.update({ provider: String(state.settings?.provider || ""), lastActionAt: actionStartedAt });
+      } catch (_) {}
+    }
     const mode = responseMode(actionId);
     let prompt = requestPrompt(actionId, customPrompt, options);
     if (!prompt) return;
@@ -6961,6 +6969,7 @@
         notify("PapeRuss AI returned text instead of the requested structured result; review it before applying.", true);
       }
     } catch(err) {
+      actionFailed = true;
       cancelAndRestoreInlineStream();
       if (!isInline) removeThinking();
       if (globalTypewriterTimer) {
@@ -6979,6 +6988,7 @@
         }
       }
     } finally {
+      if (!isInline && typeof CompanionVoice !== "undefined") CompanionVoice.finish({ ok: !actionFailed, ms: Date.now() - actionStartedAt });
       cleanupInlineStreamListeners();
       if (state._activeRunToken === runToken) { state.busy = false; state.abort = null; }
       if (!isInline) {
@@ -7617,61 +7627,172 @@
   // ========================================================================
   // BUTTERFLAI LIVING CHARACTER SVG (3D WINGS + EXPRESSIVE EYES) (v58.224.0)
   // ========================================================================
-  function butterflaiLivingSvg(size = 28, emotion = "peaceful") {
-    let eyesSvg = '';
-    if (emotion === "happy" || emotion === "victory") {
-      eyesSvg = '<g class="b-face-eyes happy"><path d="M 12.5 15.5 Q 14 13.5 15.5 15.5" stroke="#ffffff" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M 16.5 15.5 Q 18 13.5 19.5 15.5" stroke="#ffffff" stroke-width="1.3" fill="none" stroke-linecap="round"/></g>';
-    } else if (emotion === "thinking") {
-      eyesSvg = '<g class="b-face-eyes thinking"><circle cx="14" cy="14.5" r="1.3" fill="#ffffff"/><circle cx="18" cy="15.5" r="1.8" fill="#ffffff"/></g>';
-    } else if (emotion === "twilight" || emotion === "sleepy") {
-      eyesSvg = '<g class="b-face-eyes sleepy"><line x1="13" y1="15" x2="15.5" y2="15" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/><line x1="16.5" y1="15" x2="19" y2="15" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/></g>';
-    } else {
-      eyesSvg = '<g class="b-face-eyes peaceful"><circle cx="14" cy="15" r="1.5" fill="#ffffff"/><circle cx="18" cy="15" r="1.5" fill="#ffffff"/><circle cx="14.4" cy="14.6" r="0.5" fill="#7c5ce6"/><circle cx="18.4" cy="14.6" r="0.5" fill="#7c5ce6"/></g>';
-    }
-
-    return `<svg class="butterflai-icon living-character" width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="bfGradL_${size}" x1="2" y1="4" x2="16" y2="28" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ec4899"/>
-          <stop offset="100%" stop-color="#8b5cf6"/>
-        </linearGradient>
-        <linearGradient id="bfGradR_${size}" x1="30" y1="4" x2="16" y2="28" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#3b82f6"/>
-          <stop offset="100%" stop-color="#a855f7"/>
-        </linearGradient>
-        <linearGradient id="bfBodyGrad_${size}" x1="16" y1="8" x2="16" y2="26" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#7c5ce6"/>
-          <stop offset="100%" stop-color="#4f46e5"/>
-        </linearGradient>
-      </defs>
-      
-      <!-- Left 3D Wing -->
-      <g class="b-wing-left">
-        <path d="M 15 16 C 14 8, 3 4, 3 13 C 3 19, 11 20, 15 22 Z" fill="url(#bfGradL_${size})" opacity="0.95"/>
-        <path d="M 15 21 C 12 21, 5 22, 6 26 C 7 29, 13 28, 15 24 Z" fill="url(#bfGradL_${size})" opacity="0.85"/>
-      </g>
-      
-      <!-- Right 3D Wing -->
-      <g class="b-wing-right">
-        <path d="M 17 16 C 18 8, 29 4, 29 13 C 29 19, 21 20, 17 22 Z" fill="url(#bfGradR_${size})" opacity="0.95"/>
-        <path d="M 17 21 C 20 21, 27 22, 26 26 C 25 29, 19 28, 17 24 Z" fill="url(#bfGradR_${size})" opacity="0.85"/>
-      </g>
-
-      <!-- Center Body Capsule -->
-      <ellipse cx="16" cy="18" rx="2.8" ry="7" fill="url(#bfBodyGrad_${size})" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.15))"/>
-      <circle cx="16" cy="11" r="3.2" fill="#7c5ce6"/>
-
-      <!-- Expressive Micro-Eyes -->
-      ${eyesSvg}
-
-      <!-- Tiny Antennae -->
-      <path d="M 14.5 9 Q 12 5 10.5 6" stroke="#a855f7" stroke-width="1.1" stroke-linecap="round" fill="none"/>
-      <circle cx="10.5" cy="6" r="0.8" fill="#ec4899"/>
-      <path d="M 17.5 9 Q 20 5 21.5 6" stroke="#a855f7" stroke-width="1.1" stroke-linecap="round" fill="none"/>
-      <circle cx="21.5" cy="6" r="0.8" fill="#3b82f6"/>
-    </svg>`;
-  }
-
+  function butterflaiLivingSvg(size = 44, emotion = "peaceful") {
+    const uid = "bfl" + (++_bfLivingSeq);
+    let eyesSvg = '';
+    if (emotion === "happy" || emotion === "victory") {
+      eyesSvg = '<g class="b-face-eyes happy"><path d="M 27.2 21.2 Q 29.4 18.4 31.6 21.2" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M 32.4 21.2 Q 34.6 18.4 36.8 21.2" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>';
+    } else if (emotion === "thinking") {
+      eyesSvg = '<g class="b-face-eyes thinking"><circle cx="29.2" cy="20.8" r="2.1" fill="#ffffff"/><circle cx="35" cy="22.2" r="2.6" fill="#ffffff"/></g>';
+    } else if (emotion === "twilight" || emotion === "sleepy") {
+      eyesSvg = '<g class="b-face-eyes sleepy"><line x1="26.6" y1="21.6" x2="31.4" y2="21.6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/><line x1="32.6" y1="21.6" x2="37.4" y2="21.6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/></g>';
+    } else {
+      eyesSvg = '<g class="b-face-eyes peaceful"><circle cx="29.2" cy="21.4" r="2.4" fill="#ffffff"/><circle cx="34.8" cy="21.4" r="2.4" fill="#ffffff"/><circle cx="29.8" cy="20.8" r="1" fill="#5b3fc4"/><circle cx="35.4" cy="20.8" r="1" fill="#5b3fc4"/></g>';
+    }
+
+    return `<svg class="butterflai-icon living-character" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" data-butterflai-mascot="living" shape-rendering="geometricPrecision">
+      <defs>
+        <linearGradient id="bfL${uid}" x1="6" y1="8" x2="30" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ff9ad5"/>
+          <stop offset="46%" stop-color="#ec4899"/>
+          <stop offset="100%" stop-color="#7c3aed"/>
+        </linearGradient>
+        <linearGradient id="bfR${uid}" x1="58" y1="8" x2="34" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#7dd3fc"/>
+          <stop offset="48%" stop-color="#3b82f6"/>
+          <stop offset="100%" stop-color="#8b5cf6"/>
+        </linearGradient>
+        <linearGradient id="bfB${uid}" x1="32" y1="18" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#a78bfa"/>
+          <stop offset="55%" stop-color="#7c5ce6"/>
+          <stop offset="100%" stop-color="#4338ca"/>
+        </linearGradient>
+        <linearGradient id="bfH${uid}" x1="26" y1="12" x2="38" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="bfS${uid}" cx="0" cy="0" r="1" gradientTransform="translate(32 58) scale(17 4)" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#3b1d78" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#3b1d78" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="32" cy="58" rx="17" ry="4" fill="url(#bfS${uid})"/>
+      <g class="b-wing-left">
+        <path d="M30 27C26 13 8 4 5.5 16C3 28 17 33 30 37Z" fill="url(#bfL${uid})"/>
+        <path d="M30 40C22 39 10 42 11.5 51C13 59 26 55 30 47Z" fill="url(#bfL${uid})" opacity="0.92"/>
+        <path d="M28 25C23 15 12 9 8.5 16" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+      </g>
+      <g class="b-wing-right">
+        <path d="M34 27C38 13 56 4 58.5 16C61 28 47 33 34 37Z" fill="url(#bfR${uid})"/>
+        <path d="M34 40C42 39 54 42 52.5 51C51 59 38 55 34 47Z" fill="url(#bfR${uid})" opacity="0.92"/>
+        <path d="M36 25C41 15 52 9 55.5 16" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+      </g>
+      <ellipse cx="32" cy="37" rx="5.6" ry="13" fill="url(#bfB${uid})"/>
+      <ellipse cx="30.4" cy="33" rx="1.6" ry="7" fill="#ffffff" opacity="0.22"/>
+      <circle cx="32" cy="21.5" r="7.2" fill="url(#bfB${uid})"/>
+      <circle cx="32" cy="21.5" r="7.2" fill="url(#bfH${uid})"/>
+      <circle cx="32" cy="21.5" r="7.2" stroke="#ffffff" stroke-opacity="0.42" stroke-width="1.1"/>
+      ${eyesSvg}
+      <path d="M28.6 16.2Q25.4 10.6 23.4 11.6" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+      <circle cx="23.4" cy="11.6" r="1.7" fill="#f472b6"/>
+      <path d="M35.4 16.2Q38.6 10.6 40.6 11.6" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+      <circle cx="40.6" cy="11.6" r="1.7" fill="#60a5fa"/>
+    </svg>`;
+  }
+
+  let _bfLivingSeq = 0;
+
+  // ---------------------------------------------------------------------
+  // COMPANION 3.1: local memory, size and a quiet voice.
+  // ---------------------------------------------------------------------
+  const COMPANION_MEMORY_KEY = "paperuss.butterflai.memory.v1";
+  const COMPANION_SIZES = { sm: 56, md: 72, lg: 88 };
+  const COMPANION_PAPER_SIZES = ["a4", "a3", "letter", "legal", "folio"];
+
+  const CompanionMemory = (() => {
+    const FIELDS = ["name", "tone", "pageSize", "provider", "lastActionAt"];
+    const DEFAULTS = { name: "Joruss", tone: "", pageSize: "", provider: "", lastActionAt: 0 };
+    const text = (v, max = 120) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+    function read() {
+      let out = { ...DEFAULTS };
+      try {
+        const raw = localStorage.getItem(COMPANION_MEMORY_KEY);
+        if (raw === null) return out;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== "object" || Array.isArray(saved)) return { ...DEFAULTS, name: "" };
+        out.name = text(saved.name, 24);
+        out.tone = text(saved.tone, 24);
+        out.pageSize = COMPANION_PAPER_SIZES.includes(saved.pageSize) ? saved.pageSize : "";
+        out.provider = text(saved.provider, 32);
+        out.lastActionAt = Number(saved.lastActionAt) || 0;
+      } catch (_) { return { ...DEFAULTS, name: "" }; }
+      return out;
+    }
+    function write(next) {
+      try { localStorage.setItem(COMPANION_MEMORY_KEY, JSON.stringify(next)); } catch (_) {}
+      return next;
+    }
+    function update(patch) {
+      const next = { ...read(), ...(patch && typeof patch === "object" ? patch : {}) };
+      next.name = text(next.name, 24);
+      next.tone = text(next.tone, 24);
+      next.provider = text(next.provider, 32);
+      next.pageSize = COMPANION_PAPER_SIZES.includes(next.pageSize) ? next.pageSize : "";
+      next.lastActionAt = Number(next.lastActionAt) || 0;
+      return write(next);
+    }
+    return {
+      read,
+      update,
+      forgetName() { return update({ name: "" }); },
+    };
+  })();
+
+  const CompanionVoice = (() => {
+    const SPEECH_KEY = "paperuss.butterflai.speech";
+    const GAP_MS = 20000;
+    let lastSpoke = 0;
+    const short = (line) => String(line || "").replace(/\s+/g, " ").trim().slice(0, 64);
+    function enabled() { try { return localStorage.getItem(SPEECH_KEY) !== "0"; } catch (_) { return true; } }
+    function setEnabled(on) { try { localStorage.setItem(SPEECH_KEY, on ? "1" : "0"); } catch (_) {} return enabled(); }
+    function typing() {
+      const el = document.activeElement;
+      if (!el) return false;
+      return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable === true;
+    }
+    function ready() { return enabled() && !document.hidden && !typing(); }
+    function say(line) {
+      if (!ready()) return false;
+      if (Date.now() - lastSpoke < GAP_MS) return false;
+      const text = short(line);
+      if (!text) return false;
+      lastSpoke = Date.now();
+      try { ButterflaiEmotion.say(text, 2600); } catch (_) { return false; }
+      return true;
+    }
+    const OPENERS = ["On it.", "Working on it.", "Got it — working.", "Starting that now."];
+    function begin() {
+      return say(OPENERS[Math.floor(Math.random() * OPENERS.length)]);
+    }
+    function finish({ ok, ms } = {}) {
+      if (!Number.isFinite(ms) || ms < GAP_MS) return false;
+      return say(ok ? "Done. Take a look." : "That did not work. Try again.");
+    }
+    function greet() {
+      try { if (sessionStorage.getItem("paperuss.butterflai.greeted") === "1") return false; } catch (_) {}
+      const name = CompanionMemory.read().name;
+      const spoke = say(name ? "Hi, " + name + "." : "Hi. I am here.");
+      if (spoke) { try { sessionStorage.setItem("paperuss.butterflai.greeted", "1"); } catch (_) {} }
+      return spoke;
+    }
+    return { enabled, setEnabled, say, begin, finish, greet, typing, GAP_MS };
+  })();
+
+  function companionSizePx() {
+    try {
+      const saved = localStorage.getItem("paperuss.butterflai.size");
+      if (COMPANION_SIZES[saved]) return COMPANION_SIZES[saved];
+    } catch (_) {}
+    return COMPANION_SIZES.md;
+  }
+
+  function applyCompanionSize() {
+    const px = companionSizePx();
+    document.documentElement.style.setProperty("--bf-companion-size", px + "px");
+    const comp = document.getElementById("paperussButterflaiCompanion");
+    if (comp) comp.dataset.bfSize = px <= 56 ? "sm" : px >= 88 ? "lg" : "md";
+    return px;
+  }
   // One mascot, one art source. Every *static* ButterflAI mark — drawer header,
   // empty-state hero, loading skeletons — renders through this function so the
   // character never drifts between surfaces. The living, expressive companion
@@ -7957,7 +8078,7 @@
       // Update living SVG face & wings
       const badge = body.querySelector(".butterflai-pulse-badge");
       const badgeHtml = badge ? badge.outerHTML : '<span class="butterflai-pulse-badge hidden">0</span>';
-      body.innerHTML = butterflaiLivingSvg(28, emotion) + badgeHtml;
+      body.innerHTML = butterflaiLivingSvg(44, emotion) + badgeHtml;
 
       if (durationMs > 0) {
         this.timer = setTimeout(() => {
@@ -7977,7 +8098,11 @@
     } else {
       ButterflaiEmotion.set("peaceful");
     }
-    ButterflaiSense.init();
+    ButterflaiSense.init();
+    document.addEventListener("click", (e) => {
+      const chip = e.target?.closest?.("[data-humanize-tone]");
+      if (chip) CompanionMemory.update({ tone: chip.dataset.humanizeTone || "" });
+    }, true);
 
     // Typing in editor triggers Focus Flow
     const editor = document.getElementById("noteBody");
@@ -8026,11 +8151,11 @@
   }
 
   function spawnCompanionSparkles(x, y) {
-    const emojis = ["✨", "💖", "⭐", "🌟", "🌸"];
-    for (let i = 0; i < 4; i++) {
+    
+    for (let i = 0; i < 5; i++) {
       const sp = document.createElement("div");
       sp.className = "butterflai-sparkle";
-      sp.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+      sp.setAttribute("aria-hidden", "true");
       sp.style.left = (x + (Math.random() * 24 - 12)) + "px";
       sp.style.top = (y + (Math.random() * 24 - 12)) + "px";
       sp.style.setProperty("--dx", (Math.random() * 40 - 20) + "px");
@@ -8176,7 +8301,7 @@
       el.id = CRAFT_ID;
       el.setAttribute("aria-hidden", "true");
       el.innerHTML = (typeof window.butterflaiMascotSvg === "function")
-        ? window.butterflaiMascotSvg(28)
+        ? butterflaiLivingSvg(Math.round(companionSizePx() * 0.64), "peaceful")
         : "";
       document.body.appendChild(el);
       return el;
@@ -8433,8 +8558,20 @@
     };
   })();
   window.butterflaiFlight = ButterflaiFlight;
+  window.ButterflaiCompanion = {
+    memory: CompanionMemory,
+    voice: CompanionVoice,
+    size: companionSizePx,
+    applySize: applyCompanionSize,
+    setSize(key) {
+      try { localStorage.setItem("paperuss.butterflai.size", COMPANION_SIZES[key] ? key : "md"); } catch (_) {}
+      return applyCompanionSize();
+    },
+    setSpeech(on) { return CompanionVoice.setEnabled(on !== false); },
+  };
 
-  function ensureCompanion(){
+  function ensureCompanion(){
+    applyCompanionSize();
     let comp=document.getElementById("paperussButterflaiCompanion");
     if(comp)return comp;
     comp=document.createElement("div");
@@ -8443,7 +8580,7 @@
     
     comp.innerHTML=`
       <div class="butterflai-flight-body emotion-peaceful" role="button" tabindex="0" aria-label="ButterflAI companion. Open chat.">
-        ${butterflaiLivingSvg(28, "peaceful")}
+        ${butterflaiLivingSvg(44, "peaceful")}
         <span class="butterflai-pulse-badge hidden">0</span>
       </div>
       <div class="butterflai-radial-wheel" id="butterflaiRadialWheel" role="group" aria-label="ButterflAI quick actions">
@@ -8897,7 +9034,8 @@
 
     updateChameleonRadar();
     updateCompanionNotifications();
-    setInterval(updateCompanionNotifications, 25000);
+    setInterval(updateCompanionNotifications, 25000);
+    setTimeout(() => { try { CompanionVoice.greet(); } catch (_) {} }, 1600);
     return comp;
   }
   function ensureHeaderButton(){

@@ -41214,3 +41214,131 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
 #paperussButterflaiCompanion .butterflai-radial-wheel {
   transition-property: opacity, transform !important;
 }
+/* ==========================================================================
+   COMPANION 3.1 — HD BODY, DEEPER LIGHT, CALM MOTION
+   This is the last companion block, so it wins over the older copies above.
+   Element ids and class names are unchanged.
+   ========================================================================== */
+:root {
+  --bf-companion-size: 72px;
+}
+#paperussButterflaiCompanion {
+  width: var(--bf-companion-size) !important;
+  height: var(--bf-companion-size) !important;
+  /* A filter rasterises the node and softens the edges on every frame. */
+  filter: none !important;
+}
+.butterflai-flight-body {
+  width: calc(var(--bf-companion-size) - 6px) !important;
+  height: calc(var(--bf-companion-size) - 6px) !important;
+  background:
+    radial-gradient(120% 90% at 30% 16%, #ffffff 0%, rgba(255, 255, 255, 0) 58%),
+    radial-gradient(140% 120% at 72% 104%, rgba(124, 92, 230, 0.24) 0%, rgba(124, 92, 230, 0) 62%),
+    linear-gradient(158deg, #fdfbff 0%, #f1e9ff 54%, #e4d9ff 100%) !important;
+  border: 1.5px solid rgba(124, 92, 230, 0.46) !important;
+  box-shadow:
+    0 1px 2px rgba(28, 20, 60, 0.10),
+    0 8px 18px -6px rgba(84, 52, 190, 0.28),
+    0 22px 44px -18px rgba(84, 52, 190, 0.34),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -9px 16px -9px rgba(90, 60, 180, 0.30) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  animation: bfIdleAlive 6.2s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+  will-change: transform;
+}
+@keyframes bfIdleAlive {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  30%      { transform: translate3d(0, -3px, 0) scale(1.006); }
+  55%      { transform: translate3d(0, -5px, 0) scale(1.012); }
+  80%      { transform: translate3d(0, -2px, 0) scale(1.004); }
+}
+#paperussButterflaiCompanion:hover .butterflai-flight-body {
+  animation: bfHoverAlive 2.2s cubic-bezier(0.34, 1.56, 0.64, 1) infinite !important;
+  border-color: #ec4899 !important;
+  box-shadow:
+    0 2px 4px rgba(28, 20, 60, 0.12),
+    0 12px 24px -6px rgba(236, 72, 153, 0.30),
+    0 26px 48px -18px rgba(124, 92, 230, 0.38),
+    inset 0 2px 0 rgba(255, 255, 255, 0.98) !important;
+}
+@keyframes bfHoverAlive {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.03); }
+  50%      { transform: translate3d(0, -3px, 0) scale(1.05); }
+}
+#paperussButterflaiCompanion .butterflai-flight-body svg.butterflai-icon {
+  width: calc(var(--bf-companion-size) * 0.64) !important;
+  height: calc(var(--bf-companion-size) * 0.64) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  shape-rendering: geometricPrecision;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+#paperussButterflaiCompanion .b-wing-left,
+#paperussButterflaiCompanion .b-wing-right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bfWingFlap 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  will-change: transform;
+}
+#paperussButterflaiCompanion .b-wing-right {
+  animation-delay: 0.05s;
+}
+@keyframes bfWingFlap {
+  0%, 100% { transform: scaleX(1); }
+  45%      { transform: scaleX(0.9); }
+  64%      { transform: scaleX(0.97); }
+}
+#paperussButterflaiCompanion .butterflai-sparkle {
+  width: 9px !important;
+  height: 9px !important;
+  font-size: 0 !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 18%, #d8b4fe 42%, rgba(168, 85, 247, 0) 74%) !important;
+  box-shadow: 0 0 6px rgba(168, 85, 247, 0.55);
+}
+#paperussButterflaiCompanion .butterflai-sparkle:nth-child(2n) {
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 18%, #f9a8d4 42%, rgba(236, 72, 153, 0) 74%) !important;
+  box-shadow: 0 0 6px rgba(236, 72, 153, 0.5);
+}
+#paperussButterflaiCompanion .butterflai-speech-bubble {
+  right: calc(var(--bf-companion-size) + 6px) !important;
+  bottom: 12px !important;
+}
+#paperussButterflaiCompanion.dock-left .butterflai-speech-bubble {
+  right: auto !important;
+  left: calc(var(--bf-companion-size) + 6px) !important;
+}
+#paperussButterflaiCompanion .butterflai-notification-hub {
+  bottom: calc(var(--bf-companion-size) + 10px) !important;
+}
+#paperussButterflaiCompanion[data-bf-size="sm"] .butterflai-speech-bubble {
+  max-width: min(240px, calc(100vw - 88px)) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #paperussButterflaiCompanion .butterflai-flight-body,
+  #paperussButterflaiCompanion .b-wing-left,
+  #paperussButterflaiCompanion .b-wing-right {
+    animation: none !important;
+    will-change: auto !important;
+  }
+}
+/* The older emotion rule is more specific than the base body rule. Keep its
+   lavender resting colour, but use the calm HD float and the layered shadow. */
+#paperussButterflaiCompanion:not(:hover) .butterflai-flight-body.emotion-peaceful,
+#paperussButterflaiCompanion:not(:hover) .butterflai-flight-body.emotion-twilight {
+  animation: bfIdleAlive 6.2s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+  box-shadow:
+    0 1px 2px rgba(28, 20, 60, 0.10),
+    0 8px 18px -6px rgba(84, 52, 190, 0.28),
+    0 22px 44px -18px rgba(84, 52, 190, 0.34),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -9px 16px -9px rgba(90, 60, 180, 0.30) !important;
+}
+
