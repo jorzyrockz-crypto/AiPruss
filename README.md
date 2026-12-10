@@ -96,6 +96,14 @@ Tracked in the review and the launch kit, not as promises:
 
 See [docs/butterflai-assessment.md](docs/butterflai-assessment.md) and [DISTRIBUTION-LAUNCH-KIT.md](DISTRIBUTION-LAUNCH-KIT.md).
 
+## Companion 3.1
+
+- The floating ButterflAI companion uses one sharp vector body. The default size is 72 px. You can pick 56, 72 or 88 px in Settings.
+- It speaks first with one short line, keeps bubbles short, and reports back after a long AI action.
+- It remembers your name, tone, page size and last provider in local storage. The `.pruss` backup includes this store.
+- One switch in Settings turns its speech off. The alert badge stays.
+- It stays quiet while you type and keeps a 20 second gap between lines.
+
 ## Contributing
 
 - Run the tests with `node --test tests/*.test.js`. Optional Chromium suites are `tests/*.browser.js` and need `playwright-core`; their headers list the extra setup.
