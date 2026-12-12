@@ -6989,6 +6989,13 @@
       }
     } finally {
       if (!isInline && typeof CompanionVoice !== "undefined") CompanionVoice.finish({ ok: !actionFailed, ms: Date.now() - actionStartedAt });
+      // Tell the companion which refinement finished, so it can offer a
+      // fitting next step. A failed run carries ok: false and clears the pill.
+      try {
+        document.dispatchEvent(new CustomEvent("paperuss:companion-refined", {
+          detail: { actionId: String(actionId || ""), ok: !actionFailed },
+        }));
+      } catch (_) {}
       cleanupInlineStreamListeners();
       if (state._activeRunToken === runToken) { state.busy = false; state.abort = null; }
       if (!isInline) {
@@ -7741,7 +7748,9 @@
   const CompanionVoice = (() => {
     const SPEECH_KEY = "paperuss.butterflai.speech";
     const GAP_MS = 20000;
-    let lastSpoke = 0;
+    let lastSpokeAt = 0;
+    const lastSpoke = () => lastSpokeAt;
+    const markSpoke = () => { lastSpokeAt = Date.now(); return lastSpokeAt; };
     const short = (line) => String(line || "").replace(/\s+/g, " ").trim().slice(0, 64);
     function enabled() { try { return localStorage.getItem(SPEECH_KEY) !== "0"; } catch (_) { return true; } }
     function setEnabled(on) { try { localStorage.setItem(SPEECH_KEY, on ? "1" : "0"); } catch (_) {} return enabled(); }
@@ -7753,10 +7762,10 @@
     function ready() { return enabled() && !document.hidden && !typing(); }
     function say(line) {
       if (!ready()) return false;
-      if (Date.now() - lastSpoke < GAP_MS) return false;
+      if (Date.now() - lastSpoke() < GAP_MS) return false;
       const text = short(line);
       if (!text) return false;
-      lastSpoke = Date.now();
+      markSpoke();
       try { ButterflaiEmotion.say(text, 2600); } catch (_) { return false; }
       return true;
     }
@@ -7775,7 +7784,7 @@
       if (spoke) { try { sessionStorage.setItem("paperuss.butterflai.greeted", "1"); } catch (_) {} }
       return spoke;
     }
-    return { enabled, setEnabled, say, begin, finish, greet, typing, GAP_MS };
+    return { enabled, setEnabled, say, begin, finish, greet, typing, GAP_MS, lastSpoke, markSpoke };
   })();
 
   function companionSizePx() {
@@ -9031,6 +9040,64 @@
         notify("📄 Text snippet dropped into ButterflAI!");
       }
     });
+
+    // --- Contextual next step after a chat refinement ---
+    // One useful follow-up, offered as a pill above the mascot. The pill is a
+    // real button, so the existing pill handler runs it. It never speaks.
+    // Each step moves forward on one ladder: tidy the text, summarize it,
+    // pull out tasks, then write a briefing. So a step fits the action that
+    // ran, never offers that same action, and never sends the user back to
+    // the action before it. That rules out a tasks/summarize loop.
+    const COMPANION_STEP = {
+      summarize: { label: "Summarize", icon: "scan-text" },
+      tasks: { label: "Pull out tasks", icon: "check-square" },
+      briefing: { label: "Write a briefing", icon: "sunrise" },
+    };
+    const COMPANION_NEXT_STEP = {
+      rewrite: "summarize",
+      humanize: "summarize",
+      summarize: "tasks",
+      takeaways: "tasks",
+      tasks: "briefing",
+    };
+    let nextStepTimer = null;
+    let lastRefinedAct = "";
+    function clearNextStep() {
+      if (nextStepTimer) { clearTimeout(nextStepTimer); nextStepTimer = null; }
+      comp.querySelector("#butterflaiNextStep")?.remove();
+    }
+    function pickNextStep(actionId) {
+      const act = COMPANION_NEXT_STEP[actionId] || "";
+      if (!act || !COMPANION_STEP[act]) return "";
+      // Never offer the action that just ran, and never the one before it.
+      if (act === actionId || act === lastRefinedAct) return "";
+      return act;
+    }
+    function showNextStep(act) {
+      const step = COMPANION_STEP[act];
+      if (!step) { clearNextStep(); return; }
+      clearNextStep();
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "butterflaiNextStep";
+      btn.className = "butterflai-companion-pill";
+      btn.dataset.compAction = act;
+      btn.setAttribute("aria-label", "Next step: " + step.label);
+      btn.innerHTML = `<i data-lucide="${step.icon}"></i><span>${step.label}</span>`;
+      btn.addEventListener("click", clearNextStep);
+      comp.appendChild(btn);
+      try { refreshIcons(btn); } catch (_) {}
+      nextStepTimer = setTimeout(clearNextStep, 12000);
+    }
+    document.addEventListener("paperuss:companion-refined", (e) => {
+      const detail = e && e.detail;
+      if (!detail || !detail.ok) { lastRefinedAct = ""; clearNextStep(); return; }
+      const actionId = String(detail.actionId || "");
+      const act = pickNextStep(actionId);
+      lastRefinedAct = actionId;
+      if (act) showNextStep(act);
+      else clearNextStep();
+    });
 
     updateChameleonRadar();
     updateCompanionNotifications();

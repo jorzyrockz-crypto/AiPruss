@@ -3046,9 +3046,42 @@ function getProceduralHeroBanner(title, style, accentHex) {
   // Prevents whole-app browser zooming and routes zoom strictly to workspace canvas
   // =========================================================================
   (function initWorkspaceOnlyZoom() {
+    // Chrome stays at 100%. Only the workspace surface may take a pinch.
+    const CHROME_SELECTOR = "#appHeader, #formatBar, #editorFooter, #sidebar, #noteList, .modal-overlay, .sidebar, .note-list, [role=\"dialog\"], [role=\"toolbar\"]";
+    const WORKSPACE_SELECTOR = "#editorScrollContainer, #deskBackdropArea, #noteBody, #pagesContainer, #foliageWorkspace, #pdfSmartWorkspace, .editor-scroll-container, .desk-backdrop-area, .note-editor, .pages-container, .foliage-stage-scroll, .pdf-smart-scroll";
+    function isInChrome(target) {
+      const el = target && target.nodeType === 1 ? target : (target && target.parentElement ? target.parentElement : null);
+      return !!(el && el.closest && el.closest(CHROME_SELECTOR));
+    }
+    function isWorkspaceZoomTarget(target) {
+      const el = target && target.nodeType === 1 ? target : (target && target.parentElement ? target.parentElement : null);
+      if (!el || !el.closest) return false;
+      if (isInChrome(el)) return false;
+      if (el.closest(WORKSPACE_SELECTOR)) return true;
+      const editor = document.getElementById("editor");
+      return !!(editor && editor.contains(el) && !el.closest("#formatBar, #editorFooter"));
+    }
+    function clampZoom(value, min, max) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return 100;
+      return Math.max(min, Math.min(max, Math.round(n / 5) * 5));
+    }
+    function routeWorkspaceZoom(next, isFoliage) {
+      if (isFoliage) {
+        const clamped = clampZoom(next, 50, 250);
+        if (typeof setFoliageZoom === "function") setFoliageZoom(clamped);
+        else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(clamped);
+        return clamped;
+      }
+      const clamped = clampZoom(next, 25, 400);
+      if (typeof setDocumentZoom === "function") setDocumentZoom(clamped);
+      else if (typeof applyDocumentZoom === "function") { if (typeof appSettings !== "undefined") appSettings.documentZoom = clamped; applyDocumentZoom(); }
+      return clamped;
+    }
     // 1. Intercept Ctrl + Wheel / Trackpad Pinch at window level
     window.addEventListener("wheel", (e) => {
       if (e.ctrlKey || e.metaKey) {
+        if (!isWorkspaceZoomTarget(e.target)) return;
         e.preventDefault();
         const delta = e.deltaY > 0 ? -5 : 5;
         const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
@@ -3070,12 +3103,17 @@ function getProceduralHeroBanner(title, style, accentHex) {
       }
     }, { passive: false });
 
-    // 2. Intercept gesturestart / gesturechange for Safari/iOS trackpads
+    // 2. Intercept gesturestart / gesturechange for Safari/iOS trackpads.
+    // A pinch that starts on chrome (header, toolbar, footer, sidebar,
+    // note list, menus, dialogs) is ignored. The workspace pinch handler
+    // below owns the touch-pinch path on Android and Chrome.
     window.addEventListener("gesturestart", (e) => {
+      if (!isWorkspaceZoomTarget(e.target)) return;
       e.preventDefault();
     }, { passive: false });
 
     window.addEventListener("gesturechange", (e) => {
+      if (!isWorkspaceZoomTarget(e.target)) return;
       e.preventDefault();
       if (typeof e.scale === "number") {
         const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
@@ -3093,6 +3131,40 @@ function getProceduralHeroBanner(title, style, accentHex) {
         }
       }
     }, { passive: false });
+
+    // 2b. Two-finger touch pinch inside the workspace (Android / Chrome).
+    // Chrome pinches are ignored: the CSS touch-action rules stop the
+    // browser zoom there, and this handler never routes them to a zoom.
+    let pinchState = null;
+    function pinchDistance(touches) {
+      return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    }
+    function currentWorkspaceZoom(isFoliage) {
+      if (isFoliage) return typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
+      return typeof getDocumentZoom === "function" ? getDocumentZoom() : (typeof appSettings !== "undefined" ? (appSettings.documentZoom || 100) : 100);
+    }
+    window.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 2) return;
+      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
+      const isFoliage = !!document.getElementById("editor")?.classList.contains("foliage-mode");
+      pinchState = { startDistance: Math.max(1, pinchDistance(e.touches)), startZoom: currentWorkspaceZoom(isFoliage), isFoliage };
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!pinchState || e.touches.length !== 2) return;
+      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
+      e.preventDefault();
+      const ratio = pinchDistance(e.touches) / pinchState.startDistance;
+      routeWorkspaceZoom(pinchState.startZoom * ratio, pinchState.isFoliage);
+    }, { passive: false });
+
+    function endPinch(e) {
+      if (!pinchState) return;
+      if (e.touches && e.touches.length >= 2) return;
+      pinchState = null;
+    }
+    window.addEventListener("touchend", endPinch, { passive: true });
+    window.addEventListener("touchcancel", endPinch, { passive: true });
 
     // 3. Intercept Ctrl + Plus / Ctrl + Minus keyboard shortcuts
     window.addEventListener("keydown", (e) => {
@@ -7867,6 +7939,7 @@ var paperussTabletEngine = (function() {
     doc.classList.toggle("tablet-touch-active", isTouch);
     body.classList.toggle("tablet-touch-active", isTouch);
 
+    schedulePortraitPaperFit();
     if (!active || !portrait) {
       closeDrawer();
     }
@@ -7875,6 +7948,15 @@ var paperussTabletEngine = (function() {
       doc.style.setProperty("--tablet-kb-offset", "0px");
       doc.style.setProperty("--tablet-vv-top", "0px");
     }
+  }
+
+  // Portrait paper fit: re-run the zoom fit after the orientation classes
+  // change, so rotating to portrait fits the sheet and rotating back
+  // restores the zoom the reader picked. Guarded: bundle-10 may not have
+  // loaded yet, and applyDocumentZoom is idempotent.
+  function schedulePortraitPaperFit() {
+    if (typeof window.applyDocumentZoom !== "function") return;
+    requestAnimationFrame(() => { try { window.applyDocumentZoom({ pdf: false }); } catch (_) {} });
   }
 
   function scheduleSyncLayoutClasses() {
@@ -8510,6 +8592,37 @@ if (document.readyState === "loading") {
 
 window._paperussPortraitEnhancements = paperussPortraitEnhancements;
 window.paperussPortraitEnhancements = paperussPortraitEnhancements;
-</script>
-
+</script>
+<script id="paperuss-android-back-guard">
+(function () {
+  "use strict";
+  // Installed Android app only. A browser tab keeps normal Back behavior.
+  // The first Back swipe adds a dummy history entry again, so the system
+  // does not close the app. A second Back swipe in a row still closes it.
+  var installed = false;
+  try {
+    installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  } catch (_) {}
+  if (!installed) return;
+  var android = /Android/i.test(window.navigator.userAgent || "");
+  if (!android) return;
+  var armed = false;
+  var lastCatch = 0;
+  function arm() {
+    try { window.history.pushState({ paperussBackGuard: true }, "", window.location.href); } catch (_) {}
+  }
+  window.addEventListener("popstate", function () {
+    var now = Date.now();
+    var quickSecond = armed && now - lastCatch < 2500;
+    lastCatch = now;
+    if (quickSecond) {
+      armed = false;
+      return; // second swipe in a row: let the system close the app
+    }
+    armed = true;
+    arm(); // catch the swipe: stay in the app, keep the app swipes working
+  });
+  arm();
+})();
+</script>
 </html>

@@ -15039,11 +15039,43 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       el.classList.toggle("active", val === String(zoom));
     });
   }
+  // Portrait tablets: fit the physical sheet to the screen width at 100% zoom
+  // or below. Returns null outside that band, so desktop, landscape and
+  // phone views keep the zoom the reader picked. The sheet keeps its true
+  // paper size; only the on-screen zoom changes, and print/export are
+  // unaffected because they read the physical variables, not this scale.
+  function portraitPaperFitScale() {
+    try {
+      if (!document.body.classList.contains("paperuss-tablet-mode")) return null;
+      if (!document.body.classList.contains("tablet-portrait")) return null;
+      const editor = document.getElementById("editor");
+      if (!editor || !editor.classList.contains("layout-print")) return null;
+      const desk = document.getElementById("deskBackdropArea");
+      const avail = desk ? desk.clientWidth : window.innerWidth;
+      if (!avail) return null;
+      const card = document.querySelector("#pagesContainer .print-page-card");
+      if (!card) return null;
+      const sheet = card.getBoundingClientRect().width / Math.max(0.01, Number(getComputedStyle(document.documentElement).getPropertyValue("--document-zoom")) || 1);
+      if (!sheet) return null;
+      return Math.min(1, Math.max(0.4, (avail - 32) / sheet));
+    } catch (_) { return null; }
+  }
   function applyDocumentZoom(options = {}) {
     const zoom = getDocumentZoom(), scale = zoom / 100;
     document.documentElement.style.setProperty("--document-zoom", String(scale));
     const pages = document.getElementById("pagesContainer");
     if (pages) pages.style.setProperty("--print-scale", String(scale));
+    const portraitFit = portraitPaperFitScale();
+    if (pages) {
+      pages.classList.toggle("portrait-paper-fit", portraitFit !== null && zoom <= 100);
+      if (portraitFit !== null && zoom <= 100) pages.style.setProperty("--portrait-paper-zoom", String(portraitFit));
+      else pages.style.removeProperty("--portrait-paper-zoom");
+    }
+    if (portraitFit !== null && zoom <= 100) {
+      try { window.applyDocumentZoom = applyDocumentZoom; } catch (_) {}
+      document.documentElement.style.setProperty("--document-zoom", String(scale * portraitFit));
+      if (pages) pages.style.setProperty("--print-scale", String(scale * portraitFit));
+    }
     updateDocumentZoomUi();
     if (options.pdf !== false && typeof pdfSmartApplyDocumentZoom === "function") pdfSmartApplyDocumentZoom();
     return zoom;
@@ -30361,12 +30393,75 @@ ${bodyText}
     }
     const quickPrintBtn = document.getElementById("quickPrintBtn");
     if (quickPrintBtn) quickPrintBtn.onclick = printCurrentNote;
+    // P12: place a fixed zoom menu on its button, inside the screen.
+    // The menu is parked at the page root while it is open. Left inside
+    // the bottom bar it sits in the bar stacking context, so the paper
+    // paints over the part of the menu that crosses it. At the root its
+    // z-index wins over the paper. The fixed box is placed with
+    // !important so no later rule can pull it back to the bar, and the
+    // top is measured from the screen, because a fixed box inside a
+    // scrolled page is placed from the page top, not the screen top.
+    // Defined here, next to the binding. The foliage copy of this helper
+    // lives in a later block and is not in scope at this point.
+    let scaleMenuHome = null;
+    function parkScaleDropdown(drop) {
+      if (!drop || !drop.parentElement) return null;
+      if (drop.parentElement === document.body) return drop;
+      const home = { parent: drop.parentElement, next: drop.nextElementSibling };
+      document.body.appendChild(drop);
+      return home;
+    }
+    function unparkScaleDropdown(drop) {
+      if (!drop || !scaleMenuHome || !scaleMenuHome.parent) return;
+      const parent = scaleMenuHome.parent;
+      if (scaleMenuHome.next && scaleMenuHome.next.parentElement === parent) parent.insertBefore(drop, scaleMenuHome.next);
+      else parent.appendChild(drop);
+    }
+    function positionScaleDropdown(drop, btn, anchorBottom) {
+      if (!drop || !btn) return;
+      const home = parkScaleDropdown(drop);
+      if (home) scaleMenuHome = home;
+      const r = drop.getBoundingClientRect();
+      const b = btn.getBoundingClientRect();
+      const vv = window.visualViewport;
+      const vw = vv ? vv.width : window.innerWidth;
+      const gap = 8;
+      let left = Math.round(Math.min(Math.max(gap, b.right - r.width), Math.max(gap, vw - r.width - gap)));
+      let top = Math.round(b.top - r.height - gap);
+      if (top < gap) top = Math.round(anchorBottom ? b.top - r.height - gap : b.bottom + gap);
+      if (top < gap) top = gap;
+      drop.style.cssText = "position: fixed !important; left: " + left + "px !important; top: " + top + "px !important; right: auto !important; bottom: auto !important; z-index: 2147483000 !important;";
+    }
+    window.positionScaleDropdown = positionScaleDropdown;
+    window.unparkScaleDropdown = unparkScaleDropdown;
+    // Put a parked menu back under its picker and clear the placed box.
+    // closeAllDropdowns never reaches a parked menu, so every close path
+    // of the two zoom menus calls this.
+    function restoreScaleDropdown(drop) {
+      if (!drop) return;
+      drop.style.cssText = "";
+      unparkScaleDropdown(drop);
+    }
+    window.restoreScaleDropdown = restoreScaleDropdown;
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#scalePicker, #foliageScalePicker")) return;
+      const d = document.getElementById("scaleDropdown");
+      const f = document.getElementById("foliageScaleDropdown");
+      if (d && d.parentElement === document.body && !d.classList.contains("show")) restoreScaleDropdown(d);
+      if (f && f.parentElement === document.body && !f.classList.contains("show")) restoreScaleDropdown(f);
+    }, true);
+
     const printScaleBtn = document.getElementById("printScaleBtn");
     const scaleDropdown = document.getElementById("scaleDropdown");
     if (printScaleBtn) {
       printScaleBtn.onclick = (e) => {
         e.stopPropagation();
-        scaleDropdown?.classList.toggle("show");
+        // P12: the menu is fixed to the screen, parked at the page root,
+        // so it sits above the paper and is not clipped by the bottom bar.
+        const opening = !scaleDropdown?.classList.contains("show");
+        scaleDropdown?.classList.toggle("show", opening);
+        if (opening) requestAnimationFrame(() => positionScaleDropdown(scaleDropdown, printScaleBtn, true));
+        else restoreScaleDropdown(scaleDropdown);
       };
     }
     if (scaleDropdown) {
@@ -30375,6 +30470,7 @@ ${bodyText}
         if (!opt) return;
         setDocumentZoom(opt.dataset.scale);
         scaleDropdown.classList.remove("show");
+        restoreScaleDropdown(scaleDropdown);
       };
     }
     const foliageScaleBtn = document.getElementById("foliageScaleBtn");
@@ -30386,7 +30482,8 @@ ${bodyText}
         document.getElementById("scaleDropdown")?.classList.remove("show");
         foliageScaleDropdown?.classList.toggle("show", opening);
         foliageScaleBtn.setAttribute("aria-expanded", opening ? "true" : "false");
-        if (opening) requestAnimationFrame(positionFoliageScaleDropdown);
+        if (opening) requestAnimationFrame(() => positionScaleDropdown(foliageScaleDropdown, foliageScaleBtn, true));
+        else if (foliageScaleDropdown) restoreScaleDropdown(foliageScaleDropdown);
       };
     }
     if (foliageScaleDropdown) {
@@ -30395,6 +30492,7 @@ ${bodyText}
         if (!opt) return;
         window._paperussFoliage?.setZoom?.(opt.dataset.foliageScale);
         foliageScaleDropdown.classList.remove("show");
+        restoreScaleDropdown(foliageScaleDropdown);
         foliageScaleBtn?.setAttribute("aria-expanded", "false");
       };
     }

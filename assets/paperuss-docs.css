@@ -60,6 +60,7 @@
   --foliage-slide-bg: #101723;
   --foliage-slide-fg: #172033;
   --sheet-height: 297mm;
+  --bf-accent-rgb: 124, 92, 230;
   --paper-width: 210mm;
   --paper-min-height: 297mm;
   --print-scale: 1;
@@ -7943,14 +7944,14 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   background: color-mix(in srgb, var(--surface, #141d17) 88%, #1e1b2e 12%) !important;
   backdrop-filter: blur(24px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-  border: 1px solid rgba(124, 92, 230, 0.22) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.22) !important;
   border-radius: 22px !important;
-  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 32px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 32px rgba(var(--bf-accent-rgb), 0.12) !important;
 }
 .foliage-weapon-dialog .paperuss-dialog-header {
   flex: 0 0 auto !important;
   padding: 16px 20px 14px !important;
-  border-bottom: 1px solid rgba(124, 92, 230, 0.12) !important;
+  border-bottom: 1px solid rgba(var(--bf-accent-rgb), 0.12) !important;
   display: flex !important;
   align-items: center !important;
   gap: 14px !important;
@@ -7960,12 +7961,12 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   width: 42px !important;
   height: 42px !important;
   border-radius: 13px !important;
-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.22), rgba(16, 185, 129, 0.15)) !important;
-  border: 1px solid rgba(124, 92, 230, 0.3) !important;
+  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.22), rgba(16, 185, 129, 0.15)) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.3) !important;
   color: #c4b5fd !important;
   display: grid !important;
   place-items: center !important;
-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.18) !important;
+  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.18) !important;
 }
 .foliage-weapon-dialog .paperuss-dialog-icon svg {
   width: 20px !important;
@@ -7994,7 +7995,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   display: grid !important;
   gap: 10px !important;
   padding: 13px 15px !important;
-  border: 1px solid rgba(124, 92, 230, 0.11) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.11) !important;
   border-radius: 15px !important;
   background: rgba(255, 255, 255, 0.02) !important;
 }
@@ -8015,10 +8016,10 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   font-size: 11px !important;
   font-weight: 600 !important;
   color: #c4b5fd !important;
-  background: rgba(124, 92, 230, 0.12) !important;
+  background: rgba(var(--bf-accent-rgb), 0.12) !important;
   padding: 2px 8px !important;
   border-radius: 999px !important;
-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .foliage-theme-grid {
   display: grid !important;
@@ -8027,7 +8028,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
 }
 .foliage-theme-card {
   appearance: none !important;
-  border: 1px solid rgba(124, 92, 230, 0.14) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.14) !important;
   border-radius: 12px !important;
   background: var(--surface) !important;
   padding: 10px !important;
@@ -8042,7 +8043,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
 }
 .foliage-theme-card[aria-pressed="true"] {
   border-color: #7c5ce6 !important;
-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.4) !important;
+  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.4) !important;
 }
 .foliage-shape-mini-grid {
   display: grid !important;
@@ -8053,7 +8054,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   padding: 2px !important;
 }
 .foliage-shape-choice {
-  border: 1px solid rgba(124, 92, 230, 0.14) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.14) !important;
   border-radius: 12px !important;
   background: color-mix(in srgb, var(--surface, #1e293b) 92%, #1e1b2e 8%) !important;
   color: var(--fg, #f8fafc) !important;
@@ -8071,12 +8072,12 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   border-color: #7c5ce6 !important;
   background: color-mix(in srgb, #7c5ce6 14%, var(--surface, #1e293b)) !important;
   transform: translateY(-2px) !important;
-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.2) !important;
+  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .foliage-shape-choice[aria-pressed="true"] {
   border-color: #7c5ce6 !important;
   background: color-mix(in srgb, #7c5ce6 22%, var(--surface, #1e293b)) !important;
-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.5), 0 4px 18px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.5), 0 4px 18px rgba(var(--bf-accent-rgb), 0.3) !important;
   transform: translateY(-1px) !important;
 }
 .foliage-shape-choice-icon {
@@ -8123,7 +8124,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   display: flex !important;
   gap: 4px !important;
   padding: 4px !important;
-  border: 1px solid rgba(124, 92, 230, 0.16) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.16) !important;
   border-radius: 11px !important;
   background: var(--panel-2, #0f172a) !important;
 }
@@ -8147,7 +8148,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   transition: all 0.15s ease !important;
 }
 .foliage-segmented button:hover {
-  background: rgba(124, 92, 230, 0.1) !important;
+  background: rgba(var(--bf-accent-rgb), 0.1) !important;
   color: var(--fg, #f8fafc) !important;
 }
 .foliage-segmented button[aria-pressed="true"] {
@@ -8164,7 +8165,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   align-items: center !important;
   justify-content: space-between !important;
   gap: 12px !important;
-  border: 1px solid rgba(124, 92, 230, 0.14) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.14) !important;
   border-radius: 12px !important;
   padding: 10px 14px !important;
   background: rgba(255, 255, 255, 0.02) !important;
@@ -8223,7 +8224,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
   width: 40px !important;
   height: 36px !important;
   padding: 3px !important;
-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
   border-radius: 10px !important;
   background: var(--surface, #1e293b) !important;
   cursor: pointer !important;
@@ -8241,7 +8242,7 @@ input.foliage-angle-input,
 .cap-gradient-controls input[type="number"] {
   width: 100% !important;
   height: 36px !important;
-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
   border-radius: 10px !important;
   padding: 0 11px !important;
   background: var(--surface, #1e293b) !important;
@@ -8256,7 +8257,7 @@ input.foliage-angle-input,
 input.foliage-angle-input:focus,
 .cap-gradient-controls input[type="number"]:focus {
   border-color: #7c5ce6 !important;
-  box-shadow: 0 0 0 3px rgba(124, 92, 230, 0.25) !important;
+  box-shadow: 0 0 0 3px rgba(var(--bf-accent-rgb), 0.25) !important;
 }
 .foliage-color-swatches {
   display: flex !important;
@@ -8304,7 +8305,7 @@ input.foliage-angle-input:focus,
   gap: 6px !important;
   padding: 8px 12px !important;
   border-radius: 10px !important;
-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
   background: color-mix(in srgb, var(--surface, #1e293b) 94%, transparent) !important;
   color: var(--fg, #f8fafc) !important;
   font-size: 12px !important;
@@ -8321,7 +8322,7 @@ input.foliage-angle-input:focus,
   border-color: #7c5ce6 !important;
   background: color-mix(in srgb, #7c5ce6 25%, var(--surface, #1e293b)) !important;
   color: #c4b5fd !important;
-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.4), 0 2px 10px rgba(124, 92, 230, 0.25) !important;
+  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.4), 0 2px 10px rgba(var(--bf-accent-rgb), 0.25) !important;
 }
 .foliage-flip-btn svg {
   width: 14px !important;
@@ -8337,8 +8338,8 @@ input.foliage-angle-input:focus,
 .foliage-angle-chip {
   padding: 3px 8px !important;
   border-radius: 999px !important;
-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
-  background: rgba(124, 92, 230, 0.08) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   color: var(--fg, #f8fafc) !important;
   font-size: 11px !important;
   font-weight: 600 !important;
@@ -8346,15 +8347,15 @@ input.foliage-angle-input:focus,
   transition: all 0.15s ease !important;
 }
 .foliage-angle-chip:hover {
-  background: rgba(124, 92, 230, 0.24) !important;
+  background: rgba(var(--bf-accent-rgb), 0.24) !important;
   border-color: #7c5ce6 !important;
   transform: translateY(-1px) !important;
 }
 .foliage-format-preview {
   height: 110px !important;
-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
   border-radius: 14px !important;
-  background: radial-gradient(circle at center, rgba(124, 92, 230, 0.08), transparent 75%), var(--panel-2, #0f172a) !important;
+  background: radial-gradient(circle at center, rgba(var(--bf-accent-rgb), 0.08), transparent 75%), var(--panel-2, #0f172a) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -8369,7 +8370,7 @@ input.foliage-angle-input:focus,
 .foliage-weapon-dialog .modal-actions {
   margin-top: 0 !important;
   padding: 13px 20px !important;
-  border-top: 1px solid rgba(124, 92, 230, 0.12) !important;
+  border-top: 1px solid rgba(var(--bf-accent-rgb), 0.12) !important;
   background: color-mix(in srgb, var(--surface, #141d17) 95%, #1e1b2e 5%) !important;
   display: flex !important;
   align-items: center !important;
@@ -8387,20 +8388,20 @@ input.foliage-angle-input:focus,
   background: linear-gradient(135deg, var(--accent, #517153), #7c5ce6) !important;
   border: none !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 16px rgba(124, 92, 230, 0.35) !important;
+  box-shadow: 0 4px 16px rgba(var(--bf-accent-rgb), 0.35) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 7px !important;
 }
 .foliage-weapon-dialog .modal-actions .btn-primary:hover {
-  box-shadow: 0 6px 24px rgba(124, 92, 230, 0.55) !important;
+  box-shadow: 0 6px 24px rgba(var(--bf-accent-rgb), 0.55) !important;
   transform: translateY(-2px) !important;
 }
 .foliage-weapon-dialog .modal-actions [data-foliage-reset] {
   margin-right: auto !important;
   order: -1 !important;
   background: transparent !important;
-  border: 1px solid rgba(124, 92, 230, 0.16) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.16) !important;
   color: var(--fg-muted, #94a3b8) !important;
 }
 .foliage-weapon-dialog .modal-actions [data-foliage-reset]:hover {
@@ -15666,10 +15667,10 @@ html[data-workspace-canvas-theme="neutral"] #noteBody code {
   height: min(720px, calc(100vh - 40px)) !important;
   max-height: calc(100vh - 40px) !important;
   border-radius: 20px !important;
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(var(--bf-accent-rgb), 0.35)) !important;
   background: var(--surface, #ffffff) !important;
   backdrop-filter: blur(24px) !important;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(var(--bf-accent-rgb), 0.12) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -16250,7 +16251,7 @@ body.dark .skeleton-prompt-caption,
 /* 5. Modern Floating Composer */
 .paperuss-ai-composer {
   margin: 4px 12px 10px !important;
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(var(--bf-accent-rgb), 0.35)) !important;
   border-radius: 16px !important;
   background: var(--surface, #ffffff) !important;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05) !important;
@@ -16260,7 +16261,7 @@ body.dark .skeleton-prompt-caption,
 }
 .paperuss-ai-composer:focus-within {
   border-color: #7c5ce6 !important;
-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.16) !important;
+  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.16) !important;
 }
 .paperuss-ai-composer textarea {
   display: block !important;
@@ -16304,7 +16305,7 @@ body.dark .skeleton-prompt-caption,
 .paperuss-ai-send {
   background: linear-gradient(135deg, #7c5ce6, #6366f1) !important;
   color: white !important;
-  box-shadow: 0 3px 10px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 3px 10px rgba(var(--bf-accent-rgb), 0.3) !important;
 }
 .paperuss-ai-send:hover {
   transform: scale(1.06) !important;
@@ -16397,7 +16398,7 @@ body.dark .skeleton-prompt-caption,
   font-size: 12px;
   font-weight: 800;
   color: #7c5ce6;
-  background: rgba(124, 92, 230, 0.12);
+  background: rgba(var(--bf-accent-rgb), 0.12);
   padding: 3px 8px;
   border-radius: 6px;
 }
@@ -16419,7 +16420,7 @@ body.dark .skeleton-prompt-caption,
   justify-content: center;
   align-items: center;
   text-align: center;
-  background: radial-gradient(circle at top right, rgba(124, 92, 230, 0.12), transparent 60%), var(--surface, #ffffff);
+  background: radial-gradient(circle at top right, rgba(var(--bf-accent-rgb), 0.12), transparent 60%), var(--surface, #ffffff);
 }
 .foliage-slide.layout-title .foliage-slide-header {
   justify-content: center;
@@ -16458,7 +16459,7 @@ body.dark .skeleton-prompt-caption,
 }
 hr.foliage-slide-divider {
   border: none;
-  border-top: 2px dashed rgba(124, 92, 230, 0.25);
+  border-top: 2px dashed rgba(var(--bf-accent-rgb), 0.25);
   margin: 32px 0;
 }
 /* Floating Levitating Workspace Companion */
@@ -16475,53 +16476,12 @@ hr.foliage-slide-divider {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  filter: drop-shadow(0 10px 28px rgba(124, 92, 230, 0.45)) !important;
+  filter: drop-shadow(0 10px 28px rgba(var(--bf-accent-rgb), 0.45)) !important;
   transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s ease, opacity 0.2s ease !important;
 }
 #paperussButterflaiCompanion.dragging {
   cursor: grabbing !important;
   transform: scale(1.15) !important;
-}
-.butterflai-flight-body {
-  position: relative !important;
-  width: 58px !important;
-  height: 58px !important;
-  border-radius: 50% !important;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 238, 255, 0.92) 100%) !important;
-  border: 2px solid #7c5ce6 !important;
-  box-shadow: 0 8px 26px rgba(124, 92, 230, 0.38), inset 0 2px 8px rgba(255, 255, 255, 0.9) !important;
-  backdrop-filter: blur(10px) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  animation: butterflaiFlightIdle 4.5s ease-in-out infinite alternate !important;
-}
-#paperussButterflaiCompanion .butterflai-flight-body svg.butterflai-icon {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  max-width: 32px !important;
-  min-height: 32px !important;
-  max-height: 32px !important;
-  display: block !important;
-  overflow: visible !important;
-}
-@keyframes butterflaiFlightIdle {
-  0% { transform: translate(0, 0) rotate(0deg); }
-  25% { transform: translate(-3px, -8px) rotate(-5deg); }
-  50% { transform: translate(5px, -13px) rotate(4deg); }
-  75% { transform: translate(-2px, -6px) rotate(-3deg); }
-  100% { transform: translate(3px, -2px) rotate(2deg); }
-}
-#paperussButterflaiCompanion:hover .butterflai-flight-body {
-  animation: butterflaiFlightHover 1.4s ease-in-out infinite alternate !important;
-  border-color: #ec4899 !important;
-  box-shadow: 0 10px 32px rgba(236, 72, 153, 0.45), 0 0 0 3px rgba(124, 92, 230, 0.25) !important;
-}
-@keyframes butterflaiFlightHover {
-  0% { transform: translateY(0) scale(1.05) rotate(0deg); }
-  50% { transform: translateY(-7px) scale(1.1) rotate(-4deg); }
-  100% { transform: translateY(-2px) scale(1.08) rotate(4deg); }
 }
 .butterflai-companion-pill {
   display: inline-flex !important;
@@ -16599,7 +16559,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 .paperuss-ai-split-resizer:hover,
 .paperuss-ai-split-resizer.active {
   background: #7c5ce6 !important;
-  box-shadow: 0 0 10px rgba(124, 92, 230, 0.5) !important;
+  box-shadow: 0 0 10px rgba(var(--bf-accent-rgb), 0.5) !important;
 }
 /* Starter Prompts Grid */
 .paperuss-ai-empty {
@@ -16643,7 +16603,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: #ffffff !important;
   border-color: #7c5ce6 !important;
   transform: translateY(-2px) !important;
-  box-shadow: 0 6px 18px rgba(124, 92, 230, 0.2) !important;
+  box-shadow: 0 6px 18px rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .paperuss-ai-starter-card strong {
   font-size: 11px !important;
@@ -16702,7 +16662,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   margin-top: 8px !important;
   padding: 6px 8px !important;
   border-radius: 10px !important;
-  background: rgba(124, 92, 230, 0.04) !important;
+  background: rgba(var(--bf-accent-rgb), 0.04) !important;
   border: 1px dashed color-mix(in srgb, #7c5ce6 25%, transparent) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -16770,8 +16730,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   margin: 12px 0 6px 0 !important;
   line-height: 1.3 !important;
 }
-.paperuss-ai-h1 { font-size: 15px !important; border-bottom: 1.5px solid rgba(124, 92, 230, 0.2) !important; padding-bottom: 4px !important; }
-.paperuss-ai-h2 { font-size: 14px !important; border-bottom: 1px solid rgba(124, 92, 230, 0.15) !important; padding-bottom: 3px !important; }
+.paperuss-ai-h1 { font-size: 15px !important; border-bottom: 1.5px solid rgba(var(--bf-accent-rgb), 0.2) !important; padding-bottom: 4px !important; }
+.paperuss-ai-h2 { font-size: 14px !important; border-bottom: 1px solid rgba(var(--bf-accent-rgb), 0.15) !important; padding-bottom: 3px !important; }
 .paperuss-ai-h3 { font-size: 13px !important; color: #7c5ce6 !important; }
 .paperuss-ai-h4 { font-size: 12.5px !important; color: #64748b !important; text-transform: uppercase !important; letter-spacing: 0.04em !important; }
 .paperuss-ai-msg-body strong {
@@ -16815,7 +16775,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   margin: 8px 0 !important;
   padding: 8px 12px !important;
   border-left: 3px solid #7c5ce6 !important;
-  background: rgba(124, 92, 230, 0.05) !important;
+  background: rgba(var(--bf-accent-rgb), 0.05) !important;
   border-radius: 0 8px 8px 0 !important;
   color: var(--fg, #334155) !important;
   font-style: italic !important;
@@ -16823,11 +16783,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 .paperuss-ai-inline-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
   font-size: 11px !important;
-  background: rgba(124, 92, 230, 0.08) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   color: #7c5ce6 !important;
   padding: 2px 6px !important;
   border-radius: 4px !important;
-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
 }
 .paperuss-ai-code-block {
   margin: 9px 0 !important;
@@ -16908,7 +16868,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   border-bottom: none !important;
 }
 .paperuss-ai-table tr:nth-child(even) td {
-  background: rgba(124, 92, 230, 0.02) !important;
+  background: rgba(var(--bf-accent-rgb), 0.02) !important;
 }
 .paperuss-ai-hr {
   border: none !important;
@@ -16933,7 +16893,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   border-radius: 12px !important;
   background: rgba(255, 255, 255, 0.95) !important;
   border: 1px solid color-mix(in srgb, #7c5ce6 35%, var(--border, #cbd5e1)) !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(124, 92, 230, 0.1) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(var(--bf-accent-rgb), 0.1) !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 8px !important;
@@ -16957,7 +16917,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   max-height: 220px !important;
   border-radius: 8px !important;
   overflow: hidden !important;
-  background: rgba(124, 92, 230, 0.04) !important;
+  background: rgba(var(--bf-accent-rgb), 0.04) !important;
   border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 65%, transparent) !important;
   display: flex !important;
   align-items: center !important;
@@ -17009,108 +16969,6 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: #7c5ce6 !important;
   color: #ffffff !important;
   border-color: #7c5ce6 !important;
-}
-/* ==========================================================================
-   PERFECT FLOATING BUTTERFLAI COMPANION (v58.146.0)
-   ========================================================================== */
-#paperussButterflaiCompanion {
-  position: fixed !important;
-  bottom: 32px !important;
-  right: 32px !important;
-  width: 58px !important;
-  height: 58px !important;
-  z-index: 2147483640 !important;
-  cursor: grab !important;
-  user-select: none !important;
-  touch-action: none !important;
-  display: block !important;
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
-}
-#paperussButterflaiCompanion.dragging {
-  cursor: grabbing !important;
-  transform: scale(1.14) !important;
-  filter: drop-shadow(0 14px 36px rgba(124, 92, 230, 0.65)) !important;
-}
-/* Floating Levitating Body Orb */
-.butterflai-flight-body {
-  position: relative !important;
-  width: 58px !important;
-  height: 58px !important;
-  border-radius: 50% !important;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 238, 255, 0.92) 100%) !important;
-  border: 2px solid #7c5ce6 !important;
-  box-shadow: 0 8px 26px rgba(124, 92, 230, 0.38), inset 0 2px 8px rgba(255, 255, 255, 0.9) !important;
-  backdrop-filter: blur(10px) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  animation: butterflaiFlightIdle 4.5s ease-in-out infinite alternate !important;
-  box-sizing: border-box !important;
-}
-.butterflai-flight-body svg.butterflai-icon {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  max-width: 32px !important;
-  min-height: 32px !important;
-  max-height: 32px !important;
-  display: block !important;
-  overflow: visible !important;
-  margin: 0 !important;
-}
-@keyframes butterflaiFlightIdle {
-  0% { transform: translate(0, 0) rotate(0deg); }
-  25% { transform: translate(-3px, -8px) rotate(-5deg); }
-  50% { transform: translate(5px, -13px) rotate(4deg); }
-  75% { transform: translate(-2px, -6px) rotate(-3deg); }
-  100% { transform: translate(3px, -2px) rotate(2deg); }
-}
-#paperussButterflaiCompanion:hover .butterflai-flight-body {
-  animation: butterflaiFlightHover 1.4s ease-in-out infinite alternate !important;
-  border-color: #ec4899 !important;
-  box-shadow: 0 10px 32px rgba(236, 72, 153, 0.45), 0 0 0 3px rgba(124, 92, 230, 0.25) !important;
-}
-@keyframes butterflaiFlightHover {
-  0% { transform: translateY(0) scale(1.05) rotate(0deg); }
-  50% { transform: translateY(-7px) scale(1.1) rotate(-4deg); }
-  100% { transform: translateY(-2px) scale(1.08) rotate(4deg); }
-}
-.butterflai-companion-pill {
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 5px !important;
-  height: 28px !important;
-  padding: 0 12px !important;
-  border-radius: 14px !important;
-  font-size: 11px !important;
-  font-weight: 650 !important;
-  background: rgba(255, 255, 255, 0.95) !important;
-  color: #1e293b !important;
-  border: 1.5px solid color-mix(in srgb, #7c5ce6 40%, var(--border, #cbd5e1)) !important;
-  box-shadow: 0 4px 18px rgba(0,0,0,0.12), 0 2px 6px rgba(124, 92, 230, 0.15) !important;
-  cursor: pointer !important;
-  transition: all 0.15s ease !important;
-  backdrop-filter: blur(10px) !important;
-  white-space: nowrap !important;
-  line-height: 1 !important;
-}
-.butterflai-companion-pill:hover {
-  background: #7c5ce6 !important;
-  color: #ffffff !important;
-  border-color: #7c5ce6 !important;
-  transform: translateY(-2px) scale(1.05) !important;
-  box-shadow: 0 6px 22px rgba(124, 92, 230, 0.45) !important;
-}
-.butterflai-companion-pill svg,
-.butterflai-companion-pill i {
-  width: 12.5px !important;
-  height: 12.5px !important;
-  min-width: 12.5px !important;
-  max-width: 12.5px !important;
-  stroke-width: 1.8px !important;
-  display: inline-block !important;
 }
 /* ==========================================================================
    BUTTERFLAI FROSTED PILL TOOLBAR & COMPONENT DESIGN (v58.145.0)
@@ -17175,24 +17033,24 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   border-color: #7c5ce6 !important;
   color: #7c5ce6 !important;
   transform: translateY(-1px) !important;
-  box-shadow: 0 3px 8px rgba(124, 92, 230, 0.2) !important;
+  box-shadow: 0 3px 8px rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .paperuss-ai-msg-toolbar button.primary {
   background: #7c5ce6 !important;
   color: #ffffff !important;
   border-color: #7c5ce6 !important;
-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.3) !important;
 }
 .paperuss-ai-msg-toolbar button.primary:hover {
   background: #6d4cd4 !important;
-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.45) !important;
+  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.45) !important;
 }
 /* Frosted Follow-Up Suggestions Section */
 .paperuss-ai-followup-row {
   margin-top: 8px !important;
   padding: 6px 8px !important;
   border-radius: 10px !important;
-  background: rgba(124, 92, 230, 0.04) !important;
+  background: rgba(var(--bf-accent-rgb), 0.04) !important;
   border: 1px dashed color-mix(in srgb, #7c5ce6 25%, transparent) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -17258,7 +17116,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(255, 255, 255, 0.95) !important;
   border: 1px solid color-mix(in srgb, #7c5ce6 35%, var(--border, #cbd5e1)) !important;
   border-radius: 12px !important;
-  box-shadow: 0 12px 36px rgba(0,0,0,0.18), 0 4px 12px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.18), 0 4px 12px rgba(var(--bf-accent-rgb), 0.12) !important;
   padding: 6px !important;
   display: flex !important;
   flex-direction: column !important;
@@ -18344,13 +18202,13 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 }
 .paperuss-ai-provider-grid button:hover {
   border-color: #7c5ce6 !important;
-  background: rgba(124, 92, 230, 0.04) !important;
+  background: rgba(var(--bf-accent-rgb), 0.04) !important;
   transform: translateY(-1px) !important;
 }
 .paperuss-ai-provider-grid button[aria-pressed="true"] {
   border-color: #7c5ce6 !important;
-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.12), rgba(37, 99, 235, 0.06)) !important;
-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.2) !important;
+  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.12), rgba(37, 99, 235, 0.06)) !important;
+  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .paperuss-ai-provider-grid button svg,
 .paperuss-ai-provider-grid button i {
@@ -18379,7 +18237,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   padding: 14px !important;
   border: 1px solid rgba(24, 136, 106, 0.25) !important;
   border-radius: 14px !important;
-  background: linear-gradient(135deg, rgba(24, 136, 106, 0.06), rgba(124, 92, 230, 0.03)) !important;
+  background: linear-gradient(135deg, rgba(24, 136, 106, 0.06), rgba(var(--bf-accent-rgb), 0.03)) !important;
 }
 .paperuss-ai-builtin-top {
   display: flex !important;
@@ -18446,7 +18304,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 .paperuss-ai-token-row input:focus {
   border-color: #7c5ce6 !important;
   outline: none !important;
-  box-shadow: 0 0 0 3px rgba(124, 92, 230, 0.15) !important;
+  box-shadow: 0 0 0 3px rgba(var(--bf-accent-rgb), 0.15) !important;
 }
 .paperuss-ai-settings-dialog .modal-actions {
   padding: 14px 20px !important;
@@ -18519,11 +18377,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   hyphens: auto !important;
 }
 .paperuss-ai-msg-body th {
-  background: rgba(124, 92, 230, 0.08) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   color: #7c5ce6 !important;
   font-weight: 700 !important;
   font-size: 11px !important;
-  border-bottom: 2px solid rgba(124, 92, 230, 0.2) !important;
+  border-bottom: 2px solid rgba(var(--bf-accent-rgb), 0.2) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
@@ -18616,11 +18474,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   hyphens: auto !important;
 }
 .paperuss-ai-msg-body th {
-  background: rgba(124, 92, 230, 0.08) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   color: #7c5ce6 !important;
   font-weight: 700 !important;
   font-size: 11px !important;
-  border-bottom: 2px solid rgba(124, 92, 230, 0.2) !important;
+  border-bottom: 2px solid rgba(var(--bf-accent-rgb), 0.2) !important;
   text-align: left !important;
   white-space: nowrap !important;
 }
@@ -18647,7 +18505,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   gap: 6px;
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px dashed var(--border, rgba(124, 92, 230, 0.18));
+  border-top: 1px dashed var(--border, rgba(var(--bf-accent-rgb), 0.18));
 }
 .paperuss-ai-followup-chip {
   display: inline-flex;
@@ -18657,8 +18515,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 550;
-  background: rgba(124, 92, 230, 0.07);
-  border: 1px solid rgba(124, 92, 230, 0.22);
+  background: rgba(var(--bf-accent-rgb), 0.07);
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.22);
   color: #7c5ce6;
   cursor: pointer;
   transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
@@ -18676,7 +18534,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   color: #ffffff;
   border-color: #7c5ce6;
   transform: translateY(-1.5px);
-  box-shadow: 0 3px 10px rgba(124, 92, 230, 0.3);
+  box-shadow: 0 3px 10px rgba(var(--bf-accent-rgb), 0.3);
 }
 .paperuss-ai-followup-chip:active {
   transform: translateY(0);
@@ -18693,8 +18551,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(15, 23, 42, 0.96);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(124, 92, 230, 0.35);
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.35), 0 3px 12px rgba(124, 92, 230, 0.22);
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.35);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.35), 0 3px 12px rgba(var(--bf-accent-rgb), 0.22);
   transform: translate(-50%, -100%) translateY(-10px);
   pointer-events: auto;
   opacity: 0;
@@ -18729,7 +18587,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   place-items: center !important;
   padding: 0 !important;
   cursor: pointer !important;
-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.35) !important;
+  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.35) !important;
 }
 .paperuss-floating-ai-bar.visible {
   opacity: 1;
@@ -18767,14 +18625,14 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: linear-gradient(135deg, #7c5ce6, #6366f1);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(124, 92, 230, 0.35);
+  box-shadow: 0 2px 8px rgba(var(--bf-accent-rgb), 0.35);
 }
 .paperuss-floating-ai-bar button.primary-btn:hover {
   background: linear-gradient(135deg, #8b5cf6, #4f46e5);
 }
 @keyframes paperussBadgePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(124, 92, 230, 0.2); }
-  50% { box-shadow: 0 0 0 4px rgba(124, 92, 230, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--bf-accent-rgb), 0.2); }
+  50% { box-shadow: 0 0 0 4px rgba(var(--bf-accent-rgb), 0); }
 }
 /* 5. Smooth Viewport Bezels in Canopy Web */
 .cw-viewport-shell {
@@ -18787,7 +18645,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   gap: 5px;
   margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px dashed rgba(124, 92, 230, 0.15);
+  border-top: 1px dashed rgba(var(--bf-accent-rgb), 0.15);
 }
 .paperuss-ai-followup-chip {
   display: inline-flex;
@@ -18797,8 +18655,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 550;
-  background: rgba(124, 92, 230, 0.05);
-  border: 1px solid rgba(124, 92, 230, 0.2);
+  background: rgba(var(--bf-accent-rgb), 0.05);
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.2);
   color: #7c5ce6;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -18815,7 +18673,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   color: #ffffff;
   border-color: #7c5ce6;
   transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(124, 92, 230, 0.25);
+  box-shadow: 0 2px 8px rgba(var(--bf-accent-rgb), 0.25);
 }
 /* ==========================================================================
    FREE IMAGE TRANSPARENCY & CUTOUT AI ENGINE (v58.196.0)
@@ -18837,7 +18695,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background-position: 0 0, 0 8px, 8px -8px, -8px 0 !important;
   background-color: #ffffff !important;
   border: 1.5px solid #7c5ce6 !important;
-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.15) !important;
+  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.15) !important;
 }
 .paperuss-ai-img-preview img {
   display: block;
@@ -18882,8 +18740,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   color: #ffffff;
 }
 .paperuss-ai-action-card.image .paperuss-ai-action-card-btns button.trans-btn {
-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.1), rgba(99, 102, 241, 0.1));
-  border-color: rgba(124, 92, 230, 0.35);
+  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.1), rgba(99, 102, 241, 0.1));
+  border-color: rgba(var(--bf-accent-rgb), 0.35);
   color: #7c5ce6;
   font-weight: 600;
 }
@@ -18916,7 +18774,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   height: 52px;
   border-radius: 50%;
   background: linear-gradient(135deg, #7c5ce6, #6366f1);
-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.4), 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.4), 0 2px 8px rgba(0, 0, 0, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -18925,7 +18783,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 }
 .butterflai-flight-body:hover {
   transform: scale(1.08) translateY(-2px);
-  box-shadow: 0 12px 30px rgba(124, 92, 230, 0.55), 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 12px 30px rgba(var(--bf-accent-rgb), 0.55), 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 /* Glowing Notification Pulse Badge */
 .butterflai-pulse-badge {
@@ -18971,9 +18829,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(124, 92, 230, 0.22);
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.22);
   border-radius: 14px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(124, 92, 230, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(var(--bf-accent-rgb), 0.12);
   padding: 12px;
   opacity: 0;
   visibility: hidden;
@@ -19037,14 +18895,14 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(124, 92, 230, 0.04);
-  border: 1px solid rgba(124, 92, 230, 0.12);
+  background: rgba(var(--bf-accent-rgb), 0.04);
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.12);
   transition: all 0.15s ease;
   cursor: pointer;
 }
 .butterflai-hub-item:hover {
-  background: rgba(124, 92, 230, 0.09);
-  border-color: rgba(124, 92, 230, 0.28);
+  background: rgba(var(--bf-accent-rgb), 0.09);
+  border-color: rgba(var(--bf-accent-rgb), 0.28);
   transform: translateX(-1px);
 }
 .butterflai-hub-item-icon {
@@ -19066,7 +18924,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   color: #ef4444;
 }
 .butterflai-hub-item-icon.ai {
-  background: rgba(124, 92, 230, 0.15);
+  background: rgba(var(--bf-accent-rgb), 0.15);
   color: #7c5ce6;
 }
 .butterflai-hub-item-icon.memory {
@@ -19229,13 +19087,13 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   width: 54px !important;
   height: 54px !important;
   border-radius: 16px !important;
-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.1), rgba(99, 102, 241, 0.1)) !important;
+  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.1), rgba(99, 102, 241, 0.1)) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   color: #7c5ce6 !important;
   margin-bottom: 14px !important;
-  box-shadow: 0 4px 16px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 4px 16px rgba(var(--bf-accent-rgb), 0.12) !important;
 }
 .paperuss-ai-empty strong {
   font-size: 15px !important;
@@ -19279,8 +19137,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   flex-shrink: 0 !important;
 }
 .paperuss-ai-starter-chip:hover {
-  background: rgba(124, 92, 230, 0.05) !important;
-  border-color: rgba(124, 92, 230, 0.35) !important;
+  background: rgba(var(--bf-accent-rgb), 0.05) !important;
+  border-color: rgba(var(--bf-accent-rgb), 0.35) !important;
   color: #7c5ce6 !important;
   transform: translateY(-1px) !important;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.04) !important;
@@ -19304,7 +19162,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 }
 .paperuss-ai-composer-card:focus-within {
   border-color: #7c5ce6 !important;
-  box-shadow: 0 6px 24px rgba(124, 92, 230, 0.16) !important;
+  box-shadow: 0 6px 24px rgba(var(--bf-accent-rgb), 0.16) !important;
 }
 .paperuss-ai-composer-card textarea {
   width: 100% !important;
@@ -19387,12 +19245,12 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   justify-content: center !important;
   cursor: pointer !important;
   transition: all 0.16s ease !important;
-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.3) !important;
 }
 .paperuss-ai-send:hover {
   background: #6d4cd4 !important;
   transform: translateY(-1px) !important;
-  box-shadow: 0 4px 10px rgba(124, 92, 230, 0.4) !important;
+  box-shadow: 0 4px 10px rgba(var(--bf-accent-rgb), 0.4) !important;
 }
 .paperuss-ai-send svg {
   width: 14px !important;
@@ -19429,7 +19287,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 }
 .paperuss-ai-composer-card:focus-within {
   border-color: #7c5ce6 !important;
-  box-shadow: 0 6px 24px rgba(124, 92, 230, 0.18) !important;
+  box-shadow: 0 6px 24px rgba(var(--bf-accent-rgb), 0.18) !important;
 }
 .paperuss-ai-composer-card textarea {
   width: 100% !important;
@@ -19496,11 +19354,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   font-family: inherit !important;
 }
 .paperuss-ai-empty button.paperuss-ai-starter-chip:hover {
-  background: rgba(124, 92, 230, 0.06) !important;
-  border-color: rgba(124, 92, 230, 0.4) !important;
+  background: rgba(var(--bf-accent-rgb), 0.06) !important;
+  border-color: rgba(var(--bf-accent-rgb), 0.4) !important;
   color: #7c5ce6 !important;
   transform: translateY(-1.5px) !important;
-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.12) !important;
 }
 .paperuss-ai-empty button.paperuss-ai-starter-chip span {
   flex: 1 !important;
@@ -19535,9 +19393,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(255, 255, 255, 0.98) !important;
   backdrop-filter: blur(20px) !important;
   -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
   border-radius: 14px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(var(--bf-accent-rgb), 0.12) !important;
   max-height: 250px !important;
   overflow-y: auto !important;
   scrollbar-width: thin !important;
@@ -19562,14 +19420,14 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   transition: all 0.12s ease !important;
 }
 .paperuss-ai-popup-item:hover {
-  background: rgba(124, 92, 230, 0.08) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   color: #7c5ce6 !important;
 }
 .paperuss-ai-popup-item .popup-icon {
   width: 22px !important;
   height: 22px !important;
   border-radius: 6px !important;
-  background: rgba(124, 92, 230, 0.1) !important;
+  background: rgba(var(--bf-accent-rgb), 0.1) !important;
   color: #7c5ce6 !important;
   display: flex !important;
   align-items: center !important;
@@ -19611,7 +19469,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   transition: all 0.15s ease !important;
 }
 .paperuss-ai-new-chat-btn:hover {
-  background: rgba(124, 92, 230, 0.12) !important;
+  background: rgba(var(--bf-accent-rgb), 0.12) !important;
   color: #6d4cd4 !important;
   transform: scale(1.08) !important;
 }
@@ -19628,9 +19486,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(255, 255, 255, 0.98) !important;
   backdrop-filter: blur(20px) !important;
   -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
   border-radius: 14px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(124, 92, 230, 0.12) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(var(--bf-accent-rgb), 0.12) !important;
   max-height: 380px !important;
   overflow-y: auto !important;
   scrollbar-width: thin !important;
@@ -19670,11 +19528,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   gap: 8px !important;
 }
 .paperuss-ai-history-item:hover {
-  background: rgba(124, 92, 230, 0.08) !important;
-  border-color: rgba(124, 92, 230, 0.3) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+  border-color: rgba(var(--bf-accent-rgb), 0.3) !important;
 }
 .paperuss-ai-history-item.active {
-  background: rgba(124, 92, 230, 0.12) !important;
+  background: rgba(var(--bf-accent-rgb), 0.12) !important;
   border-color: #7c5ce6 !important;
 }
 .paperuss-ai-history-info {
@@ -19728,9 +19586,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   transition: all 0.15s ease !important;
 }
 .paperuss-ai-attach-btn:hover {
-  background: rgba(124, 92, 230, 0.1) !important;
+  background: rgba(var(--bf-accent-rgb), 0.1) !important;
   color: #7c5ce6 !important;
-  border-color: rgba(124, 92, 230, 0.3) !important;
+  border-color: rgba(var(--bf-accent-rgb), 0.3) !important;
 }
 .paperuss-ai-attach-btn svg {
   width: 12px !important;
@@ -19751,8 +19609,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 /* Drag & Drop Visual State */
 .paperuss-ai-composer-card.drag-over {
   border-color: #7c5ce6 !important;
-  background: rgba(124, 92, 230, 0.03) !important;
-  box-shadow: 0 0 0 3px rgba(124, 92, 230, 0.2) !important;
+  background: rgba(var(--bf-accent-rgb), 0.03) !important;
+  box-shadow: 0 0 0 3px rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 /* ==========================================================================
    INTERACTIVE ACTION CARDS & IMAGE CARD FIX (v58.206.0)
@@ -19843,7 +19701,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
 }
 .paperuss-ai-action-card-btns button:hover,
 .paperuss-ai-action-card-btns a:hover {
-  background: rgba(124, 92, 230, 0.08) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   border-color: #7c5ce6 !important;
   color: #7c5ce6 !important;
 }
@@ -19870,10 +19728,10 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
   max-height: calc(100vh - 84px) !important;
   display: flex !important;
   flex-direction: column !important;
-  border: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.2)) !important;
+  border: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.2)) !important;
   border-radius: 18px !important;
   background: var(--surface, #ffffff) !important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14), 0 4px 16px rgba(124, 92, 230, 0.08) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14), 0 4px 16px rgba(var(--bf-accent-rgb), 0.08) !important;
   overflow: hidden !important;
 }
 .paperuss-ai-drawer.expanded {
@@ -19972,10 +19830,10 @@ body.paperuss-ai-split-view #app {
   max-height: calc(100vh - 84px) !important;
   display: flex !important;
   flex-direction: column !important;
-  border: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.2)) !important;
+  border: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.2)) !important;
   border-radius: 18px !important;
   background: var(--surface, #ffffff) !important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.1) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(var(--bf-accent-rgb), 0.1) !important;
   transform: translateX(calc(100% + 40px)) !important;
   opacity: 0 !important;
   pointer-events: none !important;
@@ -20026,7 +19884,7 @@ body.paperuss-ai-split-view #app {
   height: 100vh !important;
   max-height: 100vh !important;
   border-radius: 0 !important;
-  border-left: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.22)) !important;
+  border-left: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.22)) !important;
   border-top: none !important;
   border-right: none !important;
   border-bottom: none !important;
@@ -20151,8 +20009,8 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
   height: 50px !important;
   border-radius: 50% !important;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(243, 238, 255, 0.95)) !important;
-  border: 1.5px solid rgba(124, 92, 230, 0.32) !important;
-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.32) !important;
+  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -20161,7 +20019,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
 #paperussButterflaiCompanion:hover .butterflai-flight-body {
   transform: scale(1.08) !important;
   border-color: #7c5ce6 !important;
-  box-shadow: 0 12px 32px rgba(124, 92, 230, 0.32), 0 4px 12px rgba(0, 0, 0, 0.1) !important;
+  box-shadow: 0 12px 32px rgba(var(--bf-accent-rgb), 0.32), 0 4px 12px rgba(0, 0, 0, 0.1) !important;
 }
 /* Frosted Quick-Action HUD Menu */
 .butterflai-companion-menu {
@@ -20171,14 +20029,14 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(255, 255, 255, 0.96) !important;
   backdrop-filter: blur(14px) !important;
   -webkit-backdrop-filter: blur(14px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.22) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.22) !important;
   border-radius: 14px !important;
   padding: 6px !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 3px !important;
   min-width: 175px !important;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(124, 92, 230, 0.14) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(var(--bf-accent-rgb), 0.14) !important;
   opacity: 0 !important;
   pointer-events: none !important;
   transform: translateY(8px) scale(0.96) !important;
@@ -20202,7 +20060,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
   font-family: inherit !important;
 }
 .butterflai-companion-pill:hover {
-  background: rgba(124, 92, 230, 0.12) !important;
+  background: rgba(var(--bf-accent-rgb), 0.12) !important;
   color: #7c5ce6 !important;
 }
 .butterflai-companion-pill svg,
@@ -20220,9 +20078,9 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
   background: rgba(255, 255, 255, 0.97) !important;
   backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.24) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.24) !important;
   border-radius: 16px !important;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.14) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(var(--bf-accent-rgb), 0.14) !important;
   padding: 12px 14px !important;
   opacity: 0 !important;
   visibility: hidden !important;
@@ -20256,8 +20114,8 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
   gap: 4px !important;
   padding: 8px 4px !important;
   border-radius: 10px !important;
-  background: rgba(124, 92, 230, 0.06) !important;
-  border: 1px solid rgba(124, 92, 230, 0.12) !important;
+  background: rgba(var(--bf-accent-rgb), 0.06) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.12) !important;
   color: #0f172a !important;
   font-size: 11px !important;
   font-weight: 600 !important;
@@ -20266,7 +20124,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
   font-family: inherit !important;
 }
 .butterflai-hub-quick-btn:hover {
-  background: rgba(124, 92, 230, 0.16) !important;
+  background: rgba(var(--bf-accent-rgb), 0.16) !important;
   border-color: #7c5ce6 !important;
   color: #7c5ce6 !important;
   transform: translateY(-1px) !important;
@@ -20300,7 +20158,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
 #paperussButterflaiCompanion.drag-over .butterflai-flight-body {
   transform: scale(1.18) !important;
   border-color: #ec4899 !important;
-  box-shadow: 0 0 28px rgba(236, 72, 153, 0.6), 0 0 12px rgba(124, 92, 230, 0.8) !important;
+  box-shadow: 0 0 28px rgba(236, 72, 153, 0.6), 0 0 12px rgba(var(--bf-accent-rgb), 0.8) !important;
   animation: butterflaiDropPulse 0.8s infinite alternate ease-in-out !important;
 }
 @keyframes butterflaiDropPulse {
@@ -20311,7 +20169,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
 .paperuss-ai-drawer.streaming ~ #paperussButterflaiCompanion .butterflai-flight-body,
 body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body {
   border-color: #a855f7 !important;
-  box-shadow: 0 0 24px rgba(168, 85, 247, 0.6), 0 0 10px rgba(124, 92, 230, 0.5) !important;
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.6), 0 0 10px rgba(var(--bf-accent-rgb), 0.5) !important;
   animation: butterflaiBioluminescent 1.6s infinite alternate ease-in-out !important;
 }
 @keyframes butterflaiBioluminescent {
@@ -20355,12 +20213,12 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
 /* 1. Peaceful / Default: Soft lavender breathing */
 .butterflai-flight-body.emotion-peaceful {
   animation: butterflaiPeaceful 3.2s infinite ease-in-out alternate !important;
-  border-color: rgba(124, 92, 230, 0.32) !important;
-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+  border-color: rgba(var(--bf-accent-rgb), 0.32) !important;
+  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
 }
 @keyframes butterflaiPeaceful {
-  0% { transform: translateY(0) scale(1); box-shadow: 0 6px 20px rgba(124, 92, 230, 0.18); }
-  100% { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 28px rgba(124, 92, 230, 0.28); }
+  0% { transform: translateY(0) scale(1); box-shadow: 0 6px 20px rgba(var(--bf-accent-rgb), 0.18); }
+  100% { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 28px rgba(var(--bf-accent-rgb), 0.28); }
 }
 /* 2. Focused Flow (Typing): Aerodynamic tuck with emerald glow */
 .butterflai-flight-body.emotion-focus {
@@ -20385,7 +20243,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
 /* 4. Inspired & Creative: Vibrant magenta halo */
 .butterflai-flight-body.emotion-inspired {
   border-color: #ec4899 !important;
-  box-shadow: 0 0 28px rgba(236, 72, 153, 0.65), 0 0 12px rgba(124, 92, 230, 0.6) !important;
+  box-shadow: 0 0 28px rgba(236, 72, 153, 0.65), 0 0 12px rgba(var(--bf-accent-rgb), 0.6) !important;
   animation: butterflaiInspired 1.6s infinite ease-in-out alternate !important;
 }
 @keyframes butterflaiInspired {
@@ -20473,14 +20331,14 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   right: 10px !important;
   background: rgba(255, 255, 255, 0.97) !important;
   backdrop-filter: blur(14px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.28) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.28) !important;
   border-radius: 12px !important;
   padding: 6px 10px !important;
   font-size: 11.5px !important;
   font-weight: 700 !important;
   color: #0f172a !important;
   white-space: nowrap !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(124, 92, 230, 0.14) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(var(--bf-accent-rgb), 0.14) !important;
   opacity: 0 !important;
   visibility: hidden !important;
   transform: translateY(6px) scale(0.92) !important;
@@ -20512,13 +20370,13 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   right: 60px !important;
   background: rgba(255, 255, 255, 0.98) !important;
   backdrop-filter: blur(16px) !important;
-  border: 1.5px solid rgba(124, 92, 230, 0.35) !important;
+  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.35) !important;
   border-radius: 14px !important;
   padding: 10px 14px !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   color: #0f172a !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18), 0 3px 12px rgba(124, 92, 230, 0.22) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18), 0 3px 12px rgba(var(--bf-accent-rgb), 0.22) !important;
   opacity: 0 !important;
   visibility: hidden !important;
   transform: translateX(10px) scale(0.94) !important;
@@ -20582,7 +20440,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
    LEAF AS LIVE WORKSPACE: IN-PLACE EDITING & FLOATING APPROVAL (v58.232.0)
    ========================================================================== */
 .paperuss-ai-in-place-edit {
-  background: rgba(124, 92, 230, 0.08) !important;
+  background: rgba(var(--bf-accent-rgb), 0.08) !important;
   border-bottom: 2px dashed #7c5ce6 !important;
   border-radius: 4px !important;
   transition: background 0.3s ease, border-color 0.3s ease !important;
@@ -20593,13 +20451,13 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   background: rgba(15, 23, 42, 0.96) !important;
   color: #ffffff !important;
   backdrop-filter: blur(14px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.4) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.4) !important;
   border-radius: 12px !important;
   padding: 6px 12px !important;
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(124, 92, 230, 0.25) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(var(--bf-accent-rgb), 0.25) !important;
   z-index: 100010 !important;
   font-size: 11.5px !important;
   font-weight: 600 !important;
@@ -20682,8 +20540,8 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   border-radius: 50% !important;
   background: rgba(15, 23, 42, 0.94) !important;
   backdrop-filter: blur(12px) !important;
-  border: 1.5px solid rgba(124, 92, 230, 0.45) !important;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.3), 0 2px 6px rgba(124, 92, 230, 0.25) !important;
+  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.45) !important;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.3), 0 2px 6px rgba(var(--bf-accent-rgb), 0.25) !important;
   display: grid !important;
   place-items: center !important;
   color: #ffffff !important;
@@ -20695,7 +20553,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   transform: scale(1.18) !important;
   background: #7c5ce6 !important;
   border-color: #ffffff !important;
-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.5) !important;
+  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.5) !important;
 }
 .butterflai-radial-petal i,
 .butterflai-radial-petal svg {
@@ -21109,10 +20967,10 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   width: 380px !important;
   max-width: 90vw !important;
   text-align: center !important;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(124, 92, 230, 0.22) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(var(--bf-accent-rgb), 0.22) !important;
   transform: scale(0.92) translateY(12px) !important;
   transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .paperuss-foliage-progress-overlay.show .paperuss-foliage-progress-card {
   transform: scale(1) translateY(0) !important;
@@ -21122,7 +20980,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   height: 52px !important;
   margin: 0 auto 14px !important;
   border-radius: 50% !important;
-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.15), rgba(168, 85, 247, 0.25)) !important;
+  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.15), rgba(168, 85, 247, 0.25)) !important;
   display: grid !important;
   place-items: center !important;
   animation: mascotFlutter 1.6s ease-in-out infinite alternate !important;
@@ -21176,13 +21034,13 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   background: rgba(15, 23, 42, 0.94) !important;
   backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.35) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.35) !important;
   border-radius: 14px !important;
   padding: 6px 10px !important;
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(124, 92, 230, 0.2) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(var(--bf-accent-rgb), 0.2) !important;
   user-select: none !important;
   animation: dockSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
@@ -21228,8 +21086,8 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   gap: 5px !important;
   padding: 4px 10px !important;
   border-radius: 8px !important;
-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.14), rgba(168, 85, 247, 0.2)) !important;
-  border: 1px solid rgba(124, 92, 230, 0.35) !important;
+  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.14), rgba(168, 85, 247, 0.2)) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.35) !important;
   color: #7c5ce6 !important;
   font-size: 11.5px !important;
   font-weight: 700 !important;
@@ -21239,7 +21097,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
 .foliage-toolbar-ai-theme-btn:hover {
   background: #7c5ce6 !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.35) !important;
+  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.35) !important;
   transform: translateY(-1px) !important;
 }
 .foliage-theme-picker-menu {
@@ -21248,8 +21106,8 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   z-index: 100005 !important;
   background: #ffffff !important;
   border-radius: 14px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25), 0 2px 10px rgba(124, 92, 230, 0.2) !important;
-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25), 0 2px 10px rgba(var(--bf-accent-rgb), 0.2) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
   padding: 8px !important;
   display: flex !important;
   flex-direction: column !important;
@@ -21265,12 +21123,12 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
    BUTTERFLAI HERO DRAWER COVER STUDIO (v58.259.0) — CORRECT CTX FIX
    ========================================================================== */
 .cw-hero-ai-studio-panel {
-  background: linear-gradient(180deg, rgba(124, 92, 230, 0.08) 0%, rgba(124, 92, 230, 0.02) 100%), #ffffff !important;
-  border: 1.5px solid rgba(124, 92, 230, 0.3) !important;
+  background: linear-gradient(180deg, rgba(var(--bf-accent-rgb), 0.08) 0%, rgba(var(--bf-accent-rgb), 0.02) 100%), #ffffff !important;
+  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.3) !important;
   border-radius: 12px !important;
   padding: 12px !important;
   margin-bottom: 14px !important;
-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.08) !important;
+  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.08) !important;
 }
 .cw-hero-ai-preview-box {
   width: 100% !important;
@@ -21280,7 +21138,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   position: relative !important;
   background: #1e1b4b !important;
   margin-bottom: 10px !important;
-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
   box-shadow: inset 0 2px 6px rgba(0,0,0,0.2) !important;
 }
 .cw-hero-ai-preview-box img {
@@ -21323,10 +21181,10 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
   border: none !important;
   font-weight: 700 !important;
   padding: 7px 10px !important;
-  box-shadow: 0 2px 8px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 2px 8px rgba(var(--bf-accent-rgb), 0.3) !important;
 }
 .cw-hero-ai-btn.primary:hover {
-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.5) !important;
+  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.5) !important;
 }
 .cw-hero-ai-input-row {
   display: flex !important;
@@ -21345,7 +21203,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body 
 }
 .cw-hero-ai-input:focus {
   border-color: #7c5ce6 !important;
-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.2) !important;
+  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.2) !important;
 }
 .cw-hero-ai-go-btn {
   background: #334155 !important;
@@ -25212,7 +25070,7 @@ body.paperuss-ai-split-view .cw-ribbon-third-row.show {
 .butterflai-trigger,
 #butterflaiTrigger {
   border-radius: 999px !important;
-  box-shadow: 0 10px 30px rgba(124, 92, 230, 0.28), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 10px 30px rgba(var(--bf-accent-rgb), 0.28), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
   border: 1.5px solid color-mix(in srgb, #a855f7 40%, #ffffff) !important;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
@@ -25220,7 +25078,7 @@ body.paperuss-ai-split-view .cw-ribbon-third-row.show {
 .butterflai-trigger:hover,
 #butterflaiTrigger:hover {
   transform: scale(1.08) translateY(-2px) !important;
-  box-shadow: 0 14px 40px rgba(124, 92, 230, 0.4), 0 4px 12px rgba(0, 0, 0, 0.12) !important;
+  box-shadow: 0 14px 40px rgba(var(--bf-accent-rgb), 0.4), 0 4px 12px rgba(0, 0, 0, 0.12) !important;
 }
 /* ==========================================================================
    PAPERUSS v58.620.0: ENHANCED ZEN MODE SUITE
@@ -28975,7 +28833,7 @@ body.paperuss-zen-mode #zenButterflaiTrailCanvas {
   color: #ffffff !important;
   font-weight: 700 !important;
   border: none !important;
-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.35) !important;
+  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.35) !important;
 }
 /* Expandable Inline Prompt Composer */
 .paperuss-floating-ai-bar .floating-ai-composer-mode {
@@ -30873,7 +30731,7 @@ body.dark .paperuss-ai-table-wrap::-webkit-scrollbar-thumb {
   padding: 4px 9px !important;
   background: rgba(255, 255, 255, 0.95) !important;
   backdrop-filter: blur(6px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
   border-radius: 6px !important;
   font-size: 11px !important;
   font-weight: 600 !important;
@@ -30894,7 +30752,7 @@ body.dark .paperuss-ai-table-wrap::-webkit-scrollbar-thumb {
   background: #7c5ce6 !important;
   color: #ffffff !important;
   border-color: #7c5ce6 !important;
-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.3) !important;
   transform: translateY(-1px) !important;
 }
 .butterflai-insert-table-btn i,
@@ -30930,7 +30788,7 @@ body.dark .butterflai-insert-table-btn:hover {
   padding: 4px 9px !important;
   background: rgba(255, 255, 255, 0.95) !important;
   backdrop-filter: blur(6px) !important;
-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
   border-radius: 6px !important;
   font-size: 11px !important;
   font-weight: 600 !important;
@@ -30950,7 +30808,7 @@ body.dark .butterflai-insert-table-btn:hover {
   background: #7c5ce6 !important;
   color: #ffffff !important;
   border-color: #7c5ce6 !important;
-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.3) !important;
+  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.3) !important;
   transform: translateY(-1px) !important;
 }
 .paperuss-ai-insert-table-btn i,
@@ -31067,7 +30925,7 @@ body.dark .paperuss-ai-insert-table-btn:hover {
   transition: all .15s ease !important;
 }
 .paperuss-ai-followup-chip:hover {
-  background: var(--hover, rgba(124, 92, 230, 0.08)) !important;
+  background: var(--hover, rgba(var(--bf-accent-rgb), 0.08)) !important;
   border-color: var(--accent, #7c5ce6) !important;
   color: var(--accent, #7c5ce6) !important;
 }
@@ -34025,7 +33883,7 @@ body.dark #notesContainer .note-date {
   padding: 6px 10px !important;
   margin: 4px 0 !important;
   border-left: 3px solid #7c5ce6 !important;
-  background: rgba(124, 92, 230, 0.06) !important;
+  background: rgba(var(--bf-accent-rgb), 0.06) !important;
   border-radius: 6px !important;
 }
 .paperuss-ai-in-leaf-approval {
@@ -34033,7 +33891,7 @@ body.dark #notesContainer .note-date {
   flex-wrap: wrap !important;
 }
 .paperuss-ai-in-leaf-approval .approval-retry-btn {
-  background: rgba(124, 92, 230, 0.24) !important;
+  background: rgba(var(--bf-accent-rgb), 0.24) !important;
   color: #e9d5ff !important;
   border: 1px solid rgba(196, 181, 253, 0.25) !important;
   border-radius: 6px !important;
@@ -34044,7 +33902,7 @@ body.dark #notesContainer .note-date {
   transition: background 0.12s ease !important;
 }
 .paperuss-ai-in-leaf-approval .approval-retry-btn:hover {
-  background: rgba(124, 92, 230, 0.45) !important;
+  background: rgba(var(--bf-accent-rgb), 0.45) !important;
   color: #ffffff !important;
 }
 /* v60.4.0 mobile floating bar wrap */
@@ -34064,7 +33922,7 @@ body.dark #notesContainer .note-date {
 }
 /* v60.5.0 Live in-note ButterflAI streaming writer styles */
 .paperuss-ai-in-place-edit.is-streaming {
-  background: rgba(124, 92, 230, 0.13) !important;
+  background: rgba(var(--bf-accent-rgb), 0.13) !important;
   border-bottom: 2px solid #8b5cf6 !important;
   box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.08) !important;
 }
@@ -37712,7 +37570,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
       var(--surface, #ffffff) 34%) !important;
   box-shadow:
     0 1px 2px rgba(15, 23, 42, .04),
-    0 6px 18px -8px rgba(124, 92, 230, .22) !important;
+    0 6px 18px -8px rgba(var(--bf-accent-rgb), .22) !important;
 }
 .grill-card-glow {
   position: absolute;
@@ -37858,7 +37716,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
   transform: translateY(-1px) !important;
   border-color: color-mix(in srgb, #7c5ce6 38%, var(--border, #e2e8f0)) !important;
   background: color-mix(in srgb, #7c5ce6 4%, var(--surface, #ffffff)) !important;
-  box-shadow: 0 4px 12px -6px rgba(124, 92, 230, .45) !important;
+  box-shadow: 0 4px 12px -6px rgba(var(--bf-accent-rgb), .45) !important;
 }
 .grill-card .grill-options .grill-option.is-recommended {
   border-color: color-mix(in srgb, #7c5ce6 34%, var(--border, #e2e8f0)) !important;
@@ -37989,7 +37847,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
   background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
   border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 12px -5px rgba(124, 92, 230, .7) !important;
+  box-shadow: 0 4px 12px -5px rgba(var(--bf-accent-rgb), .7) !important;
 }
 .grill-card .grill-tool.is-primary:hover {
   color: #ffffff !important;
@@ -38035,7 +37893,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
   padding: 3px 5px;
 }
 .grill-card.socratic-collapsed .socratic-summary-toggle:hover {
-  background: rgba(124, 92, 230, .1);
+  background: rgba(var(--bf-accent-rgb), .1);
   color: #6d4cd4;
 }
 /* Dark theme ------------------------------------------------------------- */
@@ -38122,8 +37980,8 @@ html[data-theme="dark"] .page-content-slot ::selection {
 :root {
   --bf-accent: var(--accent, #7c5ce6);
   --bf-accent-emphasis: var(--accent-emphasis, #6d4cd4);
-  --bf-accent-soft: var(--accent-soft, rgba(124, 92, 230, .10));
-  --bf-accent-ring: var(--accent-ring, rgba(124, 92, 230, .32));
+  --bf-accent-soft: var(--accent-soft, rgba(var(--bf-accent-rgb), .10));
+  --bf-accent-ring: var(--accent-ring, rgba(var(--bf-accent-rgb), .32));
   --bf-surface: var(--floating-surface, var(--surface, #ffffff));
   --bf-line: var(--floating-border, var(--border, #e2e8f0));
   --bf-fg: var(--fg, #0f172a);
@@ -38915,9 +38773,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #app {
   min-height: 0 !important;
   max-height: calc(100vh - 32px) !important;
   max-height: calc(100dvh - 32px) !important;
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(var(--bf-accent-rgb), 0.35)) !important;
   border-radius: 18px !important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.10) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(var(--bf-accent-rgb), 0.10) !important;
   overflow: hidden !important;
   /* Unlike hidden, clip cannot be panned when an offscreen control receives focus. */
   overflow: clip !important;
@@ -38933,7 +38791,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #app {
   max-height: 100vh !important;
   max-height: 100dvh !important;
   border: 0 !important;
-  border-left: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.22)) !important;
+  border-left: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.22)) !important;
   border-radius: 0 !important;
   box-shadow: -4px 0 28px rgba(0, 0, 0, 0.10) !important;
 }
@@ -39045,7 +38903,7 @@ body.virtual-keyboard-open #paperussAiDrawer.open.expanded {
 }
 #paperussAiDrawer [data-ai-expand][aria-pressed="true"] {
   color: #7c5ce6 !important;
-  background: rgba(124, 92, 230, 0.10) !important;
+  background: rgba(var(--bf-accent-rgb), 0.10) !important;
 }
 #paperussAiDrawer .paperuss-ai-head-btn:focus-visible {
   outline: 2px solid #7c5ce6 !important;
@@ -39662,7 +39520,7 @@ body.dark .butterflai-header-avatar .butterflai-avatar-icon,
   width: 30px !important;
   height: 30px !important;
   stroke: none !important;
-  filter: drop-shadow(0 3px 8px rgba(124, 92, 230, 0.22)) !important;
+  filter: drop-shadow(0 3px 8px rgba(var(--bf-accent-rgb), 0.22)) !important;
 }
 
 /* Loading skeletons used to be an emoji, so they only set a font-size. */
@@ -39682,7 +39540,7 @@ body.dark .butterflai-header-avatar .butterflai-avatar-icon,
 .foliage-progress-mascot svg.butterflai-icon {
   width: 34px !important;
   height: 34px !important;
-  filter: drop-shadow(0 2px 6px rgba(124, 92, 230, 0.3)) !important;
+  filter: drop-shadow(0 2px 6px rgba(var(--bf-accent-rgb), 0.3)) !important;
 }
 .leaves-arch-mascot svg.butterflai-icon {
   width: 22px !important;
@@ -40068,7 +39926,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   max-width: 100%;
   padding: 3px 5px 3px 7px;
   border-radius: 9px;
-  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  background: var(--bf-accent-soft, rgba(var(--bf-accent-rgb), 0.1));
   border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
   color: var(--bf-ink, #0f172a);
   font-size: 10.5px;
@@ -40192,7 +40050,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   height: 24px;
   flex: 0 0 24px;
   border-radius: 6px;
-  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  background: var(--bf-accent-soft, rgba(var(--bf-accent-rgb), 0.1));
   color: var(--bf-ink, #0f172a);
 }
 .pai-att-icon svg {
@@ -40319,7 +40177,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
   height: 26px;
   flex: 0 0 26px;
   border-radius: 7px;
-  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
+  background: var(--bf-accent-soft, rgba(var(--bf-accent-rgb), 0.1));
   color: var(--bf-ink, #0f172a);
 }
 .pai-preview-icon svg {
@@ -41114,6 +40972,198 @@ body.paperuss-tablet-mode.tablet-portrait .note-list {
 body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
   padding-top: 0 !important;
 }
+/* P9. Full-screen paper on a portrait tablet.
+      The sheet is a physical A4 page: 794px wide with 25.4mm margins on every
+      side. A portrait tablet is 768px wide, so at the default 100% zoom the
+      sheet is wider than the screen. The desk then forces a 794px minimum
+      width, the page is cut off on both sides, and the reader must pan
+      sideways to read a line. Portrait is the one shape where the paper
+      itself should take the screen.
+
+      Fit the sheet to the screen width and let the desk stay the scroll
+      surface. The sheet's own width and height are never touched: print and
+      Word export keep the true paper size, because the composition,
+      pagination and margin geometry all read the physical variables. Only the
+      on-screen zoom changes, and only in the portrait tablet band, and only
+      until the reader picks a zoom above 100%.
+
+      P9a. The same band: the top bar is 48px and the status bar 46px, and the
+      format bar adds 44px more, so 138px of a 1024px screen never holds text.
+      In portrait the format bar is the least-used of the three - every command
+      in it is also in the editor menu - so it collapses to a slim strip and
+      the paper gets the height back. Collapsing it does not hide any command:
+      the bar still scrolls sideways. */
+body.paperuss-tablet-mode.tablet-portrait #pagesContainer {
+  --portrait-paper-fit: 0;
+  --portrait-paper-zoom: 1;
+}
+@supports (width: 1vw) {
+  body.paperuss-tablet-mode.tablet-portrait #pagesContainer {
+    --portrait-paper-fit: calc((100vw - 32px) / 794px);
+  }
+}
+body.paperuss-tablet-mode.tablet-portrait #pagesContainer.portrait-paper-fit {
+  --portrait-paper-zoom: var(--portrait-paper-fit);
+}
+body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #pagesContainer.portrait-paper-fit {
+  zoom: calc(var(--document-zoom, 1) * var(--portrait-paper-zoom, 1)) !important;
+}
+body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #deskBackdropArea {
+  min-width: 0 !important;
+}
+body.paperuss-tablet-mode.tablet-portrait .editor.layout-print .desk-backdrop-area,
+body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #deskBackdropArea {
+  align-items: center !important;
+}
+body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #pagesContainer.portrait-paper-fit .print-page-card {
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #appHeader {
+  height: 44px !important;
+  min-height: 44px !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter {
+  min-height: 40px !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #formatBar,
+body.paperuss-tablet-mode.tablet-portrait .editor-toolbar {
+  min-height: 36px !important;
+  height: 36px !important;
+  max-height: 36px !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #formatBar .tool-btn,
+body.paperuss-tablet-mode.tablet-portrait .editor-toolbar .tool-btn {
+  min-width: 36px !important;
+  min-height: 32px !important;
+  height: 32px !important;
+}
+@media (orientation: portrait) and (max-width: 1024px) {
+  body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #pagesContainer.portrait-paper-fit {
+    zoom: calc(var(--document-zoom, 1) * min(1, var(--portrait-paper-zoom, 1))) !important;
+  }
+}
+/* P10. Portrait tablet toolbar and bottom bar.
+      The format bar collapsed to a 36px slim strip in P9a. Its buttons are
+      32px high, below the 40px floor already used for the header strip in
+      P5 and for the footer pills in the coarse-pointer block. A finger
+      needs the floor, not the strip, so the bar goes back to a usable
+      height and every button in it meets the floor. Nothing is hidden:
+      the bar still scrolls sideways, and it now stops the scroll chain
+      at its own edges.
+      The bottom bar keeps every control but carries too many labelled
+      pills for 768px, so the zoom picker and the print button fall out of
+      view. At 768 the pills go icon-only with the same 40px target, the
+      print and zoom controls stay pinned at the right edge, and only the
+      left context group scrolls. The 641-767 band hides the sync label,
+      so the save state keeps its dot and its accessible name. */
+body.paperuss-tablet-mode.tablet-portrait #formatBar,
+body.paperuss-tablet-mode.tablet-portrait .editor-toolbar {
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  padding: 4px 10px !important;
+  gap: 4px !important;
+  overscroll-behavior-x: contain !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #formatBar .tool-btn,
+body.paperuss-tablet-mode.tablet-portrait .editor-toolbar .tool-btn,
+body.paperuss-tablet-mode.tablet-portrait #formatBar .para-style-btn,
+body.paperuss-tablet-mode.tablet-portrait #formatBar .font-style-btn,
+body.paperuss-tablet-mode.tablet-portrait #formatBar .insert-menu-btn {
+  min-width: 40px !important;
+  min-height: 40px !important;
+  height: 40px !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 4px max(10px, var(--paperuss-sar, 0px)) max(4px, var(--paperuss-sab, 0px)) max(10px, var(--paperuss-sal, 0px)) !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-left-group,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-context-cluster,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-status-cluster {
+  min-width: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+  overscroll-behavior-x: contain !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-left-group::-webkit-scrollbar,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-context-cluster::-webkit-scrollbar,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-status-cluster::-webkit-scrollbar {
+  display: none !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-right-group,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .print-controls-group,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .foliage-footer-controls {
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  overflow: visible !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-all-notes-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-ai-meter-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .doc-stats-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .layout-toggle-btn,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-branch-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-leaf-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-tag-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-sync-pill,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .save-status,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .tool-btn,
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .btn-icon {
+  min-height: 40px !important;
+  height: 40px !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+body.paperuss-tablet-mode.tablet-portrait #editorFooter .page-count-badge {
+  min-height: 40px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+@media (orientation: portrait) and (max-width: 1024px) {
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-all-notes-label,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter #footerAiMeterLabel,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter #footerBranchLabel,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter #footerLeafLabel,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter #docStatsSummary,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-tag-label,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-sync-label {
+    display: none !important;
+  }
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-all-notes-pill,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .doc-stats-pill,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-tag-pill,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-branch-pill,
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-leaf-pill {
+    width: 40px !important;
+    min-width: 40px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-branch-pill {
+    max-width: 40px !important;
+  }
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-leaf-pill {
+    max-width: 40px !important;
+  }
+  body.paperuss-tablet-mode.tablet-portrait #editorFooter .save-label {
+    max-width: 52px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
 /* v61.9.0 · Living companion accessibility and layout polish.
    The mascot is a button, quick actions are 44px touch targets, closed menus
    leave the tab order, and popovers stay inside a narrow screen. */
@@ -41156,7 +41206,7 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
 .butterflai-radial-petal:focus-visible {
   outline: 2px solid #ffffff !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 0 5px rgba(124, 92, 230, 0.9) !important;
+  box-shadow: 0 0 0 5px rgba(var(--bf-accent-rgb), 0.9) !important;
 }
 .butterflai-hub-quick-btn:focus-visible,
 .butterflai-hub-item:focus-visible,
@@ -41221,6 +41271,7 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
    ========================================================================== */
 :root {
   --bf-companion-size: 72px;
+  --bf-accent-rgb: 124, 92, 230;
 }
 #paperussButterflaiCompanion {
   width: var(--bf-companion-size) !important;
@@ -41233,9 +41284,9 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
   height: calc(var(--bf-companion-size) - 6px) !important;
   background:
     radial-gradient(120% 90% at 30% 16%, #ffffff 0%, rgba(255, 255, 255, 0) 58%),
-    radial-gradient(140% 120% at 72% 104%, rgba(124, 92, 230, 0.24) 0%, rgba(124, 92, 230, 0) 62%),
+    radial-gradient(140% 120% at 72% 104%, rgba(var(--bf-accent-rgb), 0.24) 0%, rgba(var(--bf-accent-rgb), 0) 62%),
     linear-gradient(158deg, #fdfbff 0%, #f1e9ff 54%, #e4d9ff 100%) !important;
-  border: 1.5px solid rgba(124, 92, 230, 0.46) !important;
+  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.46) !important;
   box-shadow:
     0 1px 2px rgba(28, 20, 60, 0.10),
     0 8px 18px -6px rgba(84, 52, 190, 0.28),
@@ -41261,7 +41312,7 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
   box-shadow:
     0 2px 4px rgba(28, 20, 60, 0.12),
     0 12px 24px -6px rgba(236, 72, 153, 0.30),
-    0 26px 48px -18px rgba(124, 92, 230, 0.38),
+    0 26px 48px -18px rgba(var(--bf-accent-rgb), 0.38),
     inset 0 2px 0 rgba(255, 255, 255, 0.98) !important;
 }
 @keyframes bfHoverAlive {
@@ -41340,5 +41391,77 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
     0 22px 44px -18px rgba(84, 52, 190, 0.34),
     inset 0 2px 0 rgba(255, 255, 255, 0.95),
     inset 0 -9px 16px -9px rgba(90, 60, 180, 0.30) !important;
+}
+/* Installed app: stop scroll bounce and pull-to-refresh at the page edge.
+   The companion 3.1 block comes last in this file, so this rule sits after
+   it. It does not stop the Android Back swipe on its own. The Back guard
+   in the app page catches that action in the installed app only. */
+html, body { overscroll-behavior: none !important; }
+/* P11. Pinch zoom belongs to the workspace, never to the chrome.
+   Chrome (top bar, format bar, bottom bar, sidebar, note list, dialogs)
+   takes manipulation only: pan and tap work, pinch-zoom is refused, so
+   the bars stay at 100% and a stray two-finger touch can not scale them.
+   The workspace scroll surface takes pan plus pinch-zoom. The touch
+   pinch handler in the app page reads the finger spread and routes the
+   zoom to the document or slide zoom, so the page itself never scales.
+   The page edge keeps the overscroll rule above; the in-app pull to sync
+   is a one-finger gesture on the workspace and is not affected. */
+#appHeader, #formatBar, #editorFooter, #sidebar, #noteList,
+.modal-overlay, .sidebar, .note-list {
+  touch-action: manipulation !important;
+}
+#editorScrollContainer, #deskBackdropArea, .editor-scroll-container,
+.desk-backdrop-area {
+  touch-action: pan-x pan-y pinch-zoom !important;
+}
+#foliageWorkspace .foliage-stage-scroll, .foliage-stage-scroll,
+#pdfSmartWorkspace .pdf-smart-scroll, .pdf-smart-scroll {
+  touch-action: pan-x pan-y pinch-zoom !important;
+}
+/* P12. Zoom menus sit above the paper.
+   The 100% menu opens above the bottom bar, over the paper. The paper
+   and its scroll area paint after the bar, so in a portrait tablet the
+   paper hid the lower part of the menu. The menu is now fixed to the
+   screen, on the button and above the paper. The bottom bar keeps its
+   clip for its own pills, the menu is not a pill. The long menu scrolls
+   inside itself and stays inside the screen. */
+#editorFooter .scale-dropdown.show {
+  position: fixed !important;
+  z-index: 200050 !important;
+  max-width: calc(100vw - 16px) !important;
+  max-height: calc(100vh - 16px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+}
+#editorFooter .scale-dropdown.show .scale-opt {
+  min-height: 40px !important;
+  display: flex !important;
+  align-items: center !important;
 }
 
+/* P13. One next step after a refinement.
+   The companion shows one follow-up pill above the mascot for 12 seconds.
+   The pill sits out of the flex row so the mascot does not move. */
+#paperussButterflaiCompanion #butterflaiNextStep {
+  position: absolute !important;
+  bottom: calc(100% + 8px) !important;
+  right: 0 !important;
+  left: auto !important;
+  z-index: 2147483000 !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 16px !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(var(--bf-accent-rgb), 0.45) !important;
+  box-shadow: 0 6px 18px -6px rgba(28, 20, 60, 0.28) !important;
+  font-size: 12px !important;
+  color: #1e293b !important;
+  white-space: nowrap !important;
+  max-width: calc(100vw - 32px) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#paperussButterflaiCompanion.dock-left #butterflaiNextStep {
+  right: auto !important;
+  left: 0 !important;
+}
