@@ -180,6 +180,10 @@ test("every selector in the portrait block exists in the app", () => {
     ".foliage-design-palette-grid", ".foliage-theme-grid", ".cap-transition-grid",
     ".cap-duration-presets", ".cal-week-header-row", ".cal-hour-track-row", ".cal-weekly-view",
     ".tablet-drawer-scrim", ".note-editor", ".header-actions",
+    "footer-all-notes-pill", "footer-ai-meter-pill", "doc-stats-pill",
+    "footer-right-group", "print-controls-group", "foliage-footer-controls",
+    "footer-branch-pill", "footer-leaf-pill", "footer-tag-pill",
+    "footer-sync-pill", "save-status", "page-count-badge",
   ];
   const html = fs.readFileSync(path.join(__dirname, "..", "PapeRuss-v60.1.0-tablet-edition.html"), "utf8");
   for (const sel of selectors) {
@@ -187,4 +191,39 @@ test("every selector in the portrait block exists in the app", () => {
     const found = UI.includes(bare) || html.includes(bare) || CSS.split("Portrait tablet refinement")[0].includes(bare);
     assert.ok(found, `${sel} is styled in the portrait block but never rendered`);
   }
+});
+
+test("the portrait toolbar and bottom bar pin the 40px touch floor", () => {
+  const p10 = CSS.indexOf("/* P10.");
+  const p9a = CSS.indexOf("P9a. The same band");
+  assert.ok(p10 > p9a, "the P10 block must come after the P9a slim strip it revises");
+  const block = CSS.slice(p10, CSS.indexOf("/* v61.9.0", p10));
+  // Format bar: a usable height, buttons at the floor, no scroll chain out.
+  assert.match(block, /#formatBar,[\s\S]{0,200}height:\s*44px\s*!important/);
+  assert.match(block, /#formatBar \.tool-btn,[\s\S]{0,600}min-height:\s*40px\s*!important/);
+  assert.match(block, /overscroll-behavior-x:\s*contain\s*!important/);
+  // Bottom bar: fixed height, left group scrolls, right group stays pinned.
+  assert.match(block, /#editorFooter \{[\s\S]{0,600}height:\s*48px\s*!important/);
+  assert.match(block, /\.footer-left-group,[\s\S]{0,200}overflow-x:\s*auto\s*!important/);
+  assert.match(block, /\.footer-right-group,[\s\S]{0,600}flex:\s*0 0 auto\s*!important/);
+  assert.match(block, /margin-left:\s*auto\s*!important/);
+  // Every pill and icon button in the bar meets the floor.
+  for (const sel of [".footer-all-notes-pill", ".footer-ai-meter-pill", ".doc-stats-pill", ".footer-tag-pill", ".page-count-badge"]) {
+    assert.ok(block.includes(sel), sel + " is not covered by the bottom bar floor");
+  }
+  assert.match(block, /min-height:\s*40px\s*!important/);
+});
+
+test("the portrait bottom bar goes icon-only at 1024 but keeps every control", () => {
+  const p10 = CSS.indexOf("/* P10.");
+  const block = CSS.slice(p10, CSS.indexOf("/* v61.9.0", p10));
+  const band = block.slice(block.indexOf("@media (orientation: portrait)"));
+  for (const sel of ["#footerAiMeterLabel", "#footerBranchLabel", "#footerLeafLabel", "#docStatsSummary", ".footer-tag-label", ".footer-sync-label"]) {
+    assert.ok(band.includes(sel), sel + " label is not hidden at 1024 portrait");
+  }
+  assert.match(band, /width:\s*40px\s*!important/);
+  // The save state keeps a short label: a dot alone carries no meaning.
+  assert.match(band, /\.save-label\s*\{[\s\S]{0,120}max-width:\s*52px/);
+  // Pills are hidden, not removed: no display none on the pill itself.
+  assert.doesNotMatch(band, /\.footer-(all-notes|tag|branch|leaf)-pill[^}]*display:\s*none/);
 });
