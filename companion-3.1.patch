@@ -1,0 +1,2935 @@
+From 79c7d344e76566ed52d47e2bb2d5a758c255b1f8 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Fri, 11 Dec 2026 02:53:29 +0000
+Subject: [PATCH 1/6] Keep the companion's accent in one token and hold it
+ quiet while you type
+
+All companion accent shades read one --bf-accent-rgb token, so the color
+changes in one place. Duplicate companion blocks from v58.146.0 are gone;
+the v61.9.0 block keeps the live rules. CompanionVoice exposes
+lastSpoke() and markSpoke(), and still waits 20 seconds between lines.
+---
+ assets/bundle-13.js      |  10 +-
+ assets/paperuss-docs.css | 539 ++++++++++++++-------------------------
+ 2 files changed, 204 insertions(+), 345 deletions(-)
+
+diff --git a/assets/bundle-13.js b/assets/bundle-13.js
+index 2c24a85..fd688df 100644
+--- a/assets/bundle-13.js
++++ b/assets/bundle-13.js
+@@ -7741,7 +7741,9 @@
+   const CompanionVoice = (() => {
+     const SPEECH_KEY = "paperuss.butterflai.speech";
+     const GAP_MS = 20000;
+-    let lastSpoke = 0;
++    let lastSpokeAt = 0;
++    const lastSpoke = () => lastSpokeAt;
++    const markSpoke = () => { lastSpokeAt = Date.now(); return lastSpokeAt; };
+     const short = (line) => String(line || "").replace(/\s+/g, " ").trim().slice(0, 64);
+     function enabled() { try { return localStorage.getItem(SPEECH_KEY) !== "0"; } catch (_) { return true; } }
+     function setEnabled(on) { try { localStorage.setItem(SPEECH_KEY, on ? "1" : "0"); } catch (_) {} return enabled(); }
+@@ -7753,10 +7755,10 @@
+     function ready() { return enabled() && !document.hidden && !typing(); }
+     function say(line) {
+       if (!ready()) return false;
+-      if (Date.now() - lastSpoke < GAP_MS) return false;
++      if (Date.now() - lastSpoke() < GAP_MS) return false;
+       const text = short(line);
+       if (!text) return false;
+-      lastSpoke = Date.now();
++      markSpoke();
+       try { ButterflaiEmotion.say(text, 2600); } catch (_) { return false; }
+       return true;
+     }
+@@ -7775,7 +7777,7 @@
+       if (spoke) { try { sessionStorage.setItem("paperuss.butterflai.greeted", "1"); } catch (_) {} }
+       return spoke;
+     }
+-    return { enabled, setEnabled, say, begin, finish, greet, typing, GAP_MS };
++    return { enabled, setEnabled, say, begin, finish, greet, typing, GAP_MS, lastSpoke, markSpoke };
+   })();
+ 
+   function companionSizePx() {
+diff --git a/assets/paperuss-docs.css b/assets/paperuss-docs.css
+index 49d71ff..217510a 100644
+--- a/assets/paperuss-docs.css
++++ b/assets/paperuss-docs.css
+@@ -7943,14 +7943,14 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   background: color-mix(in srgb, var(--surface, #141d17) 88%, #1e1b2e 12%) !important;
+   backdrop-filter: blur(24px) saturate(180%) !important;
+   -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.22) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.22) !important;
+   border-radius: 22px !important;
+-  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 32px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 32px rgba(var(--bf-accent-rgb), 0.12) !important;
+ }
+ .foliage-weapon-dialog .paperuss-dialog-header {
+   flex: 0 0 auto !important;
+   padding: 16px 20px 14px !important;
+-  border-bottom: 1px solid rgba(124, 92, 230, 0.12) !important;
++  border-bottom: 1px solid rgba(var(--bf-accent-rgb), 0.12) !important;
+   display: flex !important;
+   align-items: center !important;
+   gap: 14px !important;
+@@ -7960,12 +7960,12 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   width: 42px !important;
+   height: 42px !important;
+   border-radius: 13px !important;
+-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.22), rgba(16, 185, 129, 0.15)) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.3) !important;
++  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.22), rgba(16, 185, 129, 0.15)) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.3) !important;
+   color: #c4b5fd !important;
+   display: grid !important;
+   place-items: center !important;
+-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.18) !important;
++  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.18) !important;
+ }
+ .foliage-weapon-dialog .paperuss-dialog-icon svg {
+   width: 20px !important;
+@@ -7994,7 +7994,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   display: grid !important;
+   gap: 10px !important;
+   padding: 13px 15px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.11) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.11) !important;
+   border-radius: 15px !important;
+   background: rgba(255, 255, 255, 0.02) !important;
+ }
+@@ -8015,10 +8015,10 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   font-size: 11px !important;
+   font-weight: 600 !important;
+   color: #c4b5fd !important;
+-  background: rgba(124, 92, 230, 0.12) !important;
++  background: rgba(var(--bf-accent-rgb), 0.12) !important;
+   padding: 2px 8px !important;
+   border-radius: 999px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .foliage-theme-grid {
+   display: grid !important;
+@@ -8027,7 +8027,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+ }
+ .foliage-theme-card {
+   appearance: none !important;
+-  border: 1px solid rgba(124, 92, 230, 0.14) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.14) !important;
+   border-radius: 12px !important;
+   background: var(--surface) !important;
+   padding: 10px !important;
+@@ -8042,7 +8042,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+ }
+ .foliage-theme-card[aria-pressed="true"] {
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.4) !important;
++  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.4) !important;
+ }
+ .foliage-shape-mini-grid {
+   display: grid !important;
+@@ -8053,7 +8053,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   padding: 2px !important;
+ }
+ .foliage-shape-choice {
+-  border: 1px solid rgba(124, 92, 230, 0.14) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.14) !important;
+   border-radius: 12px !important;
+   background: color-mix(in srgb, var(--surface, #1e293b) 92%, #1e1b2e 8%) !important;
+   color: var(--fg, #f8fafc) !important;
+@@ -8071,12 +8071,12 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   border-color: #7c5ce6 !important;
+   background: color-mix(in srgb, #7c5ce6 14%, var(--surface, #1e293b)) !important;
+   transform: translateY(-2px) !important;
+-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.2) !important;
++  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .foliage-shape-choice[aria-pressed="true"] {
+   border-color: #7c5ce6 !important;
+   background: color-mix(in srgb, #7c5ce6 22%, var(--surface, #1e293b)) !important;
+-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.5), 0 4px 18px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.5), 0 4px 18px rgba(var(--bf-accent-rgb), 0.3) !important;
+   transform: translateY(-1px) !important;
+ }
+ .foliage-shape-choice-icon {
+@@ -8123,7 +8123,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   display: flex !important;
+   gap: 4px !important;
+   padding: 4px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.16) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.16) !important;
+   border-radius: 11px !important;
+   background: var(--panel-2, #0f172a) !important;
+ }
+@@ -8147,7 +8147,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   transition: all 0.15s ease !important;
+ }
+ .foliage-segmented button:hover {
+-  background: rgba(124, 92, 230, 0.1) !important;
++  background: rgba(var(--bf-accent-rgb), 0.1) !important;
+   color: var(--fg, #f8fafc) !important;
+ }
+ .foliage-segmented button[aria-pressed="true"] {
+@@ -8164,7 +8164,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   align-items: center !important;
+   justify-content: space-between !important;
+   gap: 12px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.14) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.14) !important;
+   border-radius: 12px !important;
+   padding: 10px 14px !important;
+   background: rgba(255, 255, 255, 0.02) !important;
+@@ -8223,7 +8223,7 @@ PAPERUSS v43.2.1 — REUSABLE DIALOG UI + ICON INHERITANCE
+   width: 40px !important;
+   height: 36px !important;
+   padding: 3px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
+   border-radius: 10px !important;
+   background: var(--surface, #1e293b) !important;
+   cursor: pointer !important;
+@@ -8241,7 +8241,7 @@ input.foliage-angle-input,
+ .cap-gradient-controls input[type="number"] {
+   width: 100% !important;
+   height: 36px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
+   border-radius: 10px !important;
+   padding: 0 11px !important;
+   background: var(--surface, #1e293b) !important;
+@@ -8256,7 +8256,7 @@ input.foliage-angle-input,
+ input.foliage-angle-input:focus,
+ .cap-gradient-controls input[type="number"]:focus {
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 0 0 3px rgba(124, 92, 230, 0.25) !important;
++  box-shadow: 0 0 0 3px rgba(var(--bf-accent-rgb), 0.25) !important;
+ }
+ .foliage-color-swatches {
+   display: flex !important;
+@@ -8304,7 +8304,7 @@ input.foliage-angle-input:focus,
+   gap: 6px !important;
+   padding: 8px 12px !important;
+   border-radius: 10px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
+   background: color-mix(in srgb, var(--surface, #1e293b) 94%, transparent) !important;
+   color: var(--fg, #f8fafc) !important;
+   font-size: 12px !important;
+@@ -8321,7 +8321,7 @@ input.foliage-angle-input:focus,
+   border-color: #7c5ce6 !important;
+   background: color-mix(in srgb, #7c5ce6 25%, var(--surface, #1e293b)) !important;
+   color: #c4b5fd !important;
+-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.4), 0 2px 10px rgba(124, 92, 230, 0.25) !important;
++  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.4), 0 2px 10px rgba(var(--bf-accent-rgb), 0.25) !important;
+ }
+ .foliage-flip-btn svg {
+   width: 14px !important;
+@@ -8337,8 +8337,8 @@ input.foliage-angle-input:focus,
+ .foliage-angle-chip {
+   padding: 3px 8px !important;
+   border-radius: 999px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
+-  background: rgba(124, 92, 230, 0.08) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   color: var(--fg, #f8fafc) !important;
+   font-size: 11px !important;
+   font-weight: 600 !important;
+@@ -8346,15 +8346,15 @@ input.foliage-angle-input:focus,
+   transition: all 0.15s ease !important;
+ }
+ .foliage-angle-chip:hover {
+-  background: rgba(124, 92, 230, 0.24) !important;
++  background: rgba(var(--bf-accent-rgb), 0.24) !important;
+   border-color: #7c5ce6 !important;
+   transform: translateY(-1px) !important;
+ }
+ .foliage-format-preview {
+   height: 110px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
+   border-radius: 14px !important;
+-  background: radial-gradient(circle at center, rgba(124, 92, 230, 0.08), transparent 75%), var(--panel-2, #0f172a) !important;
++  background: radial-gradient(circle at center, rgba(var(--bf-accent-rgb), 0.08), transparent 75%), var(--panel-2, #0f172a) !important;
+   display: flex !important;
+   align-items: center !important;
+   justify-content: center !important;
+@@ -8369,7 +8369,7 @@ input.foliage-angle-input:focus,
+ .foliage-weapon-dialog .modal-actions {
+   margin-top: 0 !important;
+   padding: 13px 20px !important;
+-  border-top: 1px solid rgba(124, 92, 230, 0.12) !important;
++  border-top: 1px solid rgba(var(--bf-accent-rgb), 0.12) !important;
+   background: color-mix(in srgb, var(--surface, #141d17) 95%, #1e1b2e 5%) !important;
+   display: flex !important;
+   align-items: center !important;
+@@ -8387,20 +8387,20 @@ input.foliage-angle-input:focus,
+   background: linear-gradient(135deg, var(--accent, #517153), #7c5ce6) !important;
+   border: none !important;
+   color: #ffffff !important;
+-  box-shadow: 0 4px 16px rgba(124, 92, 230, 0.35) !important;
++  box-shadow: 0 4px 16px rgba(var(--bf-accent-rgb), 0.35) !important;
+   display: inline-flex !important;
+   align-items: center !important;
+   gap: 7px !important;
+ }
+ .foliage-weapon-dialog .modal-actions .btn-primary:hover {
+-  box-shadow: 0 6px 24px rgba(124, 92, 230, 0.55) !important;
++  box-shadow: 0 6px 24px rgba(var(--bf-accent-rgb), 0.55) !important;
+   transform: translateY(-2px) !important;
+ }
+ .foliage-weapon-dialog .modal-actions [data-foliage-reset] {
+   margin-right: auto !important;
+   order: -1 !important;
+   background: transparent !important;
+-  border: 1px solid rgba(124, 92, 230, 0.16) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.16) !important;
+   color: var(--fg-muted, #94a3b8) !important;
+ }
+ .foliage-weapon-dialog .modal-actions [data-foliage-reset]:hover {
+@@ -15666,10 +15666,10 @@ html[data-workspace-canvas-theme="neutral"] #noteBody code {
+   height: min(720px, calc(100vh - 40px)) !important;
+   max-height: calc(100vh - 40px) !important;
+   border-radius: 20px !important;
+-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
++  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(var(--bf-accent-rgb), 0.35)) !important;
+   background: var(--surface, #ffffff) !important;
+   backdrop-filter: blur(24px) !important;
+-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(var(--bf-accent-rgb), 0.12) !important;
+   display: flex !important;
+   flex-direction: column !important;
+   overflow: hidden !important;
+@@ -16250,7 +16250,7 @@ body.dark .skeleton-prompt-caption,
+ /* 5. Modern Floating Composer */
+ .paperuss-ai-composer {
+   margin: 4px 12px 10px !important;
+-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
++  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(var(--bf-accent-rgb), 0.35)) !important;
+   border-radius: 16px !important;
+   background: var(--surface, #ffffff) !important;
+   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05) !important;
+@@ -16260,7 +16260,7 @@ body.dark .skeleton-prompt-caption,
+ }
+ .paperuss-ai-composer:focus-within {
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.16) !important;
++  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.16) !important;
+ }
+ .paperuss-ai-composer textarea {
+   display: block !important;
+@@ -16304,7 +16304,7 @@ body.dark .skeleton-prompt-caption,
+ .paperuss-ai-send {
+   background: linear-gradient(135deg, #7c5ce6, #6366f1) !important;
+   color: white !important;
+-  box-shadow: 0 3px 10px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 3px 10px rgba(var(--bf-accent-rgb), 0.3) !important;
+ }
+ .paperuss-ai-send:hover {
+   transform: scale(1.06) !important;
+@@ -16397,7 +16397,7 @@ body.dark .skeleton-prompt-caption,
+   font-size: 12px;
+   font-weight: 800;
+   color: #7c5ce6;
+-  background: rgba(124, 92, 230, 0.12);
++  background: rgba(var(--bf-accent-rgb), 0.12);
+   padding: 3px 8px;
+   border-radius: 6px;
+ }
+@@ -16419,7 +16419,7 @@ body.dark .skeleton-prompt-caption,
+   justify-content: center;
+   align-items: center;
+   text-align: center;
+-  background: radial-gradient(circle at top right, rgba(124, 92, 230, 0.12), transparent 60%), var(--surface, #ffffff);
++  background: radial-gradient(circle at top right, rgba(var(--bf-accent-rgb), 0.12), transparent 60%), var(--surface, #ffffff);
+ }
+ .foliage-slide.layout-title .foliage-slide-header {
+   justify-content: center;
+@@ -16458,7 +16458,7 @@ body.dark .skeleton-prompt-caption,
+ }
+ hr.foliage-slide-divider {
+   border: none;
+-  border-top: 2px dashed rgba(124, 92, 230, 0.25);
++  border-top: 2px dashed rgba(var(--bf-accent-rgb), 0.25);
+   margin: 32px 0;
+ }
+ /* Floating Levitating Workspace Companion */
+@@ -16475,54 +16475,13 @@ hr.foliage-slide-divider {
+   display: flex !important;
+   align-items: center !important;
+   justify-content: center !important;
+-  filter: drop-shadow(0 10px 28px rgba(124, 92, 230, 0.45)) !important;
++  filter: drop-shadow(0 10px 28px rgba(var(--bf-accent-rgb), 0.45)) !important;
+   transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s ease, opacity 0.2s ease !important;
+ }
+ #paperussButterflaiCompanion.dragging {
+   cursor: grabbing !important;
+   transform: scale(1.15) !important;
+ }
+-.butterflai-flight-body {
+-  position: relative !important;
+-  width: 58px !important;
+-  height: 58px !important;
+-  border-radius: 50% !important;
+-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 238, 255, 0.92) 100%) !important;
+-  border: 2px solid #7c5ce6 !important;
+-  box-shadow: 0 8px 26px rgba(124, 92, 230, 0.38), inset 0 2px 8px rgba(255, 255, 255, 0.9) !important;
+-  backdrop-filter: blur(10px) !important;
+-  display: flex !important;
+-  align-items: center !important;
+-  justify-content: center !important;
+-  animation: butterflaiFlightIdle 4.5s ease-in-out infinite alternate !important;
+-}
+-#paperussButterflaiCompanion .butterflai-flight-body svg.butterflai-icon {
+-  width: 32px !important;
+-  height: 32px !important;
+-  min-width: 32px !important;
+-  max-width: 32px !important;
+-  min-height: 32px !important;
+-  max-height: 32px !important;
+-  display: block !important;
+-  overflow: visible !important;
+-}
+-@keyframes butterflaiFlightIdle {
+-  0% { transform: translate(0, 0) rotate(0deg); }
+-  25% { transform: translate(-3px, -8px) rotate(-5deg); }
+-  50% { transform: translate(5px, -13px) rotate(4deg); }
+-  75% { transform: translate(-2px, -6px) rotate(-3deg); }
+-  100% { transform: translate(3px, -2px) rotate(2deg); }
+-}
+-#paperussButterflaiCompanion:hover .butterflai-flight-body {
+-  animation: butterflaiFlightHover 1.4s ease-in-out infinite alternate !important;
+-  border-color: #ec4899 !important;
+-  box-shadow: 0 10px 32px rgba(236, 72, 153, 0.45), 0 0 0 3px rgba(124, 92, 230, 0.25) !important;
+-}
+-@keyframes butterflaiFlightHover {
+-  0% { transform: translateY(0) scale(1.05) rotate(0deg); }
+-  50% { transform: translateY(-7px) scale(1.1) rotate(-4deg); }
+-  100% { transform: translateY(-2px) scale(1.08) rotate(4deg); }
+-}
+ .butterflai-companion-pill {
+   display: inline-flex !important;
+   flex-direction: row !important;
+@@ -16599,7 +16558,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ .paperuss-ai-split-resizer:hover,
+ .paperuss-ai-split-resizer.active {
+   background: #7c5ce6 !important;
+-  box-shadow: 0 0 10px rgba(124, 92, 230, 0.5) !important;
++  box-shadow: 0 0 10px rgba(var(--bf-accent-rgb), 0.5) !important;
+ }
+ /* Starter Prompts Grid */
+ .paperuss-ai-empty {
+@@ -16643,7 +16602,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: #ffffff !important;
+   border-color: #7c5ce6 !important;
+   transform: translateY(-2px) !important;
+-  box-shadow: 0 6px 18px rgba(124, 92, 230, 0.2) !important;
++  box-shadow: 0 6px 18px rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .paperuss-ai-starter-card strong {
+   font-size: 11px !important;
+@@ -16702,7 +16661,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   margin-top: 8px !important;
+   padding: 6px 8px !important;
+   border-radius: 10px !important;
+-  background: rgba(124, 92, 230, 0.04) !important;
++  background: rgba(var(--bf-accent-rgb), 0.04) !important;
+   border: 1px dashed color-mix(in srgb, #7c5ce6 25%, transparent) !important;
+   display: flex !important;
+   flex-direction: column !important;
+@@ -16770,8 +16729,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   margin: 12px 0 6px 0 !important;
+   line-height: 1.3 !important;
+ }
+-.paperuss-ai-h1 { font-size: 15px !important; border-bottom: 1.5px solid rgba(124, 92, 230, 0.2) !important; padding-bottom: 4px !important; }
+-.paperuss-ai-h2 { font-size: 14px !important; border-bottom: 1px solid rgba(124, 92, 230, 0.15) !important; padding-bottom: 3px !important; }
++.paperuss-ai-h1 { font-size: 15px !important; border-bottom: 1.5px solid rgba(var(--bf-accent-rgb), 0.2) !important; padding-bottom: 4px !important; }
++.paperuss-ai-h2 { font-size: 14px !important; border-bottom: 1px solid rgba(var(--bf-accent-rgb), 0.15) !important; padding-bottom: 3px !important; }
+ .paperuss-ai-h3 { font-size: 13px !important; color: #7c5ce6 !important; }
+ .paperuss-ai-h4 { font-size: 12.5px !important; color: #64748b !important; text-transform: uppercase !important; letter-spacing: 0.04em !important; }
+ .paperuss-ai-msg-body strong {
+@@ -16815,7 +16774,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   margin: 8px 0 !important;
+   padding: 8px 12px !important;
+   border-left: 3px solid #7c5ce6 !important;
+-  background: rgba(124, 92, 230, 0.05) !important;
++  background: rgba(var(--bf-accent-rgb), 0.05) !important;
+   border-radius: 0 8px 8px 0 !important;
+   color: var(--fg, #334155) !important;
+   font-style: italic !important;
+@@ -16823,11 +16782,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ .paperuss-ai-inline-code {
+   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+   font-size: 11px !important;
+-  background: rgba(124, 92, 230, 0.08) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   color: #7c5ce6 !important;
+   padding: 2px 6px !important;
+   border-radius: 4px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.18) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.18) !important;
+ }
+ .paperuss-ai-code-block {
+   margin: 9px 0 !important;
+@@ -16908,7 +16867,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   border-bottom: none !important;
+ }
+ .paperuss-ai-table tr:nth-child(even) td {
+-  background: rgba(124, 92, 230, 0.02) !important;
++  background: rgba(var(--bf-accent-rgb), 0.02) !important;
+ }
+ .paperuss-ai-hr {
+   border: none !important;
+@@ -16933,7 +16892,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   border-radius: 12px !important;
+   background: rgba(255, 255, 255, 0.95) !important;
+   border: 1px solid color-mix(in srgb, #7c5ce6 35%, var(--border, #cbd5e1)) !important;
+-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(124, 92, 230, 0.1) !important;
++  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(var(--bf-accent-rgb), 0.1) !important;
+   display: flex !important;
+   flex-direction: column !important;
+   gap: 8px !important;
+@@ -16957,7 +16916,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   max-height: 220px !important;
+   border-radius: 8px !important;
+   overflow: hidden !important;
+-  background: rgba(124, 92, 230, 0.04) !important;
++  background: rgba(var(--bf-accent-rgb), 0.04) !important;
+   border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 65%, transparent) !important;
+   display: flex !important;
+   align-items: center !important;
+@@ -17010,108 +16969,6 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   color: #ffffff !important;
+   border-color: #7c5ce6 !important;
+ }
+-/* ==========================================================================
+-   PERFECT FLOATING BUTTERFLAI COMPANION (v58.146.0)
+-   ========================================================================== */
+-#paperussButterflaiCompanion {
+-  position: fixed !important;
+-  bottom: 32px !important;
+-  right: 32px !important;
+-  width: 58px !important;
+-  height: 58px !important;
+-  z-index: 2147483640 !important;
+-  cursor: grab !important;
+-  user-select: none !important;
+-  touch-action: none !important;
+-  display: block !important;
+-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
+-}
+-#paperussButterflaiCompanion.dragging {
+-  cursor: grabbing !important;
+-  transform: scale(1.14) !important;
+-  filter: drop-shadow(0 14px 36px rgba(124, 92, 230, 0.65)) !important;
+-}
+-/* Floating Levitating Body Orb */
+-.butterflai-flight-body {
+-  position: relative !important;
+-  width: 58px !important;
+-  height: 58px !important;
+-  border-radius: 50% !important;
+-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 238, 255, 0.92) 100%) !important;
+-  border: 2px solid #7c5ce6 !important;
+-  box-shadow: 0 8px 26px rgba(124, 92, 230, 0.38), inset 0 2px 8px rgba(255, 255, 255, 0.9) !important;
+-  backdrop-filter: blur(10px) !important;
+-  display: flex !important;
+-  align-items: center !important;
+-  justify-content: center !important;
+-  animation: butterflaiFlightIdle 4.5s ease-in-out infinite alternate !important;
+-  box-sizing: border-box !important;
+-}
+-.butterflai-flight-body svg.butterflai-icon {
+-  width: 32px !important;
+-  height: 32px !important;
+-  min-width: 32px !important;
+-  max-width: 32px !important;
+-  min-height: 32px !important;
+-  max-height: 32px !important;
+-  display: block !important;
+-  overflow: visible !important;
+-  margin: 0 !important;
+-}
+-@keyframes butterflaiFlightIdle {
+-  0% { transform: translate(0, 0) rotate(0deg); }
+-  25% { transform: translate(-3px, -8px) rotate(-5deg); }
+-  50% { transform: translate(5px, -13px) rotate(4deg); }
+-  75% { transform: translate(-2px, -6px) rotate(-3deg); }
+-  100% { transform: translate(3px, -2px) rotate(2deg); }
+-}
+-#paperussButterflaiCompanion:hover .butterflai-flight-body {
+-  animation: butterflaiFlightHover 1.4s ease-in-out infinite alternate !important;
+-  border-color: #ec4899 !important;
+-  box-shadow: 0 10px 32px rgba(236, 72, 153, 0.45), 0 0 0 3px rgba(124, 92, 230, 0.25) !important;
+-}
+-@keyframes butterflaiFlightHover {
+-  0% { transform: translateY(0) scale(1.05) rotate(0deg); }
+-  50% { transform: translateY(-7px) scale(1.1) rotate(-4deg); }
+-  100% { transform: translateY(-2px) scale(1.08) rotate(4deg); }
+-}
+-.butterflai-companion-pill {
+-  display: inline-flex !important;
+-  flex-direction: row !important;
+-  align-items: center !important;
+-  justify-content: center !important;
+-  gap: 5px !important;
+-  height: 28px !important;
+-  padding: 0 12px !important;
+-  border-radius: 14px !important;
+-  font-size: 11px !important;
+-  font-weight: 650 !important;
+-  background: rgba(255, 255, 255, 0.95) !important;
+-  color: #1e293b !important;
+-  border: 1.5px solid color-mix(in srgb, #7c5ce6 40%, var(--border, #cbd5e1)) !important;
+-  box-shadow: 0 4px 18px rgba(0,0,0,0.12), 0 2px 6px rgba(124, 92, 230, 0.15) !important;
+-  cursor: pointer !important;
+-  transition: all 0.15s ease !important;
+-  backdrop-filter: blur(10px) !important;
+-  white-space: nowrap !important;
+-  line-height: 1 !important;
+-}
+-.butterflai-companion-pill:hover {
+-  background: #7c5ce6 !important;
+-  color: #ffffff !important;
+-  border-color: #7c5ce6 !important;
+-  transform: translateY(-2px) scale(1.05) !important;
+-  box-shadow: 0 6px 22px rgba(124, 92, 230, 0.45) !important;
+-}
+-.butterflai-companion-pill svg,
+-.butterflai-companion-pill i {
+-  width: 12.5px !important;
+-  height: 12.5px !important;
+-  min-width: 12.5px !important;
+-  max-width: 12.5px !important;
+-  stroke-width: 1.8px !important;
+-  display: inline-block !important;
+-}
+ /* ==========================================================================
+    BUTTERFLAI FROSTED PILL TOOLBAR & COMPONENT DESIGN (v58.145.0)
+    ========================================================================== */
+@@ -17175,24 +17032,24 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   border-color: #7c5ce6 !important;
+   color: #7c5ce6 !important;
+   transform: translateY(-1px) !important;
+-  box-shadow: 0 3px 8px rgba(124, 92, 230, 0.2) !important;
++  box-shadow: 0 3px 8px rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .paperuss-ai-msg-toolbar button.primary {
+   background: #7c5ce6 !important;
+   color: #ffffff !important;
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.3) !important;
+ }
+ .paperuss-ai-msg-toolbar button.primary:hover {
+   background: #6d4cd4 !important;
+-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.45) !important;
++  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.45) !important;
+ }
+ /* Frosted Follow-Up Suggestions Section */
+ .paperuss-ai-followup-row {
+   margin-top: 8px !important;
+   padding: 6px 8px !important;
+   border-radius: 10px !important;
+-  background: rgba(124, 92, 230, 0.04) !important;
++  background: rgba(var(--bf-accent-rgb), 0.04) !important;
+   border: 1px dashed color-mix(in srgb, #7c5ce6 25%, transparent) !important;
+   display: flex !important;
+   flex-direction: column !important;
+@@ -17258,7 +17115,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(255, 255, 255, 0.95) !important;
+   border: 1px solid color-mix(in srgb, #7c5ce6 35%, var(--border, #cbd5e1)) !important;
+   border-radius: 12px !important;
+-  box-shadow: 0 12px 36px rgba(0,0,0,0.18), 0 4px 12px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 12px 36px rgba(0,0,0,0.18), 0 4px 12px rgba(var(--bf-accent-rgb), 0.12) !important;
+   padding: 6px !important;
+   display: flex !important;
+   flex-direction: column !important;
+@@ -18344,13 +18201,13 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ }
+ .paperuss-ai-provider-grid button:hover {
+   border-color: #7c5ce6 !important;
+-  background: rgba(124, 92, 230, 0.04) !important;
++  background: rgba(var(--bf-accent-rgb), 0.04) !important;
+   transform: translateY(-1px) !important;
+ }
+ .paperuss-ai-provider-grid button[aria-pressed="true"] {
+   border-color: #7c5ce6 !important;
+-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.12), rgba(37, 99, 235, 0.06)) !important;
+-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.2) !important;
++  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.12), rgba(37, 99, 235, 0.06)) !important;
++  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .paperuss-ai-provider-grid button svg,
+ .paperuss-ai-provider-grid button i {
+@@ -18379,7 +18236,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   padding: 14px !important;
+   border: 1px solid rgba(24, 136, 106, 0.25) !important;
+   border-radius: 14px !important;
+-  background: linear-gradient(135deg, rgba(24, 136, 106, 0.06), rgba(124, 92, 230, 0.03)) !important;
++  background: linear-gradient(135deg, rgba(24, 136, 106, 0.06), rgba(var(--bf-accent-rgb), 0.03)) !important;
+ }
+ .paperuss-ai-builtin-top {
+   display: flex !important;
+@@ -18446,7 +18303,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ .paperuss-ai-token-row input:focus {
+   border-color: #7c5ce6 !important;
+   outline: none !important;
+-  box-shadow: 0 0 0 3px rgba(124, 92, 230, 0.15) !important;
++  box-shadow: 0 0 0 3px rgba(var(--bf-accent-rgb), 0.15) !important;
+ }
+ .paperuss-ai-settings-dialog .modal-actions {
+   padding: 14px 20px !important;
+@@ -18519,11 +18376,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   hyphens: auto !important;
+ }
+ .paperuss-ai-msg-body th {
+-  background: rgba(124, 92, 230, 0.08) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   color: #7c5ce6 !important;
+   font-weight: 700 !important;
+   font-size: 11px !important;
+-  border-bottom: 2px solid rgba(124, 92, 230, 0.2) !important;
++  border-bottom: 2px solid rgba(var(--bf-accent-rgb), 0.2) !important;
+   text-align: left !important;
+   white-space: nowrap !important;
+ }
+@@ -18616,11 +18473,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   hyphens: auto !important;
+ }
+ .paperuss-ai-msg-body th {
+-  background: rgba(124, 92, 230, 0.08) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   color: #7c5ce6 !important;
+   font-weight: 700 !important;
+   font-size: 11px !important;
+-  border-bottom: 2px solid rgba(124, 92, 230, 0.2) !important;
++  border-bottom: 2px solid rgba(var(--bf-accent-rgb), 0.2) !important;
+   text-align: left !important;
+   white-space: nowrap !important;
+ }
+@@ -18647,7 +18504,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   gap: 6px;
+   margin-top: 10px;
+   padding-top: 8px;
+-  border-top: 1px dashed var(--border, rgba(124, 92, 230, 0.18));
++  border-top: 1px dashed var(--border, rgba(var(--bf-accent-rgb), 0.18));
+ }
+ .paperuss-ai-followup-chip {
+   display: inline-flex;
+@@ -18657,8 +18514,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   border-radius: 999px;
+   font-size: 11px;
+   font-weight: 550;
+-  background: rgba(124, 92, 230, 0.07);
+-  border: 1px solid rgba(124, 92, 230, 0.22);
++  background: rgba(var(--bf-accent-rgb), 0.07);
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.22);
+   color: #7c5ce6;
+   cursor: pointer;
+   transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+@@ -18676,7 +18533,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   color: #ffffff;
+   border-color: #7c5ce6;
+   transform: translateY(-1.5px);
+-  box-shadow: 0 3px 10px rgba(124, 92, 230, 0.3);
++  box-shadow: 0 3px 10px rgba(var(--bf-accent-rgb), 0.3);
+ }
+ .paperuss-ai-followup-chip:active {
+   transform: translateY(0);
+@@ -18693,8 +18550,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(15, 23, 42, 0.96);
+   backdrop-filter: blur(20px);
+   -webkit-backdrop-filter: blur(20px);
+-  border: 1px solid rgba(124, 92, 230, 0.35);
+-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.35), 0 3px 12px rgba(124, 92, 230, 0.22);
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.35);
++  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.35), 0 3px 12px rgba(var(--bf-accent-rgb), 0.22);
+   transform: translate(-50%, -100%) translateY(-10px);
+   pointer-events: auto;
+   opacity: 0;
+@@ -18729,7 +18586,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   place-items: center !important;
+   padding: 0 !important;
+   cursor: pointer !important;
+-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.35) !important;
++  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.35) !important;
+ }
+ .paperuss-floating-ai-bar.visible {
+   opacity: 1;
+@@ -18767,14 +18624,14 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: linear-gradient(135deg, #7c5ce6, #6366f1);
+   color: #fff;
+   font-weight: 600;
+-  box-shadow: 0 2px 8px rgba(124, 92, 230, 0.35);
++  box-shadow: 0 2px 8px rgba(var(--bf-accent-rgb), 0.35);
+ }
+ .paperuss-floating-ai-bar button.primary-btn:hover {
+   background: linear-gradient(135deg, #8b5cf6, #4f46e5);
+ }
+ @keyframes paperussBadgePulse {
+-  0%, 100% { box-shadow: 0 0 0 0 rgba(124, 92, 230, 0.2); }
+-  50% { box-shadow: 0 0 0 4px rgba(124, 92, 230, 0); }
++  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--bf-accent-rgb), 0.2); }
++  50% { box-shadow: 0 0 0 4px rgba(var(--bf-accent-rgb), 0); }
+ }
+ /* 5. Smooth Viewport Bezels in Canopy Web */
+ .cw-viewport-shell {
+@@ -18787,7 +18644,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   gap: 5px;
+   margin-top: 8px;
+   padding-top: 6px;
+-  border-top: 1px dashed rgba(124, 92, 230, 0.15);
++  border-top: 1px dashed rgba(var(--bf-accent-rgb), 0.15);
+ }
+ .paperuss-ai-followup-chip {
+   display: inline-flex;
+@@ -18797,8 +18654,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   border-radius: 999px;
+   font-size: 10.5px;
+   font-weight: 550;
+-  background: rgba(124, 92, 230, 0.05);
+-  border: 1px solid rgba(124, 92, 230, 0.2);
++  background: rgba(var(--bf-accent-rgb), 0.05);
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.2);
+   color: #7c5ce6;
+   cursor: pointer;
+   transition: all 0.15s ease;
+@@ -18815,7 +18672,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   color: #ffffff;
+   border-color: #7c5ce6;
+   transform: translateY(-1px);
+-  box-shadow: 0 2px 8px rgba(124, 92, 230, 0.25);
++  box-shadow: 0 2px 8px rgba(var(--bf-accent-rgb), 0.25);
+ }
+ /* ==========================================================================
+    FREE IMAGE TRANSPARENCY & CUTOUT AI ENGINE (v58.196.0)
+@@ -18837,7 +18694,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background-position: 0 0, 0 8px, 8px -8px, -8px 0 !important;
+   background-color: #ffffff !important;
+   border: 1.5px solid #7c5ce6 !important;
+-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.15) !important;
++  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.15) !important;
+ }
+ .paperuss-ai-img-preview img {
+   display: block;
+@@ -18882,8 +18739,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   color: #ffffff;
+ }
+ .paperuss-ai-action-card.image .paperuss-ai-action-card-btns button.trans-btn {
+-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.1), rgba(99, 102, 241, 0.1));
+-  border-color: rgba(124, 92, 230, 0.35);
++  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.1), rgba(99, 102, 241, 0.1));
++  border-color: rgba(var(--bf-accent-rgb), 0.35);
+   color: #7c5ce6;
+   font-weight: 600;
+ }
+@@ -18916,7 +18773,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   height: 52px;
+   border-radius: 50%;
+   background: linear-gradient(135deg, #7c5ce6, #6366f1);
+-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.4), 0 2px 8px rgba(0, 0, 0, 0.15);
++  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.4), 0 2px 8px rgba(0, 0, 0, 0.15);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+@@ -18925,7 +18782,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ }
+ .butterflai-flight-body:hover {
+   transform: scale(1.08) translateY(-2px);
+-  box-shadow: 0 12px 30px rgba(124, 92, 230, 0.55), 0 4px 12px rgba(0, 0, 0, 0.2);
++  box-shadow: 0 12px 30px rgba(var(--bf-accent-rgb), 0.55), 0 4px 12px rgba(0, 0, 0, 0.2);
+ }
+ /* Glowing Notification Pulse Badge */
+ .butterflai-pulse-badge {
+@@ -18971,9 +18828,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(255, 255, 255, 0.95);
+   backdrop-filter: blur(16px);
+   -webkit-backdrop-filter: blur(16px);
+-  border: 1px solid rgba(124, 92, 230, 0.22);
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.22);
+   border-radius: 14px;
+-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(124, 92, 230, 0.12);
++  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(var(--bf-accent-rgb), 0.12);
+   padding: 12px;
+   opacity: 0;
+   visibility: hidden;
+@@ -19037,14 +18894,14 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   gap: 8px;
+   padding: 8px 10px;
+   border-radius: 8px;
+-  background: rgba(124, 92, 230, 0.04);
+-  border: 1px solid rgba(124, 92, 230, 0.12);
++  background: rgba(var(--bf-accent-rgb), 0.04);
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.12);
+   transition: all 0.15s ease;
+   cursor: pointer;
+ }
+ .butterflai-hub-item:hover {
+-  background: rgba(124, 92, 230, 0.09);
+-  border-color: rgba(124, 92, 230, 0.28);
++  background: rgba(var(--bf-accent-rgb), 0.09);
++  border-color: rgba(var(--bf-accent-rgb), 0.28);
+   transform: translateX(-1px);
+ }
+ .butterflai-hub-item-icon {
+@@ -19066,7 +18923,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   color: #ef4444;
+ }
+ .butterflai-hub-item-icon.ai {
+-  background: rgba(124, 92, 230, 0.15);
++  background: rgba(var(--bf-accent-rgb), 0.15);
+   color: #7c5ce6;
+ }
+ .butterflai-hub-item-icon.memory {
+@@ -19229,13 +19086,13 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   width: 54px !important;
+   height: 54px !important;
+   border-radius: 16px !important;
+-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.1), rgba(99, 102, 241, 0.1)) !important;
++  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.1), rgba(99, 102, 241, 0.1)) !important;
+   display: flex !important;
+   align-items: center !important;
+   justify-content: center !important;
+   color: #7c5ce6 !important;
+   margin-bottom: 14px !important;
+-  box-shadow: 0 4px 16px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 4px 16px rgba(var(--bf-accent-rgb), 0.12) !important;
+ }
+ .paperuss-ai-empty strong {
+   font-size: 15px !important;
+@@ -19279,8 +19136,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   flex-shrink: 0 !important;
+ }
+ .paperuss-ai-starter-chip:hover {
+-  background: rgba(124, 92, 230, 0.05) !important;
+-  border-color: rgba(124, 92, 230, 0.35) !important;
++  background: rgba(var(--bf-accent-rgb), 0.05) !important;
++  border-color: rgba(var(--bf-accent-rgb), 0.35) !important;
+   color: #7c5ce6 !important;
+   transform: translateY(-1px) !important;
+   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.04) !important;
+@@ -19304,7 +19161,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ }
+ .paperuss-ai-composer-card:focus-within {
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 6px 24px rgba(124, 92, 230, 0.16) !important;
++  box-shadow: 0 6px 24px rgba(var(--bf-accent-rgb), 0.16) !important;
+ }
+ .paperuss-ai-composer-card textarea {
+   width: 100% !important;
+@@ -19387,12 +19244,12 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   justify-content: center !important;
+   cursor: pointer !important;
+   transition: all 0.16s ease !important;
+-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.3) !important;
+ }
+ .paperuss-ai-send:hover {
+   background: #6d4cd4 !important;
+   transform: translateY(-1px) !important;
+-  box-shadow: 0 4px 10px rgba(124, 92, 230, 0.4) !important;
++  box-shadow: 0 4px 10px rgba(var(--bf-accent-rgb), 0.4) !important;
+ }
+ .paperuss-ai-send svg {
+   width: 14px !important;
+@@ -19429,7 +19286,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ }
+ .paperuss-ai-composer-card:focus-within {
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 6px 24px rgba(124, 92, 230, 0.18) !important;
++  box-shadow: 0 6px 24px rgba(var(--bf-accent-rgb), 0.18) !important;
+ }
+ .paperuss-ai-composer-card textarea {
+   width: 100% !important;
+@@ -19496,11 +19353,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   font-family: inherit !important;
+ }
+ .paperuss-ai-empty button.paperuss-ai-starter-chip:hover {
+-  background: rgba(124, 92, 230, 0.06) !important;
+-  border-color: rgba(124, 92, 230, 0.4) !important;
++  background: rgba(var(--bf-accent-rgb), 0.06) !important;
++  border-color: rgba(var(--bf-accent-rgb), 0.4) !important;
+   color: #7c5ce6 !important;
+   transform: translateY(-1.5px) !important;
+-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.12) !important;
+ }
+ .paperuss-ai-empty button.paperuss-ai-starter-chip span {
+   flex: 1 !important;
+@@ -19535,9 +19392,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(255, 255, 255, 0.98) !important;
+   backdrop-filter: blur(20px) !important;
+   -webkit-backdrop-filter: blur(20px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
+   border-radius: 14px !important;
+-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(var(--bf-accent-rgb), 0.12) !important;
+   max-height: 250px !important;
+   overflow-y: auto !important;
+   scrollbar-width: thin !important;
+@@ -19562,14 +19419,14 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   transition: all 0.12s ease !important;
+ }
+ .paperuss-ai-popup-item:hover {
+-  background: rgba(124, 92, 230, 0.08) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   color: #7c5ce6 !important;
+ }
+ .paperuss-ai-popup-item .popup-icon {
+   width: 22px !important;
+   height: 22px !important;
+   border-radius: 6px !important;
+-  background: rgba(124, 92, 230, 0.1) !important;
++  background: rgba(var(--bf-accent-rgb), 0.1) !important;
+   color: #7c5ce6 !important;
+   display: flex !important;
+   align-items: center !important;
+@@ -19611,7 +19468,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   transition: all 0.15s ease !important;
+ }
+ .paperuss-ai-new-chat-btn:hover {
+-  background: rgba(124, 92, 230, 0.12) !important;
++  background: rgba(var(--bf-accent-rgb), 0.12) !important;
+   color: #6d4cd4 !important;
+   transform: scale(1.08) !important;
+ }
+@@ -19628,9 +19485,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(255, 255, 255, 0.98) !important;
+   backdrop-filter: blur(20px) !important;
+   -webkit-backdrop-filter: blur(20px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
+   border-radius: 14px !important;
+-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(124, 92, 230, 0.12) !important;
++  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(var(--bf-accent-rgb), 0.12) !important;
+   max-height: 380px !important;
+   overflow-y: auto !important;
+   scrollbar-width: thin !important;
+@@ -19670,11 +19527,11 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   gap: 8px !important;
+ }
+ .paperuss-ai-history-item:hover {
+-  background: rgba(124, 92, 230, 0.08) !important;
+-  border-color: rgba(124, 92, 230, 0.3) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
++  border-color: rgba(var(--bf-accent-rgb), 0.3) !important;
+ }
+ .paperuss-ai-history-item.active {
+-  background: rgba(124, 92, 230, 0.12) !important;
++  background: rgba(var(--bf-accent-rgb), 0.12) !important;
+   border-color: #7c5ce6 !important;
+ }
+ .paperuss-ai-history-info {
+@@ -19728,9 +19585,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   transition: all 0.15s ease !important;
+ }
+ .paperuss-ai-attach-btn:hover {
+-  background: rgba(124, 92, 230, 0.1) !important;
++  background: rgba(var(--bf-accent-rgb), 0.1) !important;
+   color: #7c5ce6 !important;
+-  border-color: rgba(124, 92, 230, 0.3) !important;
++  border-color: rgba(var(--bf-accent-rgb), 0.3) !important;
+ }
+ .paperuss-ai-attach-btn svg {
+   width: 12px !important;
+@@ -19751,8 +19608,8 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ /* Drag & Drop Visual State */
+ .paperuss-ai-composer-card.drag-over {
+   border-color: #7c5ce6 !important;
+-  background: rgba(124, 92, 230, 0.03) !important;
+-  box-shadow: 0 0 0 3px rgba(124, 92, 230, 0.2) !important;
++  background: rgba(var(--bf-accent-rgb), 0.03) !important;
++  box-shadow: 0 0 0 3px rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ /* ==========================================================================
+    INTERACTIVE ACTION CARDS & IMAGE CARD FIX (v58.206.0)
+@@ -19843,7 +19700,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+ }
+ .paperuss-ai-action-card-btns button:hover,
+ .paperuss-ai-action-card-btns a:hover {
+-  background: rgba(124, 92, 230, 0.08) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   border-color: #7c5ce6 !important;
+   color: #7c5ce6 !important;
+ }
+@@ -19870,10 +19727,10 @@ body.paperuss-ai-open.paperuss-ai-split-view #paperussButterflaiCompanion {
+   max-height: calc(100vh - 84px) !important;
+   display: flex !important;
+   flex-direction: column !important;
+-  border: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.2)) !important;
++  border: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.2)) !important;
+   border-radius: 18px !important;
+   background: var(--surface, #ffffff) !important;
+-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14), 0 4px 16px rgba(124, 92, 230, 0.08) !important;
++  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14), 0 4px 16px rgba(var(--bf-accent-rgb), 0.08) !important;
+   overflow: hidden !important;
+ }
+ .paperuss-ai-drawer.expanded {
+@@ -19972,10 +19829,10 @@ body.paperuss-ai-split-view #app {
+   max-height: calc(100vh - 84px) !important;
+   display: flex !important;
+   flex-direction: column !important;
+-  border: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.2)) !important;
++  border: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.2)) !important;
+   border-radius: 18px !important;
+   background: var(--surface, #ffffff) !important;
+-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.1) !important;
++  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(var(--bf-accent-rgb), 0.1) !important;
+   transform: translateX(calc(100% + 40px)) !important;
+   opacity: 0 !important;
+   pointer-events: none !important;
+@@ -20026,7 +19883,7 @@ body.paperuss-ai-split-view #app {
+   height: 100vh !important;
+   max-height: 100vh !important;
+   border-radius: 0 !important;
+-  border-left: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.22)) !important;
++  border-left: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.22)) !important;
+   border-top: none !important;
+   border-right: none !important;
+   border-bottom: none !important;
+@@ -20151,8 +20008,8 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+   height: 50px !important;
+   border-radius: 50% !important;
+   background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(243, 238, 255, 0.95)) !important;
+-  border: 1.5px solid rgba(124, 92, 230, 0.32) !important;
+-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
++  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.32) !important;
++  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+   display: flex !important;
+   align-items: center !important;
+   justify-content: center !important;
+@@ -20161,7 +20018,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+ #paperussButterflaiCompanion:hover .butterflai-flight-body {
+   transform: scale(1.08) !important;
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 12px 32px rgba(124, 92, 230, 0.32), 0 4px 12px rgba(0, 0, 0, 0.1) !important;
++  box-shadow: 0 12px 32px rgba(var(--bf-accent-rgb), 0.32), 0 4px 12px rgba(0, 0, 0, 0.1) !important;
+ }
+ /* Frosted Quick-Action HUD Menu */
+ .butterflai-companion-menu {
+@@ -20171,14 +20028,14 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(255, 255, 255, 0.96) !important;
+   backdrop-filter: blur(14px) !important;
+   -webkit-backdrop-filter: blur(14px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.22) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.22) !important;
+   border-radius: 14px !important;
+   padding: 6px !important;
+   display: flex !important;
+   flex-direction: column !important;
+   gap: 3px !important;
+   min-width: 175px !important;
+-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(124, 92, 230, 0.14) !important;
++  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(var(--bf-accent-rgb), 0.14) !important;
+   opacity: 0 !important;
+   pointer-events: none !important;
+   transform: translateY(8px) scale(0.96) !important;
+@@ -20202,7 +20059,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+   font-family: inherit !important;
+ }
+ .butterflai-companion-pill:hover {
+-  background: rgba(124, 92, 230, 0.12) !important;
++  background: rgba(var(--bf-accent-rgb), 0.12) !important;
+   color: #7c5ce6 !important;
+ }
+ .butterflai-companion-pill svg,
+@@ -20220,9 +20077,9 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+   background: rgba(255, 255, 255, 0.97) !important;
+   backdrop-filter: blur(16px) !important;
+   -webkit-backdrop-filter: blur(16px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.24) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.24) !important;
+   border-radius: 16px !important;
+-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.14) !important;
++  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(var(--bf-accent-rgb), 0.14) !important;
+   padding: 12px 14px !important;
+   opacity: 0 !important;
+   visibility: hidden !important;
+@@ -20256,8 +20113,8 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+   gap: 4px !important;
+   padding: 8px 4px !important;
+   border-radius: 10px !important;
+-  background: rgba(124, 92, 230, 0.06) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.12) !important;
++  background: rgba(var(--bf-accent-rgb), 0.06) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.12) !important;
+   color: #0f172a !important;
+   font-size: 11px !important;
+   font-weight: 600 !important;
+@@ -20266,7 +20123,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+   font-family: inherit !important;
+ }
+ .butterflai-hub-quick-btn:hover {
+-  background: rgba(124, 92, 230, 0.16) !important;
++  background: rgba(var(--bf-accent-rgb), 0.16) !important;
+   border-color: #7c5ce6 !important;
+   color: #7c5ce6 !important;
+   transform: translateY(-1px) !important;
+@@ -20300,7 +20157,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+ #paperussButterflaiCompanion.drag-over .butterflai-flight-body {
+   transform: scale(1.18) !important;
+   border-color: #ec4899 !important;
+-  box-shadow: 0 0 28px rgba(236, 72, 153, 0.6), 0 0 12px rgba(124, 92, 230, 0.8) !important;
++  box-shadow: 0 0 28px rgba(236, 72, 153, 0.6), 0 0 12px rgba(var(--bf-accent-rgb), 0.8) !important;
+   animation: butterflaiDropPulse 0.8s infinite alternate ease-in-out !important;
+ }
+ @keyframes butterflaiDropPulse {
+@@ -20311,7 +20168,7 @@ body.paperuss-ai-split-view #paperussButterflaiCompanion {
+ .paperuss-ai-drawer.streaming ~ #paperussButterflaiCompanion .butterflai-flight-body,
+ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body {
+   border-color: #a855f7 !important;
+-  box-shadow: 0 0 24px rgba(168, 85, 247, 0.6), 0 0 10px rgba(124, 92, 230, 0.5) !important;
++  box-shadow: 0 0 24px rgba(168, 85, 247, 0.6), 0 0 10px rgba(var(--bf-accent-rgb), 0.5) !important;
+   animation: butterflaiBioluminescent 1.6s infinite alternate ease-in-out !important;
+ }
+ @keyframes butterflaiBioluminescent {
+@@ -20355,12 +20212,12 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+ /* 1. Peaceful / Default: Soft lavender breathing */
+ .butterflai-flight-body.emotion-peaceful {
+   animation: butterflaiPeaceful 3.2s infinite ease-in-out alternate !important;
+-  border-color: rgba(124, 92, 230, 0.32) !important;
+-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
++  border-color: rgba(var(--bf-accent-rgb), 0.32) !important;
++  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.2), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+ }
+ @keyframes butterflaiPeaceful {
+-  0% { transform: translateY(0) scale(1); box-shadow: 0 6px 20px rgba(124, 92, 230, 0.18); }
+-  100% { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 28px rgba(124, 92, 230, 0.28); }
++  0% { transform: translateY(0) scale(1); box-shadow: 0 6px 20px rgba(var(--bf-accent-rgb), 0.18); }
++  100% { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 28px rgba(var(--bf-accent-rgb), 0.28); }
+ }
+ /* 2. Focused Flow (Typing): Aerodynamic tuck with emerald glow */
+ .butterflai-flight-body.emotion-focus {
+@@ -20385,7 +20242,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+ /* 4. Inspired & Creative: Vibrant magenta halo */
+ .butterflai-flight-body.emotion-inspired {
+   border-color: #ec4899 !important;
+-  box-shadow: 0 0 28px rgba(236, 72, 153, 0.65), 0 0 12px rgba(124, 92, 230, 0.6) !important;
++  box-shadow: 0 0 28px rgba(236, 72, 153, 0.65), 0 0 12px rgba(var(--bf-accent-rgb), 0.6) !important;
+   animation: butterflaiInspired 1.6s infinite ease-in-out alternate !important;
+ }
+ @keyframes butterflaiInspired {
+@@ -20473,14 +20330,14 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   right: 10px !important;
+   background: rgba(255, 255, 255, 0.97) !important;
+   backdrop-filter: blur(14px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.28) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.28) !important;
+   border-radius: 12px !important;
+   padding: 6px 10px !important;
+   font-size: 11.5px !important;
+   font-weight: 700 !important;
+   color: #0f172a !important;
+   white-space: nowrap !important;
+-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(124, 92, 230, 0.14) !important;
++  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(var(--bf-accent-rgb), 0.14) !important;
+   opacity: 0 !important;
+   visibility: hidden !important;
+   transform: translateY(6px) scale(0.92) !important;
+@@ -20512,13 +20369,13 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   right: 60px !important;
+   background: rgba(255, 255, 255, 0.98) !important;
+   backdrop-filter: blur(16px) !important;
+-  border: 1.5px solid rgba(124, 92, 230, 0.35) !important;
++  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.35) !important;
+   border-radius: 14px !important;
+   padding: 10px 14px !important;
+   font-size: 12px !important;
+   font-weight: 600 !important;
+   color: #0f172a !important;
+-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18), 0 3px 12px rgba(124, 92, 230, 0.22) !important;
++  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18), 0 3px 12px rgba(var(--bf-accent-rgb), 0.22) !important;
+   opacity: 0 !important;
+   visibility: hidden !important;
+   transform: translateX(10px) scale(0.94) !important;
+@@ -20582,7 +20439,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+    LEAF AS LIVE WORKSPACE: IN-PLACE EDITING & FLOATING APPROVAL (v58.232.0)
+    ========================================================================== */
+ .paperuss-ai-in-place-edit {
+-  background: rgba(124, 92, 230, 0.08) !important;
++  background: rgba(var(--bf-accent-rgb), 0.08) !important;
+   border-bottom: 2px dashed #7c5ce6 !important;
+   border-radius: 4px !important;
+   transition: background 0.3s ease, border-color 0.3s ease !important;
+@@ -20593,13 +20450,13 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   background: rgba(15, 23, 42, 0.96) !important;
+   color: #ffffff !important;
+   backdrop-filter: blur(14px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.4) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.4) !important;
+   border-radius: 12px !important;
+   padding: 6px 12px !important;
+   display: flex !important;
+   align-items: center !important;
+   gap: 8px !important;
+-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(124, 92, 230, 0.25) !important;
++  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(var(--bf-accent-rgb), 0.25) !important;
+   z-index: 100010 !important;
+   font-size: 11.5px !important;
+   font-weight: 600 !important;
+@@ -20682,8 +20539,8 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   border-radius: 50% !important;
+   background: rgba(15, 23, 42, 0.94) !important;
+   backdrop-filter: blur(12px) !important;
+-  border: 1.5px solid rgba(124, 92, 230, 0.45) !important;
+-  box-shadow: 0 6px 18px rgba(0,0,0,0.3), 0 2px 6px rgba(124, 92, 230, 0.25) !important;
++  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.45) !important;
++  box-shadow: 0 6px 18px rgba(0,0,0,0.3), 0 2px 6px rgba(var(--bf-accent-rgb), 0.25) !important;
+   display: grid !important;
+   place-items: center !important;
+   color: #ffffff !important;
+@@ -20695,7 +20552,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   transform: scale(1.18) !important;
+   background: #7c5ce6 !important;
+   border-color: #ffffff !important;
+-  box-shadow: 0 8px 24px rgba(124, 92, 230, 0.5) !important;
++  box-shadow: 0 8px 24px rgba(var(--bf-accent-rgb), 0.5) !important;
+ }
+ .butterflai-radial-petal i,
+ .butterflai-radial-petal svg {
+@@ -21109,10 +20966,10 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   width: 380px !important;
+   max-width: 90vw !important;
+   text-align: center !important;
+-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(124, 92, 230, 0.22) !important;
++  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(var(--bf-accent-rgb), 0.22) !important;
+   transform: scale(0.92) translateY(12px) !important;
+   transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .paperuss-foliage-progress-overlay.show .paperuss-foliage-progress-card {
+   transform: scale(1) translateY(0) !important;
+@@ -21122,7 +20979,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   height: 52px !important;
+   margin: 0 auto 14px !important;
+   border-radius: 50% !important;
+-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.15), rgba(168, 85, 247, 0.25)) !important;
++  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.15), rgba(168, 85, 247, 0.25)) !important;
+   display: grid !important;
+   place-items: center !important;
+   animation: mascotFlutter 1.6s ease-in-out infinite alternate !important;
+@@ -21176,13 +21033,13 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   background: rgba(15, 23, 42, 0.94) !important;
+   backdrop-filter: blur(16px) !important;
+   -webkit-backdrop-filter: blur(16px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.35) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.35) !important;
+   border-radius: 14px !important;
+   padding: 6px 10px !important;
+   display: flex !important;
+   align-items: center !important;
+   gap: 6px !important;
+-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(124, 92, 230, 0.2) !important;
++  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(var(--bf-accent-rgb), 0.2) !important;
+   user-select: none !important;
+   animation: dockSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
+ }
+@@ -21228,8 +21085,8 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   gap: 5px !important;
+   padding: 4px 10px !important;
+   border-radius: 8px !important;
+-  background: linear-gradient(135deg, rgba(124, 92, 230, 0.14), rgba(168, 85, 247, 0.2)) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.35) !important;
++  background: linear-gradient(135deg, rgba(var(--bf-accent-rgb), 0.14), rgba(168, 85, 247, 0.2)) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.35) !important;
+   color: #7c5ce6 !important;
+   font-size: 11.5px !important;
+   font-weight: 700 !important;
+@@ -21239,7 +21096,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+ .foliage-toolbar-ai-theme-btn:hover {
+   background: #7c5ce6 !important;
+   color: #ffffff !important;
+-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.35) !important;
++  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.35) !important;
+   transform: translateY(-1px) !important;
+ }
+ .foliage-theme-picker-menu {
+@@ -21248,8 +21105,8 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   z-index: 100005 !important;
+   background: #ffffff !important;
+   border-radius: 14px !important;
+-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25), 0 2px 10px rgba(124, 92, 230, 0.2) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
++  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25), 0 2px 10px rgba(var(--bf-accent-rgb), 0.2) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
+   padding: 8px !important;
+   display: flex !important;
+   flex-direction: column !important;
+@@ -21265,12 +21122,12 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+    BUTTERFLAI HERO DRAWER COVER STUDIO (v58.259.0) — CORRECT CTX FIX
+    ========================================================================== */
+ .cw-hero-ai-studio-panel {
+-  background: linear-gradient(180deg, rgba(124, 92, 230, 0.08) 0%, rgba(124, 92, 230, 0.02) 100%), #ffffff !important;
+-  border: 1.5px solid rgba(124, 92, 230, 0.3) !important;
++  background: linear-gradient(180deg, rgba(var(--bf-accent-rgb), 0.08) 0%, rgba(var(--bf-accent-rgb), 0.02) 100%), #ffffff !important;
++  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.3) !important;
+   border-radius: 12px !important;
+   padding: 12px !important;
+   margin-bottom: 14px !important;
+-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.08) !important;
++  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.08) !important;
+ }
+ .cw-hero-ai-preview-box {
+   width: 100% !important;
+@@ -21280,7 +21137,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   position: relative !important;
+   background: #1e1b4b !important;
+   margin-bottom: 10px !important;
+-  border: 1px solid rgba(124, 92, 230, 0.2) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.2) !important;
+   box-shadow: inset 0 2px 6px rgba(0,0,0,0.2) !important;
+ }
+ .cw-hero-ai-preview-box img {
+@@ -21323,10 +21180,10 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+   border: none !important;
+   font-weight: 700 !important;
+   padding: 7px 10px !important;
+-  box-shadow: 0 2px 8px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 2px 8px rgba(var(--bf-accent-rgb), 0.3) !important;
+ }
+ .cw-hero-ai-btn.primary:hover {
+-  box-shadow: 0 4px 14px rgba(124, 92, 230, 0.5) !important;
++  box-shadow: 0 4px 14px rgba(var(--bf-accent-rgb), 0.5) !important;
+ }
+ .cw-hero-ai-input-row {
+   display: flex !important;
+@@ -21345,7 +21202,7 @@ body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body
+ }
+ .cw-hero-ai-input:focus {
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 0 0 2px rgba(124, 92, 230, 0.2) !important;
++  box-shadow: 0 0 0 2px rgba(var(--bf-accent-rgb), 0.2) !important;
+ }
+ .cw-hero-ai-go-btn {
+   background: #334155 !important;
+@@ -25212,7 +25069,7 @@ body.paperuss-ai-split-view .cw-ribbon-third-row.show {
+ .butterflai-trigger,
+ #butterflaiTrigger {
+   border-radius: 999px !important;
+-  box-shadow: 0 10px 30px rgba(124, 92, 230, 0.28), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
++  box-shadow: 0 10px 30px rgba(var(--bf-accent-rgb), 0.28), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+   border: 1.5px solid color-mix(in srgb, #a855f7 40%, #ffffff) !important;
+   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+ }
+@@ -25220,7 +25077,7 @@ body.paperuss-ai-split-view .cw-ribbon-third-row.show {
+ .butterflai-trigger:hover,
+ #butterflaiTrigger:hover {
+   transform: scale(1.08) translateY(-2px) !important;
+-  box-shadow: 0 14px 40px rgba(124, 92, 230, 0.4), 0 4px 12px rgba(0, 0, 0, 0.12) !important;
++  box-shadow: 0 14px 40px rgba(var(--bf-accent-rgb), 0.4), 0 4px 12px rgba(0, 0, 0, 0.12) !important;
+ }
+ /* ==========================================================================
+    PAPERUSS v58.620.0: ENHANCED ZEN MODE SUITE
+@@ -28975,7 +28832,7 @@ body.paperuss-zen-mode #zenButterflaiTrailCanvas {
+   color: #ffffff !important;
+   font-weight: 700 !important;
+   border: none !important;
+-  box-shadow: 0 2px 6px rgba(124, 92, 230, 0.35) !important;
++  box-shadow: 0 2px 6px rgba(var(--bf-accent-rgb), 0.35) !important;
+ }
+ /* Expandable Inline Prompt Composer */
+ .paperuss-floating-ai-bar .floating-ai-composer-mode {
+@@ -30873,7 +30730,7 @@ body.dark .paperuss-ai-table-wrap::-webkit-scrollbar-thumb {
+   padding: 4px 9px !important;
+   background: rgba(255, 255, 255, 0.95) !important;
+   backdrop-filter: blur(6px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
+   border-radius: 6px !important;
+   font-size: 11px !important;
+   font-weight: 600 !important;
+@@ -30894,7 +30751,7 @@ body.dark .paperuss-ai-table-wrap::-webkit-scrollbar-thumb {
+   background: #7c5ce6 !important;
+   color: #ffffff !important;
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.3) !important;
+   transform: translateY(-1px) !important;
+ }
+ .butterflai-insert-table-btn i,
+@@ -30930,7 +30787,7 @@ body.dark .butterflai-insert-table-btn:hover {
+   padding: 4px 9px !important;
+   background: rgba(255, 255, 255, 0.95) !important;
+   backdrop-filter: blur(6px) !important;
+-  border: 1px solid rgba(124, 92, 230, 0.25) !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.25) !important;
+   border-radius: 6px !important;
+   font-size: 11px !important;
+   font-weight: 600 !important;
+@@ -30950,7 +30807,7 @@ body.dark .butterflai-insert-table-btn:hover {
+   background: #7c5ce6 !important;
+   color: #ffffff !important;
+   border-color: #7c5ce6 !important;
+-  box-shadow: 0 4px 12px rgba(124, 92, 230, 0.3) !important;
++  box-shadow: 0 4px 12px rgba(var(--bf-accent-rgb), 0.3) !important;
+   transform: translateY(-1px) !important;
+ }
+ .paperuss-ai-insert-table-btn i,
+@@ -31067,7 +30924,7 @@ body.dark .paperuss-ai-insert-table-btn:hover {
+   transition: all .15s ease !important;
+ }
+ .paperuss-ai-followup-chip:hover {
+-  background: var(--hover, rgba(124, 92, 230, 0.08)) !important;
++  background: var(--hover, rgba(var(--bf-accent-rgb), 0.08)) !important;
+   border-color: var(--accent, #7c5ce6) !important;
+   color: var(--accent, #7c5ce6) !important;
+ }
+@@ -34025,7 +33882,7 @@ body.dark #notesContainer .note-date {
+   padding: 6px 10px !important;
+   margin: 4px 0 !important;
+   border-left: 3px solid #7c5ce6 !important;
+-  background: rgba(124, 92, 230, 0.06) !important;
++  background: rgba(var(--bf-accent-rgb), 0.06) !important;
+   border-radius: 6px !important;
+ }
+ .paperuss-ai-in-leaf-approval {
+@@ -34033,7 +33890,7 @@ body.dark #notesContainer .note-date {
+   flex-wrap: wrap !important;
+ }
+ .paperuss-ai-in-leaf-approval .approval-retry-btn {
+-  background: rgba(124, 92, 230, 0.24) !important;
++  background: rgba(var(--bf-accent-rgb), 0.24) !important;
+   color: #e9d5ff !important;
+   border: 1px solid rgba(196, 181, 253, 0.25) !important;
+   border-radius: 6px !important;
+@@ -34044,7 +33901,7 @@ body.dark #notesContainer .note-date {
+   transition: background 0.12s ease !important;
+ }
+ .paperuss-ai-in-leaf-approval .approval-retry-btn:hover {
+-  background: rgba(124, 92, 230, 0.45) !important;
++  background: rgba(var(--bf-accent-rgb), 0.45) !important;
+   color: #ffffff !important;
+ }
+ /* v60.4.0 mobile floating bar wrap */
+@@ -34064,7 +33921,7 @@ body.dark #notesContainer .note-date {
+ }
+ /* v60.5.0 Live in-note ButterflAI streaming writer styles */
+ .paperuss-ai-in-place-edit.is-streaming {
+-  background: rgba(124, 92, 230, 0.13) !important;
++  background: rgba(var(--bf-accent-rgb), 0.13) !important;
+   border-bottom: 2px solid #8b5cf6 !important;
+   box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.08) !important;
+ }
+@@ -37712,7 +37569,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
+       var(--surface, #ffffff) 34%) !important;
+   box-shadow:
+     0 1px 2px rgba(15, 23, 42, .04),
+-    0 6px 18px -8px rgba(124, 92, 230, .22) !important;
++    0 6px 18px -8px rgba(var(--bf-accent-rgb), .22) !important;
+ }
+ .grill-card-glow {
+   position: absolute;
+@@ -37858,7 +37715,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
+   transform: translateY(-1px) !important;
+   border-color: color-mix(in srgb, #7c5ce6 38%, var(--border, #e2e8f0)) !important;
+   background: color-mix(in srgb, #7c5ce6 4%, var(--surface, #ffffff)) !important;
+-  box-shadow: 0 4px 12px -6px rgba(124, 92, 230, .45) !important;
++  box-shadow: 0 4px 12px -6px rgba(var(--bf-accent-rgb), .45) !important;
+ }
+ .grill-card .grill-options .grill-option.is-recommended {
+   border-color: color-mix(in srgb, #7c5ce6 34%, var(--border, #e2e8f0)) !important;
+@@ -37989,7 +37846,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
+   background: linear-gradient(135deg, #7c5ce6, #a855f7) !important;
+   border-color: transparent !important;
+   color: #ffffff !important;
+-  box-shadow: 0 4px 12px -5px rgba(124, 92, 230, .7) !important;
++  box-shadow: 0 4px 12px -5px rgba(var(--bf-accent-rgb), .7) !important;
+ }
+ .grill-card .grill-tool.is-primary:hover {
+   color: #ffffff !important;
+@@ -38035,7 +37892,7 @@ html[data-theme="dark"] .page-content-slot ::selection {
+   padding: 3px 5px;
+ }
+ .grill-card.socratic-collapsed .socratic-summary-toggle:hover {
+-  background: rgba(124, 92, 230, .1);
++  background: rgba(var(--bf-accent-rgb), .1);
+   color: #6d4cd4;
+ }
+ /* Dark theme ------------------------------------------------------------- */
+@@ -38122,8 +37979,8 @@ html[data-theme="dark"] .page-content-slot ::selection {
+ :root {
+   --bf-accent: var(--accent, #7c5ce6);
+   --bf-accent-emphasis: var(--accent-emphasis, #6d4cd4);
+-  --bf-accent-soft: var(--accent-soft, rgba(124, 92, 230, .10));
+-  --bf-accent-ring: var(--accent-ring, rgba(124, 92, 230, .32));
++  --bf-accent-soft: var(--accent-soft, rgba(var(--bf-accent-rgb), .10));
++  --bf-accent-ring: var(--accent-ring, rgba(var(--bf-accent-rgb), .32));
+   --bf-surface: var(--floating-surface, var(--surface, #ffffff));
+   --bf-line: var(--floating-border, var(--border, #e2e8f0));
+   --bf-fg: var(--fg, #0f172a);
+@@ -38915,9 +38772,9 @@ body.paperuss-ai-open.paperuss-ai-split-view #app {
+   min-height: 0 !important;
+   max-height: calc(100vh - 32px) !important;
+   max-height: calc(100dvh - 32px) !important;
+-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(124, 92, 230, 0.35)) !important;
++  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, rgba(var(--bf-accent-rgb), 0.35)) !important;
+   border-radius: 18px !important;
+-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(124, 92, 230, 0.10) !important;
++  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(var(--bf-accent-rgb), 0.10) !important;
+   overflow: hidden !important;
+   /* Unlike hidden, clip cannot be panned when an offscreen control receives focus. */
+   overflow: clip !important;
+@@ -38933,7 +38790,7 @@ body.paperuss-ai-open.paperuss-ai-split-view #app {
+   max-height: 100vh !important;
+   max-height: 100dvh !important;
+   border: 0 !important;
+-  border-left: 1px solid var(--paperuss-ai-line, rgba(124, 92, 230, 0.22)) !important;
++  border-left: 1px solid var(--paperuss-ai-line, rgba(var(--bf-accent-rgb), 0.22)) !important;
+   border-radius: 0 !important;
+   box-shadow: -4px 0 28px rgba(0, 0, 0, 0.10) !important;
+ }
+@@ -39045,7 +38902,7 @@ body.virtual-keyboard-open #paperussAiDrawer.open.expanded {
+ }
+ #paperussAiDrawer [data-ai-expand][aria-pressed="true"] {
+   color: #7c5ce6 !important;
+-  background: rgba(124, 92, 230, 0.10) !important;
++  background: rgba(var(--bf-accent-rgb), 0.10) !important;
+ }
+ #paperussAiDrawer .paperuss-ai-head-btn:focus-visible {
+   outline: 2px solid #7c5ce6 !important;
+@@ -39662,7 +39519,7 @@ body.dark .butterflai-header-avatar .butterflai-avatar-icon,
+   width: 30px !important;
+   height: 30px !important;
+   stroke: none !important;
+-  filter: drop-shadow(0 3px 8px rgba(124, 92, 230, 0.22)) !important;
++  filter: drop-shadow(0 3px 8px rgba(var(--bf-accent-rgb), 0.22)) !important;
+ }
+ 
+ /* Loading skeletons used to be an emoji, so they only set a font-size. */
+@@ -39682,7 +39539,7 @@ body.dark .butterflai-header-avatar .butterflai-avatar-icon,
+ .foliage-progress-mascot svg.butterflai-icon {
+   width: 34px !important;
+   height: 34px !important;
+-  filter: drop-shadow(0 2px 6px rgba(124, 92, 230, 0.3)) !important;
++  filter: drop-shadow(0 2px 6px rgba(var(--bf-accent-rgb), 0.3)) !important;
+ }
+ .leaves-arch-mascot svg.butterflai-icon {
+   width: 22px !important;
+@@ -40068,7 +39925,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
+   max-width: 100%;
+   padding: 3px 5px 3px 7px;
+   border-radius: 9px;
+-  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
++  background: var(--bf-accent-soft, rgba(var(--bf-accent-rgb), 0.1));
+   border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, transparent);
+   color: var(--bf-ink, #0f172a);
+   font-size: 10.5px;
+@@ -40192,7 +40049,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
+   height: 24px;
+   flex: 0 0 24px;
+   border-radius: 6px;
+-  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
++  background: var(--bf-accent-soft, rgba(var(--bf-accent-rgb), 0.1));
+   color: var(--bf-ink, #0f172a);
+ }
+ .pai-att-icon svg {
+@@ -40319,7 +40176,7 @@ body.paperuss-zen-mode.zen-companion-flight-off #paperussButterflaiFlight {
+   height: 26px;
+   flex: 0 0 26px;
+   border-radius: 7px;
+-  background: var(--bf-accent-soft, rgba(124, 92, 230, 0.1));
++  background: var(--bf-accent-soft, rgba(var(--bf-accent-rgb), 0.1));
+   color: var(--bf-ink, #0f172a);
+ }
+ .pai-preview-icon svg {
+@@ -41156,7 +41013,7 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+ .butterflai-radial-petal:focus-visible {
+   outline: 2px solid #ffffff !important;
+   outline-offset: 2px !important;
+-  box-shadow: 0 0 0 5px rgba(124, 92, 230, 0.9) !important;
++  box-shadow: 0 0 0 5px rgba(var(--bf-accent-rgb), 0.9) !important;
+ }
+ .butterflai-hub-quick-btn:focus-visible,
+ .butterflai-hub-item:focus-visible,
+@@ -41233,9 +41090,9 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+   height: calc(var(--bf-companion-size) - 6px) !important;
+   background:
+     radial-gradient(120% 90% at 30% 16%, #ffffff 0%, rgba(255, 255, 255, 0) 58%),
+-    radial-gradient(140% 120% at 72% 104%, rgba(124, 92, 230, 0.24) 0%, rgba(124, 92, 230, 0) 62%),
++    radial-gradient(140% 120% at 72% 104%, rgba(var(--bf-accent-rgb), 0.24) 0%, rgba(var(--bf-accent-rgb), 0) 62%),
+     linear-gradient(158deg, #fdfbff 0%, #f1e9ff 54%, #e4d9ff 100%) !important;
+-  border: 1.5px solid rgba(124, 92, 230, 0.46) !important;
++  border: 1.5px solid rgba(var(--bf-accent-rgb), 0.46) !important;
+   box-shadow:
+     0 1px 2px rgba(28, 20, 60, 0.10),
+     0 8px 18px -6px rgba(84, 52, 190, 0.28),
+@@ -41261,7 +41118,7 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+   box-shadow:
+     0 2px 4px rgba(28, 20, 60, 0.12),
+     0 12px 24px -6px rgba(236, 72, 153, 0.30),
+-    0 26px 48px -18px rgba(124, 92, 230, 0.38),
++    0 26px 48px -18px rgba(var(--bf-accent-rgb), 0.38),
+     inset 0 2px 0 rgba(255, 255, 255, 0.98) !important;
+ }
+ @keyframes bfHoverAlive {
+-- 
+2.43.0
+
+
+From da2111801a4b7c83d7e4dbe0a802a9fd19a2ca43 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Fri, 11 Dec 2026 02:53:30 +0000
+Subject: [PATCH 2/6] Fit the A4 paper and tighten the bars in tablet portrait
+
+In the portrait tablet band the A4 sheet fits the screen width with CSS
+zoom only, so print and Word keep the true paper size and margins. The
+format bar and bottom bar keep 44px and 48px touch targets and hide their
+labels; the left groups scroll sideways and no command is removed.
+---
+ PapeRuss-v60.1.0-tablet-edition.html |  10 ++
+ assets/bundle-10.js                  |  32 +++++
+ assets/paperuss-docs.css             | 196 ++++++++++++++++++++++++++-
+ tests/tablet-refinement.test.js      |  39 ++++++
+ 4 files changed, 276 insertions(+), 1 deletion(-)
+
+diff --git a/PapeRuss-v60.1.0-tablet-edition.html b/PapeRuss-v60.1.0-tablet-edition.html
+index a01a976..3e404f0 100644
+--- a/PapeRuss-v60.1.0-tablet-edition.html
++++ b/PapeRuss-v60.1.0-tablet-edition.html
+@@ -7939,6 +7939,7 @@ var paperussTabletEngine = (function() {
+           if (el && typeof el.scrollIntoView === "function") {
+             el.scrollIntoView({ behavior: "smooth", block: "center" });
+           }
++    schedulePortraitPaperFit();
+         }
+       } catch (_) {}
+     }
+@@ -7949,6 +7950,15 @@ var paperussTabletEngine = (function() {
+       if (e.touches.length !== 1) return;
+       const touch = e.touches[0];
+       touchStartX = touch.clientX;
++  // Portrait paper fit: re-run the zoom fit after the orientation classes
++  // change, so rotating to portrait fits the sheet and rotating back
++  // restores the zoom the reader picked. Guarded: bundle-10 may not have
++  // loaded yet, and applyDocumentZoom is idempotent.
++  function schedulePortraitPaperFit() {
++    if (typeof window.applyDocumentZoom !== "function") return;
++    requestAnimationFrame(() => { try { window.applyDocumentZoom({ pdf: false }); } catch (_) {} });
++  }
++
+       touchStartY = touch.clientY;
+ 
+       if (isTabletMode() && isPortrait()) {
+diff --git a/assets/bundle-10.js b/assets/bundle-10.js
+index ff3eb94..ea00c6f 100644
+--- a/assets/bundle-10.js
++++ b/assets/bundle-10.js
+@@ -15039,11 +15039,43 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
+       el.classList.toggle("active", val === String(zoom));
+     });
+   }
++  // Portrait tablets: fit the physical sheet to the screen width at 100% zoom
++  // or below. Returns null outside that band, so desktop, landscape and
++  // phone views keep the zoom the reader picked. The sheet keeps its true
++  // paper size; only the on-screen zoom changes, and print/export are
++  // unaffected because they read the physical variables, not this scale.
++  function portraitPaperFitScale() {
++    try {
++      if (!document.body.classList.contains("paperuss-tablet-mode")) return null;
++      if (!document.body.classList.contains("tablet-portrait")) return null;
++      const editor = document.getElementById("editor");
++      if (!editor || !editor.classList.contains("layout-print")) return null;
++      const desk = document.getElementById("deskBackdropArea");
++      const avail = desk ? desk.clientWidth : window.innerWidth;
++      if (!avail) return null;
++      const card = document.querySelector("#pagesContainer .print-page-card");
++      if (!card) return null;
++      const sheet = card.getBoundingClientRect().width / Math.max(0.01, Number(getComputedStyle(document.documentElement).getPropertyValue("--document-zoom")) || 1);
++      if (!sheet) return null;
++      return Math.min(1, Math.max(0.4, (avail - 32) / sheet));
++    } catch (_) { return null; }
++  }
+   function applyDocumentZoom(options = {}) {
+     const zoom = getDocumentZoom(), scale = zoom / 100;
+     document.documentElement.style.setProperty("--document-zoom", String(scale));
+     const pages = document.getElementById("pagesContainer");
+     if (pages) pages.style.setProperty("--print-scale", String(scale));
++    const portraitFit = portraitPaperFitScale();
++    if (pages) {
++      pages.classList.toggle("portrait-paper-fit", portraitFit !== null && zoom <= 100);
++      if (portraitFit !== null && zoom <= 100) pages.style.setProperty("--portrait-paper-zoom", String(portraitFit));
++      else pages.style.removeProperty("--portrait-paper-zoom");
++    }
++    if (portraitFit !== null && zoom <= 100) {
++      try { window.applyDocumentZoom = applyDocumentZoom; } catch (_) {}
++      document.documentElement.style.setProperty("--document-zoom", String(scale * portraitFit));
++      if (pages) pages.style.setProperty("--print-scale", String(scale * portraitFit));
++    }
+     updateDocumentZoomUi();
+     if (options.pdf !== false && typeof pdfSmartApplyDocumentZoom === "function") pdfSmartApplyDocumentZoom();
+     return zoom;
+diff --git a/assets/paperuss-docs.css b/assets/paperuss-docs.css
+index 217510a..102e9ac 100644
+--- a/assets/paperuss-docs.css
++++ b/assets/paperuss-docs.css
+@@ -60,6 +60,7 @@
+   --foliage-slide-bg: #101723;
+   --foliage-slide-fg: #172033;
+   --sheet-height: 297mm;
++  --bf-accent-rgb: 124, 92, 230;
+   --paper-width: 210mm;
+   --paper-min-height: 297mm;
+   --print-scale: 1;
+@@ -40971,6 +40972,198 @@ body.paperuss-tablet-mode.tablet-portrait .note-list {
+ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+   padding-top: 0 !important;
+ }
++/* P9. Full-screen paper on a portrait tablet.
++      The sheet is a physical A4 page: 794px wide with 25.4mm margins on every
++      side. A portrait tablet is 768px wide, so at the default 100% zoom the
++      sheet is wider than the screen. The desk then forces a 794px minimum
++      width, the page is cut off on both sides, and the reader must pan
++      sideways to read a line. Portrait is the one shape where the paper
++      itself should take the screen.
++
++      Fit the sheet to the screen width and let the desk stay the scroll
++      surface. The sheet's own width and height are never touched: print and
++      Word export keep the true paper size, because the composition,
++      pagination and margin geometry all read the physical variables. Only the
++      on-screen zoom changes, and only in the portrait tablet band, and only
++      until the reader picks a zoom above 100%.
++
++      P9a. The same band: the top bar is 48px and the status bar 46px, and the
++      format bar adds 44px more, so 138px of a 1024px screen never holds text.
++      In portrait the format bar is the least-used of the three - every command
++      in it is also in the editor menu - so it collapses to a slim strip and
++      the paper gets the height back. Collapsing it does not hide any command:
++      the bar still scrolls sideways. */
++body.paperuss-tablet-mode.tablet-portrait #pagesContainer {
++  --portrait-paper-fit: 0;
++  --portrait-paper-zoom: 1;
++}
++@supports (width: 1vw) {
++  body.paperuss-tablet-mode.tablet-portrait #pagesContainer {
++    --portrait-paper-fit: calc((100vw - 32px) / 794px);
++  }
++}
++body.paperuss-tablet-mode.tablet-portrait #pagesContainer.portrait-paper-fit {
++  --portrait-paper-zoom: var(--portrait-paper-fit);
++}
++body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #pagesContainer.portrait-paper-fit {
++  zoom: calc(var(--document-zoom, 1) * var(--portrait-paper-zoom, 1)) !important;
++}
++body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #deskBackdropArea {
++  min-width: 0 !important;
++}
++body.paperuss-tablet-mode.tablet-portrait .editor.layout-print .desk-backdrop-area,
++body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #deskBackdropArea {
++  align-items: center !important;
++}
++body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #pagesContainer.portrait-paper-fit .print-page-card {
++  margin-left: auto !important;
++  margin-right: auto !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #appHeader {
++  height: 44px !important;
++  min-height: 44px !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter {
++  min-height: 40px !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #formatBar,
++body.paperuss-tablet-mode.tablet-portrait .editor-toolbar {
++  min-height: 36px !important;
++  height: 36px !important;
++  max-height: 36px !important;
++  padding-top: 2px !important;
++  padding-bottom: 2px !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #formatBar .tool-btn,
++body.paperuss-tablet-mode.tablet-portrait .editor-toolbar .tool-btn {
++  min-width: 36px !important;
++  min-height: 32px !important;
++  height: 32px !important;
++}
++@media (orientation: portrait) and (max-width: 1024px) {
++  body.paperuss-tablet-mode.tablet-portrait .editor.layout-print #pagesContainer.portrait-paper-fit {
++    zoom: calc(var(--document-zoom, 1) * min(1, var(--portrait-paper-zoom, 1))) !important;
++  }
++}
++/* P10. Portrait tablet toolbar and bottom bar.
++      The format bar collapsed to a 36px slim strip in P9a. Its buttons are
++      32px high, below the 40px floor already used for the header strip in
++      P5 and for the footer pills in the coarse-pointer block. A finger
++      needs the floor, not the strip, so the bar goes back to a usable
++      height and every button in it meets the floor. Nothing is hidden:
++      the bar still scrolls sideways, and it now stops the scroll chain
++      at its own edges.
++      The bottom bar keeps every control but carries too many labelled
++      pills for 768px, so the zoom picker and the print button fall out of
++      view. At 768 the pills go icon-only with the same 40px target, the
++      print and zoom controls stay pinned at the right edge, and only the
++      left context group scrolls. The 641-767 band hides the sync label,
++      so the save state keeps its dot and its accessible name. */
++body.paperuss-tablet-mode.tablet-portrait #formatBar,
++body.paperuss-tablet-mode.tablet-portrait .editor-toolbar {
++  height: 44px !important;
++  min-height: 44px !important;
++  max-height: 44px !important;
++  padding: 4px 10px !important;
++  gap: 4px !important;
++  overscroll-behavior-x: contain !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #formatBar .tool-btn,
++body.paperuss-tablet-mode.tablet-portrait .editor-toolbar .tool-btn,
++body.paperuss-tablet-mode.tablet-portrait #formatBar .para-style-btn,
++body.paperuss-tablet-mode.tablet-portrait #formatBar .font-style-btn,
++body.paperuss-tablet-mode.tablet-portrait #formatBar .insert-menu-btn {
++  min-width: 40px !important;
++  min-height: 40px !important;
++  height: 40px !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter {
++  display: flex !important;
++  align-items: center !important;
++  flex-wrap: nowrap !important;
++  height: 48px !important;
++  min-height: 48px !important;
++  padding: 4px max(10px, var(--paperuss-sar, 0px)) max(4px, var(--paperuss-sab, 0px)) max(10px, var(--paperuss-sal, 0px)) !important;
++  gap: 6px !important;
++  overflow: hidden !important;
++  overscroll-behavior: none !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-left-group,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-context-cluster,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-status-cluster {
++  min-width: 0 !important;
++  overflow-x: auto !important;
++  overflow-y: hidden !important;
++  scrollbar-width: none !important;
++  overscroll-behavior-x: contain !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-left-group::-webkit-scrollbar,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-context-cluster::-webkit-scrollbar,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-status-cluster::-webkit-scrollbar {
++  display: none !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-right-group,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .print-controls-group,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .foliage-footer-controls {
++  flex: 0 0 auto !important;
++  margin-left: auto !important;
++  overflow: visible !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-all-notes-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-ai-meter-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .doc-stats-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .layout-toggle-btn,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-branch-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-leaf-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-tag-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-sync-pill,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .save-status,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .tool-btn,
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .btn-icon {
++  min-height: 40px !important;
++  height: 40px !important;
++  flex: 0 0 auto !important;
++  white-space: nowrap !important;
++}
++body.paperuss-tablet-mode.tablet-portrait #editorFooter .page-count-badge {
++  min-height: 40px !important;
++  display: inline-flex !important;
++  align-items: center !important;
++  flex: 0 0 auto !important;
++  white-space: nowrap !important;
++}
++@media (orientation: portrait) and (max-width: 1024px) {
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-all-notes-label,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter #footerAiMeterLabel,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter #footerBranchLabel,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter #footerLeafLabel,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter #docStatsSummary,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-tag-label,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-sync-label {
++    display: none !important;
++  }
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-all-notes-pill,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .doc-stats-pill,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-tag-pill,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-branch-pill,
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-leaf-pill {
++    width: 40px !important;
++    min-width: 40px !important;
++    padding: 0 !important;
++    justify-content: center !important;
++  }
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-branch-pill {
++    max-width: 40px !important;
++  }
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .footer-leaf-pill {
++    max-width: 40px !important;
++  }
++  body.paperuss-tablet-mode.tablet-portrait #editorFooter .save-label {
++    max-width: 52px !important;
++    overflow: hidden !important;
++    text-overflow: ellipsis !important;
++  }
++}
+ /* v61.9.0 · Living companion accessibility and layout polish.
+    The mascot is a button, quick actions are 44px touch targets, closed menus
+    leave the tab order, and popovers stay inside a narrow screen. */
+@@ -41078,6 +41271,7 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+    ========================================================================== */
+ :root {
+   --bf-companion-size: 72px;
++  --bf-accent-rgb: 124, 92, 230;
+ }
+ #paperussButterflaiCompanion {
+   width: var(--bf-companion-size) !important;
+@@ -41197,5 +41391,5 @@ body.paperuss-tablet-mode.tablet-portrait #noteList #notesContainer {
+     0 22px 44px -18px rgba(84, 52, 190, 0.34),
+     inset 0 2px 0 rgba(255, 255, 255, 0.95),
+     inset 0 -9px 16px -9px rgba(90, 60, 180, 0.30) !important;
++}
+ }
+-
+diff --git a/tests/tablet-refinement.test.js b/tests/tablet-refinement.test.js
+index ad83171..c1f212f 100644
+--- a/tests/tablet-refinement.test.js
++++ b/tests/tablet-refinement.test.js
+@@ -180,6 +180,10 @@ test("every selector in the portrait block exists in the app", () => {
+     ".foliage-design-palette-grid", ".foliage-theme-grid", ".cap-transition-grid",
+     ".cap-duration-presets", ".cal-week-header-row", ".cal-hour-track-row", ".cal-weekly-view",
+     ".tablet-drawer-scrim", ".note-editor", ".header-actions",
++    "footer-all-notes-pill", "footer-ai-meter-pill", "doc-stats-pill",
++    "footer-right-group", "print-controls-group", "foliage-footer-controls",
++    "footer-branch-pill", "footer-leaf-pill", "footer-tag-pill",
++    "footer-sync-pill", "save-status", "page-count-badge",
+   ];
+   const html = fs.readFileSync(path.join(__dirname, "..", "PapeRuss-v60.1.0-tablet-edition.html"), "utf8");
+   for (const sel of selectors) {
+@@ -188,3 +192,38 @@ test("every selector in the portrait block exists in the app", () => {
+     assert.ok(found, `${sel} is styled in the portrait block but never rendered`);
+   }
+ });
++
++test("the portrait toolbar and bottom bar pin the 40px touch floor", () => {
++  const p10 = CSS.indexOf("/* P10.");
++  const p9a = CSS.indexOf("P9a. The same band");
++  assert.ok(p10 > p9a, "the P10 block must come after the P9a slim strip it revises");
++  const block = CSS.slice(p10, CSS.indexOf("/* v61.9.0", p10));
++  // Format bar: a usable height, buttons at the floor, no scroll chain out.
++  assert.match(block, /#formatBar,[\s\S]{0,200}height:\s*44px\s*!important/);
++  assert.match(block, /#formatBar \.tool-btn,[\s\S]{0,600}min-height:\s*40px\s*!important/);
++  assert.match(block, /overscroll-behavior-x:\s*contain\s*!important/);
++  // Bottom bar: fixed height, left group scrolls, right group stays pinned.
++  assert.match(block, /#editorFooter \{[\s\S]{0,600}height:\s*48px\s*!important/);
++  assert.match(block, /\.footer-left-group,[\s\S]{0,200}overflow-x:\s*auto\s*!important/);
++  assert.match(block, /\.footer-right-group,[\s\S]{0,600}flex:\s*0 0 auto\s*!important/);
++  assert.match(block, /margin-left:\s*auto\s*!important/);
++  // Every pill and icon button in the bar meets the floor.
++  for (const sel of [".footer-all-notes-pill", ".footer-ai-meter-pill", ".doc-stats-pill", ".footer-tag-pill", ".page-count-badge"]) {
++    assert.ok(block.includes(sel), sel + " is not covered by the bottom bar floor");
++  }
++  assert.match(block, /min-height:\s*40px\s*!important/);
++});
++
++test("the portrait bottom bar goes icon-only at 1024 but keeps every control", () => {
++  const p10 = CSS.indexOf("/* P10.");
++  const block = CSS.slice(p10, CSS.indexOf("/* v61.9.0", p10));
++  const band = block.slice(block.indexOf("@media (orientation: portrait)"));
++  for (const sel of ["#footerAiMeterLabel", "#footerBranchLabel", "#footerLeafLabel", "#docStatsSummary", ".footer-tag-label", ".footer-sync-label"]) {
++    assert.ok(band.includes(sel), sel + " label is not hidden at 1024 portrait");
++  }
++  assert.match(band, /width:\s*40px\s*!important/);
++  // The save state keeps a short label: a dot alone carries no meaning.
++  assert.match(band, /\.save-label\s*\{[\s\S]{0,120}max-width:\s*52px/);
++  // Pills are hidden, not removed: no display none on the pill itself.
++  assert.doesNotMatch(band, /\.footer-(all-notes|tag|branch|leaf)-pill[^}]*display:\s*none/);
++});
+-- 
+2.43.0
+
+
+From c9eb79e67f449d397c117c324e5c7b5e4089a67a Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Fri, 11 Dec 2026 02:53:30 +0000
+Subject: [PATCH 3/6] Keep the Android Back swipe from closing the installed
+ app
+
+In the installed Android app the Back gesture re-arms a dummy history
+entry, so one swipe stays in the app and a second quick swipe closes it.
+The app's own swipes still work. A browser tab keeps normal Back
+behavior, and page overscroll is off.
+---
+ PapeRuss-v60.1.0-tablet-edition.html | 35 +++++++++++++++++++--
+ assets/paperuss-docs.css             |  5 +++
+ tests/android-back-guard.test.js     | 47 ++++++++++++++++++++++++++++
+ 3 files changed, 85 insertions(+), 2 deletions(-)
+ create mode 100644 tests/android-back-guard.test.js
+
+diff --git a/PapeRuss-v60.1.0-tablet-edition.html b/PapeRuss-v60.1.0-tablet-edition.html
+index 3e404f0..245d83b 100644
+--- a/PapeRuss-v60.1.0-tablet-edition.html
++++ b/PapeRuss-v60.1.0-tablet-edition.html
+@@ -8520,6 +8520,37 @@ if (document.readyState === "loading") {
+ 
+ window._paperussPortraitEnhancements = paperussPortraitEnhancements;
+ window.paperussPortraitEnhancements = paperussPortraitEnhancements;
+-</script>
+-
++</script>
++<script id="paperuss-android-back-guard">
++(function () {
++  "use strict";
++  // Installed Android app only. A browser tab keeps normal Back behavior.
++  // The first Back swipe adds a dummy history entry again, so the system
++  // does not close the app. A second Back swipe in a row still closes it.
++  var installed = false;
++  try {
++    installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
++  } catch (_) {}
++  if (!installed) return;
++  var android = /Android/i.test(window.navigator.userAgent || "");
++  if (!android) return;
++  var armed = false;
++  var lastCatch = 0;
++  function arm() {
++    try { window.history.pushState({ paperussBackGuard: true }, "", window.location.href); } catch (_) {}
++  }
++  window.addEventListener("popstate", function () {
++    var now = Date.now();
++    var quickSecond = armed && now - lastCatch < 2500;
++    lastCatch = now;
++    if (quickSecond) {
++      armed = false;
++      return; // second swipe in a row: let the system close the app
++    }
++    armed = true;
++    arm(); // catch the swipe: stay in the app, keep the app swipes working
++  });
++  arm();
++})();
++</script>
+ </html>
+diff --git a/assets/paperuss-docs.css b/assets/paperuss-docs.css
+index 102e9ac..0cacd06 100644
+--- a/assets/paperuss-docs.css
++++ b/assets/paperuss-docs.css
+@@ -41392,4 +41392,9 @@ body.paperuss-tablet-mode.tablet-portrait #editorFooter .page-count-badge {
+     inset 0 2px 0 rgba(255, 255, 255, 0.95),
+     inset 0 -9px 16px -9px rgba(90, 60, 180, 0.30) !important;
+ }
++/* Installed app: stop scroll bounce and pull-to-refresh at the page edge.
++   The companion 3.1 block comes last in this file, so this rule sits after
++   it. It does not stop the Android Back swipe on its own. The Back guard
++   in the app page catches that action in the installed app only. */
++html, body { overscroll-behavior: none !important; }
+ }
+diff --git a/tests/android-back-guard.test.js b/tests/android-back-guard.test.js
+new file mode 100644
+index 0000000..65b396b
+--- /dev/null
++++ b/tests/android-back-guard.test.js
+@@ -0,0 +1,47 @@
++"use strict";
++// Android gesture Back close guard. It runs only in the installed app on
++// Android. A browser tab keeps normal Back behavior. The first Back swipe
++// adds the dummy entry again. A second Back swipe in a row still closes.
++
++const test = require("node:test");
++const assert = require("node:assert");
++const fs = require("node:fs");
++const path = require("node:path");
++
++const root = path.join(__dirname, "..");
++const HTML = fs.readFileSync(path.join(root, "PapeRuss-v60.1.0-tablet-edition.html"), "utf8");
++const CSS = fs.readFileSync(path.join(root, "assets", "paperuss-docs.css"), "utf8");
++
++test("the page edge has no scroll bounce and no pull to refresh", () => {
++  assert.match(CSS, /html,\s*body\s*\{\s*overscroll-behavior:\s*none\s*!important;?\s*\}/);
++  // The rule must sit after the companion 3.1 block, which is last in file.
++  assert.ok(CSS.indexOf("html, body { overscroll-behavior: none !important; }") > CSS.indexOf("bfIdleAlive"));
++});
++
++test("the Back guard is present once and checks the installed mode first", () => {
++  assert.equal((HTML.match(/paperuss-android-back-guard/g) || []).length, 1);
++  const i = HTML.indexOf("paperuss-android-back-guard");
++  const block = HTML.slice(i, HTML.indexOf("</script>", i));
++  assert.match(block, /display-mode:\s*standalone/);
++  assert.match(block, /navigator\.standalone/);
++  assert.match(block, /Android/);
++  assert.match(block, /if\s*\(!installed\)\s*return;/);
++});
++
++test("the guard re-arms on the first swipe and lets a quick second swipe close", () => {
++  const i = HTML.indexOf("paperuss-android-back-guard");
++  const block = HTML.slice(i, HTML.indexOf("</script>", i));
++  assert.match(block, /addEventListener\("popstate"/);
++  assert.match(block, /history\.pushState\(\{\s*paperussBackGuard:\s*true/);
++  assert.match(block, /quickSecond/);
++  assert.match(block, /2500/);
++  assert.match(block, /armed\s*=\s*false/);
++});
++
++test("the app window swipes stay in place", () => {
++  // Left edge opens the tablet side panel. Right swipe shows the note list.
++  assert.match(HTML, /function initTouchGestures\(\)/);
++  const ten = fs.readFileSync(path.join(root, "assets", "bundle-10.js"), "utf8");
++  assert.match(ten, /function initSwipeNavigation\(\)/);
++  assert.match(ten, /showMobileList\(\)/);
++});
+-- 
+2.43.0
+
+
+From dd8c6032b443562c52c99ca702aeb10c8ff75b32 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Fri, 11 Dec 2026 02:53:31 +0000
+Subject: [PATCH 4/6] Let a pinch zoom only the workspace, not the chrome
+
+Chrome (top bar, format bar, bottom bar, sidebar, note list, dialogs)
+takes touch-action manipulation. The workspace and the slide and PDF
+scroll surfaces take pan and pinch-zoom, and a two-finger touch there
+routes the zoom to the document (25-400%) or the slides (50-250%).
+Ctrl+wheel and Safari gestures are ignored on chrome.
+---
+ PapeRuss-v60.1.0-tablet-edition.html | 94 ++++++++++++++++++++++++----
+ assets/paperuss-docs.css             | 21 +++++++
+ tests/workspace-pinch-zoom.test.js   | 64 +++++++++++++++++++
+ 3 files changed, 168 insertions(+), 11 deletions(-)
+ create mode 100644 tests/workspace-pinch-zoom.test.js
+
+diff --git a/PapeRuss-v60.1.0-tablet-edition.html b/PapeRuss-v60.1.0-tablet-edition.html
+index 245d83b..dbf215d 100644
+--- a/PapeRuss-v60.1.0-tablet-edition.html
++++ b/PapeRuss-v60.1.0-tablet-edition.html
+@@ -3046,9 +3046,42 @@ function getProceduralHeroBanner(title, style, accentHex) {
+   // Prevents whole-app browser zooming and routes zoom strictly to workspace canvas
+   // =========================================================================
+   (function initWorkspaceOnlyZoom() {
++    // Chrome stays at 100%. Only the workspace surface may take a pinch.
++    const CHROME_SELECTOR = "#appHeader, #formatBar, #editorFooter, #sidebar, #noteList, .modal-overlay, .sidebar, .note-list, [role=\"dialog\"], [role=\"toolbar\"]";
++    const WORKSPACE_SELECTOR = "#editorScrollContainer, #deskBackdropArea, #noteBody, #pagesContainer, #foliageWorkspace, #pdfSmartWorkspace, .editor-scroll-container, .desk-backdrop-area, .note-editor, .pages-container, .foliage-stage-scroll, .pdf-smart-scroll";
++    function isInChrome(target) {
++      const el = target && target.nodeType === 1 ? target : (target && target.parentElement ? target.parentElement : null);
++      return !!(el && el.closest && el.closest(CHROME_SELECTOR));
++    }
++    function isWorkspaceZoomTarget(target) {
++      const el = target && target.nodeType === 1 ? target : (target && target.parentElement ? target.parentElement : null);
++      if (!el || !el.closest) return false;
++      if (isInChrome(el)) return false;
++      if (el.closest(WORKSPACE_SELECTOR)) return true;
++      const editor = document.getElementById("editor");
++      return !!(editor && editor.contains(el) && !el.closest("#formatBar, #editorFooter"));
++    }
++    function clampZoom(value, min, max) {
++      const n = Number(value);
++      if (!Number.isFinite(n)) return 100;
++      return Math.max(min, Math.min(max, Math.round(n / 5) * 5));
++    }
++    function routeWorkspaceZoom(next, isFoliage) {
++      if (isFoliage) {
++        const clamped = clampZoom(next, 50, 250);
++        if (typeof setFoliageZoom === "function") setFoliageZoom(clamped);
++        else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(clamped);
++        return clamped;
++      }
++      const clamped = clampZoom(next, 25, 400);
++      if (typeof setDocumentZoom === "function") setDocumentZoom(clamped);
++      else if (typeof applyDocumentZoom === "function") { if (typeof appSettings !== "undefined") appSettings.documentZoom = clamped; applyDocumentZoom(); }
++      return clamped;
++    }
+     // 1. Intercept Ctrl + Wheel / Trackpad Pinch at window level
+     window.addEventListener("wheel", (e) => {
+       if (e.ctrlKey || e.metaKey) {
++        if (!isWorkspaceZoomTarget(e.target)) return;
+         e.preventDefault();
+         const delta = e.deltaY > 0 ? -5 : 5;
+         const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
+@@ -3070,12 +3103,17 @@ function getProceduralHeroBanner(title, style, accentHex) {
+       }
+     }, { passive: false });
+ 
+-    // 2. Intercept gesturestart / gesturechange for Safari/iOS trackpads
++    // 2. Intercept gesturestart / gesturechange for Safari/iOS trackpads.
++    // A pinch that starts on chrome (header, toolbar, footer, sidebar,
++    // note list, menus, dialogs) is ignored. The workspace pinch handler
++    // below owns the touch-pinch path on Android and Chrome.
+     window.addEventListener("gesturestart", (e) => {
++      if (!isWorkspaceZoomTarget(e.target)) return;
+       e.preventDefault();
+     }, { passive: false });
+ 
+     window.addEventListener("gesturechange", (e) => {
++      if (!isWorkspaceZoomTarget(e.target)) return;
+       e.preventDefault();
+       if (typeof e.scale === "number") {
+         const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
+@@ -3094,6 +3132,40 @@ function getProceduralHeroBanner(title, style, accentHex) {
+       }
+     }, { passive: false });
+ 
++    // 2b. Two-finger touch pinch inside the workspace (Android / Chrome).
++    // Chrome pinches are ignored: the CSS touch-action rules stop the
++    // browser zoom there, and this handler never routes them to a zoom.
++    let pinchState = null;
++    function pinchDistance(touches) {
++      return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
++    }
++    function currentWorkspaceZoom(isFoliage) {
++      if (isFoliage) return typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
++      return typeof getDocumentZoom === "function" ? getDocumentZoom() : (typeof appSettings !== "undefined" ? (appSettings.documentZoom || 100) : 100);
++    }
++    window.addEventListener("touchstart", (e) => {
++      if (e.touches.length !== 2) return;
++      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
++      const isFoliage = !!document.getElementById("editor")?.classList.contains("foliage-mode");
++      pinchState = { startDistance: Math.max(1, pinchDistance(e.touches)), startZoom: currentWorkspaceZoom(isFoliage), isFoliage };
++    }, { passive: true });
++
++    window.addEventListener("touchmove", (e) => {
++      if (!pinchState || e.touches.length !== 2) return;
++      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
++      e.preventDefault();
++      const ratio = pinchDistance(e.touches) / pinchState.startDistance;
++      routeWorkspaceZoom(pinchState.startZoom * ratio, pinchState.isFoliage);
++    }, { passive: false });
++
++    function endPinch(e) {
++      if (!pinchState) return;
++      if (e.touches && e.touches.length >= 2) return;
++      pinchState = null;
++    }
++    window.addEventListener("touchend", endPinch, { passive: true });
++    window.addEventListener("touchcancel", endPinch, { passive: true });
++
+     // 3. Intercept Ctrl + Plus / Ctrl + Minus keyboard shortcuts
+     window.addEventListener("keydown", (e) => {
+       if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
+@@ -7867,6 +7939,7 @@ var paperussTabletEngine = (function() {
+     doc.classList.toggle("tablet-touch-active", isTouch);
+     body.classList.toggle("tablet-touch-active", isTouch);
+ 
++    schedulePortraitPaperFit();
+     if (!active || !portrait) {
+       closeDrawer();
+     }
+@@ -7877,6 +7950,15 @@ var paperussTabletEngine = (function() {
+     }
+   }
+ 
++  // Portrait paper fit: re-run the zoom fit after the orientation classes
++  // change, so rotating to portrait fits the sheet and rotating back
++  // restores the zoom the reader picked. Guarded: bundle-10 may not have
++  // loaded yet, and applyDocumentZoom is idempotent.
++  function schedulePortraitPaperFit() {
++    if (typeof window.applyDocumentZoom !== "function") return;
++    requestAnimationFrame(() => { try { window.applyDocumentZoom({ pdf: false }); } catch (_) {} });
++  }
++
+   function scheduleSyncLayoutClasses() {
+     if (syncRaf) cancelAnimationFrame(syncRaf);
+     syncRaf = requestAnimationFrame(() => {
+@@ -7939,7 +8021,6 @@ var paperussTabletEngine = (function() {
+           if (el && typeof el.scrollIntoView === "function") {
+             el.scrollIntoView({ behavior: "smooth", block: "center" });
+           }
+-    schedulePortraitPaperFit();
+         }
+       } catch (_) {}
+     }
+@@ -7950,15 +8031,6 @@ var paperussTabletEngine = (function() {
+       if (e.touches.length !== 1) return;
+       const touch = e.touches[0];
+       touchStartX = touch.clientX;
+-  // Portrait paper fit: re-run the zoom fit after the orientation classes
+-  // change, so rotating to portrait fits the sheet and rotating back
+-  // restores the zoom the reader picked. Guarded: bundle-10 may not have
+-  // loaded yet, and applyDocumentZoom is idempotent.
+-  function schedulePortraitPaperFit() {
+-    if (typeof window.applyDocumentZoom !== "function") return;
+-    requestAnimationFrame(() => { try { window.applyDocumentZoom({ pdf: false }); } catch (_) {} });
+-  }
+-
+       touchStartY = touch.clientY;
+ 
+       if (isTabletMode() && isPortrait()) {
+diff --git a/assets/paperuss-docs.css b/assets/paperuss-docs.css
+index 0cacd06..d164300 100644
+--- a/assets/paperuss-docs.css
++++ b/assets/paperuss-docs.css
+@@ -41397,4 +41397,25 @@ body.paperuss-tablet-mode.tablet-portrait #editorFooter .page-count-badge {
+    it. It does not stop the Android Back swipe on its own. The Back guard
+    in the app page catches that action in the installed app only. */
+ html, body { overscroll-behavior: none !important; }
++/* P11. Pinch zoom belongs to the workspace, never to the chrome.
++   Chrome (top bar, format bar, bottom bar, sidebar, note list, dialogs)
++   takes manipulation only: pan and tap work, pinch-zoom is refused, so
++   the bars stay at 100% and a stray two-finger touch can not scale them.
++   The workspace scroll surface takes pan plus pinch-zoom. The touch
++   pinch handler in the app page reads the finger spread and routes the
++   zoom to the document or slide zoom, so the page itself never scales.
++   The page edge keeps the overscroll rule above; the in-app pull to sync
++   is a one-finger gesture on the workspace and is not affected. */
++#appHeader, #formatBar, #editorFooter, #sidebar, #noteList,
++.modal-overlay, .sidebar, .note-list {
++  touch-action: manipulation !important;
++}
++#editorScrollContainer, #deskBackdropArea, .editor-scroll-container,
++.desk-backdrop-area {
++  touch-action: pan-x pan-y pinch-zoom !important;
++}
++#foliageWorkspace .foliage-stage-scroll, .foliage-stage-scroll,
++#pdfSmartWorkspace .pdf-smart-scroll, .pdf-smart-scroll {
++  touch-action: pan-x pan-y pinch-zoom !important;
++}
+ }
+diff --git a/tests/workspace-pinch-zoom.test.js b/tests/workspace-pinch-zoom.test.js
+new file mode 100644
+index 0000000..83dce13
+--- /dev/null
++++ b/tests/workspace-pinch-zoom.test.js
+@@ -0,0 +1,64 @@
++"use strict";
++// Pinch zoom belongs to the workspace. The bars (top bar, format bar,
++// bottom bar), the sidebar, the note list and dialogs stay at 100%.
++
++const test = require("node:test");
++const assert = require("node:assert");
++const fs = require("node:fs");
++const path = require("node:path");
++
++const root = path.join(__dirname, "..");
++const HTML = fs.readFileSync(path.join(root, "PapeRuss-v60.1.0-tablet-edition.html"), "utf8");
++const CSS = fs.readFileSync(path.join(root, "assets", "paperuss-docs.css"), "utf8");
++
++test("the pinch CSS refuses pinch-zoom on chrome and allows it in the workspace", () => {
++  const i = CSS.indexOf("/* P11.");
++  assert.ok(i > 0, "the P11 pinch block is missing");
++  const block = CSS.slice(i);
++  assert.match(block, /#appHeader, #formatBar, #editorFooter, #sidebar, #noteList,[\s\S]{0,120}touch-action:\s*manipulation\s*!important/);
++  assert.match(block, /#editorScrollContainer, #deskBackdropArea[\s\S]{0,200}touch-action:\s*pan-x pan-y pinch-zoom\s*!important/);
++  assert.match(block, /\.foliage-stage-scroll[\s\S]{0,200}pinch-zoom\s*!important/);
++  assert.match(block, /\.pdf-smart-scroll\s*\{[\s\S]{0,120}pinch-zoom\s*!important/);
++  // The page edge rule stays above the block.
++  assert.ok(CSS.indexOf("html, body { overscroll-behavior: none !important; }") < i);
++});
++
++test("the zoom engine routes a workspace pinch to the document or slide zoom", () => {
++  const i = HTML.indexOf("paperuss-v59-workspace-only-zoom-engine");
++  const block = HTML.slice(i, HTML.indexOf("</script>", i));
++  assert.match(block, /isWorkspaceZoomTarget/);
++  assert.match(block, /CHROME_SELECTOR/);
++  assert.match(block, /#editorScrollContainer/);
++  assert.match(block, /routeWorkspaceZoom/);
++  assert.match(block, /setDocumentZoom\(clamped\)/);
++  assert.match(block, /setFoliageZoom\(clamped\)/);
++  assert.match(block, /clampZoom\(next, 50, 250\)/);
++  assert.match(block, /clampZoom\(next, 25, 400\)/);
++});
++
++test("a two-finger touch pinch is read in the workspace only", () => {
++  const i = HTML.indexOf("paperuss-v59-workspace-only-zoom-engine");
++  const block = HTML.slice(i, HTML.indexOf("</script>", i));
++  assert.match(block, /addEventListener\("touchstart"/);
++  assert.match(block, /touches\.length !== 2/);
++  assert.match(block, /pinchDistance\(e\.touches\) \/ pinchState\.startDistance/);
++  assert.match(block, /routeWorkspaceZoom\(pinchState\.startZoom \* ratio, pinchState\.isFoliage\)/);
++  // Chrome pinches stop the handler and never preventDefault into a zoom.
++  assert.match(block, /if \(!isWorkspaceZoomTarget\(e\.target\)\) \{ pinchState = null; return; \}/);
++});
++
++test("wheel and Safari gesture pinches on chrome are ignored", () => {
++  const i = HTML.indexOf("paperuss-v59-workspace-only-zoom-engine");
++  const block = HTML.slice(i, HTML.indexOf("</script>", i));
++  assert.match(block, /addEventListener\("wheel"/);
++  assert.match(block, /addEventListener\("gesturestart"/);
++  assert.match(block, /addEventListener\("gesturechange"/);
++  const guards = block.match(/if \(!isWorkspaceZoomTarget\(e\.target\)\) return;/g) || [];
++  assert.ok(guards.length >= 3, "wheel, gesturestart and gesturechange must all guard chrome");
++});
++
++test("the viewport keeps pinch zoom for the workspace path", () => {
++  assert.match(HTML, /name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover, interactive-widget=resizes-content"/);
++  assert.doesNotMatch(HTML, /user-scalable\s*=\s*no/i);
++  assert.doesNotMatch(HTML, /maximum-scale\s*=\s*1/i);
++});
+-- 
+2.43.0
+
+
+From 3ff6b7f48330663510ed4dc119687a40289a2a07 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Fri, 11 Dec 2026 02:53:31 +0000
+Subject: [PATCH 5/6] Keep the 100% zoom menu above the paper
+
+The scale menu moves to the page body while it is open and is placed with
+position fixed on its button, clamped to the screen and above the paper.
+Every close path (toggle, pick, outside click) puts it back under the
+picker.
+---
+ assets/bundle-10.js              | 70 +++++++++++++++++++++++++++++++-
+ assets/paperuss-docs.css         | 19 +++++++++
+ paperuss-sw.js                   |  2 +-
+ tests/zoom-menu-position.test.js | 63 ++++++++++++++++++++++++++++
+ 4 files changed, 151 insertions(+), 3 deletions(-)
+ create mode 100644 tests/zoom-menu-position.test.js
+
+diff --git a/assets/bundle-10.js b/assets/bundle-10.js
+index ea00c6f..8e65747 100644
+--- a/assets/bundle-10.js
++++ b/assets/bundle-10.js
+@@ -30393,12 +30393,75 @@ ${bodyText}
+     }
+     const quickPrintBtn = document.getElementById("quickPrintBtn");
+     if (quickPrintBtn) quickPrintBtn.onclick = printCurrentNote;
++    // P12: place a fixed zoom menu on its button, inside the screen.
++    // The menu is parked at the page root while it is open. Left inside
++    // the bottom bar it sits in the bar stacking context, so the paper
++    // paints over the part of the menu that crosses it. At the root its
++    // z-index wins over the paper. The fixed box is placed with
++    // !important so no later rule can pull it back to the bar, and the
++    // top is measured from the screen, because a fixed box inside a
++    // scrolled page is placed from the page top, not the screen top.
++    // Defined here, next to the binding. The foliage copy of this helper
++    // lives in a later block and is not in scope at this point.
++    let scaleMenuHome = null;
++    function parkScaleDropdown(drop) {
++      if (!drop || !drop.parentElement) return null;
++      if (drop.parentElement === document.body) return drop;
++      const home = { parent: drop.parentElement, next: drop.nextElementSibling };
++      document.body.appendChild(drop);
++      return home;
++    }
++    function unparkScaleDropdown(drop) {
++      if (!drop || !scaleMenuHome || !scaleMenuHome.parent) return;
++      const parent = scaleMenuHome.parent;
++      if (scaleMenuHome.next && scaleMenuHome.next.parentElement === parent) parent.insertBefore(drop, scaleMenuHome.next);
++      else parent.appendChild(drop);
++    }
++    function positionScaleDropdown(drop, btn, anchorBottom) {
++      if (!drop || !btn) return;
++      const home = parkScaleDropdown(drop);
++      if (home) scaleMenuHome = home;
++      const r = drop.getBoundingClientRect();
++      const b = btn.getBoundingClientRect();
++      const vv = window.visualViewport;
++      const vw = vv ? vv.width : window.innerWidth;
++      const gap = 8;
++      let left = Math.round(Math.min(Math.max(gap, b.right - r.width), Math.max(gap, vw - r.width - gap)));
++      let top = Math.round(b.top - r.height - gap);
++      if (top < gap) top = Math.round(anchorBottom ? b.top - r.height - gap : b.bottom + gap);
++      if (top < gap) top = gap;
++      drop.style.cssText = "position: fixed !important; left: " + left + "px !important; top: " + top + "px !important; right: auto !important; bottom: auto !important; z-index: 2147483000 !important;";
++    }
++    window.positionScaleDropdown = positionScaleDropdown;
++    window.unparkScaleDropdown = unparkScaleDropdown;
++    // Put a parked menu back under its picker and clear the placed box.
++    // closeAllDropdowns never reaches a parked menu, so every close path
++    // of the two zoom menus calls this.
++    function restoreScaleDropdown(drop) {
++      if (!drop) return;
++      drop.style.cssText = "";
++      unparkScaleDropdown(drop);
++    }
++    window.restoreScaleDropdown = restoreScaleDropdown;
++    document.addEventListener("click", (e) => {
++      if (e.target.closest("#scalePicker, #foliageScalePicker")) return;
++      const d = document.getElementById("scaleDropdown");
++      const f = document.getElementById("foliageScaleDropdown");
++      if (d && d.parentElement === document.body && !d.classList.contains("show")) restoreScaleDropdown(d);
++      if (f && f.parentElement === document.body && !f.classList.contains("show")) restoreScaleDropdown(f);
++    }, true);
++
+     const printScaleBtn = document.getElementById("printScaleBtn");
+     const scaleDropdown = document.getElementById("scaleDropdown");
+     if (printScaleBtn) {
+       printScaleBtn.onclick = (e) => {
+         e.stopPropagation();
+-        scaleDropdown?.classList.toggle("show");
++        // P12: the menu is fixed to the screen, parked at the page root,
++        // so it sits above the paper and is not clipped by the bottom bar.
++        const opening = !scaleDropdown?.classList.contains("show");
++        scaleDropdown?.classList.toggle("show", opening);
++        if (opening) requestAnimationFrame(() => positionScaleDropdown(scaleDropdown, printScaleBtn, true));
++        else restoreScaleDropdown(scaleDropdown);
+       };
+     }
+     if (scaleDropdown) {
+@@ -30407,6 +30470,7 @@ ${bodyText}
+         if (!opt) return;
+         setDocumentZoom(opt.dataset.scale);
+         scaleDropdown.classList.remove("show");
++        restoreScaleDropdown(scaleDropdown);
+       };
+     }
+     const foliageScaleBtn = document.getElementById("foliageScaleBtn");
+@@ -30418,7 +30482,8 @@ ${bodyText}
+         document.getElementById("scaleDropdown")?.classList.remove("show");
+         foliageScaleDropdown?.classList.toggle("show", opening);
+         foliageScaleBtn.setAttribute("aria-expanded", opening ? "true" : "false");
+-        if (opening) requestAnimationFrame(positionFoliageScaleDropdown);
++        if (opening) requestAnimationFrame(() => positionScaleDropdown(foliageScaleDropdown, foliageScaleBtn, true));
++        else if (foliageScaleDropdown) restoreScaleDropdown(foliageScaleDropdown);
+       };
+     }
+     if (foliageScaleDropdown) {
+@@ -30427,6 +30492,7 @@ ${bodyText}
+         if (!opt) return;
+         window._paperussFoliage?.setZoom?.(opt.dataset.foliageScale);
+         foliageScaleDropdown.classList.remove("show");
++        restoreScaleDropdown(foliageScaleDropdown);
+         foliageScaleBtn?.setAttribute("aria-expanded", "false");
+       };
+     }
+diff --git a/assets/paperuss-docs.css b/assets/paperuss-docs.css
+index d164300..53259e5 100644
+--- a/assets/paperuss-docs.css
++++ b/assets/paperuss-docs.css
+@@ -41418,4 +41418,23 @@ html, body { overscroll-behavior: none !important; }
+ #pdfSmartWorkspace .pdf-smart-scroll, .pdf-smart-scroll {
+   touch-action: pan-x pan-y pinch-zoom !important;
+ }
++/* P12. Zoom menus sit above the paper.
++   The 100% menu opens above the bottom bar, over the paper. The paper
++   and its scroll area paint after the bar, so in a portrait tablet the
++   paper hid the lower part of the menu. The menu is now fixed to the
++   screen, on the button and above the paper. The bottom bar keeps its
++   clip for its own pills, the menu is not a pill. The long menu scrolls
++   inside itself and stays inside the screen. */
++#editorFooter .scale-dropdown.show {
++  position: fixed !important;
++  z-index: 200050 !important;
++  max-width: calc(100vw - 16px) !important;
++  max-height: calc(100vh - 16px) !important;
++  overflow-y: auto !important;
++  overscroll-behavior: contain !important;
++}
++#editorFooter .scale-dropdown.show .scale-opt {
++  min-height: 40px !important;
++  display: flex !important;
++  align-items: center !important;
+ }
+diff --git a/paperuss-sw.js b/paperuss-sw.js
+index f50d1ed..f872d08 100644
+--- a/paperuss-sw.js
++++ b/paperuss-sw.js
+@@ -6,7 +6,7 @@
+ "use strict";
+ 
+ 
+-const SHELL_REVISION = "sha256-ec60f9045fc60c07161f";
++const SHELL_REVISION = "sha256-e97b5352507f8f47c94c";
+ 
+ const SHELL_ASSETS = [
+   "./PapeRuss-v60.1.0-tablet-edition.html",
+diff --git a/tests/zoom-menu-position.test.js b/tests/zoom-menu-position.test.js
+new file mode 100644
+index 0000000..7d16b69
+--- /dev/null
++++ b/tests/zoom-menu-position.test.js
+@@ -0,0 +1,63 @@
++"use strict";
++// The 100% zoom menu opens above the bottom bar, over the paper. In a
++// portrait tablet the paper painted over its lower part. The menu is now
++// parked at the page root while it is open, so its z-index wins over the
++// paper, and it is placed with important values measured from the screen
++// top, because a fixed box inside a scrolled page is placed from the page
++// top.
++
++const test = require("node:test");
++const assert = require("node:assert");
++const fs = require("node:fs");
++const path = require("node:path");
++
++const root = path.join(__dirname, "..");
++const CSS = fs.readFileSync(path.join(root, "assets", "paperuss-docs.css"), "utf8");
++const UI = fs.readFileSync(path.join(root, "assets", "bundle-10.js"), "utf8");
++
++test("the zoom menus are fixed to the screen, above the paper", () => {
++  const i = CSS.indexOf("/* P12.");
++  assert.ok(i > 0, "the P12 zoom menu block is missing");
++  const block = CSS.slice(i);
++  assert.match(block, /#editorFooter \.scale-dropdown\.show\s*\{[\s\S]{0,600}position:\s*fixed\s*!important/);
++  assert.match(block, /z-index:\s*200050\s*!important/);
++  assert.match(block, /max-width:\s*calc\(100vw - 16px\)\s*!important/);
++  assert.match(block, /max-height:\s*calc\(100vh - 16px\)\s*!important/);
++  assert.match(block, /overflow-y:\s*auto\s*!important/);
++  assert.match(block, /overscroll-behavior:\s*contain\s*!important/);
++  // Each row keeps the 40px touch floor from the portrait bar work.
++  assert.match(block, /\.scale-opt\s*\{[\s\S]{0,300}min-height:\s*40px\s*!important/);
++});
++
++test("each zoom menu is parked at the page root and placed on its button", () => {
++  assert.match(UI, /function parkScaleDropdown\(drop\)/);
++  assert.match(UI, /document\.body\.appendChild\(drop\)/);
++  assert.match(UI, /function unparkScaleDropdown\(drop\)/);
++  assert.match(UI, /function positionScaleDropdown\(drop, btn, anchorBottom\)/);
++  assert.match(UI, /const home = parkScaleDropdown\(drop\);/);
++  assert.match(UI, /positionScaleDropdown\(scaleDropdown, printScaleBtn, true\)/);
++  assert.match(UI, /positionScaleDropdown\(foliageScaleDropdown, foliageScaleBtn, true\)/);
++  // The placed box uses important values, so no later rule pulls it back.
++  assert.match(UI, /position: fixed !important; left: /);
++  assert.match(UI, /z-index: 2147483000 !important/);
++  // The menu stays inside the screen horizontally.
++  assert.match(UI, /Math\.min\(Math\.max\(gap, b\.right - r\.width\), Math\.max\(gap, vw - r\.width - gap\)\)/);
++  // The menu opens above the button, or below if there is no room above.
++  assert.match(UI, /b\.top - r\.height - gap/);
++  assert.match(UI, /b\.bottom \+ gap/);
++});
++
++test("closing a zoom menu clears the placed box and drops the menu home", () => {
++  // Every close path restores: button toggle, picking a value, and an
++  // outside click. The parked menu sits outside its picker, so the global
++  // dropdown close never reaches it.
++  assert.match(UI, /function restoreScaleDropdown\(drop\)/);
++  assert.match(UI, /drop\.style\.cssText = "";\s*unparkScaleDropdown\(drop\);/);
++  assert.match(UI, /else restoreScaleDropdown\(scaleDropdown\);/);
++  assert.match(UI, /else if \(foliageScaleDropdown\) restoreScaleDropdown\(foliageScaleDropdown\);/);
++  assert.match(UI, /restoreScaleDropdown\(scaleDropdown\);\s*\};/);
++  assert.match(UI, /restoreScaleDropdown\(foliageScaleDropdown\);/);
++  assert.match(UI, /parentElement === document\.body && !d\.classList\.contains\("show"\)/);
++  // The footer clip stays for the pills. The menu is not a pill.
++  assert.match(CSS, /body\.paperuss-tablet-mode\.tablet-portrait #editorFooter\s*\{[\s\S]{0,600}overflow:\s*hidden\s*!important/);
++});
+-- 
+2.43.0
+
+
+From 18fac91809f3b8d1a653a15c7df8e0a8cea47c0b Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Fri, 11 Dec 2026 03:48:50 +0000
+Subject: [PATCH 6/6] Point the companion's next-step pill forward, never back
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The pill now suggests the step that follows the action that just ran,
+so asking for a summary after a rewrite leads to tasks, not to another
+rewrite. It never offers the action it just did, and it stops after a
+briefing, so tasks and summarize cannot ping-pong.
+
+🤖 Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>
+---
+ assets/bundle-13.js               | 65 +++++++++++++++++++++++++
+ assets/paperuss-docs.css          | 27 +++++++++++
+ paperuss-sw.js                    |  2 +-
+ tests/companion-next-step.test.js | 79 +++++++++++++++++++++++++++++++
+ 4 files changed, 172 insertions(+), 1 deletion(-)
+ create mode 100644 tests/companion-next-step.test.js
+
+diff --git a/assets/bundle-13.js b/assets/bundle-13.js
+index fd688df..a902e7f 100644
+--- a/assets/bundle-13.js
++++ b/assets/bundle-13.js
+@@ -6989,6 +6989,13 @@
+       }
+     } finally {
+       if (!isInline && typeof CompanionVoice !== "undefined") CompanionVoice.finish({ ok: !actionFailed, ms: Date.now() - actionStartedAt });
++      // Tell the companion which refinement finished, so it can offer a
++      // fitting next step. A failed run carries ok: false and clears the pill.
++      try {
++        document.dispatchEvent(new CustomEvent("paperuss:companion-refined", {
++          detail: { actionId: String(actionId || ""), ok: !actionFailed },
++        }));
++      } catch (_) {}
+       cleanupInlineStreamListeners();
+       if (state._activeRunToken === runToken) { state.busy = false; state.abort = null; }
+       if (!isInline) {
+@@ -9034,6 +9041,64 @@
+       }
+     });
+ 
++    // --- Contextual next step after a chat refinement ---
++    // One useful follow-up, offered as a pill above the mascot. The pill is a
++    // real button, so the existing pill handler runs it. It never speaks.
++    // Each step moves forward on one ladder: tidy the text, summarize it,
++    // pull out tasks, then write a briefing. So a step fits the action that
++    // ran, never offers that same action, and never sends the user back to
++    // the action before it. That rules out a tasks/summarize loop.
++    const COMPANION_STEP = {
++      summarize: { label: "Summarize", icon: "scan-text" },
++      tasks: { label: "Pull out tasks", icon: "check-square" },
++      briefing: { label: "Write a briefing", icon: "sunrise" },
++    };
++    const COMPANION_NEXT_STEP = {
++      rewrite: "summarize",
++      humanize: "summarize",
++      summarize: "tasks",
++      takeaways: "tasks",
++      tasks: "briefing",
++    };
++    let nextStepTimer = null;
++    let lastRefinedAct = "";
++    function clearNextStep() {
++      if (nextStepTimer) { clearTimeout(nextStepTimer); nextStepTimer = null; }
++      comp.querySelector("#butterflaiNextStep")?.remove();
++    }
++    function pickNextStep(actionId) {
++      const act = COMPANION_NEXT_STEP[actionId] || "";
++      if (!act || !COMPANION_STEP[act]) return "";
++      // Never offer the action that just ran, and never the one before it.
++      if (act === actionId || act === lastRefinedAct) return "";
++      return act;
++    }
++    function showNextStep(act) {
++      const step = COMPANION_STEP[act];
++      if (!step) { clearNextStep(); return; }
++      clearNextStep();
++      const btn = document.createElement("button");
++      btn.type = "button";
++      btn.id = "butterflaiNextStep";
++      btn.className = "butterflai-companion-pill";
++      btn.dataset.compAction = act;
++      btn.setAttribute("aria-label", "Next step: " + step.label);
++      btn.innerHTML = `<i data-lucide="${step.icon}"></i><span>${step.label}</span>`;
++      btn.addEventListener("click", clearNextStep);
++      comp.appendChild(btn);
++      try { refreshIcons(btn); } catch (_) {}
++      nextStepTimer = setTimeout(clearNextStep, 12000);
++    }
++    document.addEventListener("paperuss:companion-refined", (e) => {
++      const detail = e && e.detail;
++      if (!detail || !detail.ok) { lastRefinedAct = ""; clearNextStep(); return; }
++      const actionId = String(detail.actionId || "");
++      const act = pickNextStep(actionId);
++      lastRefinedAct = actionId;
++      if (act) showNextStep(act);
++      else clearNextStep();
++    });
++
+     updateChameleonRadar();
+     updateCompanionNotifications();
+     setInterval(updateCompanionNotifications, 25000);
+diff --git a/assets/paperuss-docs.css b/assets/paperuss-docs.css
+index 53259e5..951085d 100644
+--- a/assets/paperuss-docs.css
++++ b/assets/paperuss-docs.css
+@@ -41438,3 +41438,30 @@ html, body { overscroll-behavior: none !important; }
+   display: flex !important;
+   align-items: center !important;
+ }
++
++/* P13. One next step after a refinement.
++   The companion shows one follow-up pill above the mascot for 12 seconds.
++   The pill sits out of the flex row so the mascot does not move. */
++#paperussButterflaiCompanion #butterflaiNextStep {
++  position: absolute !important;
++  bottom: calc(100% + 8px) !important;
++  right: 0 !important;
++  left: auto !important;
++  z-index: 2147483000 !important;
++  height: 32px !important;
++  padding: 0 12px !important;
++  border-radius: 16px !important;
++  background: #ffffff !important;
++  border: 1px solid rgba(var(--bf-accent-rgb), 0.45) !important;
++  box-shadow: 0 6px 18px -6px rgba(28, 20, 60, 0.28) !important;
++  font-size: 12px !important;
++  color: #1e293b !important;
++  white-space: nowrap !important;
++  max-width: calc(100vw - 32px) !important;
++  overflow: hidden !important;
++  text-overflow: ellipsis !important;
++}
++#paperussButterflaiCompanion.dock-left #butterflaiNextStep {
++  right: auto !important;
++  left: 0 !important;
++}
+diff --git a/paperuss-sw.js b/paperuss-sw.js
+index f872d08..8f15a6e 100644
+--- a/paperuss-sw.js
++++ b/paperuss-sw.js
+@@ -6,7 +6,7 @@
+ "use strict";
+ 
+ 
+-const SHELL_REVISION = "sha256-e97b5352507f8f47c94c";
++const SHELL_REVISION = "sha256-2cefee84fc168af1de06";
+ 
+ const SHELL_ASSETS = [
+   "./PapeRuss-v60.1.0-tablet-edition.html",
+diff --git a/tests/companion-next-step.test.js b/tests/companion-next-step.test.js
+new file mode 100644
+index 0000000..2683a2b
+--- /dev/null
++++ b/tests/companion-next-step.test.js
+@@ -0,0 +1,79 @@
++const assert = require("node:assert/strict");
++const fs = require("node:fs");
++const path = require("node:path");
++const test = require("node:test");
++
++const root = path.resolve(__dirname, "..");
++const read = name => fs.readFileSync(path.join(root, name), "utf8");
++const bundle = read("assets/bundle-13.js");
++const css = read("assets/paperuss-docs.css");
++
++function stepMap() {
++  const start = bundle.indexOf("const COMPANION_NEXT_STEP = {");
++  assert.ok(start > 0, "the next-step map must exist");
++  const end = bundle.indexOf("};", start);
++  const body = bundle.slice(start, end);
++  const map = {};
++  for (const m of body.matchAll(/(\w+):\s*"(\w+)"/g)) map[m[1]] = m[2];
++  return map;
++}
++
++test("a finished chat refinement tells the companion, with the action id", () => {
++  const finish = bundle.indexOf("CompanionVoice.finish({ ok: !actionFailed");
++  assert.ok(finish > 0, "the voice finish call must exist");
++  const after = bundle.slice(finish, finish + 400);
++  assert.match(after, /paperuss:companion-refined/);
++  assert.match(after, /actionId: String\(actionId \|\| ""\)/);
++  assert.match(after, /ok: !actionFailed/);
++});
++
++test("each action suggests a follow-up that fits it", () => {
++  const map = stepMap();
++  assert.equal(map.rewrite, "summarize", "a rewrite is followed by a summary");
++  assert.equal(map.humanize, "summarize", "a humanized text is followed by a summary");
++  assert.equal(map.summarize, "tasks", "a summary is followed by the tasks");
++  assert.equal(map.takeaways, "tasks", "the takeaways are followed by the tasks");
++  assert.equal(map.tasks, "briefing", "the tasks are followed by a briefing");
++  assert.match(bundle, /const COMPANION_STEP = \{/);
++  assert.match(bundle, /briefing: \{ label: "Write a briefing", icon: "sunrise" \}/);
++});
++
++test("no action offers itself and no action sends the chat back", () => {
++  const map = stepMap();
++  for (const [from, to] of Object.entries(map)) {
++    assert.notEqual(to, from, `${from} must not offer itself`);
++    assert.notEqual(map[to], from, `${to} must not go back to ${from}`);
++  }
++  assert.match(bundle, /if \(act === actionId \|\| act === lastRefinedAct\) return "";/);
++  assert.match(bundle, /let lastRefinedAct = "";/);
++});
++
++test("the companion offers one next step for a refinement, not for a failure", () => {
++  assert.match(bundle, /if \(!detail \|\| !detail\.ok\) \{ lastRefinedAct = ""; clearNextStep\(\); return; \}/);
++  assert.match(bundle, /const act = pickNextStep\(actionId\);/);
++  assert.match(bundle, /if \(act\) showNextStep\(act\);/);
++  assert.match(bundle, /else clearNextStep\(\);/);
++});
++
++test("the next step is a real pill button the existing handler can run", () => {
++  assert.match(bundle, /btn\.className = "butterflai-companion-pill"/);
++  assert.match(bundle, /btn\.dataset\.compAction = act;/);
++  assert.match(bundle, /btn\.id = "butterflaiNextStep"/);
++  assert.match(bundle, /setTimeout\(clearNextStep, 12000\)/);
++  assert.match(bundle, /clearNextStep\(\)/);
++});
++
++test("the pill is placed above the mascot and out of the flex row", () => {
++  assert.match(css, /#paperussButterflaiCompanion #butterflaiNextStep \{/);
++  assert.match(css, /bottom: calc\(100% \+ 8px\) !important/);
++  assert.match(css, /position: absolute !important/);
++  assert.match(css, /#paperussButterflaiCompanion\.dock-left #butterflaiNextStep/);
++});
++
++test("the companion keeps its pinned ids, classes and quiet voice rules", () => {
++  assert.match(bundle, /id="paperussButterflaiCompanion"/);
++  assert.match(bundle, /class="butterflai-flight-body/);
++  assert.match(bundle, /butterflai-companion-pill/);
++  assert.match(bundle, /const GAP_MS = 20000;/);
++  assert.match(bundle, /el\.isContentEditable === true/);
++});
+-- 
+2.43.0
+
