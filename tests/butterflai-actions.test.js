@@ -517,7 +517,11 @@ test("response toolbar controls expose accessible names and menu semantics", () 
   }
   assert.match(markup, /aria-haspopup="menu"\s+aria-expanded="false"/);
   assert.match(markup, /role="menu"/);
-  assert.equal((markup.match(/role="menuitem"/g) || []).length, 4);
+  // Every row of the More menu is a menuitem, including Create Note.
+  const rows = (markup.match(/class="butterflai-dropdown-item[^"]*"/g) || []).length;
+  const items = (markup.match(/role="menuitem"/g) || []).length;
+  assert.equal(rows, 5);
+  assert.equal(items, rows, "every menu row needs the menuitem role");
 });
 
 

@@ -974,12 +974,12 @@
             title: ev.title || "Scheduled Event",
             subtitle: `📅 ${timeStr} • Click to view event modal`,
             action: () => {
-              if (typeof openEventDetailModal === "function") {
-                openEventDetailModal(ev.id);
+              if (typeof window._openEventDetail === "function") {
+                window._openEventDetail(ev.id);
               } else if (typeof window.openEventDetailModal === "function") {
                 window.openEventDetailModal(ev.id);
               } else {
-                if (typeof window.showCalendarView === "function") window.showCalendarView();
+                document.querySelector('.nav-btn[data-filter="calendar"]')?.click();
                 notify(`📅 Opened Calendar: ${ev.title || "Event"}`);
               }
             }
@@ -4856,7 +4856,8 @@
       "   - NEVER invent or output unverified stock photo URLs (e.g. unsplash.com, pixabay.com, pexels.com, shutterstock.com, gettyimages.com, image.pollinations.ai). When the user requests images, illustrations, or clipart, emit :::image{\"prompt\":\"<descriptive keywords>\"}::: so PapeRuss resolves verified Iconify Vector Clips or Gemini.\n" +
       "   - If width, height, or floating alignment is necessary, strictly output standard clean HTML: <img src=\"https://example.com/image.jpg\" alt=\"Alt Text\" width=\"200\" style=\"float: left; margin-right: 16px;\" />\n" +
       "   - SANITIZE READY-TO-COPY OUTPUT: Ensure any markdown snippets, checklists, or code blocks suggested for slides or documents strictly follow clean CommonMark standards supported natively by PapeRuss without proprietary markup or template attributes.\n" +
-      "2. NEVER place interactive cards (:::task, :::event, :::project, :::image, :::remember) inside markdown table cells. Tables must contain plain text only. Always output interactive cards on their own standalone lines outside tables.\n" +
+      "2. NEVER place interactive cards (:::task, :::event, :::project, :::image, :::remember) inside markdown table cells. Tables must contain plain text only. Always output interactive cards on their own standalone lines outside tables.\n" +
+      "2b. OFFER TO KEEP THE REPLY: when the answer is a plan, checklist, roadmap or reference the user may keep, end with one standalone :::attach{\"title\":\"<short note title>\"}::: card. The app builds its buttons from the open note and the skills it has, so never write the buttons yourself.\n" +
       "2. TASK SCHEMA: Tasks must strictly use valid properties: {\"title\": \"Task Name\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high|normal|low\"}. Never invent unsupported schemas like 'fields' or form inputs.\n" +
       "3. GROUNDED WORKSPACE FOCUS: when the user is asking how to organise their own workspace, recommend native PapeRuss features (Leaf Notes, Foliage Slides, Calendar, Todos & Projects, Memory Bank). Never suggest external cloud services like Slack or third-party APIs. Do NOT append tool recommendations to an answer about their content, their argument or their data. If they asked about their research, answer about their research. App suggestions belong only where the question was about setup.\\n" +
      "4. STORY GENERATOR SKILL (/story): When asked to generate or write a story (or using /story), if the intended reader's age is unspecified, ask for the age range before drafting; age changes vocabulary, themes, pacing, and emotional intensity. You may bundle this with up to two other genuinely consequential questions (such as desired length or must-keep details), but never ask what the user already specified. If the user explicitly says to proceed, asks for a surprise, or waives questions, choose age-appropriate assumptions and state them briefly. Aim for originality: avoid stock plots, interchangeable characters, predictable twists, and generic morals. Give the protagonist agency, make conflict arise from the specific characters and setting, and earn the resolution through their choices. Do not force a lesson or moral unless requested; if a theme is useful, make it specific to the story rather than a slogan. NEVER output an empty outline or generic template with placeholders. Once ready to draft, ALWAYS WRITE A COMPLETE, SELF-CONTAINED, READY-TO-READ NARRATIVE STORY with a clear beginning, meaningful development, and satisfying resolution. After presenting the story, ask one short follow-up: whether the user would like a video-generation prompt to accompany it. Do not generate that prompt unless the user says yes or asks for it. If requested, provide a copy-ready, provider-agnostic prompt based on the story with consistent character appearance, scene-by-scene action, setting, visual style, camera/motion, lighting, duration, and aspect ratio; avoid adding plot details that contradict the story, and make clear this is a prompt (not a generated video). Structure your response as:\n" +
@@ -6177,7 +6178,7 @@
     pill.id = "paperussAiInLeafLoading";
     pill.className = "paperuss-ai-in-leaf-approval paperuss-ai-inline-loading";
     pill.innerHTML =
-      '<span class="approval-label">' + butterflaiIconSvg(13) + '<span class="inline-loading-text">' + esc(label) + '</span><span class="ai-thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span></span>' +
+      '<span class="approval-label"><span class="bf-thinking-mascot" aria-hidden="true">' + butterflaiIconSvg(18) + '</span><span class="inline-loading-text">' + esc(label) + '</span><span class="thinking-dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></span>' +
       '<button type="button" class="approval-revert-btn" title="Cancel edit (Esc)">Cancel</button>';
     document.body.appendChild(pill);
     positionFloatingPill(pill, rect);
@@ -8879,6 +8880,7 @@
         const actId = hubItem.dataset.hubAction;
         const all = getWorkspaceNotifications();
         const found = all.find(it => it.id === actId);
+        comp.querySelector(".butterflai-notification-hub")?.classList.remove("active");
         if (found && typeof found.action === "function") {
           found.action();
         }
@@ -10479,11 +10481,15 @@ function submitCurrentPrompt(){
       }
       const editBtn = e.target.closest(".paperuss-ai-edit-user-btn");
       if(editBtn){
-        const prompt = editBtn.dataset.editPrompt;
+        const id = editBtn.dataset.editMsgId;
+        const msg = (typeof state !== "undefined" && Array.isArray(state.messages)) ? state.messages.find(x => x.id === id) : null;
+        const prompt = (msg && msg.text) || editBtn.dataset.editPrompt || "";
         const p = d.querySelector("#paperussAiPrompt");
         if(p && prompt){
           p.value = prompt;
           p.focus();
+          try { p.setSelectionRange(prompt.length, prompt.length); } catch(_) {}
+          p.dispatchEvent(new Event("input", { bubbles: true }));
         }
         return;
       }
@@ -10534,11 +10540,6 @@ function submitCurrentPrompt(){
             notify("Could not remove background: " + err.message, true);
             refreshIcons(transBtn);
           });
-        return;
-      }
-      const followUpBtn=e.target.closest("[data-ai-followup]");
-      if(followUpBtn){
-        runAction("ask",followUpBtn.dataset.aiFollowup);
         return;
       }
       // ── Global High-Fidelity AI Image Generator (Google Imagen 3 + Pollinations Fallback) ──
@@ -11692,6 +11693,42 @@ function submitCurrentPrompt(){
         notify("📅 Opened Calendar");
         return;
       }
+      const attachReplyBtn = e.target.closest("[data-attach-reply]");
+      if (attachReplyBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const mode = attachReplyBtn.dataset.attachReply;
+        const title = String(attachReplyBtn.dataset.attachTitle || "ButterflAI note").trim() || "ButterflAI note";
+        const html = attachReplyHtml(attachReplyBtn);
+        if (!html) { notify("Nothing to attach here", true); return; }
+        if (mode === "copy") {
+          copyText(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+          notify("Copied this reply");
+          return;
+        }
+        if (mode === "leaf") {
+          const res = applyInsert({ html });
+          if (res?.ok) {
+            attachReplyBtn.disabled = true;
+            attachReplyBtn.innerHTML = '<i data-lucide="check"></i> Added to the Leaf';
+            notify(res.message || "✓ Attached to the open Leaf");
+            refreshIcons();
+          } else notify(res?.message || "Could not attach to the open Leaf", true);
+          return;
+        }
+        if (mode === "note") {
+          const createResponseNote = window._paperussAiApp?.createResponseNote;
+          if (typeof createResponseNote !== "function") { notify("Could not create a new note", true); return; }
+          const created = createResponseNote(title, html);
+          if (created) {
+            attachReplyBtn.disabled = true;
+            attachReplyBtn.innerHTML = '<i data-lucide="check"></i> Saved as a note';
+            notify("✓ Saved this reply as a note");
+            refreshIcons();
+          } else notify("Could not create a new note", true);
+          return;
+        }
+      }
       const createTaskBtn=e.target.closest("[data-create-task]");
       if(createTaskBtn){
         try{
@@ -11710,6 +11747,16 @@ function submitCurrentPrompt(){
         return;
       }
       
+      // The attach card offers the reply it sits in, without its own cards
+      // or action buttons, so the note gets the text and nothing else.
+      function attachReplyHtml(btn) {
+        const msg = btn.closest(".paperuss-ai-msg");
+        const body = msg?.querySelector(".paperuss-ai-msg-body, .paperuss-ai-bubble");
+        if (!body) return "";
+        const clone = body.cloneNode(true);
+        clone.querySelectorAll(".paperuss-ai-action-card, .paperuss-ai-msg-actions, .paperuss-ai-insert-table-btn, button").forEach(el => el.remove());
+        return clone.innerHTML.replace(/__CARD_\d+__/g, "").trim();
+      }
       function getMsgTextFromEv(btn) {
         if (!btn) return "";
         if (btn.dataset.copyText) return btn.dataset.copyText;
@@ -12844,7 +12891,8 @@ function submitCurrentPrompt(){
             }
             clearTimeout(copyBtn._butterflaiCopyTimer);
             const compact = copyBtn.classList.contains("butterflai-action-btn");
-            const copiedLabel = compact ? "Copied response" : "Copied";
+            const fromUser = copyBtn.closest(".paperuss-ai-msg")?.classList.contains("user");
+            const copiedLabel = compact ? (fromUser ? "Copied message" : "Copied response") : "Copied";
             copyBtn.innerHTML = compact ? '<i data-lucide="check"></i>' : '<i data-lucide="check"></i><span>Copied!</span>';
             copyBtn.classList.add("copied");
             copyBtn.setAttribute("aria-label", copiedLabel);
@@ -14032,6 +14080,39 @@ function submitCurrentPrompt(){
       } catch(e) { return ""; }
     });
 
+    // Extract :::attach / :::note — ask before a reply is kept in a note.
+    // The buttons are built from live context and the skills this app has:
+    // the open Leaf only when one can take the text, a new note only when
+    // the note API answers, and copy always.
+    text = text.replace(/:::(?:attach|note)\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const a = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = String(a.title || "Untitled note").trim().slice(0, 90);
+        const ctx = window._paperussContext?.get?.() || {};
+        const features = window._paperussActions?.features?.() || [];
+        const hasLeaf = features.includes("leaf");
+        const openLeaf = hasLeaf && ctx.activeNote === true && ctx.activeLeaf === true && ctx.leafType === "richtext";
+        const canNote = hasLeaf && typeof window._paperussAiApp?.createResponseNote === "function";
+        const target = openLeaf ? String(ctx.noteTitle || "Untitled Note").trim() + (ctx.leafTitle ? " · " + String(ctx.leafTitle).trim() : "") : "";
+        const question = openLeaf ? "Attach this reply to the open Leaf?" : "Keep this reply in a note?";
+        const hint = openLeaf ? ("It opens on " + target) : (canNote ? "A new note opens with this reply." : "Open a note first, then ask again.");
+        const idx = cards.length;
+        cards.push('<div class="paperuss-ai-action-card attach">' +
+          '<div class="paperuss-ai-action-card-header">' +
+            '<span><i data-lucide="paperclip" style="color:#315a45;"></i> <strong>' + esc(title) + '</strong></span>' +
+            '<small>Attach to a note</small>' +
+          '</div>' +
+          '<p style="font-size:11.5px;color:var(--text,#333);margin:6px 0 2px;">' + esc(question) + '</p>' +
+          '<p style="font-size:10.5px;color:var(--text-muted,#888);margin:0 0 6px;">' + esc(hint) + '</p>' +
+          '<div class="paperuss-ai-action-card-btns">' +
+            (openLeaf ? '<button type="button" class="primary" data-attach-reply="leaf" data-attach-title="' + esc(title) + '"><i data-lucide="file-plus-2"></i> Add to open Leaf</button>' : '') +
+            (canNote ? '<button type="button" class="' + (openLeaf ? '' : 'primary') + '" data-attach-reply="note" data-attach-title="' + esc(title) + '"><i data-lucide="file-text"></i> Save as new note</button>' : '') +
+            '<button type="button" data-attach-reply="copy" data-attach-title="' + esc(title) + '"><i data-lucide="copy"></i> Copy</button>' +
+          '</div>' +
+        '</div>');
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
     // Extract :::calculeaf & :::table
     text = text.replace(/:::(?:calculeaf|table|calcubugs?|sheet)\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
       try {
@@ -14292,7 +14373,7 @@ function submitCurrentPrompt(){
     // Parse Checklists & Tasks
     text = text.replace(/^(?:[-*+]|\u2022)\s+\[([ xX])\]\s+(.*)$/gim, function(m, checked, label){
       const isDone = checked.toLowerCase() === "x";
-      const checkIcon = '<span class="task-checkbox ' + (isDone ? "checked" : "") + '">' + (isDone ? '<i data-lucide="check"></i>' : '') + '</span>';
+      const checkIcon = '<span class="task-checkbox ' + (isDone ? "checked" : "") + '" contenteditable="false">' + (isDone ? '<i data-lucide="check"></i>' : '') + '</span>';
       const style = isDone ? ' style="text-decoration:line-through;opacity:0.75;"' : '';
       return '<li class="leaf-task-item">' + checkIcon + '<span' + style + '>' + formatInline(label) + '</span></li>';
     });
@@ -14407,68 +14488,6 @@ function submitCurrentPrompt(){
     }
     return '<figure class="leaf-figure"><img src="' + esc(raw) + '" alt="' + esc(alt) + '" style="' + imgStyle + '" loading="lazy" data-ai-img-fallback="1" />' + (alt ? '<figcaption style="font-size:11px;color:#64748b;margin-top:4px;">' + esc(alt) + '</figcaption>' : '') + '</figure>';
   }
-  function isCasualOrGreeting(text) {
-    if (!text) return true;
-    const str = String(text).trim().toLowerCase();
-    if (str.length < 40) {
-      if (/^(hi|hello|hey|greetings|good\s+(morning|afternoon|evening)|howdy|sup|yo|thanks|thank\s+you|ok|okay|cool|nice|great|got\s+it)[\s!.,?👋]*$/i.test(str)) {
-        return true;
-      }
-    }
-    if (/^(hello|hi|hey|good\s+(morning|afternoon|evening)|welcome|i'm\s+butterflai|i\s+am\s+butterflai)[\s!.,?👋]/i.test(str) && str.length < 140 && !str.includes("schedule") && !str.includes("deadline") && !str.includes("milestone") && !str.includes("plan")) {
-      return true;
-    }
-    return false;
-  }
-
-  function getFollowUpPills(actionId, text, ctx){
-    if (isCasualOrGreeting(text)) return [];
-    const strLower = String(text || "").toLowerCase();
-    // Auto-hide redundant bottom suggestion buttons when a Socratic Alignment card is present
-    if (/:::(?:grill|align)/i.test(text || "") || strLower.includes("socratic-card") || strLower.includes("socratic-alignment-card")) {
-      return [];
-    }
-    if (actionId === "grill" || strLower.includes("grill-me") || strLower.includes("socratic") || strLower.includes("design tree") || strLower.includes("architectural alignment") || strLower.includes("branch 1") || strLower.includes("branch 2") || strLower.includes("branch 3") || strLower.includes("branch 4") || strLower.includes("branch 5")) {
-      return [];
-    }
-    if (actionId === "imrad" || actionId === "research" || strLower.includes("imrad") || strLower.includes("materials & methods") || strLower.includes("results & data") || strLower.includes("research brief") || strLower.includes("literature review") || strLower.includes("abstract") || strLower.includes("investigative dossier")) {
-      return [
-        { text: "🍃 Materialize as 5-Leaf IMRAD Note", icon: "split" },
-        { text: "📊 Generate Academic Defense Slides", icon: "presentation" },
-        { text: "✅ Extract Protocol Checklist to Tasks", icon: "check-square" },
-        { text: "📅 Schedule Research Review Milestones", icon: "calendar-plus" }
-      ];
-    }
-    const t = strLower;
-    const pills = [];
-    if(t.includes("plan")||t.includes("phase")||t.includes("milestone")||actionId==="project_plan"||actionId==="action_items"){
-      pills.push({text:"📅 Add Deadlines to Calendar",icon:"calendar-plus"});
-      pills.push({text:"✅ Convert to Tasks in Todos",icon:"check-square"});
-      pills.push({text:"🚀 View Milestone Timeline",icon:"milestone"});
-      pills.push({text:"📊 Create Foliage Slide Deck",icon:"presentation"});
-    }else if(actionId==="briefing"||t.includes("daily briefing")||t.includes("top three priorities")||t.includes("open loop")){
-      pills.push({text:"📅 Re-plan my day around this",icon:"calendar-check"});
-      pills.push({text:"✅ Add priorities to Tasks",icon:"check-square"});
-      pills.push({text:"🧘 Find my deep-work windows",icon:"clock"});
-      pills.push({text:"📊 Brief me on the active project",icon:"presentation"});
-    }else if(t.includes("schedule")||t.includes("meeting")||t.includes("agenda")||actionId==="schedule_plan"||actionId==="schedule_summary"){
-      pills.push({text:"📅 Add All Events to Calendar",icon:"calendar-check"});
-      pills.push({text:"✅ Extract Priority Checklist",icon:"list-checks"});
-      pills.push({text:"📋 Draft Meeting Notes",icon:"file-text"});
-    }else if(t.includes("mermaid")||t.includes("flowchart")||t.includes("diagram")||actionId==="diagram_flow"){
-      pills.push({text:"🔍 Explain Flowchart Steps",icon:"info"});
-      pills.push({text:"📑 Insert Diagram into Note",icon:"between-horizontal-start"});
-      pills.push({text:"🎨 Generate Visual Graphic",icon:"image"});
-    }else if(actionId==="rewrite"||actionId==="shorten"||actionId==="expand"){
-      pills.push({text:"📋 Turn into Bullet Points",icon:"list"});
-      pills.push({text:"🎯 Extract 3 Key Takeaways",icon:"sparkles"});
-    }else if(actionId==="summarize"||actionId==="takeaways"||actionId==="critique"){
-      pills.push({text:"✅ Extract Action Items",icon:"check-square"});
-      pills.push({text:"📊 Turn into Foliage Slides",icon:"square-plus"});
-    }
-    return pills;
-  }
-
   function renderAssistantToolbar(m){
     if(m.streaming)return"";
     const result=m.result;
@@ -14478,49 +14497,35 @@ function submitCurrentPrompt(){
     if(result && result.structured){
       const mode=result.mode,ctx=result.context||{};
       if(mode==="notes"){
-        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="notes" title="Replace Notes"><i data-lucide="notebook-pen"></i></button>`;
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="notes" data-tooltip="Replace the note with this reply" aria-label="Replace the note with this reply"><i data-lucide="notebook-pen"></i></button>`;
       }else if(mode==="slide_json"){
-        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="slide" title="Create Slide"><i data-lucide="square-plus"></i></button>`;
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="slide" data-tooltip="Create a slide from this reply" aria-label="Create a slide from this reply"><i data-lucide="square-plus"></i></button>`;
       }else if(mode==="deck_json"){
-        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="deck" title="${ctx.representation==='Foliage'?'Add Slides':'Create Deck'}"><i data-lucide="panels-top-left"></i></button>`;
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="deck" data-tooltip="${ctx.representation==='Foliage'?'Add slides to Foliage':'Create a deck from this reply'}" aria-label="${ctx.representation==='Foliage'?'Add slides to Foliage':'Create a deck from this reply'}"><i data-lucide="panels-top-left"></i></button>`;
       }else if(mode==="chart_json"){
-        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="chart" title="Apply Chart"><i data-lucide="chart-no-axes-combined"></i></button>`;
+        structuredPrimary = `<button type="button" class="butterflai-action-btn primary-action" data-ai-apply="chart" data-tooltip="Apply the chart" aria-label="Apply the chart"><i data-lucide="chart-no-axes-combined"></i></button>`;
       }
     }
 
     function escT(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
     const actionBar = `<div class="butterflai-action-bar" role="group" aria-label="Response actions">
-      <button type="button" class="butterflai-action-btn paperuss-ai-copy-btn" data-msg-action="copy" data-msg-id="${m.id}" title="Copy response" aria-label="Copy response"><i data-lucide="copy"></i></button>
-      <button type="button" class="butterflai-action-btn paperuss-ai-insert-btn" data-msg-action="insert" data-msg-id="${m.id}" title="Insert into Slide / Doc" aria-label="Insert into Slide or Doc"><i data-lucide="between-horizontal-start"></i></button>
-      <button type="button" class="butterflai-action-btn" data-ai-regenerate title="Regenerate response" aria-label="Regenerate response"><i data-lucide="refresh-cw"></i></button>
+      <button type="button" class="butterflai-action-btn paperuss-ai-copy-btn" data-msg-action="copy" data-msg-id="${m.id}" data-tooltip="Copy response" aria-label="Copy response"><i data-lucide="copy"></i></button>
+      <button type="button" class="butterflai-action-btn paperuss-ai-insert-btn" data-msg-action="insert" data-msg-id="${m.id}" data-tooltip="Insert into a slide or doc" aria-label="Insert into Slide or Doc"><i data-lucide="between-horizontal-start"></i></button>
+      <button type="button" class="butterflai-action-btn" data-ai-regenerate data-tooltip="Regenerate response" aria-label="Regenerate response"><i data-lucide="refresh-cw"></i></button>
       ${structuredPrimary}
       <div class="butterflai-action-more-wrap">
-        <button type="button" class="butterflai-action-btn butterflai-more-trigger" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><i data-lucide="more-horizontal"></i></button>
+        <button type="button" class="butterflai-action-btn butterflai-more-trigger" data-tooltip="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><i data-lucide="more-horizontal"></i></button>
         <div class="butterflai-action-dropdown" role="menu" aria-label="More response actions">
           <button type="button" class="butterflai-dropdown-item paperuss-ai-create-leaves-btn" role="menuitem" data-msg-action="create-leaves" data-msg-id="${m.id}"><i data-lucide="split"></i><span>Create Leaves</span></button>
           <button type="button" class="butterflai-dropdown-item paperuss-ai-foliage-btn" role="menuitem" data-msg-action="convert-to-foliage" data-msg-id="${m.id}"><i data-lucide="panels-top-left"></i><span>Convert to Foliage</span></button>
           <button type="button" class="butterflai-dropdown-item paperuss-ai-download-btn" role="menuitem" data-msg-action="download" data-msg-id="${m.id}"><i data-lucide="download"></i><span>Download File</span></button>
-          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button><button type="button" class="butterflai-menu-item" data-msg-action="create-note" title="Create a Note from this response"><i data-lucide="notebook-pen"></i><span>Create Note</span></button>
+          <button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="save-leaf" data-msg-id="${m.id}"><i data-lucide="file-plus-2"></i><span>Save as New Note</span></button><button type="button" class="butterflai-dropdown-item" role="menuitem" data-msg-action="create-note" data-msg-id="${m.id}"><i data-lucide="notebook-pen"></i><span>Create Note</span></button>
         </div>
       </div>
     </div>`;
 
-    const isLatest = state.messages[state.messages.length - 1] === m;
-    let followUpHtml = "";
-    if(isLatest){
-      const hasSocraticCard = m.text && (/:::(?:grill|align)/i.test(m.text) || m.text.includes("socratic-card") || m.text.includes("socratic-alignment-card"));
-      if(!hasSocraticCard){
-        const pills = getFollowUpPills(result?.actionId||"ask", m.text, result?.context);
-        if(pills && pills.length){
-          followUpHtml = `<div class="paperuss-ai-followup-row">
-            ${pills.slice(0, 4).map(p=>`<button type="button" class="paperuss-ai-followup-chip" data-ai-followup="${escT(p.text)}" title="${escT(p.text)}"><i data-lucide="${p.icon||'sparkles'}"></i><span>${escT(p.text)}</span></button>`).join("")}
-          </div>`;
-        }
-      }
-    }
-
-    return `${actionBar}${followUpHtml}`;
+    return `${actionBar}`;
   }
   /* PapeRuss v60.5.2 Throttled Streaming & Cached ButterflAI Chat Renderer */
   var __bfRenderTimer = 0;
@@ -14588,15 +14593,7 @@ function submitCurrentPrompt(){
       if(m.role==="thinking")return`<div class="paperuss-ai-msg thinking">
         <div class="butterflai-thinking-indicator">
           <!-- Animated Mascot Wings -->
-          <div class="thinking-butterfly-icon">
-            <svg class="wing wing-left" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 12C9 4 2 5 2 11c0 4 5 7 10 1" />
-            </svg>
-            <div class="butterfly-core"></div>
-            <svg class="wing wing-right" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 12C15 4 22 5 22 11c0 4-5 7-10 1" />
-            </svg>
-          </div>
+          <span class="bf-thinking-mascot" aria-hidden="true">${butterflaiIconSvg(20)}</span>
           <div class="thinking-content">
             <span class="thinking-label">${esc(m.text || "ButterflAI is thinking")}</span>
             <span class="thinking-dots">
@@ -14628,9 +14625,20 @@ function submitCurrentPrompt(){
 
         const body = bare ? `<span class="paperuss-ai-msg-text">${bare.replace(/\n/g,"<br>")}</span>` : "";
 
-        return`<div class="paperuss-ai-msg user">
+        if (!m.id) m.id = "msg_" + (m.ts || Date.now()) + "_" + Math.random().toString(36).substr(2, 6);
+
+        // Copy and edit read the stored text by id, so nothing has to be
+        // escaped into an attribute or clipped by a long message.
+        const userActions = `<div class="butterflai-action-bar paperuss-ai-user-actions" role="group" aria-label="Message actions">
+          <button type="button" class="butterflai-action-btn paperuss-ai-copy-btn" data-msg-action="copy" data-msg-id="${m.id}" data-tooltip="Copy message" aria-label="Copy message"><i data-lucide="copy"></i></button>
+          <button type="button" class="butterflai-action-btn paperuss-ai-edit-user-btn" data-edit-msg-id="${m.id}" data-tooltip="Edit message" aria-label="Edit message"><i data-lucide="pencil"></i></button>
+        </div>`;
+
+        return`<div class="paperuss-ai-msg user" data-msg-id="${m.id}">
 
           <div class="paperuss-ai-msg-body">${body}${attMarkup}</div>
+
+          ${userActions}
 
         </div>`;
       }

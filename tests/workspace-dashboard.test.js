@@ -24,7 +24,9 @@ test("dashboard summarizes live workspace data and routes its primary actions", 
     assert.ok(bundle.includes(`data-dash-action=\\"${action}\\"`) || bundle.includes(`data-dash-action="${action}"`), `missing dashboard action: ${action}`);
   }
   assert.match(bundle, /data-dash-note/);
-  assert.match(bundle, /window\.selectNote\?\.\(noteBtn\.dataset\.dashNote\)/);
+  // A recent note always opens in the notes workspace, whatever view is open.
+  assert.match(bundle, /window\.selectNote\?\.\(noteId\)/);
+  assert.match(bundle, /\.nav-btn\[data-filter="all"\]/);
   assert.match(bundle, /data-dash-music="play"/);
   assert.match(bundle, /window\.paperussZenPlaylist/);
   assert.match(bundle, /p\?\.togglePlay\?\.\(\)/);

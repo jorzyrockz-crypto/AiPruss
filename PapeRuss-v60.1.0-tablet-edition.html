@@ -13,7 +13,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="description" content="AiPruss — A fast, offline document studio with Google Docs & Word picture layouts, auto-pagination, calendar scheduling, and multi-format interop.">
+  <meta name="description" content="AiPruss — a calm writing and publishing studio. Notes, papers and slides stay on your own device, with paper layouts, print and PDF, and touch, stylus and keyboard support.">
   <meta name="theme-color" id="paperussThemeColor" content="#101712">
   <meta name="apple-mobile-web-app-capable" content="yes">
 
@@ -1339,13 +1339,13 @@ function getProceduralHeroBanner(title, style, accentHex) {
 
 
 
-<link rel="stylesheet" href="assets/paperuss-docs.css?v=6303" id="paperuss-consolidated-styles-link" />
+<link rel="stylesheet" href="assets/paperuss-docs.css?v=6333" id="paperuss-consolidated-styles-link" />
 </head>
 <body>
   <div id="app"></div>
 
   <!-- Inlined Application Logic Bundle -->
-  <script src="assets/bundle-10.js?v=6303"></script>
+  <script src="assets/bundle-10.js?v=6333"></script>
   <script src="assets/canopy-blog.js?v=6086"></script>
   <script src="assets/doc-surface-adapter.js?v=6110"></script>
 
@@ -1497,7 +1497,7 @@ function getProceduralHeroBanner(title, style, accentHex) {
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});else bind();
 })();
 </script>
-<script src="assets/bundle-13.js?v=6303"></script>
+<script src="assets/bundle-13.js?v=6333"></script>
 
 
 
@@ -3066,134 +3066,154 @@ function getProceduralHeroBanner(title, style, accentHex) {
       if (!Number.isFinite(n)) return 100;
       return Math.max(min, Math.min(max, Math.round(n / 5) * 5));
     }
-    function routeWorkspaceZoom(next, isFoliage) {
-      if (isFoliage) {
-        const clamped = clampZoom(next, 50, 250);
-        if (typeof setFoliageZoom === "function") setFoliageZoom(clamped);
-        else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(clamped);
-        return clamped;
-      }
-      const clamped = clampZoom(next, 25, 400);
-      if (typeof setDocumentZoom === "function") setDocumentZoom(clamped);
-      else if (typeof applyDocumentZoom === "function") { if (typeof appSettings !== "undefined") appSettings.documentZoom = clamped; applyDocumentZoom(); }
-      return clamped;
-    }
+    // Smooth path: keep one decimal during a gesture, round to the 5% grid
+    // only when the gesture ends and the zoom is saved.
+    function smoothZoomValue(value, min, max) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return 100;
+      return Math.max(min, Math.min(max, Math.round(n * 10) / 10));
+    }
+    function routeWorkspaceZoom(next, isFoliage, options) {
+      const opts = options || {};
+      const smooth = opts.smooth === true;
+      const persist = opts.persist === true;
+      if (isFoliage) {
+        const clamped = smooth ? smoothZoomValue(next, 50, 250) : clampZoom(next, 50, 250);
+        if (typeof setFoliageZoom === "function") setFoliageZoom(clamped);
+        else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(clamped);
+        return clamped;
+      }
+      const clamped = smooth ? smoothZoomValue(next, 25, 400) : clampZoom(next, 25, 400);
+      if (typeof setDocumentZoom === "function") {
+        if (persist) setDocumentZoom(clamped);
+        else setDocumentZoom(clamped, { persist: false });
+      } else if (typeof applyDocumentZoom === "function") {
+        if (typeof appSettings !== "undefined") appSettings.documentZoom = clamped;
+        applyDocumentZoom();
+      }
+      return clamped;
+    }
     // 1. Intercept Ctrl + Wheel / Trackpad Pinch at window level
-    window.addEventListener("wheel", (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        if (!isWorkspaceZoomTarget(e.target)) return;
-        e.preventDefault();
-        const delta = e.deltaY > 0 ? -5 : 5;
-        const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
-        if (isFoliage) {
-          const current = typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
-          const next = Math.max(50, Math.min(250, Math.round((current + delta) / 5) * 5));
-          if (typeof setFoliageZoom === "function") setFoliageZoom(next);
-          else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(next);
-          return;
-        }
-        const current = typeof getDocumentZoom === "function" ? getDocumentZoom() : (appSettings.documentZoom || 100);
-        const next = Math.max(25, Math.min(400, Math.round((current + delta) / 5) * 5));
-        if (typeof setDocumentZoom === "function") {
-          setDocumentZoom(next);
-        } else {
-          appSettings.documentZoom = next;
-          if (typeof applyDocumentZoom === "function") applyDocumentZoom();
-        }
-      }
-    }, { passive: false });
-
-    // 2. Intercept gesturestart / gesturechange for Safari/iOS trackpads.
-    // A pinch that starts on chrome (header, toolbar, footer, sidebar,
-    // note list, menus, dialogs) is ignored. The workspace pinch handler
-    // below owns the touch-pinch path on Android and Chrome.
-    window.addEventListener("gesturestart", (e) => {
-      if (!isWorkspaceZoomTarget(e.target)) return;
-      e.preventDefault();
-    }, { passive: false });
-
-    window.addEventListener("gesturechange", (e) => {
-      if (!isWorkspaceZoomTarget(e.target)) return;
-      e.preventDefault();
-      if (typeof e.scale === "number") {
-        const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
-        if (isFoliage) {
-          const current = typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
-          const next = Math.max(50, Math.min(250, Math.round((current * e.scale) / 5) * 5));
-          if (typeof setFoliageZoom === "function") setFoliageZoom(next);
-          else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(next);
-          return;
-        }
-        const current = typeof getDocumentZoom === "function" ? getDocumentZoom() : (appSettings.documentZoom || 100);
-        const next = Math.max(25, Math.min(400, Math.round((current * e.scale) / 5) * 5));
-        if (typeof setDocumentZoom === "function") {
-          setDocumentZoom(next);
-        }
-      }
-    }, { passive: false });
-
+    // 1. Ctrl + wheel and a trackpad pinch zoom the workspace from anywhere
+    // in the app, never the app itself. The step follows the wheel delta, so
+    // a trackpad pinch moves in small steps and a mouse wheel in clear ones.
+    window.addEventListener("wheel", (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const direction = e.deltaY > 0 ? -1 : 1;
+      const step = Math.max(1, Math.min(12, Math.round(Math.abs(e.deltaY) * 0.04) || 1));
+      const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
+      routeWorkspaceZoom(currentWorkspaceZoom(isFoliage) + direction * step, isFoliage, { persist: false });
+      scheduleWorkspaceZoomPersist();
+    }, { passive: false });
+    // 2. gesturestart / gesturechange cover a Safari or iOS trackpad pinch.
+    // The gesture is measured from the zoom it started on and saved once at
+    // the end, so a trackpad pinch cannot run away or stutter.
+    let gestureState = null;
+    window.addEventListener("gesturestart", (e) => {
+      e.preventDefault();
+      const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
+      gestureState = { startZoom: currentWorkspaceZoom(isFoliage), isFoliage };
+    }, { passive: false });
+
+    window.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      if (!gestureState || typeof e.scale !== "number") return;
+      routeWorkspaceZoom(gestureState.startZoom * e.scale, gestureState.isFoliage, { smooth: true, persist: false });
+      scheduleWorkspaceZoomPersist();
+    }, { passive: false });
+
+    window.addEventListener("gestureend", () => {
+      if (!gestureState) return;
+      const state = gestureState;
+      gestureState = null;
+      routeWorkspaceZoom(currentWorkspaceZoom(state.isFoliage), state.isFoliage, { persist: true });
+    }, { passive: true });
     // 2b. Two-finger touch pinch inside the workspace (Android / Chrome).
     // Chrome pinches are ignored: the CSS touch-action rules stop the
     // browser zoom there, and this handler never routes them to a zoom.
-    let pinchState = null;
-    function pinchDistance(touches) {
-      return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
-    }
-    function currentWorkspaceZoom(isFoliage) {
-      if (isFoliage) return typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
-      return typeof getDocumentZoom === "function" ? getDocumentZoom() : (typeof appSettings !== "undefined" ? (appSettings.documentZoom || 100) : 100);
-    }
-    window.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 2) return;
-      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
-      const isFoliage = !!document.getElementById("editor")?.classList.contains("foliage-mode");
-      pinchState = { startDistance: Math.max(1, pinchDistance(e.touches)), startZoom: currentWorkspaceZoom(isFoliage), isFoliage };
-    }, { passive: true });
-
-    window.addEventListener("touchmove", (e) => {
-      if (!pinchState || e.touches.length !== 2) return;
-      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
-      e.preventDefault();
-      const ratio = pinchDistance(e.touches) / pinchState.startDistance;
-      routeWorkspaceZoom(pinchState.startZoom * ratio, pinchState.isFoliage);
-    }, { passive: false });
-
-    function endPinch(e) {
-      if (!pinchState) return;
-      if (e.touches && e.touches.length >= 2) return;
-      pinchState = null;
-    }
-    window.addEventListener("touchend", endPinch, { passive: true });
-    window.addEventListener("touchcancel", endPinch, { passive: true });
-
-    // 3. Intercept Ctrl + Plus / Ctrl + Minus keyboard shortcuts
-    window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
-        if (e.target.tagName !== "INPUT" || e.target.id === "fontSizeInput") {
-          e.preventDefault();
-          const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
-          if (isFoliage) {
-            const current = typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
-            let next = current;
-            if (e.key === "=" || e.key === "+") next = Math.min(250, current + 10);
-            else if (e.key === "-" || e.key === "_") next = Math.max(50, current - 10);
-            else if (e.key === "0") next = 100;
-            if (typeof setFoliageZoom === "function") setFoliageZoom(next);
-            else if (window._paperussFoliage?.setZoom) window._paperussFoliage.setZoom(next);
-            return;
-          }
-          const current = typeof getDocumentZoom === "function" ? getDocumentZoom() : (appSettings.documentZoom || 100);
-          let next = current;
-          if (e.key === "=" || e.key === "+") next = Math.min(400, current + 10);
-          else if (e.key === "-" || e.key === "_") next = Math.max(25, current - 10);
-          else if (e.key === "0") next = 100;
-          if (typeof setDocumentZoom === "function") {
-            setDocumentZoom(next);
-          }
-        }
-      }
-    });
-
+    // 2b. Two-finger touch pinch inside the workspace (Android / Chrome).
+    // Moves ease toward the fingers and draw once per frame; the zoom is
+    // saved once when the fingers lift, never on every touchmove.
+    let pinchState = null, zoomFrame = 0, zoomPending = null, zoomPersistTimer = 0, zoomFallbackTimer = 0;
+    function flushWorkspaceZoom() {
+      const job = zoomPending;
+      zoomPending = null;
+      if (job) routeWorkspaceZoom(job.next, job.isFoliage, { smooth: true, persist: false });
+    }
+    function scheduleWorkspaceZoom(next, isFoliage) {
+      zoomPending = { next, isFoliage };
+      // A hidden or busy tab can pause the frame loop. The timer keeps the
+      // pinch moving either way, and the frame path stays the fast one.
+      clearTimeout(zoomFallbackTimer);
+      zoomFallbackTimer = setTimeout(() => {
+        if (zoomFrame) { cancelAnimationFrame(zoomFrame); zoomFrame = 0; }
+        flushWorkspaceZoom();
+      }, 48);
+      if (zoomFrame) return;
+      zoomFrame = requestAnimationFrame(() => {
+        zoomFrame = 0;
+        flushWorkspaceZoom();
+      });
+    }
+    function scheduleWorkspaceZoomPersist() {
+      clearTimeout(zoomPersistTimer);
+      zoomPersistTimer = setTimeout(() => {
+        const isFoliage = !!document.getElementById("editor")?.classList.contains("foliage-mode");
+        routeWorkspaceZoom(currentWorkspaceZoom(isFoliage), isFoliage, { persist: true });
+      }, 280);
+    }
+    function pinchDistance(touches) {
+      return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    }
+    function currentWorkspaceZoom(isFoliage) {
+      if (isFoliage) return typeof getFoliageZoom === "function" ? getFoliageZoom() : (window._paperussFoliage?.getZoom?.() ?? 100);
+      return typeof getDocumentZoom === "function" ? getDocumentZoom() : (typeof appSettings !== "undefined" ? (appSettings.documentZoom || 100) : 100);
+    }
+    window.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 2) return;
+      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
+      const isFoliage = !!document.getElementById("editor")?.classList.contains("foliage-mode");
+      const startZoom = currentWorkspaceZoom(isFoliage);
+      pinchState = { startDistance: Math.max(1, pinchDistance(e.touches)), startZoom, smoothZoom: startZoom, lastZoom: startZoom, isFoliage };
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!pinchState || e.touches.length !== 2) return;
+      if (!isWorkspaceZoomTarget(e.target)) { pinchState = null; return; }
+      e.preventDefault();
+      const ratio = pinchDistance(e.touches) / pinchState.startDistance;
+      const target = pinchState.startZoom * ratio;
+      pinchState.smoothZoom += (target - pinchState.smoothZoom) * 0.65;
+      if (Math.abs(pinchState.smoothZoom - pinchState.lastZoom) < 0.4) return;
+      pinchState.lastZoom = pinchState.smoothZoom;
+      scheduleWorkspaceZoom(pinchState.smoothZoom, pinchState.isFoliage);
+    }, { passive: false });
+
+    function endPinch(e) {
+      if (!pinchState) return;
+      if (e.touches && e.touches.length >= 2) return;
+      const finalZoom = pinchState.smoothZoom, isFoliage = pinchState.isFoliage;
+      pinchState = null;
+      zoomPending = null;
+      routeWorkspaceZoom(finalZoom, isFoliage, { persist: true });
+    }
+    window.addEventListener("touchend", endPinch, { passive: true });
+    window.addEventListener("touchcancel", endPinch, { passive: true });
+    // 3. Ctrl/Cmd + Plus, Minus and 0 zoom the workspace from anywhere, even
+    // with the caret in a field, so the app itself never scales.
+    window.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key;
+      const zoomIn = key === "=" || key === "+" || key === "Add";
+      const zoomOut = key === "-" || key === "_" || key === "Subtract";
+      if (!zoomIn && !zoomOut && key !== "0") return;
+      e.preventDefault();
+      const isFoliage = document.getElementById("editor")?.classList.contains("foliage-mode");
+      const current = currentWorkspaceZoom(isFoliage);
+      const next = key === "0" ? 100 : current + (zoomIn ? 10 : -10);
+      routeWorkspaceZoom(next, isFoliage, { persist: true });
+    });
     console.log("✓ Paperuss Workspace-Only Zoom Engine initialized successfully");
   })();
 
@@ -4919,7 +4939,7 @@ function getProceduralHeroBanner(title, style, accentHex) {
     // 6. Parse Checklists
     s = s.replace(/^(?:[-*+]|\u2022)\s+\[([ xX])\]\s+(.*)$/gim, function(m, checked, label){
       const isDone = checked.toLowerCase() === "x";
-      const checkIcon = '<span class="task-checkbox ' + (isDone ? "checked" : "") + '">' + (isDone ? '<i data-lucide="check"></i>' : '') + '</span>';
+      const checkIcon = '<span class="task-checkbox ' + (isDone ? "checked" : "") + '" contenteditable="false">' + (isDone ? '<i data-lucide="check"></i>' : '') + '</span>';
       const style = isDone ? ' style="text-decoration:line-through;opacity:0.75;"' : '';
       return '<li class="leaf-task-item">' + checkIcon + '<span' + style + '>' + formatInline(label) + '</span></li>';
     });
@@ -8625,4 +8645,45 @@ window.paperussPortraitEnhancements = paperussPortraitEnhancements;
   arm();
 })();
 </script>
+<script id="paperuss-touch-response">
+  // =======================================================================
+  // PAPERUSS P14: INSTANT TOUCH RESPONSE
+  // A finger sees the press in the same frame it lands. A short move cancels
+  // the press, so a scroll never leaves a control stuck in its pressed state.
+  // =======================================================================
+  (function initTouchResponse() {
+    var coarse = false;
+    try {
+      coarse = window.matchMedia("(hover: none), (pointer: coarse)").matches || (navigator.maxTouchPoints || 0) > 0;
+    } catch (_) {}
+    if (coarse) document.documentElement.classList.add("paperuss-touch");
+
+    var PRESSABLE = 'button, a, summary, label, [role="button"], [role="tab"], [role="menuitem"], [role="option"], .btn, .scale-opt, .segmented-btn, .layout-toggle-btn, [data-dash-action], [data-dash-update], [data-dash-music], [data-dash-note]';
+    var pressed = null, startX = 0, startY = 0;
+    function clear() {
+      if (pressed) pressed.classList.remove("is-pressed");
+      pressed = null;
+    }
+    function onDown(e) {
+      if (e.pointerType === "mouse") return;
+      var el = e.target && e.target.closest ? e.target.closest(PRESSABLE) : null;
+      if (!el) return;
+      clear();
+      pressed = el;
+      startX = e.clientX;
+      startY = e.clientY;
+      el.classList.add("is-pressed");
+    }
+    function onMove(e) {
+      if (!pressed) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 9) clear();
+    }
+    document.addEventListener("pointerdown", onDown, { passive: true, capture: true });
+    document.addEventListener("pointermove", onMove, { passive: true, capture: true });
+    document.addEventListener("pointerup", clear, { passive: true, capture: true });
+    document.addEventListener("pointercancel", clear, { passive: true, capture: true });
+    document.addEventListener("scroll", clear, { passive: true, capture: true });
+    window.addEventListener("blur", clear);
+  })();
+</script>
 </html>

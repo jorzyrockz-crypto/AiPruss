@@ -42,19 +42,33 @@ test("a two-finger touch pinch is read in the workspace only", () => {
   assert.match(block, /addEventListener\("touchstart"/);
   assert.match(block, /touches\.length !== 2/);
   assert.match(block, /pinchDistance\(e\.touches\) \/ pinchState\.startDistance/);
-  assert.match(block, /routeWorkspaceZoom\(pinchState\.startZoom \* ratio, pinchState\.isFoliage\)/);
+  assert.match(block, /pinchState\.startZoom \* ratio/);
+  assert.match(block, /scheduleWorkspaceZoom\(pinchState\.smoothZoom, pinchState\.isFoliage\)/);
+  assert.match(block, /requestAnimationFrame/);
+  assert.match(block, /routeWorkspaceZoom\(finalZoom, isFoliage, \{ persist: true \}\)/);
+  assert.match(block, /setDocumentZoom\(clamped, \{ persist: false \}\)/);
   // Chrome pinches stop the handler and never preventDefault into a zoom.
   assert.match(block, /if \(!isWorkspaceZoomTarget\(e\.target\)\) \{ pinchState = null; return; \}/);
 });
 
-test("wheel and Safari gesture pinches on chrome are ignored", () => {
+test("a mouse wheel, a trackpad pinch and the zoom keys reach the workspace from anywhere", () => {
   const i = HTML.indexOf("paperuss-v59-workspace-only-zoom-engine");
   const block = HTML.slice(i, HTML.indexOf("</script>", i));
-  assert.match(block, /addEventListener\("wheel"/);
-  assert.match(block, /addEventListener\("gesturestart"/);
-  assert.match(block, /addEventListener\("gesturechange"/);
-  const guards = block.match(/if \(!isWorkspaceZoomTarget\(e\.target\)\) return;/g) || [];
-  assert.ok(guards.length >= 3, "wheel, gesturestart and gesturechange must all guard chrome");
+  const wheel = block.slice(block.indexOf('addEventListener("wheel"'), block.indexOf('addEventListener("gesturestart"'));
+  const gesture = block.slice(block.indexOf('addEventListener("gesturestart"'), block.indexOf('addEventListener("touchstart"'));
+  const keys = block.slice(block.indexOf('addEventListener("keydown"'));
+  // The app owns the zoom, so the browser never scales the page itself.
+  assert.match(wheel, /preventDefault\(\)/);
+  assert.match(wheel, /routeWorkspaceZoom\(currentWorkspaceZoom\(isFoliage\)/);
+  assert.doesNotMatch(wheel, /isWorkspaceZoomTarget/);
+  assert.match(gesture, /preventDefault\(\)/);
+  assert.match(gesture, /routeWorkspaceZoom\(gestureState\.startZoom \* e\.scale/);
+  assert.doesNotMatch(gesture, /isWorkspaceZoomTarget/);
+  // A caret in a field does not turn the zoom keys off.
+  assert.match(keys, /preventDefault\(\)/);
+  assert.match(keys, /routeWorkspaceZoom\(next, isFoliage, \{ persist: true \}\)/);
+  assert.doesNotMatch(keys, /fontSizeInput/);
+  assert.doesNotMatch(keys, /tagName !== "INPUT"/);
 });
 
 test("the viewport keeps pinch zoom for the workspace path", () => {

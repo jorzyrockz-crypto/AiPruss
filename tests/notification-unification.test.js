@@ -189,7 +189,7 @@ test("a disabled category is respected, and force overrides it", () => {
 // ---------------------------------------------------------- update + news ---
 
 function loadWhatsNew() {
-  const start = BUNDLE.indexOf('const PAPERUSS_APP_VERSION = "60.2.0";');
+  const start = BUNDLE.indexOf('const PAPERUSS_APP_VERSION = "60.3.0";');
   assert.ok(start > 0, "the changelog block must exist");
   const end = BUNDLE.indexOf("function showPwaUpdateReady", start);
   assert.ok(end > start);
@@ -291,7 +291,7 @@ test("the update can be applied without closing tabs, opt-in only", () => {
 // --------------------------------------------- what's new, clicked in center ---
 
 function loadWhatsNewCenter() {
-  const start = BUNDLE.indexOf('const PAPERUSS_APP_VERSION = "60.2.0";');
+  const start = BUNDLE.indexOf('const PAPERUSS_APP_VERSION = "60.3.0";');
   assert.ok(start > 0, "the changelog block must exist");
   const end = BUNDLE.indexOf("function showPwaUpdateReady", start);
   assert.ok(end > start);
