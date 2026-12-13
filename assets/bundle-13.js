@@ -4935,13 +4935,13 @@
       "  **{timeOfDay} briefing · {Weekday, Month D}**\n" +
       "  > {one-sentence orientation naming the single most important commitment today, with its time}\n" +
       "  #### ⏱ Today at a glance\n" +
-      "  A 3-5 row markdown table: | Time | Commitment | Prep / context |. Use only events dated today. Write 'No scheduled events today' when the calendar is empty — never fake a meeting.\n" +
+      "  A 3-5 row markdown table: | Time | Commitment | Prep / context |. When the calendar is empty, write the one line 'No scheduled events today.' and draw no table at all; never draw a table with empty cells. Use only events dated today. Write 'No scheduled events today' when the calendar is empty — never fake a meeting.\n" +
       "  #### 🎯 Top three priorities\n" +
-      "  Exactly three numbered items, ranked by real urgency (due today > overdue > high priority > blocking someone else). Each line: **Action** — why it matters today and the concrete next step. Then emit a standalone :::task{\"title\":\"...\",\"dueDate\":\"YYYY-MM-DD\",\"priority\":\"high|normal|low\"}::: card for each so the user can add it in one tap.\n" +
+      "  Exactly three numbered items, ranked by real urgency (due today > overdue > high priority > blocking someone else). Skip any task with no title or a placeholder such as 'Untitled Task', and never list one task in two sections. Each line: **Action** — why it matters today and the concrete next step. Then emit a standalone :::task{\"title\":\"...\",\"dueDate\":\"YYYY-MM-DD\",\"priority\":\"high|normal|low\"}::: card for each so the user can add it in one tap.\n" +
       "  #### ✅ Open loop\n" +
-      "  Overdue tasks, tasks due today, and anything blocked or waiting on someone else — as '- [ ]' checklist lines with the due date bolded. Cap at five; if there is nothing, write 'Nothing overdue — the queue is clear.'\n" +
+      "  Overdue tasks, tasks due today, and anything blocked or waiting on someone else — as '- [ ]' checklist lines with the due date bolded. Write each line once, never put a second '- [ ]' inside the line, and leave out anything already named in the priorities. Cap at five; if there is nothing, write 'Nothing overdue — the queue is clear.'\n" +
       "  #### 🍃 Workspace signal\n" +
-      "  At most two lines connecting today to the actual work: which project or note needs attention and why. Skip this section entirely rather than inventing one.\n" +
+      "  At most two lines connecting today to the actual work: which project or note needs attention and why. Leave out the heading too when there is nothing to say, rather than printing a heading with nothing under it. Skip this section entirely rather than inventing one.\n" +
       "  #### ➡️ Suggested next step\n" +
       "  One line ending in a specific question or command the user can tap (e.g. 'Open the deck and tighten slide 4?' or '/schedule').\n" +
       "- TIME-OF-DAY AWARENESS: Use 'Morning briefing' before 12:00, 'Afternoon briefing' 12:00-17:59, 'Evening briefing' after 18:00. In an evening briefing, 'Today at a glance' becomes a short recap of what completed and what rolled over, and Top three priorities become tomorrow's first moves.\n" +
@@ -5211,6 +5211,148 @@
     }
 
     return out.trim();
+  }
+
+  /* --- Briefing tidy pass (v61.2.0) ---------------------------------------
+     A model can write a good briefing and still spoil the shape of it: a table
+     row with nothing in it, a heading with nothing under it, the same task in
+     the priorities and the open loop, twenty checklist lines where the skill
+     asks for five, and a task called "Untitled Task". This repairs the shape.
+     It never adds a fact that the reply did not already carry.
+     ---------------------------------------------------------------------- */
+  function polishBriefingMarkdown(md){
+    const ED = "—";
+    const plain = v => String(v ?? "").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
+    const junk = /^(?:untitled(?:\s+task)?|new (?:task|note|todo)|task|todo|to-do|n\/?a|none|-+|\.+)$/i;
+    const key = v => plain(v).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const isHeading = line => /^####\s+/.test(line);
+
+    let text = String(md ?? "").replace(/\r\n?/g, "\n").trim();
+    if(!text) return text;
+
+    // One checkbox per line. Some models repeat the "- [ ]" they were told to use.
+    text = text.replace(/^(\s*[-*+]\s+)(?:\[\s*[xX]?\s*\]\s*)+\[\s*([xX ])\s*\]\s+/gm, "$1[$2] ");
+
+    // A row of empty cells is not an event.
+    text = text.replace(/^\|(?:\s*\|)+\s*$/gm, "");
+
+    // A table whose only row says "no events" is a table about nothing.
+    text = text.replace(/^\|[^\n]*\n\|[\s:|-]+\|?\s*\n(?:^\|[^\n]*\n?)*/gm, block => {
+      const rows = block.replace(/\s+$/, "").split("\n").slice(2);
+      const real = rows.filter(row => {
+        const cells = row.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map(plain);
+        if(!cells.some(Boolean)) return false;
+        if(cells[0]) return true;
+        return cells.some(c => c && !/^no (?:scheduled )?events?\b/i.test(c));
+      });
+      return real.length ? block : "No scheduled events today.";
+    });
+
+    const parts = [];
+    let current = { heading: "", lines: [] };
+    text.split("\n").forEach(line => {
+      if(isHeading(line)){ parts.push(current); current = { heading: line, lines: [] }; return; }
+      current.lines.push(line);
+    });
+    parts.push(current);
+
+    const seenPrio = new Set();
+    const keptPrio = [];
+
+    parts.forEach(part => {
+      const tag = plain(part.heading).toLowerCase();
+
+      if(/priorit|first moves/.test(tag)){
+        // Rebuild the list, do not filter it: a dropped placeholder must not
+        // leave a gap in the numbering.
+        const rows = [];
+        part.lines.forEach(line => {
+          const m = line.match(/^\s*(\d+)\.\s+\*\*(.+?)\*\*\s*(.*)$/);
+          if(!m){ rows.push({ text: line }); return; }
+          const title = plain(m[2]);
+          if(!title || junk.test(title)) return;
+          const k = key(title);
+          if(seenPrio.has(k)) return;
+          seenPrio.add(k);
+          keptPrio.push(title);
+          rows.push({ title: m[2].trim(), why: m[3].replace(/^[^\p{L}\p{N}]+/u, "").trim() });
+        });
+        let n = 0;
+        part.lines = rows.map(row => {
+          if(row.text !== undefined) return row.text;
+          n += 1;
+          return row.why ? `${n}. **${row.title}** ${ED} ${row.why}` : `${n}. **${row.title}**`;
+        });
+      }
+
+      if(/open loop/.test(tag)){
+        const seen = new Set(seenPrio);
+        const kept = [];
+        let more = 0;
+        part.lines.forEach(line => {
+          const m = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/);
+          if(!m) return;
+          const body = m[2].trim();
+          const head = plain(body).split(" " + ED + " ")[0];
+          const title = head.split(":")[0].trim() || head.trim();
+          if(!title || junk.test(title)) return;
+          const k = key(title);
+          if(seen.has(k)) return;
+          seen.add(k);
+          if(kept.length >= 5){ more += 1; return; }
+          kept.push(`- [${m[1].toLowerCase() === "x" ? "x" : " "}] ${body}`);
+        });
+        if(!kept.length){
+          part.lines = ["", "Nothing overdue " + ED + " the queue is clear.", ""];
+        } else {
+          if(more) kept.push(`- [ ] _${more} more open ${ED} ask me for the full list_`);
+          part.lines = ["", ...kept, ""];
+        }
+      }
+    });
+
+    const seenCard = new Set();
+    let cards = 0;
+    const rebuilt = [];
+    parts.forEach(part => {
+      const body = part.lines.filter(line => {
+        if(!/^:::task\{/.test(line.trim())) return true;
+        let title = "";
+        try { title = plain(JSON.parse(line.trim().slice(7).replace(/:::\s*$/, "")).title); } catch(_) { return false; }
+        if(!title || junk.test(title)) return false;
+        const k = key(title);
+        if(seenCard.has(k) || cards >= 3) return false;
+        seenCard.add(k);
+        cards += 1;
+        return true;
+      }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+
+      if(part.heading){
+        if(!body) return;
+        rebuilt.push(part.heading, "", body, "");
+      } else if(body){
+        rebuilt.push(body, "");
+      }
+    });
+
+    let out = rebuilt.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+
+    // When the calendar is empty the quote must say what the day is for, not
+    // repeat the empty line that the table already gave.
+    const quote = out.split("\n").find(line => /^>\s*\S/.test(line));
+    if(quote && keptPrio.length && /^>\s*no (?:scheduled )?events?(?: today)?\.?$/i.test(quote.trim())){
+      out = out.replace(quote, `> Calendar is clear today ${ED} the day goes to **${keptPrio[0]}**.`);
+    }
+
+    // Keep a blank line between the opening quote and the first section.
+    const spaced = [];
+    out.split("\n").forEach((line, i, all) => {
+      spaced.push(line);
+      if(/^>/.test(line) && /^####/.test(all[i + 1] || "")) spaced.push("");
+    });
+    out = spaced.join("\n");
+
+    return out;
   }
 
   function demoResponse(actionId,ctx,promptText){
@@ -6871,7 +7013,10 @@
         return;
       }
 
-      const text = String(typeof rawRes === "object" && rawRes !== null ? (rawRes.text || "") : (rawRes || "")).trim();
+      let text = String(typeof rawRes === "object" && rawRes !== null ? (rawRes.text || "") : (rawRes || "")).trim();
+      if(actionId === "briefing" || /^\*\*(?:Morning|Afternoon|Evening) briefing �/.test(text)){
+        text = polishBriefingMarkdown(text);
+      }
       const sources = (typeof rawRes === "object" && rawRes !== null && Array.isArray(rawRes.sources)) ? rawRes.sources : [];
       const structured = parseStructured(text, mode);
 
@@ -15136,7 +15281,7 @@ function submitCurrentPrompt(){
   });
   window.openDrawer = openDrawer;
   window.paperussAiScrollChevron = { wire: wireScrollChevron, measure: measureChevron, scrollBy: scrollStreamBy, collapse: collapseOlderMessages, expand: expandCollapsedMessages, state: chevronState };
-  window.paperussAiBriefing = { build: buildOfflineBriefing, timeOfDay: briefingTimeOfDay, stamp: briefingStamp };
+  window.paperussAiBriefing = { build: buildOfflineBriefing, timeOfDay: briefingTimeOfDay, stamp: briefingStamp, polish: polishBriefingMarkdown };
   window.paperussAiDemoResponse = demoResponse;window.paperussAiFormatMarkdown = formatAiMarkdown;
   window.closeDrawer = closeDrawer;
   window.toggleDrawer = toggleDrawer;

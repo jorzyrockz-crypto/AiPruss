@@ -42925,3 +42925,59 @@ body[data-zen-theme="abyss"] {
   --zen-h: #f0fdfa;
   --zen-accent: #14b8a6;
 }
+
+/* ── P40 · Header without boxes (v61.2.0) ──────────────────────────────────
+   The top bar carried three rounded boxes: the action cluster, the utility
+   cluster, and every button inside them. A run of small actions does not need
+   a container around it, so the containers and the button outlines are gone.
+   New keeps its fill as the one accent, and a soft fill appears on hover, so
+   each control still reads as pressable. The light-theme rules that paint the
+   tool buttons with !important are answered in the same voice. */
+.header-primary-cluster,
+.header-utility-cluster{
+  padding:0!important;border:0!important;background:none!important;box-shadow:none!important;
+}
+.header-actions{gap:4px}
+.header-primary-cluster,
+.header-utility-cluster{gap:2px}
+.header-utility-cluster{margin-left:2px}
+
+/* Ghost buttons: no outline and no fill until the pointer arrives. */
+#appHeader .header-actions .btn,
+#appHeader .header-actions .header-file-btn,
+#appHeader .header-actions .header-tool-btn,
+#appHeader .header-actions .header-history-btn{
+  background:transparent!important;border-color:transparent!important;box-shadow:none!important;
+}
+#appHeader .header-actions .header-tool-btn{color:var(--fg-secondary)}
+#appHeader .header-actions .btn:hover,
+#appHeader .header-actions .header-file-btn:hover,
+#appHeader .header-actions .header-tool-btn:hover,
+#appHeader .header-actions .header-history-btn:hover{
+  background:var(--hover)!important;border-color:transparent!important;color:var(--fg)!important;
+}
+#appHeader .header-actions .header-history-btn,
+#appHeader .header-actions .btn-icon{width:30px;height:30px;min-width:30px;border-radius:8px}
+
+/* The one filled control: New keeps the accent and loses its hard corner. */
+#appHeader .header-actions .btn-primary{
+  background:var(--accent)!important;border-color:transparent!important;color:#fff!important;
+  border-radius:9px;padding:0 12px;height:30px;
+}
+#appHeader .header-actions .btn-primary:hover{background:var(--accent-emphasis)!important}
+
+/* Home reads as a quiet label beside New, not as a second button. */
+#appHeader .ap-dashboard-home-btn{
+  background:transparent!important;border:0!important;box-shadow:none!important;color:var(--fg-secondary)!important;
+  padding:0 8px;height:30px;border-radius:8px;gap:6px;
+}
+#appHeader .ap-dashboard-home-btn:hover{background:var(--hover)!important;color:var(--fg)!important}
+
+/* The avatar stays the identity mark: fill kept, outline dropped. */
+#appHeader .header-utility-cluster .profile-avatar-btn{
+  border:0!important;border-radius:9px;box-shadow:none!important;width:30px;height:30px;
+}
+#appHeader .header-utility-cluster .profile-avatar-btn:hover{filter:brightness(1.08);transform:none}
+
+/* One hairline between the work and the utilities is enough. */
+#appHeader .header-actions-divider{opacity:.45;margin:0 5px}
