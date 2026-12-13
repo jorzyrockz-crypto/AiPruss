@@ -124,12 +124,12 @@ test("exactly one consumer owns the attribute and every renderer stays", () => {
     "the attribute must have exactly one click consumer"
   );
   assert.equal(
-    bundle.split('data-create-single-leaf=').length - 1, 3,
-    "the leaf, CalcuLeaf and abstract cards must all keep rendering the button"
+    bundle.split('data-create-single-leaf=').length - 1, 5,
+    "the leaf, CalcuLeaf, abstract, project and workflow cards must all keep rendering the button"
   );
   // the :::leaf parser and the button label are untouched
   assert.ok(bundle.includes(":::leaf\\s*("), "the :::leaf card parser must stay");
-  assert.ok(bundle.includes("> Create Leaf Note</button>"), "the primary card label must stay");
+  assert.ok(bundle.includes('replyCardBtn("Create Leaf Note", "file-plus-2"'), "the primary card label must stay");
 });
 
 test("the handler routes through the same canonical note flow as save-leaf", () => {

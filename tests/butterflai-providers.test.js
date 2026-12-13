@@ -537,7 +537,7 @@ test("inline Butterfly offers ranked contextual actions and relevant saved skill
 
 test("video-script skill is available in the ButterflAI command palette", () => {
   assert.ok(bundle.includes('cmd:"/video-script"'));
-  assert.match(bundle, /Create a production-ready video script about:/);
+  assert.match(bundle, /Create a shootable video script with a hook, a timed scene-by-scene table/);
   assert.match(bundle, /target duration, or audience is missing/);
   assert.match(bundle, /timed scene-by-scene breakdown/);
 });

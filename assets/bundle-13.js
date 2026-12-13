@@ -4190,38 +4190,44 @@
     return node.closest?.("p, li, blockquote, figcaption, h1, h2, h3, h4, h5, h6, td, th, dd, dt, pre, code") || node;
   }
   const ACTIONS={
-    research:{label:"Deep Research Brief",icon:"book-open-check",mode:"text",prompt:"Perform a comprehensive, rigorous research brief on the provided topic or document. Structure your report into clear sections:\n1. Executive Summary & Core Findings\n2. Context & Problem Landscape\n3. Key Arguments & Evidence Analysis\n4. Comparative Tradeoffs & Alternatives\n5. Methodologies & Implementation Roadmap\n6. Actionable Recommendations & Key Takeaways\nFormat with clean markdown headings, bold highlights, and structured bullet lists."},
-    rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow, and natural language while preserving its meaning. Return only the revised content."},
+    research:{label:"Deep Research Brief",icon:"book-open-check",mode:"text",prompt:"Perform a research brief on the provided topic or document. Use these sections in this order: 1. Summary and core findings 2. Context and problem 3. Key arguments and evidence 4. Tradeoffs and alternatives 5. Method and roadmap 6. Recommendations. Mark any claim you cannot source as [Citation Needed] instead of inventing a source. If the context is too thin for a section, say so in one line rather than padding it. Use markdown headings and short bullet lists only where the content is a real list."},
+    rewrite:{label:"Rewrite clearly",icon:"wand-sparkles",mode:"text",prompt:"Rewrite the provided content for clarity, flow and natural language. Keep the meaning, the language and the format of the original. Return only the revised content, with no preamble and no closing remark."},
     academic_tone:{label:"Academic Tone",icon:"graduation-cap",mode:"text",prompt:"Rewrite the provided content in a formal, objective, peer-reviewed scholarly tone. Eliminate contractions, slang, colloquialisms, and casual second-person/first-person phrasing (unless inside a direct quote); replace vague qualifiers with precise academic verbs and clear logical transitions; preserve all original facts, figures, proper nouns, citations, and structural formatting (headings, lists, paragraphs) without adding commentary or unsupported claims. Return only the revised content."},
     humanize:{label:"Humanize",icon:"user-check",mode:"text",prompt:humanizeContract()},
-    shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially while preserving the key meaning and important facts. Return only the revised content."},
-    expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail without inventing unsupported facts. Return only the revised content."},
-    summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Preserve the source terminology and do not add unsupported facts. Return only the summary."},
-    bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as concise presentation-ready bullet points. Use one bullet per line, beginning each line with •. Return only the bullets."},
-    action_items:{label:"Action Items",icon:"check-square",mode:"text",prompt:"Extract all concrete action items, todos, deadlines, and decisions from the provided content. Format each with interactive task tags :::task{\"title\": \"...\", \"priority\": \"high|normal\"}::: and a clean markdown checklist."},
-    takeaways:{label:"Key Takeaways",icon:"sparkles",mode:"text",prompt:"Extract the top 3 most critical executive takeaways and core insights from the provided content with clear bold highlights and concise rationale."},
+    shorten:{label:"Shorten",icon:"minimize-2",mode:"text",prompt:"Shorten the provided content substantially. Keep the key meaning, the original language, and every number, name, date and citation. Return only the revised content."},
+    expand:{label:"Expand",icon:"maximize-2",mode:"text",prompt:"Expand the provided content with clearer explanation and useful detail. Do not invent facts, examples or numbers. Keep the original language. Return only the revised content."},
+    summarize:{label:"Summarize",icon:"scan-text",mode:"text",prompt:"Summarize the provided content into a concise, accurate version. Keep the source terminology and the original language. Do not add facts. Return only the summary, with no preamble."},
+    bullets:{label:"Turn into bullets",icon:"list",mode:"text",prompt:"Rewrite the provided content as short, presentation-ready bullet points. Put one bullet per line and start each line with '- '. Do not add a second bullet glyph, a heading or a closing line. Keep every number and name. Return only the bullets."},
+    action_items:{label:"Action Items",icon:"check-square",mode:"text",prompt:"Extract every concrete action, todo, deadline and decision from the provided content. Output one :::task{\"title\": \"...\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high|normal|low\"}::: card per item, on its own line. Use the keys title, dueDate and priority only, and use normal priority when the text does not say. Resolve relative dates against today. After the cards, add one short line that names any item with no date. Do not repeat the same items as a markdown checklist."},
+    takeaways:{label:"Key Takeaways",icon:"sparkles",mode:"text",prompt:"Give the three most important takeaways from the provided content, most important first. One bold line per takeaway, then its reason in one short sentence. Return only the list."},
     critique:{label:"Critique & Review",icon:"file-check",mode:"text",prompt:"Review the provided content the way an examiner would, not the way a publicist would. Work through these checks in order and report only what you actually find: (1) STATED NULL: is any hypothesis written as the null or as an absence, rather than as an alternative with a direction or an explicit non-directional rationale? (2) UNSOURCED MEASURE: does the document measure a named construct without citing the instrument or its origin? (3) INFERENCE AS POLICY: does it describe what a policy, order or standard says, or what the author infers it implies? Flag any inference presented as the document\u2019s text. (4) OVERLAPPING CONSTRUCTS: do two constructs overlap without a stated seam, such that one could be read as a renaming of the other? (5) UNJUSTIFIED SAMPLING: is a site, group or size chosen without a stated criterion, especially where earlier phases show variance? (6) UNTESTED VARIABLE: does any input or variable appear with no matching analysis, or any output component with no input behind it? (7) UNMEASURABLE OUTPUT: is a deliverable named as a category rather than as something a reader could hold? Then list what genuinely holds up, with the property that makes it hold, and at most five fixes ranked by damage if left unfixed. Do not grade the work, do not estimate a mark, and do not call it bulletproof, seamless or exceptionally robust. If you find nothing wrong, say so plainly rather than inventing a weakness."},
-    schedule_plan:{label:"Organize Day",icon:"calendar-check",mode:"text",prompt:"Review my calendar schedule and active tasks from the workspace context and organize a prioritized, realistic agenda for today with clickable event and task cards."},
+    schedule_plan:{label:"Organize Day",icon:"calendar-check",mode:"text",prompt:"Review today's calendar and open tasks from the workspace context and build a realistic agenda for today. Use only events and tasks that are in the context: never invent an event, a time or a task. Group the day by time of day, say what has to move when the day is overbooked, and emit one :::task{\"title\": \"...\", \"priority\": \"high|normal|low\"}::: card per task you keep."},
     briefing:{label:"Daily Briefing",icon:"sun",mode:"text",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step."},
-    extract_schedules:{label:"Sync Schedules",icon:"calendar-plus",mode:"text",prompt:"Extract all concrete schedules, meetings, appointments, deadlines, and time-blocked events from the provided note context. Resolve relative dates (like tomorrow or next week) against today's date, summarize them in a clean markdown table (Event | Date & Time | Location/Source), and emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: card per event outside the table."},
+    extract_schedules:{label:"Sync Schedules",icon:"calendar-plus",mode:"text",prompt:"Extract the concrete schedules, meetings, appointments, deadlines and time-blocked events from the note context. Resolve relative dates against today, in the local time of the workspace. Skip any line whose date cannot be resolved: never guess a date or a time. Summarize the events in a markdown table (Event | Date and time | Location or source), then emit one standalone :::event{\"title\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:00\",\"end\":\"YYYY-MM-DDTHH:MM:00\",\"category\":\"meetings|deadlines|personal\",\"location\":\"...\",\"description\":\"Source: ...\"}::: card per event outside the table."},
     diagram_flow:{label:"Process Flowchart",icon:"workflow",mode:"text",prompt:"Create a clean, valid Mermaid.js flowchart or sequence diagram representing the process or architecture described in the context using ```mermaid code blocks."},
     foliage_short:{label:"Shorten for slide",icon:"presentation",mode:"text",prompt:"Rewrite the selected Foliage text so it is punchy and concise for presentation slides while preserving its key takeaway."},
-    foliage_title:{label:"Make title punchy",icon:"type",mode:"text",prompt:"Propose a clear, high-impact headline for this presentation slide based on the provided context."},
+    foliage_title:{label:"Make title punchy",icon:"type",mode:"text",prompt:"Propose one headline for this slide. Use 60 characters or less and no full stop at the end. Return only the headline."},
     foliage_notes:{label:"Draft speaker notes",icon:"notebook-pen",mode:"notes",prompt:"Draft concise, natural speaker notes for this slide based on its content, bullet points, and context. Return clean bullet points only."},
-    foliage_takeaway:{label:"Add takeaway card",icon:"sparkles",mode:"text",prompt:"Write a single high-impact takeaway statement for this slide that summarizes its main insight in 1 sentence."},
-    foliage_slide:{label:"Create next slide",icon:"square-plus",mode:"slide_json",prompt:"Create the next slide in valid JSON format, matching the current deck theme and logical progression."},
-    foliage_deck:{label:"Outline slide deck",icon:"panels-top-left",mode:"deck_json",prompt:"Analyze the provided document or text and compose an outline for a complete presentation deck in valid JSON format."},
-    foliage_chart:{label:"Recommend chart",icon:"chart-no-axes-combined",mode:"chart_json",prompt:"Analyze the data or points in this slide/document and recommend an interactive FlyChart visualization."},
-    foliage_table:{label:"Turn into table",icon:"table-properties",mode:"text",prompt:"Convert the provided information into a structured, responsive markdown table with clean header rows."},
-    calc_formula:{label:"Analyze formulas",icon:"calculator",mode:"text",prompt:"Analyze this CalcuLeaf spreadsheet table, check calculations and formulas, and highlight anomalies or totals."},
-    calc_explain:{label:"Explain sheet data",icon:"scan-text",mode:"text",prompt:"Explain the trends, variances, and key findings from this spreadsheet table in plain English."},
-    fly_explain:{label:"Explain chart",icon:"chart-column",mode:"text",prompt:"Explain what this FlyChart shows, highlighting peaks, trends, anomalies, and insights."},
-    fly_insight:{label:"Key chart takeaway",icon:"lightbulb",mode:"text",prompt:"Provide a concise 1-2 sentence executive takeaway summarizing the most important trend in this FlyChart."},
-    fly_type:{label:"Change chart type",icon:"arrow-left-right",mode:"chart_json",prompt:"Recommend an alternate chart type that better conveys the data in this FlyChart."},
+    foliage_takeaway:{label:"Add takeaway card",icon:"sparkles",mode:"text",prompt:"Write one takeaway sentence for this slide, 25 words or less, that names its main insight. Return only the sentence."},
+    foliage_slide:{label:"Create next slide",icon:"square-plus",mode:"slide_json",prompt:"Create the next slide as one JSON object with the keys title, body (array of short bullet strings), notes and layout. Match the current deck theme and its logical progression. Return only the JSON object: no prose and no code fence."},
+    foliage_deck:{label:"Outline slide deck",icon:"panels-top-left",mode:"deck_json",prompt:"Analyze the provided document and compose a complete deck as one JSON object with deckTitle and slides. Each slide has the keys title, body (array of short bullet strings), notes and layout. Keep one idea per slide. Return only the JSON object: no prose and no code fence."},
+    foliage_chart:{label:"Recommend chart",icon:"chart-no-axes-combined",mode:"chart_json",prompt:"Choose the chart that shows the data in this slide or document best. Return only one JSON object with the keys kind and reason, in the form {\"kind\": \"...\", \"reason\": \"...\"}. No prose and no code fence."},
+    foliage_table:{label:"Turn into table",icon:"table-properties",mode:"text",prompt:"Convert the provided information into one markdown table with a header row. Put one value in each cell, keep the cell text short, and do not merge cells. Use a plain text cell instead of a card."},
+    calc_formula:{label:"Analyze formulas",icon:"calculator",mode:"text",prompt:"Check this spreadsheet and report only what the data shows: row and column totals, cells that mix units or currencies, division by zero, text inside a numeric column, percentages stored as decimals, and values far outside the column range. For each finding, name the cells and give the number you expect. End with one line on what the sheet cannot tell you."},
+    calc_explain:{label:"Explain sheet data",icon:"scan-text",mode:"text",prompt:"Explain this spreadsheet in plain English. Name each column, and for each change or gap give the numbers you used. Do not guess a cause that the data does not show. Keep it under 200 words."},
+    fly_explain:{label:"Explain chart",icon:"chart-column",mode:"text",prompt:"Explain what this chart shows: the axis values, the trend, and any peak, dip or outlier, with its number. Do not guess a cause. Keep it under 200 words."},
+    fly_insight:{label:"Key chart takeaway",icon:"lightbulb",mode:"text",prompt:"Give one takeaway sentence, 20 words or less, that names the most important trend in this chart. Return only the sentence."},
+    fly_type:{label:"Change chart type",icon:"arrow-left-right",mode:"chart_json",prompt:"Recommend the chart type that shows this data best. Return only one JSON object with the keys kind and reason, in the form {\"kind\": \"...\", \"reason\": \"...\"}. No prose and no code fence."},
     pdf_summary:{label:"Comprehensive Summary",icon:"book-open-check",mode:"text",prompt:"Perform an executive-level deep comprehension summary of the active PDF document. Structure your report clearly into:\n1. 📄 Document Overview & Core Intent (parties, authors, dates, document type)\n2. 🔍 Key Findings & Main Sections (comprehensive thematic breakdown of primary clauses, metrics, and details)\n3. ⚡ Action Items, Obligations & Deadlines (all deliverables, critical dates, or required signatures)\n4. 📋 Form Field & Completion Status (audit of completed vs. missing required fields, if applicable)\nGround your summary directly in the document text."},
     pdf_fill:{label:"Auto-Fill Fields",icon:"sparkles",mode:"text",prompt:"Examine the form fields in this PDF and the available user/workspace context. Propose values for unfilled fields. Clearly list each field name, its recommended value, and your reasoning. At the end, output the interactive Herbarium fill card tag:\n:::herbarium{\"action\": \"batchFillFields\", \"fields\": {\"FieldName\": \"Value\"}}:::"},
-    pdf_missing:{label:"Audit Missing Fields",icon:"list-checks",mode:"text",prompt:"Audit all interactive form fields and required fields in this PDF. Identify which fields are currently empty, which are completed, and flag any missing required fields that need immediate attention."},
-    pdf_extract:{label:"Extract Key Data",icon:"scan-text",mode:"text",prompt:"Extract and tabulate all structured entities, key data points, table entries, and dates from this PDF into a clean CommonMark markdown table."}
+    pdf_missing:{label:"Audit Missing Fields",icon:"list-checks",mode:"text",prompt:"Audit the interactive form fields and required fields in this PDF. List the completed fields and the empty ones in two short blocks, then name the missing required fields that need action first. For each missing required field, emit one standalone :::herbarium{\"action\": \"focusField\", \"fieldName\": \"<exact field name>\", \"reason\": \"<why it blocks the form>\"}::: card on its own line. Use the exact field names from the context and never invent one."},
+    pdf_extract:{label:"Extract Key Data",icon:"scan-text",mode:"text",prompt:"Extract the structured data, key figures, table entries and dates from this PDF into one markdown table with a header row. Return only the table, with no prose before or after it."},
+    tidy:{label:"Tidy up text",icon:"eraser",mode:"text",offline:true,prompt:"Fix double spaces, non-breaking spaces, a space before punctuation, three dots and trailing spaces in the open Leaf. Change nothing else."},
+    clean_headings:{label:"Clean headings",icon:"list-tree",mode:"text",offline:true,prompt:"Start the first heading at level 1 and remove level jumps, so no heading is more than one level deeper than the one before it."},
+    find_replace:{label:"Find and replace",icon:"replace",mode:"text",offline:true,prompt:"Replace exact text in the open Leaf, once or everywhere. Text only, never inside a tag."},
+    offline_summary:{label:"Offline extract",icon:"scan-text",mode:"text",offline:true,prompt:"Take the first sentence of each paragraph as a short extract. Say clearly that this is not a summary."},
+    offline_tasks:{label:"Tasks from note",icon:"check-square",mode:"text",offline:true,prompt:"Read checkbox lines, TODO lines and bullet lines with a due phrase, then make task cards."},
+    offline_dates:{label:"Dates from note",icon:"calendar-plus",mode:"text",offline:true,prompt:"Read date and time phrases in the open Leaf and make event cards. Skip any line whose date is unclear."}
   };
   
 
@@ -4529,7 +4535,7 @@
         location:eventData.location||"",
         allDay:!!eventData.allDay
       }):{
-        id:`ev_${Date.now().toString(36)}`,
+        id:`ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         title,
         start:typeof start==="string"?start:new Date(start).toISOString(),
         end:typeof end==="string"?end:new Date(end).toISOString(),
@@ -4567,7 +4573,7 @@
         return {ok:true,task};
       }
       const task={
-        id:`task_${Date.now().toString(36)}`,
+        id:`task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         title,
         priority,
         dueDate,
@@ -5366,7 +5372,19 @@
     const source=String(ctx.selectedText||ctx.leafText||ctx.slide?.body||ctx.slide?.title||ctx.flyChart?.title||ctx.calcuLeaf?.activeCell?.formula||"").trim();
     if(actionId==="foliage_deck")return JSON.stringify({deckTitle:"PapeRuss AI Demo Deck",slides:[{title:"Demo composition",body:["Connect a Bridge or local model endpoint","ButterflAI will compose real slides from your context"],notes:"This is a wiring preview; no AI model was called.",layout:"title-content"}]});
     if(actionId==="foliage_slide")return JSON.stringify({title:"Demo next slide",body:["Context captured successfully","Preview-before-apply is working"],notes:"No AI model was called in Demo mode.",layout:"title-content"});
-    if(actionId==="fly_type")return JSON.stringify({kind:"column",reason:"Demo mode uses Column as a safe comparison default."});
+    if(actionId==="fly_type")return JSON.stringify({kind:"column",reason:"Demo mode uses Column as a safe comparison default."});
+    const offlineApi = (typeof window !== "undefined" && window.__paperussOffline) || null;
+    if(offlineApi){
+      if(actionId==="summarize"){
+        const lines=offlineApi.extractSummary(source);
+        return "Offline extract. This is not a summary: it takes the first sentence of each paragraph.\n\n"+(lines.length?lines.map(x=>"* "+x).join("\n"):"No paragraph in the context is long enough to extract.")+"\n\nNo model was used.";
+      }
+      if(actionId==="action_items"){
+        const found=offlineApi.extractTasks(offlineApi.plainText(source));
+        return found.length?("Offline extract: "+found.length+" task line"+(found.length===1?"":"s")+". Check each one before you add it.\n\n"+found.map(t=>":::task"+JSON.stringify(t.dueDate?{title:t.title,priority:"normal",dueDate:t.dueDate}:{title:t.title,priority:"normal"})+":::").join("\n\n")+"\n\nNo model was used."):"No task lines found. Offline skills read lines with a checkbox, TODO, or a bullet with a due phrase.\n\nNo model was used.";
+      }
+    }
+
     if(actionId==="foliage_notes")return`Demo mode - no AI model was called. Your slide text is echoed below, not drafted into speaker notes.\n\n${source||"The current slide context was captured successfully."}\n\nConnect an AI provider for generated speaking guidance.`;
     // These three used to look like AI output. They are plain text operations,
     // so they say so rather than passing a shape off as a result.
@@ -6651,6 +6669,11 @@
     }
     const isInline = !!options.inlineOnly;
 
+    // A local skill never touches a provider. It reads the open Leaf and says what it did.
+    if (!isInline && typeof ACTIONS === "object" && ACTIONS && ACTIONS[actionId] && ACTIONS[actionId].offline) {
+      return runOfflineAction(actionId);
+    }
+
     // Promote a briefing typed as free text into the real briefing action so
     // results, badges and follow-up pills all agree on what just happened.
     if(!isInline && actionId === "ask" && typeof customPrompt === "string" &&
@@ -7131,6 +7154,18 @@
           notify(err?.message || "ButterflAI inline edit failed.", true);
         } else {
           addMessage("error", err.message || "PapeRuss AI request failed.");
+          const twin = (typeof OFFLINE_TWINS !== "undefined" && OFFLINE_TWINS[actionId]) || "";
+          if (twin && ACTIONS[twin]) {
+            addMessage("assistant", paperussReplyCard({
+              kind: "offline",
+              icon: "plug-zap",
+              title: "The model did not answer",
+              tag: "Offline",
+              line: "Run the offline version of this skill?",
+              hint: "It follows a fixed rule instead of a model. It changes less, and it says what it did.",
+              buttons: replyCardBtn("Run " + ACTIONS[twin].label, "eraser", 'data-offline-run="' + twin + '"', true)
+            }));
+          }
         }
       }
     } finally {
@@ -7174,11 +7209,30 @@
     const hasFoliageText=ctx.representation==="Foliage"&&ctx.selection?.some?.(x=>x.type==="text");const hasDocRange=!!result.range;
     return`${hasFoliageText||hasDocRange?'<button class="primary" data-ai-apply="replace"><i data-lucide="replace"></i>Replace</button>':""}<button data-ai-apply="insert"><i data-lucide="between-horizontal-start"></i>Insert Below</button><button data-ai-apply="copy"><i data-lucide="copy"></i>Copy</button>`;
   }
-  function resultPreview(result){
-    if(!result)return"";const original=result.context?.representation==="Foliage"?(result.context.selectedText||result.context.slide?.body||result.context.slide?.title||""):(result.range?result.range.toString():result.context?.selectedText||"");
-    let suggestion=result.text;if(result.structured){if(result.mode==="deck_json")suggestion=(result.structured.slides||[]).map((s,i)=>`${i+1}. ${s.title||"Untitled"}\n${Array.isArray(s.body)?s.body.join(" · "):s.body||""}`).join("\n\n");else if(result.mode==="slide_json")suggestion=`${result.structured.title||""}\n${Array.isArray(result.structured.body)?result.structured.body.join("\n"):result.structured.body||""}`;else if(result.mode==="chart_json")suggestion=`${result.structured.kind||""} — ${result.structured.reason||""}`}
-    return`<div class="paperuss-ai-result"><div class="paperuss-ai-result-head"><span><i data-lucide="sparkles"></i>Suggested change</span><small>Nothing changes until you apply.</small></div>${original?`<details><summary>Original context</summary><pre>${esc(String(original).slice(0,3500))}</pre></details>`:""}<div class="paperuss-ai-suggestion">${esc(String(suggestion||"")).replace(/\n/g,"<br>")}</div><div class="paperuss-ai-apply-row">${resultApplyButtons(result)}</div></div>`;
-  }
+  function resultPreview(result){
+    if(!result)return"";
+    const original=result.context?.representation==="Foliage"?(result.context.selectedText||result.context.slide?.body||result.context.slide?.title||""):(result.range?result.range.toString():result.context?.selectedText||"");
+    let suggestion=result.text;
+    let tag="Rewrite";
+    if(result.structured){
+      if(result.mode==="deck_json"){suggestion=(result.structured.slides||[]).map((s,i)=>`${i+1}. ${s.title||"Untitled"}\n${Array.isArray(s.body)?s.body.join(" \u00b7 "):s.body||""}`).join("\n\n");tag="New deck";}
+      else if(result.mode==="slide_json"){suggestion=`${result.structured.title||""}\n${Array.isArray(result.structured.body)?result.structured.body.join("\n"):result.structured.body||""}`;tag="New slide";}
+      else if(result.mode==="chart_json"){suggestion=`${result.structured.kind||""} - ${result.structured.reason||""}`;tag="New chart";}
+    }
+    if(result.mode==="notes")tag="Notes";
+    const bodyHtml=(original?`<details><summary>Original context</summary><pre>${esc(String(original).slice(0,3500))}</pre></details>`:"")
+      +`<div class="paperuss-ai-suggestion">${esc(String(suggestion||"")).replace(/\n/g,"<br>")}</div>`;
+    return paperussReplyCard({
+      kind:"result",
+      icon:"sparkles",
+      title:"Suggested change",
+      tag:tag,
+      line:"Apply this where you are working?",
+      hint:"Nothing changes until you apply.",
+      html:bodyHtml,
+      buttons:resultApplyButtons(result)
+    });
+  }
   async function applyResult(cmd,result){
     if(!result)return;let out={ok:false};
     try{
@@ -7193,6 +7247,474 @@
     }catch(err){console.error("PapeRuss AI apply",err);notify(err?.message||"Could not apply the AI suggestion.",true)}
   }
     /* ── PapeRuss AI RichText Sanitizer & Markdown Engine (v58.171.0) ── */
+  /* ===== One reply card for every skill (v61.2.2) ==========================
+     Every skill reply gets the same shape: a title, a small tag, one plain
+     question, one hint, and a button row. The buttons read live context, so a
+     card never offers an action this moment cannot do. */
+  function replyCardCaps() {
+    const caps = { openLeaf: false, canNote: false, canTask: false, canEvent: false, target: "" };
+    try {
+      const ctx = (window._paperussContext && typeof window._paperussContext.get === "function") ? (window._paperussContext.get() || {}) : {};
+      const features = (window._paperussActions && typeof window._paperussActions.features === "function") ? (window._paperussActions.features() || []) : [];
+      const hasLeaf = features.indexOf("leaf") !== -1;
+      const createNote = window._paperussAiApp && typeof window._paperussAiApp.createResponseNote === "function";
+      caps.openLeaf = !!(hasLeaf && ctx.activeNote === true && ctx.activeLeaf === true && ctx.leafType === "richtext");
+      caps.canNote = !!(hasLeaf && createNote);
+      caps.canTask = typeof addTaskFromAi === "function";
+      caps.canEvent = typeof addCalendarEventFromAi === "function";
+      caps.canInsert = !!(ctx.activeNote === true || ctx.activeLeaf === true);
+      caps.canProject = !!(window._paperussProjects && typeof window._paperussProjects.create === "function") || (typeof projectsCore !== "undefined" && projectsCore && typeof projectsCore.create === "function");
+      caps.canWorkflow = caps.canProject && typeof addTaskFromAi === "function" && typeof addCalendarEventFromAi === "function";
+      caps.target = caps.openLeaf ? (String(ctx.noteTitle || "Untitled Note").trim() + (ctx.leafTitle ? " � " + String(ctx.leafTitle).trim() : "")) : "";
+    } catch (_) {}
+    return caps;
+  }
+
+  function replyCardBtn(label, icon, attrs, primary) {
+    return '<button type="button"' + (primary ? ' class="primary"' : "") + " " + (attrs || "") + '><i data-lucide="' + esc(icon || "sparkles") + '"></i> ' + esc(label || "") + "</button>";
+  }
+
+  /* Copy always works. Save as new note works only when the note API answers.
+     Add to open Leaf works only when a rich-text Leaf is open. All three act on
+     the reply that holds the card, so the note gets the text and no buttons. */
+  function replyCardKeep(title, primaryTaken) {
+    const caps = replyCardCaps();
+    const t = esc(String(title || "ButterflAI note"));
+    let out = "";
+    if (caps.openLeaf) out += replyCardBtn("Add to open Leaf", "file-plus-2", 'data-attach-reply="leaf" data-attach-title="' + t + '"', !primaryTaken);
+    if (caps.canNote) out += replyCardBtn("Save as new note", "file-text", 'data-attach-reply="note" data-attach-title="' + t + '"', !primaryTaken && !caps.openLeaf);
+    out += replyCardBtn("Copy", "copy", 'data-attach-reply="copy" data-attach-title="' + t + '"', !primaryTaken && !caps.openLeaf && !caps.canNote);
+    return out;
+  }
+
+  function paperussReplyCard(o) {
+    const tag = o.tag ? '<small>' + esc(o.tag) + "</small>" : "";
+    const line = o.line ? '<p class="paperuss-reply-card-line">' + esc(o.line) + "</p>" : "";
+    const hint = o.hint ? '<p class="paperuss-reply-card-hint">' + esc(o.hint) + "</p>" : "";
+    return '<div class="paperuss-ai-action-card reply-card ' + esc(o.kind || "") + '"' + (o.attrs ? " " + o.attrs : "") + '>'
+      + '<div class="paperuss-ai-action-card-header"><span><i data-lucide="' + esc(o.icon || "sparkles") + '"></i> <strong>' + esc(o.title || "") + "</strong></span>" + tag + "</div>"
+      + line + hint + (o.html ? '<div class="paperuss-reply-card-body">' + o.html + "</div>" : "")
+      + '<div class="paperuss-ai-action-card-btns">' + (o.buttons || "") + "</div>"
+      + "</div>";
+  }
+
+  /* ===== Works without a model (v61.3.0) ==================================
+     These skills read the text you already have and change only what a rule
+     can decide. Each one is exact and repeatable. None of them calls a model,
+     and each result says what it did.
+     The palette marks them "Offline". A model skill falls back to its offline
+     twin when no provider can answer. */
+
+  function offlineTodayIso() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function offlineIsoOf(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  /* Split HTML into tags and text, so a rule never edits inside a tag. */
+  function offlineHtmlParts(html) {
+    return String(html || "").split(/(<[^>]*>)/g);
+  }
+
+  function offlinePlainText(html) {
+    return String(html || "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|h[1-6]|tr|blockquote)>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/[ \t]+/g, " ");
+  }
+
+  function offlineTidyHtml(html) {
+    let lines = 0;
+    const parts = offlineHtmlParts(html).map(function (part) {
+      if (/^</.test(part)) return part;
+      const before = part;
+      let t = part;
+      t = t.replace(/\u00a0/g, " ");
+      t = t.replace(/ {2,}/g, " ");
+      t = t.replace(/[ \t]+([.,;:!?])/g, "$1");
+      t = t.replace(/\.{3,}/g, "\u2026");
+      t = t.replace(/[ \t]+$/gm, "");
+      if (t !== before) lines += 1;
+      return t;
+    });
+    return { html: parts.join(""), changes: lines };
+  }
+
+  function offlineCleanHeadings(html) {
+    let last = 0;
+    let changed = 0;
+    let headings = 0;
+    const out = String(html || "").replace(/<h([1-6])([^>]*)>([\s\S]*?)<\/h\1>/gi, function (match, levelRaw, attrs, inner) {
+      const text = String(inner).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+      if (!text) return match;
+      headings += 1;
+      const levelNow = parseInt(levelRaw, 10);
+      let level = levelNow;
+      if (!last) level = 1;
+      else if (levelNow > last + 1) level = last + 1;
+      last = level;
+      if (level !== levelNow) {
+        changed += 1;
+        return "<h" + level + attrs + ">" + inner + "</h" + level + ">";
+      }
+      return match;
+    });
+    return { html: out, changed: changed, headings: headings };
+  }
+
+  function offlineFindReplace(html, find, replace, all) {
+    if (!find) return { html: String(html || ""), count: 0 };
+    let count = 0;
+    const parts = offlineHtmlParts(html).map(function (part) {
+      if (/^</.test(part)) return part;
+      if (all) {
+        count += part.split(find).length - 1;
+        return part.split(find).join(replace);
+      }
+      const at = part.indexOf(find);
+      if (at < 0) return part;
+      count += 1;
+      return part.slice(0, at) + replace + part.slice(at + find.length);
+    });
+    return { html: parts.join(""), count: count };
+  }
+
+  function offlineMonthIndex(word) {
+    const w = String(word || "").toLowerCase().slice(0, 3);
+    return ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(w);
+  }
+
+  function offlineParseDate(text, todayIso) {
+    const s = String(text || "");
+    const iso = s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    if (iso) return iso[0];
+    const base = String(todayIso || offlineTodayIso());
+    if (/\btoday\b/i.test(s)) return base;
+    if (/\btomorrow\b/i.test(s)) {
+      const d = new Date(base + "T09:00:00");
+      d.setDate(d.getDate() + 1);
+      return offlineIsoOf(d);
+    }
+    let day;
+    let month = -1;
+    let m = s.match(/\b(\d{1,2})\s+(?:of\s+)?([A-Za-z]{3,9})\b/);
+    if (m && offlineMonthIndex(m[2]) >= 0) {
+      day = parseInt(m[1], 10);
+      month = offlineMonthIndex(m[2]);
+    }
+    if (day === undefined) {
+      m = s.match(/\b([A-Za-z]{3,9})\s+(\d{1,2})\b/);
+      if (m && offlineMonthIndex(m[1]) >= 0) {
+        month = offlineMonthIndex(m[1]);
+        day = parseInt(m[2], 10);
+      }
+    }
+    if (day === undefined || !(day >= 1 && day <= 31)) return "";
+    const year = Number(base.slice(0, 4));
+    const pad = String(month + 1).padStart(2, "0");
+    const made = year + "-" + pad + "-" + String(day).padStart(2, "0");
+    return made < base ? (year + 1) + "-" + pad + "-" + String(day).padStart(2, "0") : made;
+  }
+
+  function offlineExtractTasks(text, todayIso) {
+    const seen = {};
+    const out = [];
+    String(text || "").split(/\n+/).forEach(function (line) {
+      const raw = String(line).trim();
+      if (!raw) return;
+      let title = "";
+      let m = raw.match(/^[-*+]\s*\[(?: |x|X)\]\s*(.+)$/);
+      if (m) title = m[1];
+      if (!title) {
+        m = raw.match(/^(?:TODO|TASK|ACTION|NEXT)\b\s*[:\-]?\s*(.+)$/i);
+        if (m) title = m[1];
+      }
+      if (!title) {
+        m = raw.match(/^[-*+]\s+(.+)$/);
+        if (m && /\b(by|due|before|deadline|until)\b/i.test(m[1])) title = m[1];
+      }
+      if (!title) return;
+      title = title.replace(/\s+/g, " ").replace(/[.;,]+$/, "").trim();
+      if (title.length < 3 || title.length > 220) return;
+      const key = title.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ title: title, dueDate: offlineParseDate(raw, todayIso) });
+    });
+    return out.slice(0, 25);
+  }
+
+  function offlineExtractDates(text, todayIso) {
+    const seen = {};
+    const out = [];
+    String(text || "").split(/\n+/).forEach(function (line) {
+      const raw = String(line).trim().replace(/^[-*+]\s*\[(?: |x|X)\]\s*/, "").replace(/^[-*+]\s+/, "").trim();
+      if (!raw) return;
+      const date = offlineParseDate(raw, todayIso);
+      if (!date) return;
+      let hh = "09";
+      let mm = "00";
+      const clock = raw.match(/\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b/i);
+      if (clock) {
+        let h = parseInt(clock[1], 10);
+        const ap = String(clock[3] || "").toLowerCase();
+        if (ap === "pm" && h < 12) h += 12;
+        if (ap === "am" && h === 12) h = 0;
+        if (h >= 0 && h <= 23) hh = String(h).padStart(2, "0");
+        mm = clock[2];
+      }
+      const title = raw.replace(/\s+/g, " ").slice(0, 120);
+      const key = date + "|" + title.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ title: title, start: date + "T" + hh + ":" + mm + ":00" });
+    });
+    return out.slice(0, 25);
+  }
+
+  function offlineFirstSentence(text) {
+    const s = String(text || "").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const m = s.match(/^(.{15,240}?[.!?])(\s|$)/);
+    return m ? m[1] : s.slice(0, 200);
+  }
+
+  function offlineExtractSummary(html) {
+    const out = [];
+    offlinePlainText(html).split(/\n+/).forEach(function (block) {
+      const line = block.trim();
+      if (line.length < 15) return;
+      if (/^#{1,6}\s+/.test(line)) return;
+      const first = offlineFirstSentence(line);
+      if (first && out.indexOf(first) === -1) out.push(first);
+    });
+    return out.slice(0, 20);
+  }
+
+  /* Which model skill has an offline twin. */
+  const OFFLINE_TWINS = {
+    rewrite: "tidy",
+    summarize: "offline_summary",
+    action_items: "offline_tasks",
+    extract_schedules: "offline_dates",
+    bullets: "offline_summary",
+    takeaways: "offline_summary"
+  };
+
+  let offlineUndo = null;
+
+  function offlineActiveLeafHtml() {
+    const el = document.getElementById("noteBody");
+    if (el) return el.innerHTML;
+    try {
+      const leaf = typeof getActiveLeaf === "function" ? getActiveLeaf() : null;
+      if (leaf && leaf.documentModel) return String(leaf.documentModel.bodyHtml || "");
+    } catch (_) {}
+    return "";
+  }
+
+  function offlineWriteLeaf(html) {
+    const el = document.getElementById("noteBody");
+    if (!el) return { ok: false, message: "Open a note first. Offline skills change the open Leaf." };
+    try {
+      el.innerHTML = html;
+      window.__paperussAiTrustedInsertActive = true;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      setTimeout(function () { window.__paperussAiTrustedInsertActive = false; }, 400);
+      if (typeof commitDocumentEdit === "function") { try { commitDocumentEdit("offline"); } catch (_) {} }
+      if (typeof save === "function") { try { save(); } catch (_) {} }
+      if (typeof hydrateAllCalcuLeafSurfaces === "function") { try { hydrateAllCalcuLeafSurfaces(); } catch (_) {} }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err && err.message ? err.message : "Could not change the Leaf." };
+    }
+  }
+
+  function offlineRememberUndo(html) {
+    try {
+      const note = typeof getActiveNoteObj === "function" ? getActiveNoteObj() : null;
+      offlineUndo = { html: html, noteId: note ? note.id : "" };
+    } catch (_) {
+      offlineUndo = { html: html, noteId: "" };
+    }
+  }
+
+  function offlineReply(text) {
+    addMessage("assistant", text);
+    try { renderMessages(); } catch (_) {}
+    try { saveCurrentThread(); } catch (_) {}
+  }
+
+  function offlineUndoCard() {
+    if (typeof paperussReplyCard !== "function") return "";
+    return paperussReplyCard({
+      kind: "offline",
+      icon: "undo-2",
+      title: "Undo this change",
+      tag: "Offline",
+      line: "Put the Leaf back as it was?",
+      hint: "One click. The undo is kept until you run another offline skill.",
+      buttons: replyCardBtn("Undo", "undo-2", 'data-offline-apply="undo"')
+    });
+  }
+
+  /* One entry point for every offline skill. Returns a record of what it did. */
+  async function runOfflineAction(actionId) {
+    const label = (ACTIONS[actionId] && ACTIONS[actionId].label) || actionId;
+    addMessage("user", "/" + String(actionId).replace(/_/g, "-"));
+    const before = offlineActiveLeafHtml();
+    if (!before) {
+      offlineReply("Open a note first. Offline skills change the open Leaf.\n\nNo model was used.");
+      return { ok: false, message: "no leaf" };
+    }
+
+    if (actionId === "tidy") {
+      const res = offlineTidyHtml(before);
+      if (!res.changes) {
+        offlineReply("Nothing to fix. The text is already tidy.\n\nNo model was used.");
+        return { ok: true, changes: 0 };
+      }
+      const wrote = offlineWriteLeaf(res.html);
+      if (!wrote.ok) { offlineReply(wrote.message); return { ok: false }; }
+      offlineRememberUndo(before);
+      offlineReply("Tidied " + res.changes + " line" + (res.changes === 1 ? "" : "s") + ". No model was used.\n\n" + offlineUndoCard());
+      return { ok: true, changes: res.changes };
+    }
+
+    if (actionId === "clean_headings") {
+      const res = offlineCleanHeadings(before);
+      if (!res.headings) {
+        offlineReply("This Leaf has no headings. Nothing to clean.\n\nNo model was used.");
+        return { ok: true, changes: 0 };
+      }
+      if (!res.changed) {
+        offlineReply("All " + res.headings + " headings are already in order.\n\nNo model was used.");
+        return { ok: true, changes: 0 };
+      }
+      const wrote = offlineWriteLeaf(res.html);
+      if (!wrote.ok) { offlineReply(wrote.message); return { ok: false }; }
+      offlineRememberUndo(before);
+      offlineReply("Set " + res.changed + " of " + res.headings + " headings to the right level. No model was used.\n\n" + offlineUndoCard());
+      return { ok: true, changes: res.changed };
+    }
+
+    if (actionId === "find_replace") {
+      const find = typeof window.prompt === "function" ? window.prompt("Find this text (exact match):", "") : "";
+      if (!find) { offlineReply("No search text. Nothing changed."); return { ok: false }; }
+      const replace = typeof window.prompt === "function" ? window.prompt('Replace "' + find + '" with:', "") : "";
+      if (replace === null || replace === undefined) { offlineReply("Cancelled. Nothing changed."); return { ok: false }; }
+      const all = typeof window.confirm === "function" ? window.confirm("Replace every match? OK for all, Cancel for the first one only.") : true;
+      const res = offlineFindReplace(before, find, replace, all);
+      if (!res.count) {
+        offlineReply('No match for "' + find + '" in the open Leaf. Nothing changed.');
+        return { ok: true, count: 0 };
+      }
+      const wrote = offlineWriteLeaf(res.html);
+      if (!wrote.ok) { offlineReply(wrote.message); return { ok: false }; }
+      offlineRememberUndo(before);
+      offlineReply("Replaced " + res.count + " match" + (res.count === 1 ? "" : "es") + " of \"" + find + "\". No model was used.\n\n" + offlineUndoCard());
+      return { ok: true, count: res.count };
+    }
+
+    if (actionId === "offline_summary") {
+      const lines = offlineExtractSummary(before);
+      if (!lines.length) {
+        offlineReply("The open Leaf has no paragraphs long enough to extract.");
+        return { ok: true, lines: 0 };
+      }
+      offlineReply("Offline extract. This is not a summary: it takes the first sentence of each paragraph.\n\n" + lines.map(function (l) { return "* " + l; }).join("\n") + "\n\nNo model was used.");
+      return { ok: true, lines: lines.length };
+    }
+
+    if (actionId === "offline_tasks") {
+      const tasks = offlineExtractTasks(offlinePlainText(before), offlineTodayIso());
+      if (!tasks.length) {
+        offlineReply("No task lines found. Offline skills read lines with a checkbox, TODO, or a bullet with a due phrase.\n\nNo model was used.");
+        return { ok: true, tasks: 0 };
+      }
+      const body = tasks.map(function (t) {
+        const payload = { title: t.title, priority: "normal" };
+        if (t.dueDate) payload.dueDate = t.dueDate;
+        return ':::task' + JSON.stringify(payload) + ':::';
+      }).join("\n\n");
+      offlineReply("Offline extract: " + tasks.length + " task line" + (tasks.length === 1 ? "" : "s") + " from the open Leaf. Check each one before you add it.\n\n" + body + "\n\nNo model was used.");
+      return { ok: true, tasks: tasks.length };
+    }
+
+    if (actionId === "offline_dates") {
+      const events = offlineExtractDates(offlinePlainText(before), offlineTodayIso());
+      if (!events.length) {
+        offlineReply("No date found. Offline skills read dates like 2026-12-20, 20 Dec, Dec 20, today or tomorrow.\n\nNo model was used.");
+        return { ok: true, events: 0 };
+      }
+      const body = events.map(function (e) {
+        return ':::event' + JSON.stringify({ title: e.title, start: e.start, category: "meetings" }) + ':::';
+      }).join("\n\n");
+      offlineReply("Offline extract: " + events.length + " dated line" + (events.length === 1 ? "" : "s") + ". A time with no clock shows 09:00. Check each one.\n\n" + body + "\n\nNo model was used.");
+      return { ok: true, events: events.length };
+    }
+
+    offlineReply("This offline skill is not ready yet: " + label);
+    return { ok: false };
+  }
+
+  /* Undo lives on its own listener, so the composer's delegate stays untouched. */
+  if (typeof document !== "undefined" && !document.__paperussOfflineClick) {
+    document.__paperussOfflineClick = true;
+    document.addEventListener("click", function (e) {
+      const wantRun = e.target && e.target.closest ? e.target.closest("[data-offline-run]") : null;
+      if (wantRun) {
+        e.preventDefault();
+        e.stopPropagation();
+        const twinId = String(wantRun.dataset.offlineRun || "");
+        if (twinId) {
+          wantRun.disabled = true;
+          runOfflineAction(twinId);
+        }
+        return;
+      }
+      const undo = e.target && e.target.closest ? e.target.closest("[data-offline-apply]") : null;
+      if (!undo) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!offlineUndo || !offlineUndo.html) {
+        if (typeof notify === "function") notify("Nothing to undo.", true);
+        return;
+      }
+      const wrote = offlineWriteLeaf(offlineUndo.html);
+      offlineUndo = null;
+      if (!wrote.ok) { if (typeof notify === "function") notify(wrote.message, true); return; }
+      undo.disabled = true;
+      if (typeof notify === "function") notify("Leaf restored. No model was used.");
+    });
+  }
+
+  try {
+    window.__paperussOffline = {
+      version: "61.3.0",
+      twins: OFFLINE_TWINS,
+      tidyHtml: offlineTidyHtml,
+      cleanHeadings: offlineCleanHeadings,
+      findReplace: offlineFindReplace,
+      plainText: offlinePlainText,
+      parseDate: offlineParseDate,
+      extractTasks: offlineExtractTasks,
+      extractDates: offlineExtractDates,
+      extractSummary: offlineExtractSummary,
+      firstSentence: offlineFirstSentence,
+      run: runOfflineAction
+    };
+  } catch (_) {}
+
   function aiMarkdownToEditorHtml(raw) {
     if (!raw) return "";
     let text = String(raw).trim();
@@ -9788,11 +10310,16 @@
           </span>
         </div>
       </div>
-      <div class="paperuss-ai-head-actions">
+      <div class="paperuss-ai-head-actions">
+        <div class="paperuss-ai-more-wrap">
+          <button type="button" class="paperuss-ai-head-btn paperuss-ai-more-btn" data-ai-more aria-controls="paperussAiMoreMenu" aria-expanded="false" aria-label="More assistant actions" title="More actions"><i data-lucide="more-horizontal"></i></button>
+          <div class="paperuss-ai-more-menu" id="paperussAiMoreMenu" role="menu" aria-label="More assistant actions">
         <button type="button" class="paperuss-ai-head-btn" data-ai-history title="Chat History & Saved Sessions"><i data-lucide="history"></i></button>
         <button type="button" class="paperuss-ai-head-btn" data-ai-open-memory title="Open System Memory & Skill Bank"><i data-lucide="brain"></i></button>
         <button type="button" class="paperuss-ai-head-btn" data-ai-expand aria-controls="paperussAiDrawer" aria-pressed="false" aria-label="Expand assistant" data-tooltip="Expand assistant"><i data-lucide="maximize-2"></i></button>
         <button type="button" class="paperuss-ai-head-btn" data-ai-settings title="AI Settings & Models"><i data-lucide="settings-2"></i></button>
+        </div>
+        </div>
         <button type="button" class="paperuss-ai-head-btn" data-ai-close title="Close Assistant"><i data-lucide="x"></i></button>
       </div>
     </div>
@@ -11729,6 +12256,42 @@ function submitCurrentPrompt(){
         }
         return;
       }
+      const addProjBtn = e.target.closest("[data-create-project]");
+      if (addProjBtn) {
+        e.stopPropagation();
+        try {
+          const p = JSON.parse(addProjBtn.dataset.createProject || "{}");
+          const api = window._paperussProjects || (typeof projectsCore !== "undefined" ? projectsCore : null);
+          if (!api || typeof api.create !== "function") {
+            notify("Open Tasks once so Projects can start, then try again.", true);
+            return;
+          }
+          const name = String(p.name || "Project").trim() || "Project";
+          const step = String(p.step || "").trim();
+          const created = api.create({
+            id: "proj_" + Date.now(),
+            name: name,
+            description: String(p.description || ""),
+            icon: "rocket",
+            color: "#7c5ce6",
+            status: "active",
+            owner: "You",
+            members: ["ME"],
+            steps: step ? [{ id: "step_" + Date.now(), title: step, done: false, due: p.dueDate || null, notes: "" }] : []
+          });
+          if (!created) { notify("Could not add the project.", true); return; }
+          document.querySelectorAll(".todos-container-projects .todos-container-body, #tasksProjectsList, .tasks-projects-list, #v46TasksProjectsBody").forEach(function (body) {
+            if (typeof renderProjectsList === "function") { try { renderProjectsList(body); } catch (_) {} }
+          });
+          if (window._paperussTodoUI && typeof window._paperussTodoUI.render === "function") { try { window._paperussTodoUI.render(); } catch (_) {} }
+          addProjBtn.disabled = true;
+          addProjBtn.classList.remove("primary");
+          addProjBtn.innerHTML = '<i data-lucide="check"></i> Added to Projects';
+          refreshIcons(addProjBtn);
+          notify("Project added: " + name);
+        } catch (err) { notify(err.message || "Could not add the project.", true); }
+        return;
+      }
       const wfBtn = e.target.closest("[data-launch-workflow]");
       if (wfBtn) {
         e.stopPropagation();
@@ -11837,7 +12400,7 @@ function submitCurrentPrompt(){
           }
 
           wfBtn.disabled = true;
-          wfBtn.innerHTML = '<i data-lucide="check"></i> 🚀 Launched! Project Container, ' + stepsList.length + ' Tasks & Leaf Created';
+          wfBtn.innerHTML = '<i data-lucide="check"></i> Launched: project, ' + stepsList.length + (stepsList.length === 1 ? " task" : " tasks") + (wf.leaf ? " and a note" : "") + ".";
           
           // Add 1-Click Jump to Project Timeline Button
           const jumpBtn = document.createElement("button");
@@ -13262,26 +13825,32 @@ function submitCurrentPrompt(){
        in one place and routed from another. */
     const SKILL_COMMANDS=[
         {cmd:"/thesis",desc:"🎓 Thesis workflow \u2014 one entry, seven stages, problem to defence",icon:"graduation-cap",prompt:"",placeholder:"Name your study, or pick a stage in the chip",stages:true},
-        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write a complete, fully-fleshed ready-to-read narrative story with rich descriptive prose, spoken dialogue, and 3-act emotional resolution about: ",placeholder:"Write a story about…"},
-        {cmd:"/video-script",desc:"🎬 Create a production-ready, timed video script",icon:"clapperboard",prompt:"Create a production-ready video script about: ",placeholder:"What should the video be about? Include platform or runtime if you know it."},
+        {cmd:"/story",desc:"📖 Write a complete, ready-to-read narrative story",icon:"book-open",prompt:"Write the complete story in the reply, never an outline or a template. Use rich descriptive prose, spoken dialogue and a three-act arc with an earned resolution. The story is about: ",placeholder:"Write a story about…"},
+        {cmd:"/video-script",desc:"🎬 Create a production-ready, timed video script",icon:"clapperboard",prompt:"Create a shootable video script with a hook, a timed scene-by-scene table, the spoken lines, the on-screen text and the sound cues. The video is about: ",placeholder:"What should the video be about? Include platform or runtime if you know it."},
         {cmd:"/briefing",desc:"☀️ Decision-first daily briefing from your schedule & tasks",icon:"sun",prompt:"Run my Daily Briefing: review today's schedule, priority tasks, overdue items and active projects, then give me the decision-first briefing with a today timeline table, my top three priorities as task cards, an open-loop checklist, and one suggested next step.",placeholder:"Anything to focus the briefing on?"},
         {cmd:"/workspace",desc:"🌳 Search & ask across all workspace notes",icon:"folder-search",prompt:"Search across all notes in my workspace for: ",placeholder:"What should I search the workspace for?"},
-        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me ",placeholder:"Topic to align on"},
+        {cmd:"/grill-me",desc:"🔥 Deep Socratic Interview & Interactive Alignment Loop",icon:"flame",prompt:"/grill-me. Ask one question at a time, explain the trade-off, and end every turn with one :::grill{\"topic\": \"...\", \"branch\": \"...\", \"step\": 1, \"totalSteps\": 4, \"question\": \"...\", \"options\": []}::: card. Topic: ",placeholder:"Topic to align on"},
         {cmd:"/summarize",desc:"Summarize active note or selection",icon:"scan-text",action:"summarize",placeholder:""},
         {cmd:"/takeaways",desc:"3 Key executive takeaways & decisions",icon:"list-checks",action:"takeaways",placeholder:""},
         {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items",placeholder:""},
         {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan",placeholder:""},
         {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules",placeholder:""},
-        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: ",placeholder:"Project to launch"},
+        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: [project]. Emit the :::project, :::task, :::event and :::leaf cards, then one :::workflow{...}::: bundle card so the whole plan can be built in one click.",placeholder:"Project to launch"},
         {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sticker",prompt:"Generate a die-cut sticker of: ",placeholder:"Sticker subject"},
         {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: ",placeholder:"Image subject"},
         {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: ",placeholder:"Image subject"},
-        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart diagram showing: ",placeholder:"What should the diagram show?"},
-        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: ",placeholder:"Document topic"},
+        {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart in one ```mermaid block, using only shapes that Mermaid supports, showing: ",placeholder:"What should the diagram show?"},
+        {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: [topic]. Use the headings ### Leaf 1, ### Leaf 2 and ### Leaf 3, and keep each leaf useful on its own. After each heading, emit one :::leaf{\"title\": \"<leaf title>\", \"content\": \"<the leaf text as simple HTML>\"}::: card on its own line, so the reader can create that Leaf in one click.",placeholder:"Document topic"},
         {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md",placeholder:""},
         {cmd:"/deck",desc:"Compose a presentation slide deck",icon:"monitor-play",action:"foliage_deck",placeholder:"Deck topic"},
         {cmd:"/remember",desc:"Save rule to Locked Memory Leaf",icon:"brain",prompt:"Remember this rule in my System Memory Leaf: ",placeholder:"Rule to remember"},
-        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear",placeholder:""}
+        {cmd:"/clear",desc:"Clear conversation history",icon:"eraser",action:"clear",placeholder:""},
+{cmd:"/tidy",desc:"Fix spaces and punctuation in the open Leaf",icon:"eraser",action:"tidy",offline:true,placeholder:""},
+{cmd:"/headings",desc:"Put heading levels in order",icon:"list-tree",action:"clean_headings",offline:true,placeholder:""},
+{cmd:"/replace",desc:"Find and replace text in the open Leaf",icon:"replace",action:"find_replace",offline:true,placeholder:""},
+{cmd:"/extract",desc:"First sentence of each paragraph (not a summary)",icon:"scan-text",action:"offline_summary",offline:true,placeholder:""},
+{cmd:"/extract-tasks",desc:"Read task lines from the open Leaf",icon:"check-square",action:"offline_tasks",offline:true,placeholder:""},
+{cmd:"/extract-dates",desc:"Read dated lines from the open Leaf",icon:"calendar-plus",action:"offline_dates",offline:true,placeholder:""}
 ];
 
     /* Only offered when a PDF is the active leaf — a generic palette entry that
@@ -13321,7 +13890,7 @@ function submitCurrentPrompt(){
       popupMenu.innerHTML=commands.map((c,i)=>`<div class="paperuss-ai-popup-item${i===0?" is-active":""}" role="option" aria-selected="${i===0}" data-popup-cmd="${esc(c.cmd)}" data-popup-action="${esc(c.action||'')}" data-popup-prompt="${esc(c.prompt||'')}">
         <span class="popup-icon"><i data-lucide="${c.icon}"></i></span>
         <strong>${esc(c.cmd)}</strong>
-        <span class="popup-desc">${esc(c.desc)}</span>
+        <span class="popup-desc">${esc(c.desc)}${c.offline ? " \u00b7 Offline" : ""}</span>
       </div>`).join("");
       fitCommandPalette();
       refreshIcons(popupMenu);
@@ -13594,7 +14163,7 @@ function submitCurrentPrompt(){
       captureContext({preserveScope:false});
       wireScrollChevron();
       measureChevron();
-      d.querySelector("#paperussAiPrompt")?.focus();
+      if (window.innerWidth > 640) d.querySelector("#paperussAiPrompt")?.focus();
     });
   }
   function closeDrawer(){
@@ -14044,26 +14613,30 @@ function submitCurrentPrompt(){
     // Strip any Kramdown/Jekyll attribute blocks like {: .align-left} or {: width="200"}
     text = text.replace(/\{:\s*[^}]+\}/g, '');
 
-    // Extract :::event
-    text = text.replace(/:::event\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
-      try {
-        const ev = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
-        const dateStr = ev.start ? new Date(ev.start).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : (ev.date || "Scheduled Time");
-        const idx = cards.length;
-        cards.push('<div class="paperuss-ai-action-card event">' +
-          '<div class="paperuss-ai-action-card-header">' +
-            '<span><i data-lucide="calendar"></i> <strong>' + esc(ev.title || "New Event") + '</strong></span>' +
-            '<small>' + esc(dateStr) + '</small>' +
-          '</div>' +
-          (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
-          '<div class="paperuss-ai-action-card-btns">' +
-            '<button type="button" class="primary" data-create-event="' + esc(JSON.stringify(ev)) + '"><i data-lucide="calendar-plus"></i> Add to Calendar</button>' +
-          '</div>' +
-        '</div>');
-        return '\n\n__CARD_' + idx + '__\n\n';
-      } catch(e) { return ""; }
-    });
-
+    // Extract :::event
+    text = text.replace(/:::event\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const ev = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const dateStr = ev.start ? new Date(ev.start).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : (ev.date || "Scheduled time");
+        const title = String(ev.title || "New Event").trim();
+        const caps = replyCardCaps();
+        const buttons =
+          (caps.canEvent ? replyCardBtn("Add to Calendar", "calendar-plus", 'data-create-event="' + esc(JSON.stringify(ev)) + '"', true) : "") +
+          replyCardKeep(title, caps.canEvent);
+        const idx = cards.length;
+        cards.push(paperussReplyCard({
+          kind: "event",
+          icon: "calendar",
+          title: title,
+          tag: dateStr,
+          line: caps.canEvent ? "Add this event to your calendar?" : "This event cannot be added right now.",
+          hint: caps.canEvent ? ("It opens on " + dateStr + ".") : "Open the Calendar first, then ask again.",
+          buttons: buttons
+        }));
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
     // Extract :::image
     text = text.replace(/:::image\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
       try {
@@ -14187,98 +14760,122 @@ function submitCurrentPrompt(){
       } catch(e) { return ""; }
     });
 
-    // Extract :::task
-    text = text.replace(/:::task\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
-      try {
-        const t = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
-        const dueStr = t.dueDate ? ('Due ' + t.dueDate) : '';
-        const idx = cards.length;
-        cards.push('<div class="paperuss-ai-action-card task">' +
-          '<div class="paperuss-ai-action-card-header">' +
-            '<span><i data-lucide="check-square"></i> <strong>' + esc(t.title || "New Task") + '</strong></span>' +
-            (dueStr ? '<small>' + esc(dueStr) + '</small>' : '') +
-          '</div>' +
-          '<div class="paperuss-ai-action-card-btns">' +
-            '<button type="button" class="primary" data-create-task="' + esc(JSON.stringify(t)) + '"><i data-lucide="plus"></i> Add to Tasks</button>' +
-          '</div>' +
-        '</div>');
-        return '\n\n__CARD_' + idx + '__\n\n';
-      } catch(e) { return ""; }
-    });
-
-    // Extract :::project
-    text = text.replace(/:::project\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
-      try {
-        const p = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
-        const prog = Math.max(0, Math.min(100, parseInt(p.progress || 0, 10)));
-        const dueStr = p.dueDate ? ('Target: ' + p.dueDate) : (p.step ? ('Milestone: ' + p.step) : '');
-        const idx = cards.length;
-        cards.push('<div class="paperuss-ai-action-card project">' +
-          '<div class="paperuss-ai-action-card-header">' +
-            '<span><i data-lucide="folder-kanban" style="color:#7c5ce6;"></i> <strong>' + esc(p.name || "Project") + '</strong></span>' +
-            (dueStr ? '<small>' + esc(dueStr) + '</small>' : '') +
-          '</div>' +
-          '<div class="paperuss-ai-project-progress-wrap" style="margin:8px 0;">' +
-            '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;color:var(--text,#333);"><span>' + esc(p.step || "Active Step") + '</span><strong>' + prog + '%</strong></div>' +
-            '<div style="height:6px;border-radius:999px;background:rgba(124,92,230,0.18);overflow:hidden;"><div style="height:100%;border-radius:999px;background:#7c5ce6;width:' + prog + '%;"></div></div>' +
-          '</div>' +
-          '<div class="paperuss-ai-action-card-btns">' +
-            '<button type="button" class="primary" data-create-project="' + esc(JSON.stringify(p)) + '"><i data-lucide="plus"></i> Add to Projects</button>' +
-          '</div>' +
-        '</div>');
-        return '\n\n__CARD_' + idx + '__\n\n';
-      } catch(e) { return ""; }
-    });
-
-    // Extract :::workflow
-    text = text.replace(/:::workflow\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
-      try {
-        const wf = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
-        const p = wf.project || {};
-        const ts = Array.isArray(wf.tasks) ? wf.tasks : [];
-        const ev = wf.event || null;
-        const lf = wf.leaf || null;
-        const idx = cards.length;
-        let detailSummary = [];
-        if (p.name) detailSummary.push(`📁 ${p.name}`);
-        if (ts.length) detailSummary.push(`✓ ${ts.length} task${ts.length > 1 ? 's' : ''}`);
-        if (ev && ev.title) detailSummary.push(`📅 ${ev.title}`);
-        if (lf && lf.title) detailSummary.push(`🍃 ${lf.title}`);
-        cards.push('<div class="paperuss-ai-action-card workflow" style="border:1.5px solid rgba(124,92,230,0.4);background:linear-gradient(135deg,rgba(124,92,230,0.06),rgba(16,185,129,0.04));">' +
-          '<div class="paperuss-ai-action-card-header">' +
-            '<span><i data-lucide="layers" style="color:#7c5ce6;"></i> <strong>Master Workflow Bundle</strong></span>' +
-            '<small style="color:#7c5ce6;font-weight:700;">1-Click Setup</small>' +
-          '</div>' +
-          '<p style="font-size:11.5px;color:var(--text,#333);margin:6px 0;">' + esc(detailSummary.join("  •  ")) + '</p>' +
-          '<div class="paperuss-ai-action-card-btns">' +
-            '<button type="button" class="primary" data-apply-workflow="' + esc(JSON.stringify(wf)) + '"><i data-lucide="sparkles"></i> Apply Complete Workflow</button>' +
-          '</div>' +
-        '</div>');
-        return '\n\n__CARD_' + idx + '__\n\n';
-      } catch(e) { return ""; }
-    });
-
-    // Extract :::leaf
-    text = text.replace(/:::leaf\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
-      try {
-        const lf = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
-        const title = lf.title || "New Leaf Note";
-        const preview = (lf.content || "").replace(/<[^>]+>/g, '').slice(0, 90);
-        const idx = cards.length;
-        cards.push('<div class="paperuss-ai-action-card leaf">' +
-          '<div class="paperuss-ai-action-card-header">' +
-            '<span><i data-lucide="file-text" style="color:#10b981;"></i> <strong>' + esc(title) + '</strong></span>' +
-            '<small style="color:#10b981;font-weight:700;">New Leaf Note</small>' +
-          '</div>' +
-          (preview ? '<p style="font-size:11px;color:var(--text-muted,#666);margin:4px 0;">' + esc(preview) + '...</p>' : '') +
-          '<div class="paperuss-ai-action-card-btns">' +
-            '<button type="button" class="primary" data-create-single-leaf="' + esc(JSON.stringify(lf)) + '"><i data-lucide="file-plus-2"></i> Create Leaf Note</button>' +
-          '</div>' +
-        '</div>');
-        return '\n\n__CARD_' + idx + '__\n\n';
-      } catch(e) { return ""; }
-    });
-
+    // Extract :::task
+    text = text.replace(/:::task\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const t = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = String(t.title || "New Task").trim();
+        const caps = replyCardCaps();
+        const meta = [t.priority ? String(t.priority).toUpperCase() : "", t.dueDate ? ("Due " + t.dueDate) : ""].filter(Boolean).join(" � ");
+        const buttons =
+          (caps.canTask ? replyCardBtn("Add to Tasks", "plus", 'data-create-task="' + esc(JSON.stringify(t)) + '"', true) : "") +
+          replyCardKeep(title, caps.canTask);
+        const idx = cards.length;
+        cards.push(paperussReplyCard({
+          kind: "task",
+          icon: "check-square",
+          title: title,
+          tag: meta,
+          line: caps.canTask ? "Add this task to your list?" : "This task cannot be added right now.",
+          hint: caps.canTask ? "It goes to Tasks with its priority and due date." : "Open Tasks first, then ask again.",
+          buttons: buttons
+        }));
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::project
+    text = text.replace(/:::project\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const p = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const prog = Math.max(0, Math.min(100, parseInt(p.progress || 0, 10)));
+        const dueStr = p.dueDate ? ("Target: " + p.dueDate) : (p.step ? String(p.step) : "");
+        const caps = replyCardCaps();
+        const name = String(p.name || "Project").trim();
+        const barHtml = '<div style="display:flex;justify-content:space-between;font-size:11px;margin:4px 0;"><span>' + esc(p.step || "Active step") + '</span><strong>' + prog + '%</strong></div>'
+          + '<div style="height:6px;border-radius:999px;background:rgba(124,92,230,0.18);overflow:hidden;"><div style="height:100%;border-radius:999px;background:#7c5ce6;width:' + prog + '%;"></div></div>';
+        const noteBody = '<h3>' + esc(name) + '</h3><p>' + esc(p.step || "Active step") + ' - ' + prog + '%</p>' + (dueStr ? '<p>' + esc(dueStr) + '</p>' : '');
+        const buttons =
+          (caps.canProject ? replyCardBtn("Add to Projects", "plus", 'data-create-project="' + esc(JSON.stringify(p)) + '"', true) : "") +
+          (caps.canNote ? replyCardBtn("Save project as note", "file-plus-2", 'data-create-single-leaf="' + esc(JSON.stringify({ title: name, content: noteBody })) + '"', !caps.canProject) : "") +
+          replyCardKeep(name, caps.canProject || caps.canNote);
+        const idx = cards.length;
+        cards.push(paperussReplyCard({
+          kind: "project",
+          icon: "folder-kanban",
+          title: name,
+          tag: dueStr,
+          line: caps.canProject ? "Add this project to your workspace?" : "Keep this project plan in a note?",
+          hint: caps.canProject ? "It goes to Projects with its step and progress." : "Open a note first, then ask again.",
+          html: barHtml,
+          buttons: buttons
+        }));
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::workflow
+    text = text.replace(/:::workflow\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const wf = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const p = wf.project || {};
+        const ts = Array.isArray(wf.tasks) ? wf.tasks : [];
+        const ev = wf.event || null;
+        const lf = wf.leaf || null;
+        const caps = replyCardCaps();
+        const summary = [
+          p.name ? ("Project: " + p.name) : "",
+          ts.length ? (ts.length + (ts.length === 1 ? " task" : " tasks")) : "",
+          ev && ev.title ? ("Event: " + ev.title) : "",
+          lf && lf.title ? ("Note: " + lf.title) : ""
+        ].filter(Boolean).join(" \u00b7 ");
+        const name = String(p.name || lf?.title || "Workflow plan").trim();
+        const lines = [p.name ? "<h3>" + esc(p.name) + "</h3>" : "<h3>" + esc(name) + "</h3>"];
+        if (ts.length) lines.push("<p><strong>Tasks</strong></p><ul>" + ts.map(function (t) { return "<li>" + esc(String(t.title || t)) + "</li>"; }).join("") + "</ul>");
+        if (ev && ev.title) lines.push("<p><strong>Event</strong>: " + esc(String(ev.title)) + (ev.start ? " (" + esc(String(ev.start)) + ")" : "") + "</p>");
+        if (lf && lf.content) lines.push(String(lf.content));
+        const noteBody = lines.join("");
+        const buttons =
+          (caps.canWorkflow ? replyCardBtn("Apply Complete Workflow", "sparkles", 'data-launch-workflow="' + esc(JSON.stringify(wf)) + '"', true) : "") +
+          (caps.canNote ? replyCardBtn("Save plan as note", "file-plus-2", 'data-create-single-leaf="' + esc(JSON.stringify({ title: name, content: noteBody })) + '"', !caps.canWorkflow) : "") +
+          replyCardKeep(name, caps.canWorkflow || caps.canNote);
+        const idx = cards.length;
+        cards.push(paperussReplyCard({
+          kind: "workflow",
+          icon: "layers",
+          title: "Master Workflow Bundle",
+          tag: "1-Click Setup",
+          line: caps.canWorkflow ? "Build this whole plan in one go?" : "Keep this whole plan in one note?",
+          hint: (summary || "No items were found in this bundle.") + (caps.canWorkflow ? " It makes the project, the tasks, the event and the note." : ""),
+          buttons: buttons
+        }));
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
+    // Extract :::leaf
+    text = text.replace(/:::leaf\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const lf = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const title = String(lf.title || "New Leaf Note").trim();
+        const caps = replyCardCaps();
+        const buttons =
+          (caps.canNote ? replyCardBtn("Create Leaf Note", "file-plus-2", 'data-create-single-leaf="' + esc(JSON.stringify(lf)) + '"', true) : "") +
+          replyCardKeep(title, caps.canNote);
+        const idx = cards.length;
+        cards.push(paperussReplyCard({
+          kind: "leaf",
+          icon: "file-text",
+          title: title,
+          tag: "New Leaf Note",
+          line: caps.canNote ? "Keep this reply in a new Leaf?" : "This reply cannot be saved as a note right now.",
+          hint: caps.canNote ? "It opens as a new note in this workspace." : "Open a note first, then ask again.",
+          buttons: buttons
+        }));
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
     // Extract :::attach / :::note — ask before a reply is kept in a note.
     // The buttons are built from live context and the skills this app has:
     // the open Leaf only when one can take the text, a new note only when
@@ -14363,8 +14960,22 @@ function submitCurrentPrompt(){
         });
         const csvStr = csvLines.join('\n');
         const idx = cards.length;
-        const leafPayload = JSON.stringify({ title: title, content: fullTableHtml });
-        cards.push('<div class="paperuss-ai-action-card calculeaf"><div class="paperuss-ai-action-card-header"><span><i data-lucide="table" style="color:#10b981;"></i> <strong>CalcuLeaf Grid: ' + esc(title) + '</strong></span><small style="color:#10b981;font-weight:700;">' + columns.length + ' cols • ' + rows.length + ' rows</small></div>' + tablePreviewHtml + '<div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-insert-calculeaf="' + esc(fullTableHtml) + '"><i data-lucide="plus-square"></i> Insert Table into Note</button><button type="button" data-create-single-leaf="' + esc(leafPayload) + '"><i data-lucide="file-plus-2"></i> Create Leaf from Table</button><button type="button" data-copy-text="' + esc(csvStr) + '" title="Copy CSV Data"><i data-lucide="copy"></i> Copy CSV</button></div></div>');
+        const leafPayload = JSON.stringify({ title: title, content: fullTableHtml });
+        const caps = replyCardCaps();
+        const buttons =
+          (caps.canInsert ? replyCardBtn("Insert Table into Note", "plus-square", 'data-insert-calculeaf="' + esc(fullTableHtml) + '"', true) : "") +
+          (caps.canNote ? replyCardBtn("Create Leaf from Table", "file-plus-2", 'data-create-single-leaf="' + esc(leafPayload) + '"', !caps.canInsert) : "") +
+          replyCardBtn("Copy CSV", "copy", 'data-copy-text="' + esc(csvStr) + '"', !caps.canInsert && !caps.canNote);
+        cards.push(paperussReplyCard({
+          kind: "calculeaf",
+          icon: "table",
+          title: "CalcuLeaf Grid: " + title,
+          tag: columns.length + " cols \u00b7 " + rows.length + " rows",
+          line: caps.canInsert ? "Insert this table into the open note?" : "Keep this table in a new note?",
+          hint: caps.canInsert ? "It lands where the cursor is and stays editable." : "Open a note first, or copy the CSV.",
+          html: tablePreviewHtml,
+          buttons: buttons
+        }));
         return '\n\n__CARD_' + idx + '__\n\n';
       } catch(e) { return ""; }
     });
@@ -14395,7 +15006,24 @@ function submitCurrentPrompt(){
           ? '<span class="paperuss-ai-cite-badge-verified" data-cite-status-badge><i data-lucide="badge-check"></i> Verified DOI</span>'
           : '<span class="paperuss-ai-cite-badge-checking" data-cite-status-badge><i data-lucide="loader-circle" class="ai-spin"></i> Checking DOI…</span>';
         citationCardCount++;
-        cards.push('<div class="paperuss-ai-action-card citation" ' + (isVerified ? '' : 'data-pending-verify="1" ') + 'data-citation-payload="' + esc(JSON.stringify(payload)) + '"><div class="paperuss-ai-citation-top"><span class="paperuss-ai-citation-title"><i data-lucide="quote"></i> <strong>' + esc(title) + '</strong></span><div class="paperuss-ai-citation-meta">' + badgeHtml + '<small class="paperuss-ai-citation-venue">' + esc(year) + ' &bull; ' + esc(source) + '</small></div></div><div class="paperuss-ai-citation-authors"><p style="margin:0;font-size:11.5px;color:var(--text,#333);"><strong>Authors:</strong> ' + esc(authors) + '</p><p data-cite-doi-line style="margin:3px 0 0;font-size:11px;color:var(--text-muted,#666);">' + (doi ? '<strong>DOI:</strong> <a href="https://doi.org/' + esc(doi) + '" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;">' + esc(doi) + '</a>' : '<em>Resolving DOI…</em>') + '</p></div><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-cite-and-add="' + esc(JSON.stringify(payload)) + '" title="Insert in-text citation &amp; add to References Leaf"><i data-lucide="bookmark-plus"></i> Cite &amp; Add</button>' + (url ? '<button type="button" data-open-citation="' + esc(url) + '" title="View Source"><i data-lucide="external-link"></i> Source</button>' : '') + '<button type="button" data-copy-text="' + esc(bibtex) + '" title="Copy BibTeX Citation"><i data-lucide="copy"></i> BibTeX</button><button type="button" data-copy-text="' + esc(apa) + '" title="Copy APA Citation"><i data-lucide="quote"></i> APA</button></div></div>');
+        const bodyHtml = '<div class="paperuss-ai-citation-meta" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;">' + badgeHtml + '</div><p style="margin:0;font-size:11.5px;">' + esc(authors) + '</p><p data-cite-doi-line style="margin:3px 0 0;font-size:11px;">' + (doi ? '<strong>DOI:</strong> <a href="https://doi.org/' + esc(doi) + '" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;">' + esc(doi) + '</a>' : '<em>Resolving DOI...</em>') + '</p>';
+        const caps = replyCardCaps();
+        const buttons =
+          replyCardBtn("Cite & Add", "bookmark-plus", 'data-cite-and-add="' + esc(JSON.stringify(payload)) + '" title="Insert in-text citation and add to the References Leaf"', caps.canNote) +
+          (url ? replyCardBtn("Source", "external-link", 'data-open-citation="' + esc(url) + '" title="View source"') : "") +
+          replyCardBtn("BibTeX", "copy", 'data-copy-text="' + esc(bibtex) + '" title="Copy BibTeX"') +
+          replyCardBtn("APA", "quote", 'data-copy-text="' + esc(apa) + '" title="Copy APA"');
+        cards.push(paperussReplyCard({
+          kind: "citation",
+          icon: "quote",
+          title: title,
+          tag: year + " \u00b7 " + source,
+          line: caps.canNote ? "Add this source to your references?" : "Copy this source in the style you need.",
+          hint: caps.canNote ? "It goes into the open note and the References Leaf." : "Open a note to add it to your references.",
+          attrs: (isVerified ? "" : 'data-pending-verify="1" ') + 'data-citation-payload="' + esc(JSON.stringify(payload)) + '"',
+          html: bodyHtml,
+          buttons: buttons
+        }));
         return '\n\n__CARD_' + idx + '__\n\n';
       } catch(e) { return ""; }
     });
@@ -14406,19 +15034,32 @@ function submitCurrentPrompt(){
       text += '\n\n__CARD_' + batchIdx + '__\n\n';
     }
 
-    // Extract :::abstract
-    text = text.replace(/:::abstract\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
-      try {
-        const ab = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
-        const topic = ab.topic || ab.title || "Research Investigation";
-        const body = ab.abstract || ab.body || "";
-        const doi = ab.doi ? `DOI: ${ab.doi}` : "Peer-Reviewed Synthesis";
-        const idx = cards.length;
-        cards.push('<div class="paperuss-ai-action-card abstract"><div class="paperuss-ai-action-card-header"><span><i data-lucide="book-open-check" style="color:#10b981;"></i> <strong>' + esc(topic) + '</strong></span><small style="color:#10b981;font-weight:700;">' + esc(doi) + '</small></div><div class="paperuss-ai-abstract-body"><p style="margin:0;">' + esc(body) + '</p></div><div class="paperuss-ai-action-card-btns"><button type="button" class="primary" data-create-single-leaf="' + esc(JSON.stringify({ title: `Abstract: ${topic}`, content: body })) + '"><i data-lucide="file-plus-2"></i> Save Abstract as Leaf</button><button type="button" data-copy-text="' + esc(body) + '" title="Copy Abstract Text"><i data-lucide="copy"></i> Copy</button></div></div>');
-        return '\n\n__CARD_' + idx + '__\n\n';
-      } catch(e) { return ""; }
-    });
-
+    // Extract :::abstract
+    text = text.replace(/:::abstract\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
+      try {
+        const ab = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
+        const topic = ab.topic || ab.title || "Research Investigation";
+        const body = ab.abstract || ab.body || "";
+        const source = ab.doi ? ("DOI: " + ab.doi) : "Peer-reviewed synthesis";
+        const caps = replyCardCaps();
+        const buttons =
+          (caps.canNote ? replyCardBtn("Save abstract as note", "file-plus-2", 'data-create-single-leaf="' + esc(JSON.stringify({ title: "Abstract: " + topic, content: body })) + '"', true) : "") +
+          replyCardKeep("Abstract: " + topic, caps.canNote);
+        const idx = cards.length;
+        cards.push(paperussReplyCard({
+          kind: "abstract",
+          icon: "book-open-check",
+          title: topic,
+          tag: source,
+          line: caps.canNote ? "Keep this abstract in a note?" : "This abstract cannot be saved right now.",
+          hint: caps.canNote ? "It opens as a new note with the full text." : "Open a note first, then ask again.",
+          html: '<p style="margin:0;">' + esc(body) + "</p>",
+          buttons: buttons
+        }));
+        return '\n\n__CARD_' + idx + '__\n\n';
+      } catch(e) { return ""; }
+    });
+
     // Extract :::grill & :::align (Custom Socratic Alignment & Design Interview Card)
     text = text.replace(/:::(?:grill|align)\s*(\{[\s\S]*?\})\s*:::/gi, function(match, jsonStr){
       try {
@@ -15830,4 +16471,38 @@ function submitCurrentPrompt(){
     function summarizeAndEqual(before, after) { return equal(summarize(before), summarize(after)); }
     return { analyze, applyHighlights, scanPlagiarism, applyPlagiarismHighlights, humanizeNextFlagged, summarize, equal, summarizeAndEqual };
   })();
+})();
+
+
+/* P46 - the four actions sit in a more menu on a phone. The buttons keep their
+   own handlers; this code only opens and closes the panel. */
+(function initPaperussAiMoreMenu() {
+  if (window.__paperussAiMoreMenu) return;
+  window.__paperussAiMoreMenu = true;
+  function wrap() { return document.querySelector("#paperussAiDrawer .paperuss-ai-more-wrap"); }
+  function close() {
+    var w = wrap();
+    if (!w || !w.classList.contains("open")) return;
+    w.classList.remove("open");
+    var b = w.querySelector("[data-ai-more]");
+    if (b) b.setAttribute("aria-expanded", "false");
+  }
+  document.addEventListener("click", function (e) {
+    var w = wrap();
+    if (!w || !e.target || !e.target.closest) return;
+    var toggle = e.target.closest("[data-ai-more]");
+    if (toggle) {
+      e.preventDefault();
+      var open = w.classList.toggle("open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      return;
+    }
+    var menu = w.querySelector(".paperuss-ai-more-menu");
+    if (menu && menu.contains(e.target)) { close(); return; }
+    if (!w.contains(e.target)) close();
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") close();
+  });
+  window._paperussAiMoreMenuClose = close;
 })();

@@ -42981,3 +42981,1354 @@ body[data-zen-theme="abyss"] {
 
 /* One hairline between the work and the utilities is enough. */
 #appHeader .header-actions-divider{opacity:.45;margin:0 5px}
+
+
+/* P41 - Thinking row without the pill (v61.2.1) ----------------------------
+   The row that says "ButterflAI is thinking" used to sit in a washed pill
+   with a solid edge on the left. That made the row look like a card.
+   The row is now just the butterfly, the words and the dots, on the page.
+   The dark-theme rule from P23 also painted a fill, so it is answered here. */
+.butterflai-thinking-indicator{
+  background:none!important;
+  border:0!important;
+  padding:0!important;
+  margin:6px 0!important;
+  box-shadow:none!important;
+  backdrop-filter:none!important;
+}
+[data-theme="dark"] .butterflai-thinking-indicator,
+body.dark .butterflai-thinking-indicator,
+.dark-theme .butterflai-thinking-indicator{
+  background:none!important;
+  border:0!important;
+}
+/* ==========================================================================
+   ONE REPLY CARD FOR EVERY SKILL (v61.2.2)
+   The card shell, the question line, the hint, and the button row.
+   ========================================================================== */
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card {
+  padding: 12px 13px !important;
+  gap: 5px !important;
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, var(--bf-accent, #7c5ce6) 24%, var(--border, #cbd5e1)) !important;
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 4%, #ffffff) !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .paperuss-ai-drawer .paperuss-ai-action-card.reply-card,
+html.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card,
+body.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card {
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 10%, #10161c) !important;
+  border-color: color-mix(in srgb, var(--bf-accent, #7c5ce6) 34%, #2a3340) !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-header {
+  font-size: 11px !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-header strong {
+  color: color-mix(in srgb, var(--bf-accent, #7c5ce6) 72%, #0b1a12) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-header small {
+  color: var(--text-muted, #8a94a6) !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-line {
+  margin: 3px 0 0 !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.35 !important;
+  color: #0f172a !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-hint {
+  margin: 0 0 5px !important;
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+  color: #64748b !important;
+}
+html[data-theme="dark"] .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-header strong,
+html.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-header strong,
+body.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-header strong {
+  color: var(--bf-accent, #7c5ce6) !important;
+}
+html[data-theme="dark"] .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-line,
+html.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-line,
+body.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-line {
+  color: #e8f0ea !important;
+}
+html[data-theme="dark"] .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-hint,
+html.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-hint,
+body.dark .paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-hint {
+  color: #9aa7b2 !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-btns {
+  gap: 7px !important;
+  margin-top: 2px !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-ai-action-card-btns button {
+  height: 29px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-body {
+  margin: 4px 0 2px !important;
+  overflow-x: auto !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-body table {
+  width: 100% !important;
+  font-size: 11px !important;
+  border-collapse: collapse !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-body details {
+  margin: 0 0 6px !important;
+  font-size: 11px !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-body summary {
+  cursor: pointer !important;
+  opacity: 0.75 !important;
+}
+.paperuss-ai-drawer .paperuss-ai-action-card.reply-card .paperuss-reply-card-body pre {
+  max-height: 160px !important;
+  overflow: auto !important;
+  white-space: pre-wrap !important;
+  font-size: 11px !important;
+}
+
+
+/* P29. Home refinement.
+   The home now follows the workspace theme, keeps one ink scale, shows its
+   counts on one line, docks a small music pill you can close, and stops the
+   endless background motion. */
+#apWorkspaceDashboard {
+  --dash-paper: var(--canvas, #eff7f8) !important;
+  --dash-ink: var(--fg, #1d2a22) !important;
+  --dash-head: var(--fg, #1d2a22) !important;
+  --dash-accent: var(--accent, #3f6b4b) !important;
+  --dash-muted: var(--fg-secondary, #566a5d) !important;
+  --dash-card: var(--surface, #ffffff) !important;
+  --dash-line: color-mix(in srgb, var(--fg, #1d2a22) 14%, transparent) !important;
+  --dash-soft: color-mix(in srgb, var(--accent, #3f6b4b) 9%, transparent) !important;
+  font-size: 15px;
+}
+#apWorkspaceDashboard .ap-dash-shell { background: var(--canvas, #eff7f8) !important; }
+#apWorkspaceDashboard .ap-dash-shell:before { opacity: .12 !important; animation: none !important; }
+#apWorkspaceDashboard .ap-dash-top { background: color-mix(in srgb, var(--surface, #ffffff) 84%, transparent) !important; }
+#apWorkspaceDashboard .ap-dash-main { width: min(940px, calc(100% - 40px)) !important; padding: 24px 0 96px !important; }
+#apWorkspaceDashboard .ap-dash-welcome { min-height: 148px !important; padding: 22px 32px !important; }
+#apWorkspaceDashboard .ap-dash-welcome h1 { font-size: clamp(26px, 3vw, 34px) !important; }
+#apWorkspaceDashboard .ap-dash-welcome p { font-size: 14px !important; max-width: 52ch; }
+#apWorkspaceDashboard .ap-dash-welcome:after { display: none !important; }
+#apWorkspaceDashboard .ap-dash-orbit, #apWorkspaceDashboard .ap-dash-sprout { animation: none !important; }
+#apWorkspaceDashboard.ap-dashboard.is-open .ap-dash-top,
+#apWorkspaceDashboard.ap-dashboard.is-open .ap-dash-welcome,
+#apWorkspaceDashboard.ap-dashboard.is-open .ap-dash-quick > button,
+#apWorkspaceDashboard.ap-dashboard.is-open .ap-dash-card { animation-duration: .26s !important; animation-delay: 0s !important; }
+
+/* One ink scale: 11px labels, 12-13.5px rows, 34px headline. */
+#apWorkspaceDashboard .ap-dash-eyebrow { font-size: 10.5px !important; letter-spacing: .12em !important; }
+#apWorkspaceDashboard .ap-dash-quick strong { font-size: 14px !important; }
+#apWorkspaceDashboard .ap-dash-quick small { font-size: 12px !important; line-height: 1.35 !important; }
+#apWorkspaceDashboard .ap-dash-recent strong { font-size: 13.5px !important; }
+#apWorkspaceDashboard .ap-dash-recent small { font-size: 12px !important; }
+#apWorkspaceDashboard .ap-dash-empty { font-size: 12.5px !important; }
+#apWorkspaceDashboard .ap-dash-agenda-row strong, #apWorkspaceDashboard .ap-dash-project strong { font-size: 13.5px !important; }
+#apWorkspaceDashboard .ap-dash-agenda-row small, #apWorkspaceDashboard .ap-dash-project small { font-size: 12px !important; }
+#apWorkspaceDashboard .ap-dash-time { font-size: 12px !important; }
+#apWorkspaceDashboard .ap-dash-card-head h2 { font-size: 20px !important; }
+#apWorkspaceDashboard .ap-dash-card-head > button:not(.ap-dash-round) { font-size: 12px !important; }
+#apWorkspaceDashboard .ap-dash-card-footer { font-size: 12px !important; }
+#apWorkspaceDashboard .ap-dash-footer { font-size: 12px !important; color: var(--dash-muted) !important; }
+#apWorkspaceDashboard .ap-dash-continue, #apWorkspaceDashboard .ap-dash-date { font-size: 12.5px !important; }
+#apWorkspaceDashboard .ap-dash-update-copy p { font-size: 12.5px !important; }
+#apWorkspaceDashboard .ap-dash-check-update, #apWorkspaceDashboard .ap-dash-apply-update { font-size: 12px !important; }
+#apWorkspaceDashboard .ap-dash-guide-item strong { font-size: 13.5px !important; }
+#apWorkspaceDashboard .ap-dash-guide-item p { font-size: 12px !important; line-height: 1.45 !important; }
+#apWorkspaceDashboard .ap-dash-patch strong { font-size: 16px !important; }
+#apWorkspaceDashboard .ap-dash-patch small, #apWorkspaceDashboard .ap-dash-patch li { font-size: 12.5px !important; line-height: 1.55 !important; }
+#apWorkspaceDashboard .ap-dash-patch-badge { font-size: 10px !important; }
+#apWorkspaceDashboard .ap-dash-patch-open { font-size: 12px !important; }
+
+/* The four count tiles are one line of counts. */
+#apWorkspaceDashboard .ap-dash-stats { display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 16px !important; padding: 0 2px; }
+#apWorkspaceDashboard .ap-dash-stats article { display: inline-flex !important; align-items: baseline; gap: 5px; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+#apWorkspaceDashboard .ap-dash-stat-icon { display: none !important; }
+#apWorkspaceDashboard .ap-dash-stats article strong { font: 650 13px/1.2 Inter, system-ui, sans-serif !important; color: var(--dash-head) !important; }
+#apWorkspaceDashboard .ap-dash-stats article small { margin: 0 !important; font-size: 12.5px !important; color: var(--dash-muted) !important; }
+#apWorkspaceDashboard .ap-dash-stats article:not(:last-child)::after { content: "\00b7"; margin-left: 6px; color: var(--dash-muted); opacity: .6; }
+
+/* One column, so no card leaves a hole beside a taller one. */
+#apWorkspaceDashboard .ap-dash-grid { display: block !important; }
+#apWorkspaceDashboard .ap-dash-side-stack { display: grid !important; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+#apWorkspaceDashboard .ap-dash-update-card { margin-top: 14px; }
+#apWorkspaceDashboard .ap-dash-guide { margin-top: 14px; }
+@media (max-width: 760px) { #apWorkspaceDashboard .ap-dash-side-stack { grid-template-columns: 1fr; } }
+
+/* The music bar is a small pill with a close button. */
+#apWorkspaceDashboard .ap-dash-music-card {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 20px)) !important;
+  min-height: 0 !important;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto 26px !important;
+  gap: 10px !important;
+  padding: 7px 8px !important;
+  border-radius: 14px !important;
+  z-index: 9 !important;
+}
+#apWorkspaceDashboard .ap-dash-music-card:hover { transform: translateX(-50%) !important; }
+#apWorkspaceDashboard .ap-dash-music-art { width: 36px !important; height: 36px !important; border-radius: 10px !important; }
+#apWorkspaceDashboard .ap-dash-music-orbit { width: 26px !important; height: 26px !important; animation: none !important; }
+#apWorkspaceDashboard .ap-dash-music-note { font-size: 17px !important; transform: none !important; }
+#apWorkspaceDashboard .ap-dash-equalizer { display: none !important; }
+#apWorkspaceDashboard .ap-dash-music-copy .ap-dash-eyebrow, #apWorkspaceDashboard .ap-dash-music-copy p { display: none !important; }
+#apWorkspaceDashboard .ap-dash-music-copy h2 { font: 600 13px/1.3 Inter, system-ui, sans-serif !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#apWorkspaceDashboard .ap-dash-player-controls { gap: 0 !important; }
+#apWorkspaceDashboard .ap-dash-player-controls button { width: 30px !important; height: 30px !important; }
+#apWorkspaceDashboard .ap-dash-player-controls .ap-dash-play { width: 36px !important; height: 36px !important; }
+#apWorkspaceDashboard .ap-dash-music-open { width: 30px !important; height: 30px !important; padding: 0 !important; border-radius: 50% !important; font-size: 13px !important; }
+#apWorkspaceDashboard .ap-dash-music-hide { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--dash-muted); font: 400 17px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+#apWorkspaceDashboard .ap-dash-music-hide:hover { background: var(--dash-soft); color: var(--dash-head); }
+#apWorkspaceDashboard .ap-dash-music-hide:focus-visible { outline: 2px solid var(--dash-accent); outline-offset: 2px; }
+@media (max-width: 390px) { #apWorkspaceDashboard .ap-dash-music-card { grid-template-columns: 32px minmax(0, 1fr) auto 24px !important; gap: 7px !important; } }
+
+/* A seen release note is one line until the next update. */
+#apWorkspaceDashboard .ap-dash-patch.is-compact { display: block; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+#apWorkspaceDashboard .ap-dash-patch.is-compact .ap-dash-patch-open { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 8px; padding: 10px 13px; border: 1px dashed var(--dash-line); border-radius: 10px; background: var(--dash-card); color: var(--dash-accent); font-size: 12.5px; }
+#apWorkspaceDashboard .ap-dash-patch.is-compact .ap-dash-patch-open strong { font: 650 12.5px/1.3 Inter, system-ui, sans-serif !important; color: var(--dash-head); }
+
+/* P29. The pill needs no accent bar: the art carries the colour. */
+#apWorkspaceDashboard .ap-dash-music-card:after{display:none !important}
+
+/* P29. On a phone the pill keeps one row: the art, the title, play and next, the sound link and the close. */
+@media (max-width:430px){
+  #apWorkspaceDashboard .ap-dash-music-card{grid-template-columns:32px minmax(0,1fr) auto 26px 22px !important;gap:6px !important}
+  #apWorkspaceDashboard .ap-dash-player-controls button:first-child{display:none !important}
+  #apWorkspaceDashboard .ap-dash-music-copy h2{font-size:12.5px !important}
+  #apWorkspaceDashboard .ap-dash-music-open{width:26px !important;height:26px !important}
+}
+
+/* P29. One row on a phone: the sound link keeps its own cell. The guide
+   stacks its three cards so each one stays readable. */
+@media (max-width:430px){
+  #apWorkspaceDashboard .ap-dash-music-open{grid-column:auto !important;justify-self:end !important}
+}
+@media (max-width:600px){
+  #apWorkspaceDashboard .ap-dash-guide-page{grid-template-columns:1fr !important;gap:10px !important}
+  #apWorkspaceDashboard .ap-dash-guide-item{padding:14px !important}
+}
+
+/* P29. The phone header keeps one line: the mark and one arrow. */
+@media (max-width:430px){
+  #apWorkspaceDashboard .ap-dash-brand small{display:none !important}
+  #apWorkspaceDashboard .ap-dash-continue{font-size:0 !important;padding:9px 13px !important;white-space:nowrap}
+  #apWorkspaceDashboard .ap-dash-continue span{font-size:17px !important;margin:0 !important}
+}
+
+/* P30. A phone boots into its notes list.
+   A later sheet hid the retired desktop note column with !important, which
+took the phone list with it and left a blank screen. The phone view owns the
+list again, and mobile-hide still closes it. */
+@media (max-width:640px){
+  .note-list:not(.tasks-notes-sidebar){display:flex!important}
+  .note-list.mobile-hide{display:none!important}
+  .note-list{padding-bottom:88px!important}
+}
+
+/* P30. The phone list needs the id in its selector: an older sheet hides
+   #noteList with !important, so a class selector cannot win. */
+@media (max-width:640px){
+  #noteList:not(.tasks-notes-sidebar){display:flex!important}
+  #noteList.mobile-hide{display:none!important}
+  #noteList{padding-bottom:88px!important}
+}
+
+/* P30. A phone keeps the full-width list even when tablet mode is pinned on.
+   The tablet drawer offsets the list by its rail width, which pushes the
+   phone list off the screen. */
+@media (max-width:640px){
+  body.paperuss-tablet-mode.tablet-portrait #noteList,
+  body.paperuss-tablet-mode.tablet-portrait .note-list{left:0!important;width:100%!important;transform:none!important}
+  body.paperuss-tablet-mode.tablet-portrait #noteList .notes,
+  body.paperuss-tablet-mode.tablet-portrait #noteList .list-header{padding-left:14px!important;padding-right:14px!important}
+}
+
+/* P30. The retired desktop column styles mark the list relative with
+   !important. The phone view needs it fixed to the screen, so this selector
+   carries the id and the class to win. */
+@media (max-width:640px){
+  #noteList.note-list{position:fixed!important;top:54px!important;right:0!important;bottom:0!important;left:0!important;width:100%!important;z-index:40!important}
+}
+
+/* P30. The phone editor needs a way back. An older sheet hides the header
+   back button by id, so the phone rule carries the id too. */
+@media (max-width:640px){
+  #backBtn{display:inline-flex!important}
+  .header.mobile-editor-visible #backBtn{display:inline-flex!important}
+}
+
+/* P31. The phone editor gives the sheet more of the small screen. A branch
+   refresh must not close an open note either. */
+@media (max-width:640px){
+  #deskBackdropArea{padding-top:10px!important;padding-bottom:40px!important}
+  #pagesContainer{padding-top:0!important;padding-bottom:16px!important}
+  #pagesContainer .print-page-card{box-shadow:0 4px 16px rgba(0,0,0,.10)!important}
+}
+
+/* P32. Phone thumbs: bigger targets, and the footer clears the home bar. */
+@media (max-width:640px){
+  .editor-toolbar{height:48px!important;min-height:48px!important;max-height:48px!important}
+  .editor-toolbar .tool-btn{width:40px!important;height:40px!important;min-width:40px!important}
+  #editorMoreBtn{width:40px!important;height:40px!important}
+  .editor-footer{height:calc(38px + env(safe-area-inset-bottom,0px))!important;min-height:calc(38px + env(safe-area-inset-bottom,0px))!important;max-height:none!important;padding-bottom:env(safe-area-inset-bottom,0px)!important;font-size:11.5px!important}
+  .editor-footer button{min-height:30px!important}
+}
+
+/* P32. The phone toolbar carries more weight than an id-scoped rule, so
+   this selector does too. A 48px bar keeps the 40px buttons whole. */
+@media (max-width:640px){
+  body #editor .editor-toolbar{height:48px!important;min-height:48px!important;max-height:48px!important}
+  body #editor .editor-toolbar .tool-btn{width:40px!important;height:40px!important;min-width:40px!important}
+  body #editor .editor-toolbar .para-style-picker button,
+  body #editor .editor-toolbar .font-style-picker button,
+  body #editor .editor-toolbar .sz-picker button{min-height:34px!important}
+}
+
+/* P32. On the home the music pill owns the bottom, so a toast sits above it. */
+@media (max-width:640px){
+  body.ap-dashboard-open #toast-container{bottom:calc(78px + env(safe-area-inset-bottom,0px))!important}
+}
+
+/* P32. A 52px bar leaves the 40px buttons whole inside the 6px padding. */
+@media (max-width:640px){
+  body #editor .editor-toolbar{height:52px!important;min-height:52px!important;max-height:52px!important;padding-top:6px!important;padding-bottom:6px!important}
+}
+
+/* P32. The New Note button belongs to the list, so it steps aside while a
+   note is open and the format bar owns the bottom of the screen. */
+@media (max-width:640px){
+  body:has(#editor.mobile-show) #mobileFab{display:none!important}
+}
+/* ========================================================
+   P33 — POCKET NOTES: A PHONE APP SHELL
+   The desktop layout gave the phone a squeezed column with a desktop toolbar.
+   This block gives the phone its own screens: a quiet app bar with search, a
+   large notes title, compact note cards, a bottom tab bar and a round New Note
+   button. Nothing here hides a control the phone cannot reach: the tab bar
+   opens the same library filters the sidebar owns, and More opens the drawer.
+   ======================================================== */
+.phone-tab-bar{display:none}
+
+@media (max-width:640px){
+  /* 1. Quiet app bar in the notes list: brand, search, nothing else. */
+  #appHeader:not(.mobile-editor-visible){
+    height:56px!important;min-height:56px!important;max-height:56px!important;
+    padding:0 12px!important;gap:8px!important;
+    background:var(--surface)!important;border-bottom:1px solid var(--border)!important;
+  }
+  #appHeader:not(.mobile-editor-visible) .menu-toggle,
+  #appHeader:not(.mobile-editor-visible) .notif-bell-wrap,
+  #appHeader:not(.mobile-editor-visible) .profile-menu-wrap,
+  #appHeader:not(.mobile-editor-visible) .header-document-zone,
+  #appHeader:not(.mobile-editor-visible) .header-actions{display:none!important}
+  #appHeader:not(.mobile-editor-visible) .header-left{display:flex!important;flex:0 0 auto!important;align-items:center;gap:7px}
+  #appHeader:not(.mobile-editor-visible) .header-left .logo{width:30px!important;height:30px!important;border-radius:9px!important}
+  #appHeader:not(.mobile-editor-visible) .header-left .brand h1{font-size:15px!important;letter-spacing:-.2px}
+  #appHeader:not(.mobile-editor-visible) .header-left .brand .sub{display:none!important}
+  #appHeader:not(.mobile-editor-visible) .search-wrap{flex:1 1 auto!important;min-width:0!important;max-width:none!important}
+  #appHeader:not(.mobile-editor-visible) #searchInput{
+    height:38px;border-radius:12px!important;font-size:13.5px!important;
+    background:var(--subtle)!important;border:1px solid var(--border)!important;
+    padding:0 10px 0 32px!important;box-shadow:none!important
+  }
+  #appHeader:not(.mobile-editor-visible) .search-wrap svg{left:11px;width:15px;height:15px;color:var(--fg-muted)}
+
+  /* 2. The list owns the screen under that bar. */
+  #noteList.note-list{
+    top:56px!important;bottom:0!important;
+    padding-bottom:calc(166px + env(safe-area-inset-bottom,0px))!important;
+    background:var(--canvas)!important
+  }
+  #noteList .list-header{
+    height:auto!important;min-height:0!important;
+    padding:16px 16px 10px!important;background:transparent!important
+  }
+  #noteList .list-header h2{font-size:27px!important;font-weight:750!important;letter-spacing:-.6px;line-height:1.1}
+  #noteList .sort-pill-btn{height:32px!important;border-radius:10px!important;font-size:12px!important;padding:0 9px!important}
+
+  /* 3. Compact cards: a title, a date line and a leaf pill. The leaf tree is
+        a desktop affordance, so the phone card stays short and calm. */
+  #noteList .notes{padding:0 12px!important;gap:0!important}
+  #noteList .note-card{
+    margin:0 0 9px!important;border-radius:16px!important;overflow:hidden!important;
+    background:var(--surface)!important;border:1px solid var(--border)!important;
+    box-shadow:none!important;min-height:0!important
+  }
+  #noteList .note-card .note-preview2-tree,
+  #noteList .note-card .note-tree-panel,
+  #noteList .note-card .note-contents-tree{display:none!important}
+  #noteList .note-card-main,
+  #noteList .clean-note-main{padding:13px 14px!important;gap:11px!important;align-items:flex-start!important}
+  #noteList .clean-note-cover{width:40px!important;height:40px!important;border-radius:12px!important;flex:0 0 40px!important}
+  #noteList .clean-note-cover svg,#noteList .clean-note-cover img{width:20px!important;height:20px!important}
+  #noteList .clean-note-title{font-size:16px!important;font-weight:680!important;line-height:1.25!important;letter-spacing:-.2px}
+  #noteList .clean-note-meta{font-size:12px!important;color:var(--fg-muted)!important;margin-top:4px!important;gap:5px}
+  #noteList .clean-note-bottom{margin-top:7px!important}
+  #noteList .clean-leaf-pill{font-size:10.5px!important;padding:1px 6px!important}
+  #noteList .note-card.active{
+    background:var(--accent-soft)!important;
+    box-shadow:inset 3px 0 0 var(--accent)!important
+  }
+  #noteList .note-card:active{transform:scale(.995)}
+
+  /* 4. Bottom tab bar. Four equal targets, 56px plus the phone home bar. */
+  .phone-tab-bar{
+    display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;
+    height:calc(56px + env(safe-area-inset-bottom,0px));
+    padding-bottom:env(safe-area-inset-bottom,0px);
+    background:var(--surface);border-top:1px solid var(--border);
+    box-shadow:0 -4px 18px rgba(15,23,42,.06)
+  }
+  .phone-tab{
+    flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:3px;background:none;border:0;padding:4px 0 2px;
+    color:var(--fg-muted);font-family:inherit;font-size:10.5px;font-weight:620;letter-spacing:.1px;
+    -webkit-tap-highlight-color:transparent
+  }
+  .phone-tab svg{width:21px;height:21px;stroke-width:2}
+  .phone-tab span{line-height:1}
+  .phone-tab.is-active{color:var(--accent)}
+  .phone-tab:active{background:var(--subtle)}
+  .phone-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+
+  /* 5. New Note floats above the bar. */
+  .mobile-fab{
+    bottom:calc(72px + env(safe-area-inset-bottom,0px))!important;
+    height:52px!important;border-radius:99px!important;
+    padding:0 18px 0 15px!important;font-size:14px!important;
+    box-shadow:0 10px 26px var(--accent-ring)!important
+  }
+  .mobile-fab svg{width:19px;height:19px}
+
+  /* 6. The tab bar belongs to the list screen only. */
+  body:has(#editor.mobile-show) .phone-tab-bar,
+  body.ap-dashboard-open .phone-tab-bar,
+  body.phone-drawer-open .phone-tab-bar{display:none!important}
+
+  /* 7. A toast clears the tab bar. */
+  #toast-container{bottom:calc(72px + env(safe-area-inset-bottom,0px))!important}
+
+  /* 8. Editor top bar: the leaf title gets the room the breadcrumb used. */
+  .header.document-open.mobile-editor-visible{padding:0 10px 0 6px!important}
+  .header.document-open.mobile-editor-visible .header-document-zone #noteTitle{
+    font-size:17px!important;font-weight:680!important;letter-spacing:-.25px!important
+  }
+  .header.document-open.mobile-editor-visible #headerParentNoteLabel,
+  .header.document-open.mobile-editor-visible .header-leaf-sep,
+  .header.document-open.mobile-editor-visible .header-doc-divider{display:none!important}
+}
+
+/* P33. The home panel owns the screen while it is open, so the phone tab bar
+   follows the panel state, not a body class that a failed close can leave on. */
+@media (max-width:640px){
+  body:has(#apWorkspaceDashboard.is-open) .phone-tab-bar{display:none!important}
+}
+
+/* P33. The desktop list header is a frosted overlay pinned to the top. On a
+   phone it becomes a real header row, so the cards flow under it and the big
+   title has room. */
+@media (max-width:640px){
+  #noteList .list-header,.note-list .list-header,#noteList .list-header{
+    position:relative!important;top:auto!important;left:auto!important;right:auto!important;
+    height:auto!important;min-height:0!important;z-index:auto!important;
+    padding:16px 16px 8px!important;background:none!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+    box-shadow:none!important;border:0!important
+  }
+  /* The AI companion and the New Note button share a corner. Stack them. */
+  #paperussButterflaiCompanion{right:14px!important;bottom:calc(140px + env(safe-area-inset-bottom,0px))!important}
+}
+
+/* P33. Id-scoped desktop rules set the floating button offsets, so the phone
+   offsets carry the id. The New Note button sits on top of the tab bar and the
+   AI companion sits on top of that. */
+@media (max-width:640px){
+  #mobileFab{bottom:calc(68px + env(safe-area-inset-bottom,0px))!important}
+  #paperussButterflaiCompanion{right:14px!important;bottom:calc(132px + env(safe-area-inset-bottom,0px))!important}
+}
+
+/* P33. The bottom of a phone screen is busy: tab bar, New Note, AI companion.
+   A toast arrives at the top instead, like a phone notification banner. */
+@media (max-width:640px){
+  #toast-container{top:calc(64px + env(safe-area-inset-top,0px))!important;bottom:auto!important;left:10px!important;right:10px!important;max-width:none!important}
+  #toast-container .toast{width:100%!important;max-width:none!important}
+}
+
+/* P33. The AI sheet takes the screen while it is open, like the editor. */
+@media (max-width:640px){
+  body.paperuss-ai-open .phone-tab-bar{display:none!important}
+}
+
+/* P33. The notes area fills the screen under the header, so the list has one
+   background from the title to the tab bar. */
+@media (max-width:640px){
+  #noteList.note-list{display:flex!important;flex-direction:column!important;background:var(--canvas)!important}
+  #noteList .notes{flex:1 1 auto!important;min-height:0!important;background:transparent!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}
+  #noteList .list-header{flex:0 0 auto!important}
+}
+
+/* P33. A toast is a snackbar: it sits on the tab bar line and never covers the
+   app bar or the notes title. */
+@media (max-width:640px){
+  #toast-container{top:auto!important;bottom:calc(64px + env(safe-area-inset-bottom,0px))!important;left:12px!important;right:12px!important;max-width:none!important}
+  #toast-container .toast{width:100%!important;max-width:none!important}
+}
+/* ========================================================
+   P34 — PHONE EDITOR: TOP BAR, WRITING BAR, SHEETS, STATUS STRIP
+   The desktop toolbar holds 33 controls in one scroller and the footer holds
+   a dozen widgets. A thumb cannot find or hit them. This block gives the phone
+   nine writing controls, moves the rest into a sheet, keeps the top bar to
+   back + title + status + more, and leaves a thin status strip below the page.
+   No control is removed: hidden ones stay in the DOM and open from a sheet.
+   ======================================================== */
+@media (max-width:640px){
+  /* ---- 1. Top bar: back, title, one status line, more ---- */
+  .header.document-open.mobile-editor-visible{padding:0 8px 0 6px!important}
+  .header.document-open.mobile-editor-visible .header-document-zone{
+    height:auto!important;align-items:center!important;gap:8px!important;min-width:0!important
+  }
+  .header.document-open.mobile-editor-visible .phone-title-block{
+    flex:1 1 auto!important;min-width:0!important;display:flex!important;flex-direction:column!important;
+    justify-content:center!important;gap:1px!important;height:44px!important
+  }
+  .header.document-open.mobile-editor-visible .phone-title-block #noteTitle{
+    width:100%!important;height:24px!important;font-size:16.5px!important;font-weight:700!important;
+    letter-spacing:-.3px!important;padding:0!important;border:0!important;background:transparent!important;
+    box-shadow:none!important
+  }
+  .phone-doc-status{
+    font-size:10.5px!important;line-height:1.1!important;color:var(--fg-muted)!important;
+    font-weight:550!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important
+  }
+
+  /* ---- 2. Writing bar: nine controls, no scrolling ---- */
+  body #editor .editor-toolbar{
+    height:52px!important;min-height:52px!important;max-height:52px!important;
+    padding:6px 7px!important;gap:2px!important;overflow:hidden!important;
+    justify-content:space-between!important;align-items:center!important;flex-wrap:nowrap!important;
+    background:var(--surface)!important;border-top:1px solid var(--border)!important
+  }
+  body #editor .editor-toolbar > *{display:none!important;flex:0 0 auto!important}
+  body #editor .editor-toolbar > #paraStylePicker,
+  body #editor .editor-toolbar > [data-cmd="bold"],
+  body #editor .editor-toolbar > [data-cmd="italic"],
+  body #editor .editor-toolbar > [data-cmd="underline"],
+  body #editor .editor-toolbar > #hlPicker,
+  body #editor .editor-toolbar > [data-cmd="task"],
+  body #editor .editor-toolbar > #textColorPicker,
+  body #editor .editor-toolbar > #insertPicker,
+  body #editor .editor-toolbar > #phoneRibbonBtn{
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;position:relative!important
+  }
+  body #editor .editor-toolbar > :is(#paraStylePicker,#hlPicker,#textColorPicker,#insertPicker,#phoneRibbonBtn) > button,
+  body #editor .editor-toolbar > [data-cmd="bold"],
+  body #editor .editor-toolbar > [data-cmd="italic"],
+  body #editor .editor-toolbar > [data-cmd="underline"],
+  body #editor .editor-toolbar > [data-cmd="task"]{
+    width:38px!important;min-width:38px!important;max-width:38px!important;height:40px!important;
+    padding:0!important;border-radius:12px!important;border:0!important;background:transparent!important;
+    color:var(--fg)!important;font-size:15px!important;gap:0!important
+  }
+  body #editor .editor-toolbar > :is(#paraStylePicker,#hlPicker,#textColorPicker,#insertPicker,#phoneRibbonBtn) > button:active,
+  body #editor .editor-toolbar > [data-cmd="bold"]:active,
+  body #editor .editor-toolbar > [data-cmd="italic"]:active,
+  body #editor .editor-toolbar > [data-cmd="underline"]:active,
+  body #editor .editor-toolbar > [data-cmd="task"]:active{background:var(--subtle)!important}
+  body #editor .editor-toolbar .tool-btn.active{background:var(--accent-soft)!important;color:var(--accent)!important}
+  #paraStyleBtn > #paraStyleLabel,
+  #paraStyleBtn > i,#paraStyleBtn > svg,
+  #insertMenuBtn > span,#insertMenuBtn > i{display:none!important}
+  #paraStyleBtn::before{content:"Aa";font-size:15px!important;font-weight:750!important;letter-spacing:-.4px}
+
+  /* ---- 3. Status strip: AI meter, zoom, page count ---- */
+  body #editor .editor-footer{
+    height:calc(34px + env(safe-area-inset-bottom,0px))!important;
+    min-height:calc(34px + env(safe-area-inset-bottom,0px))!important;max-height:none!important;
+    padding:0 10px env(safe-area-inset-bottom,0px)!important;gap:10px!important;
+    background:var(--surface)!important;border-top:1px solid var(--border)!important;
+    justify-content:space-between!important;overflow:hidden!important;font-size:11px!important
+  }
+  body #editor .editor-footer .footer-status-cluster,
+  body #editor .editor-footer .footer-cluster-divider,
+  body #editor .editor-footer .footer-center-group,
+  body #editor .editor-footer #docStatsPill,
+  body #editor .editor-footer #footerBranchBtn,
+  body #editor .editor-footer #footerAllNotesBtn,
+  body #editor .editor-footer #footerLeafBtn,
+  body #editor .editor-footer #tagDropdownWrap,
+  body #editor .editor-footer #pdfFooterPresentBtn,
+  body #editor .editor-footer #footerZenBtn,
+  body #editor .editor-footer #footerFocusBtn,
+  body #editor .editor-footer #footerShortcutsBtn,
+  body #editor .editor-footer #quickPrintBtn,
+  body #editor .editor-footer #canopyPublishBtn,
+  body #editor .editor-footer #canopySitePreviewBtn,
+  body #editor .editor-footer #canopySiteStatusBtn,
+  body #editor .editor-footer #canopySiteExportBtn{display:none!important}
+  body #editor .editor-footer .footer-left-group{display:flex!important;gap:6px!important;margin:0!important;padding:0!important;min-width:0}
+  body #editor .editor-footer .footer-right-group{display:flex!important;gap:4px!important;margin:0!important;align-items:center}
+  body #editor .editor-footer #footerAiMeterBtn,
+  body #editor .editor-footer #printScaleBtn,
+  body #editor .editor-footer #pageCountBadge{
+    height:24px!important;min-height:24px!important;padding:0 7px!important;border:0!important;
+    background:transparent!important;font-size:11px!important;color:var(--fg-muted)!important;gap:4px!important;
+    border-radius:8px!important
+  }
+  body #editor .editor-footer #footerAiMeterBtn svg,
+  body #editor .editor-footer #printScaleBtn svg{width:13px!important;height:13px!important}
+  body #editor .editor-footer #printScaleLabel{font-size:11px!important;font-weight:600!important}
+  body #editor .editor-footer #pageCountBadge{font-weight:600!important;color:var(--fg-secondary)!important}
+
+  /* ---- 4. Bottom sheets ---- */
+  .phone-sheet-backdrop{
+    position:fixed;inset:0;z-index:480;background:rgba(9,20,24,.42);
+    opacity:0;pointer-events:none;transition:opacity .18s ease
+  }
+  .phone-sheet-backdrop.is-open{opacity:1;pointer-events:auto}
+  .phone-sheet{
+    position:fixed;left:0;right:0;bottom:0;z-index:490;display:flex;flex-direction:column;
+    max-height:82dvh;background:var(--surface);border-radius:20px 20px 0 0;
+    box-shadow:0 -14px 40px rgba(0,0,0,.3);
+    transform:translateY(102%);transition:transform .24s cubic-bezier(.16,1,.3,1);
+    pointer-events:none
+  }
+  .phone-sheet.is-open{transform:none;pointer-events:auto}
+  .phone-sheet-grip{width:36px;height:4px;border-radius:2px;background:var(--border);margin:8px auto 0}
+  .phone-sheet-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 4px 14px}
+  .phone-sheet-head strong{font-size:15px;font-weight:700;letter-spacing:-.2px}
+  .phone-sheet-close{
+    width:36px;height:36px;border-radius:12px;border:0;background:var(--subtle);
+    color:var(--fg);font-size:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center
+  }
+  .phone-sheet-body{overflow-y:auto;padding:2px 12px calc(16px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
+  .phone-sheet-group{margin-top:10px}
+  .phone-sheet-group h3{
+    margin:0 0 6px 4px;font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;
+    color:var(--fg-muted);font-weight:750
+  }
+  .phone-sheet-row{
+    display:flex;align-items:center;gap:11px;width:100%;min-height:46px;padding:0 12px;
+    border:1px solid var(--border);border-radius:13px;background:var(--canvas);color:var(--fg);
+    font-size:14px;font-weight:550;text-align:left;margin-bottom:6px;font-family:inherit
+  }
+  .phone-sheet-row > i[data-lucide]{width:18px!important;height:18px!important;flex:0 0 18px;color:var(--fg-secondary)}
+  .phone-sheet-row > span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .phone-sheet-row .phone-sheet-row-chev{width:15px!important;height:15px!important;flex:0 0 15px;opacity:.45}
+  .phone-sheet-row:active{background:var(--subtle)}
+  .phone-sheet-picker{padding-right:8px}
+  .phone-sheet-picker .phone-picker-live{margin-left:auto;display:inline-flex!important;align-items:center}
+  .phone-sheet-picker .phone-picker-live > .tool-btn,
+  .phone-sheet-picker .phone-picker-live > .font-size-compact{
+    width:auto!important;min-width:0!important;max-width:none!important;height:34px!important;
+    padding:0 10px!important;border-radius:9px!important;border:1px solid var(--border)!important;
+    background:var(--subtle)!important;font-size:12.5px!important;color:var(--fg)!important;gap:5px!important
+  }
+  .phone-sheet-picker .phone-picker-live > .font-size-compact{padding:0 6px!important}
+
+  /* ---- 5. Extra rows in the document sheet ---- */
+  #phoneDocGroup .phone-sheet-group-title{
+    font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--fg-muted);
+    font-weight:750;padding:10px 10px 3px
+  }
+  #phoneDocGroup .profile-menu-item{min-height:44px}
+}
+
+/* P34. The flex column shrinks the bars, so they need a fixed basis. The
+   ninth button must not hang past the right edge either. */
+@media (max-width:640px){
+  body #editor #formatBar{
+    flex:0 0 52px!important;height:52px!important;min-height:52px!important;max-height:52px!important;
+    justify-content:flex-start!important;gap:3px!important;padding:6px 7px!important
+  }
+  body #editor #formatBar > :is(#paraStylePicker,#hlPicker,#textColorPicker,#insertPicker,#phoneRibbonBtn) > button,
+  body #editor #formatBar > [data-cmd="bold"],
+  body #editor #formatBar > [data-cmd="italic"],
+  body #editor #formatBar > [data-cmd="underline"],
+  body #editor #formatBar > [data-cmd="task"]{width:36px!important;min-width:36px!important;max-width:36px!important}
+  body #editor #formatBar > #phoneRibbonBtn{margin-left:auto!important}
+  body #editor #editorFooter{
+    flex:0 0 calc(34px + env(safe-area-inset-bottom,0px))!important;
+    height:calc(34px + env(safe-area-inset-bottom,0px))!important;
+    min-height:calc(34px + env(safe-area-inset-bottom,0px))!important;max-height:none!important
+  }
+  body #editor #editorFooter .footer-right-group{margin-left:auto!important}
+}
+
+/* P34. A picker opened from the ribbon must land on the screen, and the
+   document sheet must be a bottom sheet, not a tall desktop panel. */
+@media (max-width:640px){
+  body.phone-sheet-open #paperussButterflaiCompanion{display:none!important}
+  #phoneSheet .font-style-dropdown.show,
+  #phoneSheet .para-style-dropdown.show,
+  #phoneSheet .line-spacing-dropdown.show,
+  #phoneSheet .sz-dropdown.show,
+  #phoneSheet .hl-dropdown.show,
+  #phoneSheet .align-dropdown.show,
+  #phoneSheet .lists-dropdown.show,
+  #phoneSheet .text-color-dropdown.show,
+  #phoneSheet .text-effects-dropdown.show,
+  #phoneSheet .table-grid-picker.show{
+    position:fixed!important;left:8px!important;right:8px!important;top:auto!important;
+    bottom:calc(8px + env(safe-area-inset-bottom,0px))!important;width:auto!important;
+    max-width:none!important;min-width:0!important;max-height:70dvh!important;overflow-y:auto!important;
+    border-radius:18px!important;z-index:600!important
+  }
+  body #editor .editor-more-panel{
+    position:fixed!important;left:8px!important;right:8px!important;width:auto!important;min-width:0!important;
+    top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom,0px))!important;
+    max-height:78dvh!important;overflow-y:auto!important;border-radius:18px!important;z-index:470!important
+  }
+}
+
+/* P34. The document panel lives in the header, not in the editor, so the
+   phone sheet rule names it by id. */
+@media (max-width:640px){
+  body #editorMorePanel{
+    position:fixed!important;left:8px!important;right:8px!important;width:auto!important;min-width:0!important;max-width:none!important;
+    top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom,0px))!important;
+    max-height:78dvh!important;overflow-y:auto!important;border-radius:18px!important;z-index:470!important
+  }
+}
+
+/* P34. The phone shell adds a More button and a status line. A wide screen
+   keeps the original toolbar and header, so both stay out of the way. */
+@media (min-width:641px){
+  #phoneRibbonBtn{display:none!important}
+  #phoneDocStatus{display:none!important}
+  .phone-title-block{display:contents!important}
+}
+
+/* P34. The desktop sheet shows every .tool-btn in the bar, so the phone More
+   button needs two ids to stay out of a wide screen. */
+@media (min-width:641px){
+  #formatBar #phoneRibbonBtn{display:none!important}
+}
+
+/* P34. The AI meter stays on the left of the strip and the page controls sit
+   on the right. */
+@media (max-width:640px){
+  body #editor #editorFooter .footer-left-group{margin-right:auto!important;flex:0 1 auto!important}
+}
+
+/* P34. The outline and print-ribbon buttons keep their function but join the
+   quiet strip instead of shouting from two dark squares. */
+@media (max-width:640px){
+  body #editor #editorFooter #footerOutlineBtn,
+  body #editor #editorFooter #openPrintRibbonModalBtn{
+    width:28px!important;min-width:28px!important;height:24px!important;min-height:24px!important;padding:0!important;
+    background:transparent!important;border:0!important;box-shadow:none!important;color:var(--fg-muted)!important;border-radius:8px!important
+  }
+  body #editor #editorFooter #footerOutlineBtn svg,
+  body #editor #editorFooter #openPrintRibbonModalBtn svg{width:14px!important;height:14px!important}
+}
+
+
+/* ========================================================
+   P35 - MOBILE VIEW: A REFLOWED PHONE PAGE INSTEAD OF THE A4 SHEET
+   On a phone the A4 card is a 358px-wide picture of a page, so the body text
+   is about 9px. Mobile View keeps one honest document model and draws it in
+   #noteBody at full screen width. The sheet stays one tap away in the status
+   strip and the document sheet. Every rule is inside the phone width, so the
+   desktop layout cannot move.
+   ======================================================== */
+@media (max-width:640px){
+  /* 1. One surface: the flow canvas, not the paper cards. */
+  body #editor.phone-flow-view #pagesContainer{display:none!important}
+  body #editor.phone-flow-view #noteBody{
+    display:block!important;zoom:1!important;
+    width:100%!important;max-width:none!important;margin:0!important;
+    padding:14px 18px 96px!important;
+    font-size:16.5px!important;line-height:1.65!important;
+    background:var(--canvas)!important;color:var(--fg)!important;
+    border:0!important;box-shadow:none!important;border-radius:0!important;
+    -webkit-text-size-adjust:100%
+  }
+  body #editor.phone-flow-view #noteBody > *:first-child{margin-top:0!important}
+
+  /* 2. Headings that wrap at 390px instead of pushing words off screen. */
+  body #editor.phone-flow-view #noteBody h1,
+  body #editor.phone-flow-view #noteBody .doc-title{font-size:1.65em!important;line-height:1.2!important;letter-spacing:-.01em}
+  body #editor.phone-flow-view #noteBody h2,
+  body #editor.phone-flow-view #noteBody .doc-subtitle{font-size:1.35em!important;line-height:1.28!important}
+  body #editor.phone-flow-view #noteBody h3{font-size:1.15em!important;line-height:1.32!important}
+  body #editor.phone-flow-view #noteBody h4,
+  body #editor.phone-flow-view #noteBody h5,
+  body #editor.phone-flow-view #noteBody h6{font-size:1.02em!important}
+  body #editor.phone-flow-view #noteBody p,
+  body #editor.phone-flow-view #noteBody li{font-size:1em!important}
+
+  /* 3. Nothing may be wider than the screen. */
+  body #editor.phone-flow-view #noteBody img,
+  body #editor.phone-flow-view #noteBody video,
+  body #editor.phone-flow-view #noteBody iframe{max-width:100%!important;height:auto!important;border-radius:12px!important}
+  body #editor.phone-flow-view #noteBody table{
+    display:block!important;width:100%!important;max-width:100%!important;overflow-x:auto!important;
+    border-collapse:collapse!important;font-size:.94em!important
+  }
+  body #editor.phone-flow-view #noteBody pre{
+    max-width:100%!important;overflow-x:auto!important;font-size:.9em!important;border-radius:12px!important
+  }
+
+  /* 4. A thumb can hit a checkbox and a link. */
+  body #editor.phone-flow-view #noteBody .task-checkbox,
+  body #editor.phone-flow-view #noteBody [data-task] input[type="checkbox"]{
+    width:22px!important;height:22px!important;min-width:22px!important;border-radius:6px!important
+  }
+  body #editor.phone-flow-view #noteBody a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+
+  /* 5. A page break is a quiet line in a flowing page, not a wide gap. */
+  body #editor.phone-flow-view #noteBody .page-break{
+    display:flex!important;align-items:center!important;gap:8px!important;
+    height:26px!important;margin:14px 0!important;border:0!important;
+    background:none!important;color:var(--fg-muted)!important;
+    font-size:10.5px!important;font-weight:700!important;letter-spacing:.6px!important;text-transform:uppercase!important
+  }
+  body #editor.phone-flow-view #noteBody .page-break::before{
+    content:"";flex:1 1 auto;height:1px;background:var(--border)
+  }
+  body #editor.phone-flow-view #noteBody .page-break::after{
+    content:"PAGE BREAK";flex:0 0 auto
+  }
+
+  /* 6. Status strip: AI and words on the left, the view switch on the right. */
+  body #editor #editorFooter #phoneViewSwitchBtn{
+    display:inline-flex!important;align-items:center!important;gap:5px!important;
+    height:24px!important;padding:0 2px!important;margin-left:auto!important;
+    border:0!important;background:transparent!important;box-shadow:none!important;
+    color:var(--accent)!important;font-size:11px!important;font-weight:700!important;
+    letter-spacing:.1px!important;border-radius:8px!important;min-width:0!important
+  }
+  body #editor #editorFooter #phoneViewSwitchBtn svg{width:14px!important;height:14px!important}
+  body #editor #editorFooter #phoneViewSwitchBtn:active{background:var(--subtle)!important}
+  body #editor.phone-flow-view #editorFooter #printScaleBtn,
+  body #editor.phone-flow-view #editorFooter #pageCountBadge,
+  body #editor.phone-flow-view #editorFooter #openPrintRibbonModalBtn,
+  body #editor.phone-flow-view #editorFooter #footerOutlineBtn{display:none!important}
+  body #editor.phone-flow-view #editorFooter #docStatsPill{display:inline-flex!important}
+  body #editor #editorFooter #docStatsPill{
+    height:24px!important;min-height:24px!important;padding:0 4px!important;border:0!important;
+    background:transparent!important;font-size:11px!important;color:var(--fg-muted)!important
+  }
+
+  /* 7. Top bar history plus a keyboard Done button. */
+  body #appHeader .phone-top-btn{
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    width:34px!important;min-width:34px!important;height:34px!important;padding:0!important;
+    border:0!important;border-radius:10px!important;background:transparent!important;
+    box-shadow:none!important;color:var(--fg)!important
+  }
+  body #appHeader .phone-top-btn svg{width:18px!important;height:18px!important}
+  body #appHeader .phone-top-btn:active{background:var(--subtle)!important}
+  body #appHeader .phone-top-btn.is-off{opacity:.32!important}
+  body #appHeader .phone-kb-done{
+    display:none!important;width:auto!important;min-width:0!important;padding:0 10px!important;
+    font-size:13px!important;font-weight:700!important;color:var(--accent)!important
+  }
+  body.virtual-keyboard-open #appHeader .phone-kb-done{display:inline-flex!important}
+
+  /* 8. Keyboard docking: the writing bar joins the keyboard, the strip stands down. */
+  body.virtual-keyboard-open #editorFooter,
+  body.virtual-keyboard-open #editor #editorFooter{display:none!important}
+  body.virtual-keyboard-open .mobile-keyboard-accessory-bar{display:none!important}
+  body.virtual-keyboard-open #paperussButterflaiCompanion{display:none!important}
+  body:has(#editor.mobile-show) #paperussButterflaiCompanion{right:14px!important;bottom:calc(96px + env(safe-area-inset-bottom,0px))!important}
+}
+
+@media (min-width:641px){
+  #phoneViewSwitchBtn{display:none!important}
+  #phoneUndoBtn,#phoneRedoBtn,#phoneKbDoneBtn{display:none!important}
+}
+
+/* P35. The desk keeps a 16px inset for the paper card. A reflowed canvas owns
+   the full width, so the text gets its own padding instead. */
+@media (max-width:640px){
+  body.phone-flow-view #deskBackdropArea{padding-left:0!important;padding-right:0!important}
+  body #editor.phone-flow-view #noteBody{padding-left:20px!important;padding-right:20px!important}
+}
+
+
+/* ========================================================
+   P36  THE PHONE LIST KEEPS ITS EXITS
+   The drawer slid open at z-index 20 while the fixed note list owned
+   z-index 40, so More and the nav toggle showed nothing. The drawer now
+   sits above the list and its backdrop.
+   ======================================================== */
+@media (max-width:640px){
+  #sidebar.open{z-index:70!important;box-shadow:0 18px 50px rgba(15,23,42,.24)!important}
+  #sidebarBackdrop.active{z-index:65!important}
+}
+
+/* P36. The drawer dims the list behind it. The opacity is important so a
+   transition that a background tab never ticks cannot leave it clear. */
+@media (max-width:640px){
+  body.phone-drawer-open .sidebar-backdrop.active{opacity:1!important}
+  body.phone-drawer-open .phone-tab-bar{display:none!important}
+}
+
+
+/* ========================================================
+   P37 - ALL NOTES IN THE PHONE STATUS STRIP
+   The desktop footer already owns the All Notes panel and its switching
+   logic. The phone strip hid the button, and the panel stayed a 316px
+   desktop popover. This block shows the real button in the strip and turns
+   the same panel into a bottom sheet. No new list and no new state.
+   ======================================================== */
+.phone-all-notes-scrim{display:none}
+
+@media (max-width:640px){
+  /* 1. The strip keeps the existing All Notes control: leaf, label, count. */
+  body #editor .editor-footer #footerAllNotesBtn{
+    display:inline-flex!important;align-items:center!important;gap:5px!important;
+    height:24px!important;min-height:24px!important;padding:0 4px!important;
+    border:0!important;background:transparent!important;box-shadow:none!important;
+    color:var(--fg)!important;font-size:11px!important;font-weight:650!important;border-radius:8px!important
+  }
+  body #editor .editor-footer #footerAllNotesBtn svg{width:14px!important;height:14px!important;color:var(--accent)!important}
+  body #editor .editor-footer #footerAllNotesBtn .tag-count-badge{
+    min-width:16px!important;height:16px!important;padding:0 4px!important;font-size:9.5px!important;
+    border-radius:99px!important;background:var(--subtle)!important;color:var(--fg-muted)!important
+  }
+  body #editor .editor-footer #footerAllNotesBtn:active{background:var(--subtle)!important}
+
+  /* 2. The same panel becomes a bottom sheet a thumb can use. */
+  .all-notes-popover{
+    left:8px!important;right:8px!important;top:auto!important;
+    bottom:calc(8px + env(safe-area-inset-bottom,0px))!important;
+    width:auto!important;min-width:0!important;max-width:none!important;
+    max-height:76dvh!important;padding:14px 14px calc(12px + env(safe-area-inset-bottom,0px))!important;
+    border-radius:22px!important;gap:10px!important;z-index:620!important;
+    transform:translateY(20px) scale(1)!important;transform-origin:bottom center!important
+  }
+  .all-notes-popover.show{transform:translateY(0) scale(1)!important}
+  .all-notes-popover .bottom-sheet-handle{display:block!important;margin:0 auto 4px!important}
+  .all-notes-popover .tag-popover-head{padding-bottom:8px!important}
+  .all-notes-popover .tag-popover-head strong{font-size:16px!important;letter-spacing:-.2px}
+  .all-notes-popover .tag-popover-count{font-size:11.5px!important}
+
+  .all-notes-popover-search{height:40px!important;padding:0 10px!important;border-radius:12px!important}
+  .all-notes-popover-search input{font-size:14px!important}
+  .all-notes-popover-filters{gap:6px!important;overflow-x:auto!important;padding-bottom:2px!important}
+  .all-notes-filter-chip{height:32px!important;padding:0 13px!important;font-size:12.5px!important;border-radius:99px!important}
+  .all-notes-popover-list{max-height:52dvh!important;gap:5px!important;padding-right:0!important}
+  .all-notes-popover-item{min-height:44px!important;padding:8px 10px!important;border-radius:11px!important;font-size:13.5px!important}
+  .all-notes-popover-item .all-notes-item-meta{font-size:11px!important}
+  .all-notes-note-icon{width:26px!important;height:26px!important;border-radius:8px!important}
+  .all-notes-note-icon svg,.all-notes-note-icon i{width:14px!important;height:14px!important}
+  .all-notes-expand-btn{width:26px!important;height:26px!important}
+  .all-notes-expand-btn svg,.all-notes-expand-btn i{width:14px!important;height:14px!important}
+  .all-notes-mini-act{padding:6px!important;font-size:13px!important}
+  .all-notes-leaves-tree{margin-left:26px!important;gap:3px!important}
+  .all-notes-leaf-row{min-height:40px!important;padding:8px 10px!important;font-size:13px!important;border-radius:9px!important}
+  .all-notes-leaf-row svg,.all-notes-leaf-row i{width:14px!important;height:14px!important}
+  .all-notes-leaf-add-row{gap:7px!important;padding-top:5px!important}
+  .all-notes-leaf-add-btn{padding:8px 6px!important;font-size:12px!important;border-radius:9px!important}
+  .all-notes-popover-foot{padding-top:10px!important}
+  .all-notes-new-btn{min-height:46px!important;font-size:14px!important;font-weight:700!important;border-radius:12px!important}
+
+  /* 3. A dim layer sits under the sheet and closes it with one tap. */
+  .phone-all-notes-scrim{
+    display:none;position:fixed;inset:0;z-index:610;background:rgba(9,20,24,.38)
+  }
+  body:has(#allNotesPopover.show) .phone-all-notes-scrim{display:block}
+  body:has(#allNotesPopover.show) #paperussButterflaiCompanion{display:none!important}
+}
+
+
+/* ========================================================
+   P38 - THE AI GENERATED METER ON A PHONE
+   The meter opened as a centred 90% card with three 28px stat columns,
+   five tabs in a row and a row of small action buttons. On a phone it now
+   rises from the bottom edge as one quiet sheet: a handle, a scrolling tab
+   rail, two stat columns and 44px actions. Wide screens keep the old card.
+   ======================================================== */
+@media (max-width:640px){
+  #paperussAiMeterOverlay{
+    align-items:flex-end!important;justify-content:stretch!important;
+    padding:0!important;z-index:700!important;backdrop-filter:blur(2px)!important
+  }
+  #paperussAiMeterOverlay .paperuss-ai-meter-modal{
+    width:100%!important;max-width:none!important;max-height:88dvh!important;
+    margin:0!important;border-radius:22px 22px 0 0!important;border-bottom:0!important;
+    padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))!important;
+    overflow-y:auto!important;overscroll-behavior:contain!important;animation:none!important
+  }
+  #paperussAiMeterOverlay .paperuss-ai-meter-modal::before{
+    content:"";display:block;width:38px;height:4px;border-radius:99px;
+    background:var(--border);margin:0 auto 12px
+  }
+  #paperussAiMeterOverlay .btn[data-close]{min-height:34px!important;padding:0 14px!important;font-size:12.5px!important}
+  #paperussAiMeterOverlay .ai-meter-tabs{
+    display:flex!important;gap:6px!important;overflow-x:auto!important;padding-bottom:4px!important;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none
+  }
+  #paperussAiMeterOverlay .ai-meter-tabs::-webkit-scrollbar{display:none}
+  #paperussAiMeterOverlay .ai-meter-tab{
+    flex:0 0 auto!important;height:34px!important;padding:0 13px!important;
+    font-size:12px!important;white-space:nowrap!important;border-radius:99px!important
+  }
+  #paperussAiMeterOverlay .ai-meter-hero{padding:12px!important;border-radius:14px!important}
+  #paperussAiMeterOverlay .ai-meter-pct{font-size:30px!important}
+  #paperussAiMeterOverlay .ai-meter-sub{font-size:12.5px!important}
+  #paperussAiMeterOverlay .ai-meter-grid{grid-template-columns:1fr 1fr!important;gap:8px!important}
+  #paperussAiMeterOverlay .ai-meter-stat{padding:10px 11px!important}
+  #paperussAiMeterOverlay .ai-meter-stat span{font-size:11px!important}
+  #paperussAiMeterOverlay .ai-meter-stat strong{font-size:13.5px!important}
+  #paperussAiMeterOverlay .ai-meter-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+  #paperussAiMeterOverlay .ai-meter-actions .btn{
+    min-height:44px!important;font-size:13px!important;justify-content:center!important;padding:0 10px!important
+  }
+  #paperussAiMeterOverlay .plagiarism-list{max-height:none!important}
+}
+
+/* ========================================================
+   P39 - PHONE POLISH: HEADER FIT, TOAST, HIDE ON SCROLL, MINI PLAYER
+   The phone app bar pushed the bell and the avatar past the right edge.
+   A toast kept the desktop centring transform under mobile left/right
+   insets, so it sat off the screen. The header now slides away when the
+   page scrolls down and returns when it scrolls up, and the mini player
+   sits centred under the header and rides up with it.
+   ======================================================== */
+@media (max-width:640px){
+  :root{--phone-header-h:calc(54px + max(0px, var(--paperuss-sat, 0px)))}
+
+  /* 1. App bar: search shrinks, actions stay whole and on screen. */
+  #appHeader .search-wrap{flex:1 1 0%!important;min-width:0!important;max-width:440px!important;overflow:hidden!important}
+  #appHeader .search-wrap #searchInput{min-width:0!important}
+  #appHeader .header-actions{flex:0 0 auto!important;min-width:0!important;gap:2px!important;margin-left:4px!important}
+  #appHeader .header-primary-cluster,
+  #appHeader .header-utility-cluster{gap:2px!important;flex:0 0 auto!important}
+  #appHeader .header-actions-divider{display:none!important}
+  #appHeader .header-actions .btn-icon,
+  #appHeader .header-actions .header-tool-btn,
+  #appHeader .header-history-btn{
+    width:32px!important;min-width:32px!important;height:32px!important;padding:0!important
+  }
+  #appHeader .ap-dashboard-home-btn{
+    width:32px!important;min-width:32px!important;height:32px!important;padding:0!important;
+    justify-content:center!important;font-size:0!important;gap:0!important
+  }
+  #appHeader .ap-dashboard-home-btn > span:last-child{display:none!important}
+  #appHeader .profile-avatar-btn{width:30px!important;min-width:30px!important;height:30px!important}
+
+  /* 2. Toasts: a full-width snackbar inside the screen, not a shifted one. */
+  #toast-container{left:12px!important;right:12px!important;transform:none!important;align-items:stretch!important}
+  #toast-container .toast{width:100%!important;max-width:100%!important;box-sizing:border-box!important}
+
+  /* 3. The app bar leaves on scroll down and comes back on scroll up. */
+  #appHeader{transition:margin-top .2s cubic-bezier(.16,1,.3,1),opacity .16s ease!important}
+  body.phone-header-hidden #appHeader{margin-top:calc(-1 * var(--phone-header-h))!important;opacity:0!important;pointer-events:none!important}
+  body.phone-header-hidden #noteList.note-list{top:0!important}
+  body.phone-header-hidden #editor{top:0!important}
+
+  /* 4. Mini player: centred under the bar, up at the top edge when it hides. */
+  .paperuss-mini-player{
+    left:50%!important;right:auto!important;top:calc(var(--phone-header-h) + 8px)!important;
+    transform:translateX(-50%)!important;max-width:calc(100vw - 24px)!important;z-index:230!important;
+    transition:top .2s cubic-bezier(.16,1,.3,1),opacity .18s ease!important
+  }
+  body.phone-header-hidden .paperuss-mini-player{top:8px!important}
+
+  /* 5. Calendar: the week fits the screen instead of running off it. */
+  .calendar-view.show{padding:12px 12px calc(74px + env(safe-area-inset-bottom,0px))!important;overflow-x:hidden!important}
+  #calWorkspace .cal-weekly-view{width:100%!important;min-width:0!important;overflow-x:hidden!important}
+  #calWorkspace .cal-week-header-row{grid-template-columns:34px repeat(7,minmax(0,1fr))!important;gap:2px!important;padding:6px 0 8px!important}
+  #calWorkspace .cal-hour-track-row{grid-template-columns:34px repeat(7,minmax(0,1fr))!important;gap:2px!important;min-height:70px!important}
+  .cal-hour-indicator{font-size:9px!important;padding-right:2px!important;padding-top:3px!important}
+  .cal-day-header-card{padding:5px 2px!important;border-radius:9px!important;gap:1px!important}
+  .cdh-name{font-size:7.5px!important;letter-spacing:0!important}
+  .cdh-num{font-size:14px!important}
+  .tz-label{font-size:7.5px!important;letter-spacing:0!important}
+  .cal-grid-slot{min-height:64px!important;padding:1px!important;gap:3px!important}
+  .cal-event-card{padding:3px 3px!important;border-radius:6px!important}
+  .cal-event-card .cec-title{font-size:9px!important;line-height:1.15!important;overflow:hidden!important;text-overflow:ellipsis!important}
+  .cal-event-card .cec-time{display:none!important}
+  .cal-event-card .cal-event-avatars,
+  .cal-event-card .cec-avatars{display:none!important}
+
+  /* 6. Tasks and Projects clear the tab bar at the bottom. */
+  .tasks-view.show{padding-bottom:0!important}
+  .tasks-view .tasks-body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
+  .tasks-view .tasks-header{padding:12px 14px!important;gap:10px!important}
+}
+
+/* ========================================================
+   P40 - BUTTERFLAI ON A PHONE: A HALF SHEET THAT PUSHES THE EDITOR
+   The drawer opened as a 374x640 desktop card at the bottom right, so the
+   page showed through a 196px strip above it and an 8px gap below. On a
+   phone it now rises from the bottom as a half screen sheet and the editor
+   ends where the sheet starts. The expand button still gives full screen,
+   and the keyboard turns the sheet full height so the composer stays usable.
+   ======================================================== */
+@media (max-width:640px){
+  /* 1. The half sheet: full width, bottom half, rounded top. */
+  body.paperuss-ai-open #paperussAiDrawer.open:not(.expanded){
+    left:0!important;right:0!important;bottom:0!important;top:auto!important;
+    width:100%!important;max-width:100%!important;
+    height:50dvh!important;min-height:0!important;max-height:50dvh!important;
+    border:0!important;border-top:1px solid var(--paperuss-ai-line,var(--border))!important;
+    border-radius:22px 22px 0 0!important;
+    box-shadow:0 -12px 36px rgba(0,0,0,.18)!important;
+    transform:none!important;opacity:1!important;pointer-events:auto!important
+  }
+  /* A grab handle marks the sheet edge. The head cannot hold it, so the
+     drawer paints it above the header. */
+  body.paperuss-ai-open #paperussAiDrawer.open:not(.expanded)::after{
+    content:"";position:absolute;top:7px;left:50%;transform:translateX(-50%);
+    width:38px;height:4px;border-radius:99px;background:var(--border);
+    z-index:5;pointer-events:none
+  }
+  body.paperuss-ai-open #paperussAiDrawer.open:not(.expanded) .paperuss-ai-head{
+    padding-top:16px!important
+  }
+  /* 2. Thumb-sized head buttons and a readable composer. */
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-head-btn{
+    width:40px!important;min-width:40px!important;height:40px!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-messages{
+    padding-left:14px!important;padding-right:14px!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-composer{
+    padding-left:12px!important;padding-right:12px!important;
+    padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer #paperussAiPrompt{
+    font-size:16px!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-send{
+    width:44px!important;min-width:44px!important;height:44px!important
+  }
+  /* 3. The sheet is a panel on top of the editor: the editor keeps its full
+        height and the sheet covers its lower half. */
+  body.paperuss-ai-open:has(#paperussAiDrawer.open:not(.expanded)) #editor.mobile-show{
+    height:calc(100dvh - 54px - max(0px, var(--paperuss-sat, 0px)))!important
+  }
+  /* The caret can still scroll up out from behind the sheet. */
+  body.paperuss-ai-open:has(#paperussAiDrawer.open:not(.expanded)) #editor.mobile-show #editorScrollContainer{
+    scroll-padding-bottom:50dvh!important
+  }
+  /* 4. Typing needs the room: the sheet takes the screen and the editor
+        waits behind it. */
+  /* 4. The keyboard belongs to the prompt, not to the note: the sheet goes
+        full height only while the prompt has focus, so typing in the note
+        keeps the sheet at half. */
+  body.virtual-keyboard-open.paperuss-ai-open:has(#paperussAiPrompt:focus) #paperussAiDrawer.open:not(.expanded){
+    height:max(0px, calc(100dvh - var(--tablet-kb-offset, 0px)))!important;
+    max-height:max(0px, calc(100dvh - var(--tablet-kb-offset, 0px)))!important
+  }
+  body.virtual-keyboard-open.paperuss-ai-open:has(#paperussAiPrompt:focus) #editor.mobile-show{
+    opacity:0!important;pointer-events:none!important
+  }
+}
+
+/* ========================================================
+   P43 - PHONE POLISH: A FLAT TOP BAR, A PINNED BOTTOM, A SMALLER COMPANION
+   The menu, back and more buttons wore a grey box and a teal border on the
+   document bar. When the app bar hid, the editor grew from the top and left a
+   54px hole at the bottom, so the format toolbar and the stat bar jumped up.
+   The living companion was 72px wide on a 390px screen.
+   ======================================================== */
+@media (max-width:640px){
+  /* 1. A flat top bar: the icons stand alone. */
+  .header.document-open.mobile-editor-visible .menu-toggle,
+  .header.document-open.mobile-editor-visible .header-document-zone .back-btn,
+  .header.document-open.mobile-editor-visible #editorMoreBtn{
+    background:transparent!important;
+    border-color:transparent!important;
+    box-shadow:none!important
+  }
+  /* 2. The editor keeps the bottom edge when the app bar hides, so the
+        format toolbar and the stat bar stay put. */
+  body.phone-header-hidden #editor.mobile-show{
+    top:0!important;height:100dvh!important
+  }
+  body.phone-header-hidden.paperuss-ai-open:has(#paperussAiDrawer.open:not(.expanded)) #editor.mobile-show{
+    height:100dvh!important
+  }
+  /* 3. A smaller companion, clear of the tab bar and the stat bar. */
+  #paperussButterflaiCompanion{
+    width:48px!important;height:48px!important
+  }
+  #paperussButterflaiCompanion .butterflai-flight-body{
+    width:48px!important;height:48px!important
+  }
+  #paperussButterflaiCompanion .butterflai-flight-body svg{
+    width:34px!important;height:34px!important
+  }
+}
+
+/* ========================================================
+   P44 - ONE TOP NAVIGATION ON EVERY PHONE LIST
+   The list views showed a logo and a search field, but no menu button and no
+   action cluster. Todos & Projects showed the menu, the search and the
+   actions. Every list now shows the same bar. The dashboard and the document
+   editor keep their own headers.
+   ======================================================== */
+@media (max-width:640px){
+  body:not(.ap-dashboard-open) #appHeader:not(.mobile-editor-visible) #menuToggle{
+    display:inline-flex!important
+  }
+  body:not(.ap-dashboard-open) #appHeader:not(.mobile-editor-visible) .header-left{
+    display:none!important
+  }
+  body:not(.ap-dashboard-open) #appHeader:not(.mobile-editor-visible) .search-wrap{
+    flex:1 1 auto!important;max-width:none!important;min-width:0!important
+  }
+  body:not(.ap-dashboard-open) #appHeader:not(.mobile-editor-visible) .header-actions{
+    display:flex!important;margin-left:auto!important
+  }
+  /* The bell and the profile join the bar, as on Todos & Projects. */
+  body:not(.ap-dashboard-open) #appHeader:not(.mobile-editor-visible) #notifBellWrap,
+  body:not(.ap-dashboard-open) #appHeader:not(.mobile-editor-visible) #profileMenuWrap{
+    display:flex!important
+  }
+  /* The menu stands alone, like the other icons on the phone top bar. */
+  body:not(.ap-dashboard-open) #appHeader #menuToggle{
+    background:transparent!important;
+    border-color:transparent!important;
+    box-shadow:none!important
+  }
+}
+
+/* ========================================================
+   P45 - THE PHONE TAB BAR LEADS TO A HOME CARD
+   Notes and Tasks open the workspace home on their own card, so the tab bar
+   must stay on the home screen. The home gets room at the bottom, and the
+   cards scroll under the bar instead of behind it.
+   ======================================================== */
+@media (max-width:640px){
+  body.ap-dashboard-open #phoneTabBar.phone-tab-bar,
+  body:has(#apWorkspaceDashboard.is-open) #phoneTabBar.phone-tab-bar{
+    display:flex!important;z-index:99990!important
+  }
+  body.ap-dashboard-open #apWorkspaceDashboard,
+  body:has(#apWorkspaceDashboard.is-open) #apWorkspaceDashboard{
+    padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))!important
+  }
+}
+
+/* ========================================================
+   P46 - ONE ROW HEAD AND A MORE MENU FOR BUTTERFLAI
+   The phone head showed the brand above the note chip, with four action icons
+   beside the close button. It is now one row, and the four actions sit in a
+   more menu that opens under the button. A wide screen keeps the four icons
+   in the row, because the menu wrapper unfolds there.
+   ======================================================== */
+/* Wide screens: the wrapper and the menu step aside, the more button hides. */
+#paperussAiDrawer .paperuss-ai-more-wrap,
+#paperussAiDrawer .paperuss-ai-more-menu{
+  display:contents!important
+}
+#paperussAiDrawer .paperuss-ai-more-btn{
+  display:none!important
+}
+
+@media (max-width:640px){
+  /* 1. One row: mark, name, note chip, more, close. */
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-head,
+  body.paperuss-ai-open #paperussAiDrawer.open:not(.expanded) .paperuss-ai-head{
+    display:flex!important;
+    align-items:center!important;
+    column-gap:8px!important;
+    row-gap:0!important;
+    height:auto!important;
+    max-height:none!important;
+    padding:16px 12px 10px!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-brand,
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-title-wrap,
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-head-actions{
+    display:flex!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    gap:8px!important;
+    min-width:0!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-brand{
+    flex:1 1 auto!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-head strong{
+    flex:0 0 auto!important;
+    font-size:15px!important;
+    line-height:1.25!important;
+    white-space:nowrap!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-context-badge{
+    flex:0 1 auto!important;
+    min-width:0!important;
+    height:28px!important;
+    padding:0 10px!important;
+    border-radius:99px!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-context-badge #paperussAiContextName{
+    min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+  body.paperuss-ai-open #paperussAiDrawer [data-ai-close],
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-btn{
+    flex:0 0 auto!important;
+    width:36px!important;min-width:36px!important;height:36px!important
+  }
+  /* 2. The more menu opens under its button. */
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-wrap{
+    display:flex!important;
+    position:relative!important;
+    flex:0 0 auto!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-btn{
+    display:inline-flex!important;align-items:center!important;justify-content:center!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-menu{
+    display:none!important;
+    position:absolute;
+    top:calc(100% + 6px);
+    right:0;
+    z-index:30;
+    flex-direction:column;
+    gap:2px;
+    padding:6px;
+    border:1px solid var(--border);
+    border-radius:12px;
+    background:var(--surface,#fff);
+    box-shadow:0 12px 28px rgba(15,23,42,.16)
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-wrap.open .paperuss-ai-more-menu{
+    display:flex!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-menu .paperuss-ai-head-btn{
+    width:40px!important;min-width:40px!important;height:40px!important
+  }
+}
+
+/* ========================================================
+   P47A - THE USER ROW SHOWS NO TILE BEHIND ITS ACTIONS
+   A dark-theme rule painted the whole user row, so the copy and edit buttons
+   sat on a grey tile under the bubble. The dark prefixes outranked the later
+   transparent row, so this block repeats them and clears the paint. The
+   bubble alone keeps its fill, and the row is a plain column again.
+   ======================================================== */
+html[data-theme="dark"] .paperuss-ai-msg.user,
+body.dark .paperuss-ai-msg.user,
+.dark-theme .paperuss-ai-msg.user,
+.paperuss-ai-msg.user{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  box-shadow:none!important
+}

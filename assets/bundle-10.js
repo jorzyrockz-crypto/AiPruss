@@ -916,7 +916,7 @@
     state2.currentId = filteredNotes()[0]?.id || null;
     renderAll();
     const keepSidebar = options.keepSidebar === true;
-    if (window.innerWidth <= 640 && !keepSidebar) showMobileList();
+    if (window.innerWidth <= 640 && !keepSidebar && !document.getElementById("editor")?.classList.contains("mobile-show")) showMobileList();
     if (!keepSidebar) closeSidebarMobile();
   }
   function branchMoveRelative(sourceId, targetId, mode) {
@@ -1690,14 +1690,15 @@
   function notePreview2SetNoteExpanded(noteId,expanded){const key=String(noteId||"");if(!key)return;if(expanded)notePreview2NoteExpansionState.set(key,true);else notePreview2NoteExpansionState.set(key,false)}
   function notePreview2PrepareNoteSelection(noteId){const next=String(noteId||""),prev=String(state2.currentId||"");if(prev&&prev!==next)notePreview2SetNoteExpanded(prev,false);if(next&&prev!==next)notePreview2SetNoteExpanded(next,true)}
   function focusNotePreview2Note(noteId){requestAnimationFrame(()=>document.querySelector(`.note-card[data-id="${CSS.escape(noteId)}"] [data-note-open]`)?.focus())}
-  function activateNotePreview2Note(noteId,options={}){const note=getNote(noteId);if(!note)return;const alreadyActive=state2.currentId===note.id;if(alreadyActive){capturePaperussTreeViewport();notePreview2SetNoteExpanded(note.id,!notePreview2NoteIsExpanded(note.id));renderList();if(options.restoreFocus)focusNotePreview2Note(note.id);return}notePreview2SetNoteExpanded(note.id,true);paperussModules.require("navigation.note-leaf").selectNote(note.id);if(options.restoreFocus)focusNotePreview2Note(note.id)}
+  function paperussPhoneOpenFromList(){if(!(window.innerWidth<=640))return false;try{if(window._paperussPhoneView&&window._paperussPhoneView.resync)window._paperussPhoneView.resync()}catch(_){}if(typeof window._showMobileEditor==="function")window._showMobileEditor();return true}
+  function activateNotePreview2Note(noteId,options={}){const note=getNote(noteId);if(!note)return;const alreadyActive=state2.currentId===note.id;if(alreadyActive){if(paperussPhoneOpenFromList())return;capturePaperussTreeViewport();notePreview2SetNoteExpanded(note.id,!notePreview2NoteIsExpanded(note.id));renderList();if(options.restoreFocus)focusNotePreview2Note(note.id);return}notePreview2SetNoteExpanded(note.id,true);paperussModules.require("navigation.note-leaf").selectNote(note.id);if(options.restoreFocus)focusNotePreview2Note(note.id)}
   function focusNotePreview2LeafRow(noteId,leafId){requestAnimationFrame(()=>document.querySelector(`.note-card[data-id="${CSS.escape(noteId)}"] .leaf-row[data-leaf-id="${CSS.escape(leafId)}"]`)?.focus())}
   function activateNotePreview2LeafRow(noteId,leafId,options={}){
     const note=getNote(noteId);if(!note)return;if(paperussIsLazyNote(note)){notePreview2SetLeafExpanded(note.id,leafId,true);void paperussModules.require("navigation.note-leaf").selectLeaf(note.id,leafId);if(options.restoreFocus)setTimeout(()=>focusNotePreview2LeafRow(note.id,leafId),60);return}ensureLeaves(note);const leaf=getLeaf(note,leafId);if(!leaf)return;
     const alreadyActive=state2.currentId===note.id&&note.activeLeafId===leaf.id;
     if(alreadyActive){
       capturePaperussTreeViewport();
-      notePreview2SetLeafExpanded(note.id,leaf.id,!notePreview2LeafIsExpanded(note.id,leaf.id));
+      if(paperussPhoneOpenFromList())return;notePreview2SetLeafExpanded(note.id,leaf.id,!notePreview2LeafIsExpanded(note.id,leaf.id));
       renderList();
       if(options.restoreFocus)focusNotePreview2LeafRow(note.id,leaf.id);
       return;
@@ -1724,7 +1725,7 @@
       </div>
     </div>`;
   }
-  function activeHeadingElements(){const selector="h1,h2,h3,h4,h5,h6";let hs=[];if(getEditorLayout()==="print")document.querySelectorAll("#pagesContainer .page-content-slot").forEach(slot=>hs.push(...slot.querySelectorAll(selector)));else hs=Array.from(bodyEl()?.querySelectorAll(selector)||[]);return hs}
+  function activeHeadingElements(){const selector="h1,h2,h3,h4,h5,h6";let hs=[];if(isPaginatedPrintActive())document.querySelectorAll("#pagesContainer .page-content-slot").forEach(slot=>hs.push(...slot.querySelectorAll(selector)));else hs=Array.from(bodyEl()?.querySelectorAll(selector)||[]);return hs}
   function jumpToLeafline(noteId,leafId,index){const note=getNote(noteId);if(!note)return;if(note.activeLeafId!==leafId)paperussModules.require("navigation.note-leaf").selectLeaf(noteId,leafId);requestAnimationFrame(()=>{const target=activeHeadingElements()[Number(index)];if(!target)return;target.scrollIntoView({behavior:"smooth",block:"center"});setActiveLeaflineItem(leafId,Number(index),true)})}
   function scrollLeaflineItemIntoView(el){if(!el)return;const box=el.closest(".leafline");if(!box)return;const er=el.getBoundingClientRect(),br=box.getBoundingClientRect(),nestedScrollable=box.scrollHeight>box.clientHeight+2&&getComputedStyle(box).overflowY!=="visible";if(nestedScrollable){if(er.top<br.top+32)box.scrollTop-=br.top+32-er.top;else if(er.bottom>br.bottom-4)box.scrollTop+=er.bottom-(br.bottom-4);return}const list=document.getElementById("notesContainer");if(!list)return;const lr=list.getBoundingClientRect();if(er.top<lr.top+8)list.scrollTop-=lr.top+8-er.top;else if(er.bottom>lr.bottom-8)list.scrollTop+=er.bottom-(lr.bottom-8)}
   // v37 Tree usability: keep navigation position stable across frequent sidebar
@@ -1771,7 +1772,7 @@
   function updateActiveLeaflineFromScroll(){const note=getNote(state2.currentId),leaf=getActiveLeaf(note);if(!note||!leaf)return;const hs=activeHeadingElements();if(!hs.length)return;const top=document.getElementById("editorScrollContainer")?.getBoundingClientRect().top||0;let best=0,dist=Infinity;hs.forEach((h,i)=>{const r=h.getBoundingClientRect(),d=Math.abs(r.top-top-72);if(r.bottom>=top&&d<dist){dist=d;best=i}});setActiveLeaflineItem(leaf.id,best,true)}
   function toggleLeaflineCollapse(noteId,leafId,key){const note=getNote(noteId),leaf=getLeaf(note,leafId);if(!leaf)return;leaf.leaflineState=normalizeLeaflineState(leaf.leaflineState);const set=new Set(leaf.leaflineState.collapsed);if(set.has(key))set.delete(key);else set.add(key);leaf.leaflineState.collapsed=Array.from(set);save();renderList();refreshIcons()}
   function filterLeaflineDom(input){const leafId=input.dataset.leaflineSearch||"",q=String(input.value||"").trim().toLowerCase();leaflineSearchState.set(leafId,q);const box=input.closest(".leafline");box?.querySelectorAll(".leafline-entry").forEach(row=>{const show=q?String(row.dataset.searchText||"").includes(q):row.dataset.baseHidden!=="1";row.classList.toggle("leafline-hidden",!show)})}
-  function commitHeadingMutation(index,mutator){const target=activeHeadingElements()[Number(index)];if(!target)return false;mutator(target);if(getEditorLayout()==="print")syncFromPageSlots({recompose:true,preserveSelection:false,force:true});else handleBodyInput();setTimeout(()=>{renderList();refreshIcons()},80);return true}
+  function commitHeadingMutation(index,mutator){const target=activeHeadingElements()[Number(index)];if(!target)return false;mutator(target);if(isPaginatedPrintActive())syncFromPageSlots({recompose:true,preserveSelection:false,force:true});else handleBodyInput();setTimeout(()=>{renderList();refreshIcons()},80);return true}
   function renameLeaflineHeading(noteId,leafId,index){const note=getNote(noteId);if(!note||note.activeLeafId!==leafId)return;const h=leafHeadings(getLeaf(note,leafId))[Number(index)];if(!h)return;paperussInputDialog({title:"Rename Heading",icon:"pencil",label:"Heading text",value:h.text,submitLabel:"Rename",maxLength:240,onSubmit:(next)=>{const value=String(next).trim()||h.text;commitHeadingMutation(index,(el)=>{el.textContent=value})}})}
   function changeLeaflineHeadingLevel(noteId,leafId,index,level){const note=getNote(noteId);if(!note||note.activeLeafId!==leafId)return;const lv=Math.max(1,Math.min(6,Number(level)||1));commitHeadingMutation(index,(el)=>{if(el.tagName===`H${lv}`)return;const repl=document.createElement(`h${lv}`);Array.from(el.attributes||[]).forEach(a=>repl.setAttribute(a.name,a.value));repl.innerHTML=el.innerHTML;el.replaceWith(repl)})}
   async function copyLeaflineSectionLink(noteId,leafId,index){const note=getNote(noteId),leaf=getLeaf(note,leafId),h=leafHeadings(leaf)[Number(index)];if(!note||!leaf||!h)return;const ref=`paperuss://note/${encodeURIComponent(noteId)}/leaf/${encodeURIComponent(leafId)}/heading/${index}`;try{await navigator.clipboard.writeText(ref)}catch{const ta=document.createElement("textarea");ta.value=ref;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}toast(`Section link copied: ${h.text}`)}
@@ -8977,7 +8978,7 @@
     if (!sel || !sel.rangeCount) return null;
     try {
       const range = sel.getRangeAt(0);
-      if (getEditorLayout() === "print") {
+      if (isPaginatedPrintActive()) {
         const slots = Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"));
         const startSlot = slots.find((slot) => slot.contains(range.startContainer));
         const endSlot = slots.find((slot) => slot.contains(range.endContainer));
@@ -9034,7 +9035,7 @@
     const sel = window.getSelection();
     if (!sel) return;
     try {
-      if (getEditorLayout() === "print" || caret.layout === "print") {
+      if (isPaginatedPrintActive()) {
         const slots = Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"));
         if (!slots.length) return;
         const resolvePath = (root, path) => {
@@ -9191,7 +9192,7 @@
       save();
       renderList();
       renderStats2();
-      if (getEditorLayout() === "print" && typeof renderDiscretePageContainers === "function") {
+      if (isPaginatedPrintActive() && typeof renderDiscretePageContainers === "function") {
         renderDiscretePageContainers();
       } else if (prevState.caret) {
         restoreCaretState(prevState.caret);
@@ -9233,7 +9234,7 @@
       save();
       renderList();
       renderStats2();
-      if (getEditorLayout() === "print" && typeof renderDiscretePageContainers === "function") {
+      if (isPaginatedPrintActive() && typeof renderDiscretePageContainers === "function") {
         renderDiscretePageContainers();
       } else if (nextState.caret) {
         restoreCaretState(nextState.caret);
@@ -9338,7 +9339,7 @@
     if (typeof foliageInEditor === "function" && foliageInEditor()) {
       return document.querySelector("#foliageCanvas [data-foliage-element-id].selected .foliage-text-content") || document.getElementById("foliageCanvas") || bodyEl();
     }
-    if (getEditorLayout() !== "print") return bodyEl();
+    if (!isPaginatedPrintActive()) return bodyEl();
     const sel = window.getSelection();
     if (sel?.anchorNode) {
       const anchorEl = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
@@ -9365,7 +9366,7 @@
     try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
   }
   function getSelectedBlocks(rootOverride = null) {
-    if (getEditorLayout() === "print" && isPrintDocumentBodySelected()) {
+    if (isPaginatedPrintActive() && isPrintDocumentBodySelected()) {
       const blockTags = new Set(["P","H1","H2","H3","H4","H5","H6","BLOCKQUOTE","PRE","LI","DIV","TABLE","FIGURE"]);
       return Array.from(document.querySelectorAll("#pagesContainer .page-content-slot")).flatMap((slot) => Array.from(slot.querySelectorAll("p,h1,h2,h3,h4,h5,h6,blockquote,pre,li,div,table,figure")).filter((el) => blockTags.has(el.tagName)));
     }
@@ -9446,7 +9447,7 @@
       else if (typeof ensureStableSectionIdsInElement === "function") ensureStableSectionIdsInElement(activeFormattingRoot());
     });
     paperussModules.require("editor.history").snapshot(state2.currentId, true);
-    if (getEditorLayout() === "print") syncFromPageSlots({recompose:true,preserveSelection:false});
+    if (isPaginatedPrintActive()) syncFromPageSlots({recompose:true,preserveSelection:false});
     else handleBodyInput();
     if (caretBefore) paperussModules.require("editor.history").restoreSelection(caretBefore);
     save(); updateToolbarState(); toast(`Style: ${styleType === "p" ? "Normal text" : styleType.toUpperCase()}`);
@@ -9962,7 +9963,7 @@
     }
   }
   function selectionTextElements() {
-    if (getEditorLayout() === "print" && isPrintDocumentBodySelected()) {
+    if (isPaginatedPrintActive() && isPrintDocumentBodySelected()) {
       return Array.from(document.querySelectorAll("#pagesContainer .page-content-slot")).flatMap((root) => Array.from(root.querySelectorAll("p,h1,h2,h3,h4,h5,h6,blockquote,pre,li,span,strong,em,u,s,code,mark")).slice(0,120));
     }
     const root = activeFormattingRoot(), sel = window.getSelection();
@@ -10225,7 +10226,7 @@
       : selectedNode?.parentElement?.closest?.(".page-content-slot");
     const rememberedPrintSlot = window._paperussActivePrintSlot?.isConnected ? window._paperussActivePrintSlot : null;
     const printSlot = selectionPrintSlot || rememberedPrintSlot || document.querySelector("#pagesContainer .page-content-slot");
-    const ed = getEditorLayout() === "print" && printSlot ? printSlot : webEditor;
+    const ed = isPaginatedPrintActive() && printSlot ? printSlot : webEditor;
     if (!ed) return;
     ed.focus();
     let range;
@@ -10259,7 +10260,7 @@
       sel?.removeAllRanges();
       sel?.addRange(r);
     }
-    if (getEditorLayout() === "print" && ed.classList.contains("page-content-slot")) {
+    if (isPaginatedPrintActive() && ed.classList.contains("page-content-slot")) {
       if (!suppressPrintInsertRecompose) syncFromPageSlots({ recompose: true, preserveSelection: true });
     } else if (window._handleBodyInput) {
       window._handleBodyInput();
@@ -15055,8 +15056,11 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // unaffected because they read the physical variables, not this scale.
   function portraitPaperFitScale() {
     try {
-      if (!document.body.classList.contains("paperuss-tablet-mode")) return null;
-      if (!document.body.classList.contains("tablet-portrait")) return null;
+      const phoneFit=window.innerWidth<=640;
+      if(!phoneFit){
+        if (!document.body.classList.contains("paperuss-tablet-mode")) return null;
+        if (!document.body.classList.contains("tablet-portrait")) return null;
+      }
       const editor = document.getElementById("editor");
       if (!editor || !editor.classList.contains("layout-print")) return null;
       const desk = document.getElementById("deskBackdropArea");
@@ -15070,7 +15074,14 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     } catch (_) { return null; }
   }
   function applyDocumentZoom(options = {}) {
-    const zoom = getDocumentZoom(), scale = zoom / 100;
+    const zoom = getDocumentZoom(), scale = zoom / 100;
+    if (isPhoneMobileEditorActive()) {
+      document.documentElement.style.setProperty("--document-zoom", "1");
+      const phonePages = document.getElementById("pagesContainer");
+      if (phonePages) { phonePages.classList.remove("portrait-paper-fit"); phonePages.style.removeProperty("--portrait-paper-zoom"); }
+      if (typeof updateDocumentZoomUi === "function") updateDocumentZoomUi();
+      return zoom;
+    }
     document.documentElement.style.setProperty("--document-zoom", String(scale));
     const pages = document.getElementById("pagesContainer");
     if (pages) pages.style.setProperty("--print-scale", String(scale));
@@ -15173,7 +15184,19 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       editor.classList.toggle("is-distraction-free", isAuthor);
       editor.classList.toggle("is-paginated-sheet", isPrint);
       editor.dataset.representation = isHerbarium ? "herbarium" : isFoliage ? "foliage" : (isPrint ? "leaf" : "canopy");
-      editor.dataset.viewMode = isAuthor ? "author" : (isPrint ? "print" : editor.dataset.representation);
+      editor.dataset.viewMode = isAuthor ? "author" : (isPrint ? "print" : editor.dataset.representation);
+      const phoneFlow = isPhoneMobileEditorActive();
+      editor.classList.toggle("phone-flow-view", phoneFlow);
+      if (phoneFlow) { editor.classList.add("layout-web"); editor.classList.remove("layout-print"); }
+      if (desk) desk.classList.toggle("phone-flow-view", phoneFlow);
+      if (desk && phoneFlow) {
+        desk.style.setProperty("padding-left", "0", "important");
+        desk.style.setProperty("padding-right", "0", "important");
+      } else if (desk) {
+        desk.style.removeProperty("padding-left");
+        desk.style.removeProperty("padding-right");
+      }
+      if (document.body) document.body.classList.toggle("phone-flow-view", phoneFlow);
     }
     if (desk) {
       desk.classList.toggle("is-distraction-free", isAuthor);
@@ -15195,6 +15218,98 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   function getEditorLayout() {
     return appSettings.editorLayout || "print";
   }
+  /* P35 - the phone view is a phone-only reading surface. It never touches
+     appSettings.editorLayout or leaf.preferredView, so the desktop and tablet
+     Leaf Print preference cannot change from a phone. */
+  var PAPERUSS_PHONE_VIEW_KEY = "paperuss_phone_editor_view_v1";
+  function getPhoneEditorView() {
+    try { return localStorage.getItem(PAPERUSS_PHONE_VIEW_KEY) === "sheet" ? "sheet" : "mobile"; }
+    catch (_) { return "mobile"; }
+  }
+  function isPhoneMobileEditorActive() {
+    try {
+      if (typeof window === "undefined" || window.innerWidth > 640) return false;
+      if (getPhoneEditorView() !== "mobile") return false;
+      const n = getNote(state2.currentId);
+      const leaf = n ? getActiveLeaf(n) : null;
+      if (!leaf || isFoliageLeaf(leaf) || isPdfSmartLeaf(leaf)) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function isPaginatedPrintActive() {
+    return getEditorLayout() === "print" && !isPhoneMobileEditorActive();
+  }
+  function setPhoneEditorView(view, options = {}) {
+    const next = view === "sheet" ? "sheet" : "mobile";
+    try { localStorage.setItem(PAPERUSS_PHONE_VIEW_KEY, next); } catch (_) {}
+    if (typeof document === "undefined") return next;
+    const hadSlots = !!document.querySelector("#pagesContainer .page-content-slot");
+    if (hadSlots && next === "mobile" && typeof syncFromPageSlots === "function") {
+      try { syncFromPageSlots({ recompose: false, preserveSelection: false }); } catch (_) {}
+    }
+    syncEditorLayoutChrome(getEditorLayout());
+    if (next === "sheet") {
+      try { applyPrintConfiguration(); } catch (_) {}
+      try { renderDiscretePageContainers(); } catch (_) {}
+      try { if (typeof hydrateMediaInEditor === "function") hydrateMediaInEditor(); } catch (_) {}
+      try { applyDocumentZoom({ pdf: false }); } catch (_) {}
+    } else {
+      try { renderDiscretePageContainers(); } catch (_) {}
+      try { renderEditor(); } catch (_) {}
+      const ed = bodyEl();
+      const n = getNote(state2.currentId);
+      if (ed) {
+        try { if (typeof hydrateCalcuLeafTables === "function") hydrateCalcuLeafTables(ed); } catch (_) {}
+        try { if (typeof hydrateMediaInEditor === "function") hydrateMediaInEditor(); } catch (_) {}
+        ed.setAttribute("data-fontstyle", (n && n.fontStyle) || "sans");
+        try { applyLeafDefaultFontToSurface(ed, n); } catch (_) {}
+      }
+      try { applyDocumentZoom({ pdf: false }); } catch (_) {}
+    }
+    try { if (typeof refreshIcons === "function") refreshIcons(); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent("paperuss:phone-view", { detail: { view: next } })); } catch (_) {}
+    if (!options.silent) toast(next === "sheet" ? "Page Sheet (A4)" : "Mobile View");
+    return next;
+  }
+  window._paperussPhoneView = {
+    get: getPhoneEditorView,
+    set: function (view) { return setPhoneEditorView(view); },
+    active: isPhoneMobileEditorActive,
+    resync: function () { try { renderEditor(); applyDocumentZoom({ pdf: false }); } catch (_) {} }
+  };
+  /* A width change across the 640px line changes the surface without a reload. */
+  (function paperussPhoneViewBreakpoint() {
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    var wasPhone = window.innerWidth <= 640;
+    function leavePhoneFlow() {
+      if (document.body) document.body.classList.remove("phone-flow-view");
+      var deskEl = document.getElementById("deskBackdropArea");
+      if (deskEl) {
+        deskEl.classList.remove("phone-flow-view");
+        deskEl.style.removeProperty("padding-left");
+        deskEl.style.removeProperty("padding-right");
+      }
+      var edEl = document.getElementById("editor");
+      if (edEl && !isPhoneMobileEditorActive()) edEl.classList.remove("phone-flow-view");
+    }
+    function react() {
+      var isPhone = window.innerWidth <= 640;
+      if (isPhone === wasPhone) return;
+      wasPhone = isPhone;
+      try {
+        if (!isPhone) leavePhoneFlow();
+        renderEditor();
+        if (!isPhone && getEditorLayout() === "print") {
+          applyPrintConfiguration();
+          renderDiscretePageContainers();
+        }
+        applyDocumentZoom({ pdf: false });
+      } catch (_) {}
+    }
+    window.addEventListener("resize", react);
+    window.addEventListener("orientationchange", function () { setTimeout(react, 120); });
+    window.addEventListener("paperuss:phone-view", function () { wasPhone = window.innerWidth <= 640; if (!wasPhone) leavePhoneFlow(); });
+  })();
   function setEditorLayout(mode, notify = true) {
     if (mode !== "web" && mode !== "print") mode = "print";
     const lockedLeaf = getActiveLeaf(getNote(state2.currentId));
@@ -15796,6 +15911,10 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       container.setAttribute("data-orientation", orient);
       container.setAttribute("data-paper-tone", toneKey);
       container.classList.toggle("spread-two-page", spreadKey === "two-page");
+    }
+    // P30. A phone and a portrait tablet fit the sheet after every print refresh.
+    if (window.innerWidth <= 640 || (document.body.classList.contains("paperuss-tablet-mode") && document.body.classList.contains("tablet-portrait"))) {
+      requestAnimationFrame(() => { try { applyDocumentZoom({ pdf: false }); } catch (_) {} });
     }
     if (desk) {
       desk.setAttribute("data-paper-tone", toneKey);
@@ -16261,7 +16380,13 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     if(perfStart)paperussPerf.lastComposeMs=performance.now()-perfStart;renderPerformanceHealth();return composition;
   }
   function renderDiscretePageContainers() {
-    if (getEditorLayout() !== "print" || isRenderingPageComposition) return;
+    if (isPhoneMobileEditorActive() && !isRenderingPageComposition) {
+      const phoneContainer = document.getElementById("pagesContainer");
+      if (phoneContainer && phoneContainer.childElementCount) phoneContainer.innerHTML = "";
+      if (typeof clearPrintDocumentSelection === "function") clearPrintDocumentSelection(false);
+      return;
+    }
+    if (!isPaginatedPrintActive() || isRenderingPageComposition) return;
     const container = document.getElementById("pagesContainer");
     if (!container) return;
     const renderCaret = caretRenderSuppression > 0 ? null : paperussModules.require("editor.history").captureSelection();
@@ -17091,7 +17216,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const n = notes2.find((x) => x.id === state2.currentId);
     if (!n) return;
     paperussModules.require("editor.history").snapshot(state2.currentId, true);
-    const isPrint = getEditorLayout() === "print";
+    const isPrint = isPaginatedPrintActive();
     const pbHtml = `<div class="page-break" data-page-break="true" contenteditable="false"></div><p><br></p>`;
     if (isPrint) {
       const liveSlots = Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"));
@@ -17820,7 +17945,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const activePdfLeaf=getActiveLeaf(n),isPdfLeaf=isPdfSmartLeaf(activePdfLeaf),isFoliageLeafActive=isFoliageLeaf(activePdfLeaf);setPdfSmartEditorMode(isPdfLeaf);setFoliageEditorMode(isFoliageLeafActive);
     /* PapeRuss v60.4.6 Skip redundant #noteBody hydration in Print/Leaf mode */
     if (ed && !isPdfLeaf && !isFoliageLeafActive) {
-      if (getEditorLayout() !== "print") {
+      if (getEditorLayout() !== "print" || isPhoneMobileEditorActive()) {
         ed.innerHTML = getDocumentBodyHtml(n);
         if (typeof hydrateCalcuLeafTables === "function") hydrateCalcuLeafTables(ed);
       }
@@ -21190,13 +21315,15 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebarBackdrop");
     if (sidebar) sidebar.classList.toggle("open");
-    if (backdrop) backdrop.classList.toggle("active");
+    if (backdrop) backdrop.classList.toggle("active");
+    document.body.classList.toggle("phone-drawer-open", !!(sidebar && sidebar.classList.contains("open")));
   }
   function closeSidebarMobile() {
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebarBackdrop");
     if (sidebar) sidebar.classList.remove("open");
-    if (backdrop) backdrop.classList.remove("active");
+    if (backdrop) backdrop.classList.remove("active");
+    document.body.classList.remove("phone-drawer-open");
   }
   function showMobileEditor() {
     const editor = document.getElementById("editor");
@@ -21204,7 +21331,9 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const header = document.getElementById("appHeader");
     if (editor) editor.classList.add("mobile-show");
     if (noteList) noteList.classList.add("mobile-hide");
-    if (header) header.classList.add("mobile-editor-visible");
+    if (header) header.classList.add("mobile-editor-visible");
+    requestAnimationFrame(()=>{try{if(window._paperussPhoneView&&window._paperussPhoneView.resync)window._paperussPhoneView.resync()}catch(_){}});
+    requestAnimationFrame(()=>{try{if(typeof applyDocumentZoom==="function")applyDocumentZoom({pdf:false})}catch(_){}});
   }
   function showMobileList() {
     const editor = document.getElementById("editor");
@@ -21212,7 +21341,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const header = document.getElementById("appHeader");
     if (editor) editor.classList.remove("mobile-show");
     if (noteList) noteList.classList.remove("mobile-hide");
-    if (header) header.classList.remove("mobile-editor-visible");
+    if (header) header.classList.remove("mobile-editor-visible");
+    if (window.innerWidth <= 640) requestAnimationFrame(()=>{const card=document.querySelector("#notesContainer .note-card.active"); if(card&&card.scrollIntoView) card.scrollIntoView({block:"nearest"})});
   }
 
   // src/js/modules/editor/notes-crud.js
@@ -22125,7 +22255,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     if (typeof updateLeafTocPageNumbers === "function") updateLeafTocPageNumbers();
   }, 700);
   function handleBodyInput() {
-    if (getEditorLayout() === "print" && document.querySelector("#pagesContainer .page-content-slot")) {
+    if (isPaginatedPrintActive() && document.querySelector("#pagesContainer .page-content-slot")) {
       document.querySelectorAll("#pagesContainer table.calculeaf-table").forEach((tbl) => recalculateTableFormulas(tbl));
       const isEditingCell = !!(typeof tableState !== "undefined" && tableState.editCell && tableState.editCell.isConnected);
       if (isEditingCell) {
@@ -22177,7 +22307,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   function applyLeafDefaultFontFamily(family) {
     const n=getNote(state2.currentId);if(!n)return;const clean=setActiveLeafDefaultFontFamily(n,family||lastChosenFontFamily||getLeafDefaultFontFamily(n));
     const ed=bodyEl();if(ed)applyLeafDefaultFontToSurface(ed,n);document.querySelectorAll(".page-content-slot").forEach(slot=>applyLeafDefaultFontToSurface(slot,n));
-    lastChosenFontFamily=clean;const label=document.getElementById("fontStyleLabel");if(label)label.textContent=fontFamilyDisplayName(clean);save();paperussModules.require("editor.history").snapshot(state2.currentId,true);if(getEditorLayout()==="print")renderDiscretePageContainers();toast(`Leaf default font: ${fontFamilyDisplayName(clean)}`);updateToolbarState();
+    lastChosenFontFamily=clean;const label=document.getElementById("fontStyleLabel");if(label)label.textContent=fontFamilyDisplayName(clean);save();paperussModules.require("editor.history").snapshot(state2.currentId,true);if(isPaginatedPrintActive())renderDiscretePageContainers();toast(`Leaf default font: ${fontFamilyDisplayName(clean)}`);updateToolbarState();
   }
   
   function applyWholeDocumentInlineCommand(cmd, val = null) {
@@ -22209,7 +22339,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   }
   function applyCommand(cmd, val = null) {
     if (typeof foliageInEditor === "function" && foliageInEditor()) return;
-    const isPrint = getEditorLayout() === "print";
+    const isPrint = isPaginatedPrintActive();
     if (cmd !== "undo" && cmd !== "redo" && !(isPrint && window._paperussSurface?.hasMultiSlotSelection?.())) restoreToolbarSelection();
     if (!isPrint) {
       const ed = bodyEl();
@@ -22310,11 +22440,11 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   var toolbarSavedRange=null;
   var toolbarSavedPrintAll=false;
   var paperussPastePlainUntil=0;
-  function rememberToolbarSelection(){toolbarSavedPrintAll=getEditorLayout()==="print"&&isPrintDocumentBodySelected();if(toolbarSavedPrintAll){toolbarSavedRange=null;return true}const sel=window.getSelection();if(sel?.rangeCount){const r=sel.getRangeAt(0),root=activeFormattingRoot();if(root&&root.contains(r.commonAncestorContainer)){toolbarSavedRange=r.cloneRange();return true}}return false}
+  function rememberToolbarSelection(){toolbarSavedPrintAll=isPaginatedPrintActive()&&isPrintDocumentBodySelected();if(toolbarSavedPrintAll){toolbarSavedRange=null;return true}const sel=window.getSelection();if(sel?.rangeCount){const r=sel.getRangeAt(0),root=activeFormattingRoot();if(root&&root.contains(r.commonAncestorContainer)){toolbarSavedRange=r.cloneRange();return true}}return false}
   function restoreToolbarSelection(){if(toolbarSavedPrintAll){selectAllPrintDocumentBody(false);return true}if(!toolbarSavedRange)return false;try{const sel=window.getSelection();sel.removeAllRanges();sel.addRange(toolbarSavedRange.cloneRange());return true}catch(_){return false}}
   function clearToolbarSelectionBookmark(){toolbarSavedRange=null;toolbarSavedPrintAll=false}
   function editorProjectionRoots(){
-    if(getEditorLayout()==="print")return Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"));
+    if(isPaginatedPrintActive())return Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"));
     const root=bodyEl();return root?[root]:[];
   }
   function activeDocumentTextMatches(query){
@@ -22346,7 +22476,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const input=document.getElementById("editorFindInput");input?.focus();input?.select();updateFindCount();
   }
   function closeFindReplace(){document.getElementById("editorFindPanel")?.classList.remove("show");editorFindState={matches:[],index:-1}}
-  function syncEditedProjection(){if(getEditorLayout()==="print")syncFromPageSlots({recompose:true,preserveSelection:true});else handleBodyInput()}
+  function syncEditedProjection(){if(isPaginatedPrintActive())syncFromPageSlots({recompose:true,preserveSelection:true});else handleBodyInput()}
   function replaceCurrentFind(){
     if(editorFindState.index<0&&!findNextMatch(1))return;
     const m=editorFindState.matches[editorFindState.index];if(!m?.node?.isConnected){findNextMatch(1);return}
@@ -22367,8 +22497,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const q=document.getElementById("editorFindInput")?.value||"",replacement=document.getElementById("editorReplaceInput")?.value||"";if(!q)return;
     const note=getNote(state2.currentId);if(!note)return;const result=replaceTextInHtml(getDocumentBodyHtml(note),q,replacement);if(!result.count){toast("No matches");return}
     paperussModules.require("editor.history").snapshot(state2.currentId,true);setDocumentBodyHtml(note,result.html,{touch:true});
-    if(getEditorLayout()==="print")renderDiscretePageContainers();else{const ed=bodyEl();if(ed)ed.innerHTML=result.html}
-    paperussModules.require("editor.history").snapshot(state2.currentId,true);save();renderStats2({skipPagination:getEditorLayout()==="print"});editorFindState={matches:[],index:-1};updateFindCount();toast(`Replaced ${result.count} match${result.count===1?"":"es"}`)
+    if(isPaginatedPrintActive())renderDiscretePageContainers();else{const ed=bodyEl();if(ed)ed.innerHTML=result.html}
+    paperussModules.require("editor.history").snapshot(state2.currentId,true);save();renderStats2({skipPagination:isPaginatedPrintActive()});editorFindState={matches:[],index:-1};updateFindCount();toast(`Replaced ${result.count} match${result.count===1?"":"es"}`)
   }
   function selectionAnchorElement(){const sel=window.getSelection();if(!sel?.anchorNode)return null;return sel.anchorNode.nodeType===3?sel.anchorNode.parentElement:sel.anchorNode}
   function openLinkEditor(){
@@ -22376,7 +22506,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const a=selectionAnchorElement()?.closest?.("a");linkEditorState.range=range.cloneRange();linkEditorState.anchor=a&&root.contains(a)?a:null;
     const p=document.getElementById("linkEditorPopover"),text=document.getElementById("linkEditorText"),url=document.getElementById("linkEditorUrl");if(!p)return;
     if(text)text.value=linkEditorState.anchor?.textContent || range.toString() || "";if(url)url.value=linkEditorState.anchor?.getAttribute("href") || "";
-    const trigger=document.querySelector('[data-cmd="createLink"]');const r=trigger?.getBoundingClientRect()||{left:16,bottom:60};p.style.left=`${Math.max(8,Math.min(r.left,window.innerWidth-350))}px`;p.style.top=`${Math.min(window.innerHeight-220,r.bottom+7)}px`;p.classList.add("show");setTimeout(()=>url?.focus(),0)
+    const trigger=document.querySelector("[data-cmd='createLink']");const r=trigger?.getBoundingClientRect()||{left:16,bottom:60};p.style.left=`${Math.max(8,Math.min(r.left,window.innerWidth-350))}px`;p.style.top=`${Math.min(window.innerHeight-220,r.bottom+7)}px`;p.classList.add("show");setTimeout(()=>url?.focus(),0)
   }
   function closeLinkEditor(){document.getElementById("linkEditorPopover")?.classList.remove("show");linkEditorState={range:null,anchor:null}}
   function applyLinkEditor(){
@@ -22608,9 +22738,24 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // One honest changelog for the whole app, shown once per release through the
   // same notification center the update notices use. No second UI surface: the
   // bell badge, the panel, and the toast all speak for it.
-  const PAPERUSS_APP_VERSION = "60.3.0";
+  const PAPERUSS_APP_VERSION = "60.4.0";
   const PAPERUSS_SEEN_VERSION_KEY = "paperuss:whatsnew-seen-version";
   const PAPERUSS_CHANGELOG = [
+    {
+      version: "60.4.0",
+      date: "2026-12-13",
+      headline: "One reply card for every ButterflAI skill, with buttons that only appear when they can work",
+      items: [
+        "Ask for a task, an event, a note, a project, a plan, a table, a citation or an abstract, and the reply uses the same card.",
+        "Each card asks one clear question and says where the result will go.",
+        "A button shows only when its action can work at that moment. Copy always shows.",
+        "The suggested-change card for a rewrite uses the same shape, so nothing changes until you apply it.",
+        "Every skill prompt now states what it returns, keeps your language, and never invents a date, a number or a source.",
+        "The project card adds a real Project, and the workflow card builds its tasks, event and note in one click.",
+        "The PDF field audit and the 3-leaf command now give one card per field leaf, so the app can act on each.",
+        "Six skills now run with no model at all: Tidy up, Clean headings, Find and replace, Offline extract, Tasks from note, and Dates from note. The palette marks each one Offline."
+      ]
+    },
     {
       version: "60.3.0",
       date: "2026-12-12",
@@ -27166,7 +27311,13 @@ ${bodyText}
           if (["all", "pinned", "archived", "trash"].includes(state2.filter)) showMobileList();
           else showMobileEditor();
         }
-        closeSidebarMobile();
+        closeSidebarMobile();
+        /* P43 - on a phone the All Notes entry is the home workspace. */
+        if (window.innerWidth <= 640 && clickedFilter === "all") {
+          showMobileList();
+          var phoneHome = window._paperussWorkspaceDashboard;
+          if (phoneHome && typeof phoneHome.open === "function") phoneHome.open();
+        }
       };
     });
     const sortSelect = document.getElementById("sortSelect");
@@ -27267,7 +27418,12 @@ ${bodyText}
           window._pjBackToProject = null;
           return;
         }
-        if (window.innerWidth <= 640) showMobileList();
+        if (window.innerWidth <= 640) {
+          /* Back leaves the document and opens the workspace home view. */
+          showMobileList();
+          var home = window._paperussWorkspaceDashboard;
+          if (home && typeof home.open === "function") home.open();
+        }
         else openNoteListPanel();
       };
     }
@@ -29907,10 +30063,12 @@ ${bodyText}
     if (footerAllNotesBtn) {
       footerAllNotesBtn.onclick = (e) => {
         e.stopPropagation();
-        renderAllNotesPopover();
+        renderAllNotesPopover();
+        /* A phone opens the sheet with the keyboard down, so the note list stays visible. */
+        if (window.innerWidth <= 640 && document.activeElement && document.activeElement.blur) document.activeElement.blur();
         toggleDropdown("allNotesPopover");
         setTimeout(() => {
-          document.getElementById("allNotesPopoverSearch")?.focus();
+          if (window.innerWidth > 640) document.getElementById("allNotesPopoverSearch")?.focus();
         }, 50);
       };
     }
@@ -30890,7 +31048,7 @@ ${bodyText}
         }
       }
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "a") return;
-      if (getEditorLayout() !== "print") { if (window._paperussSurface?.selectAllCanopyDocumentBody?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); updateToolbarState(); } return; } if (e.target?.closest?.("#paperussAiDrawer,#paperussFloatingAiBar,#modalRoot")) return; if (!isPrintBodyKeyboardContext(e)) return;
+      if (!isPaginatedPrintActive()) { if (window._paperussSurface?.selectAllCanopyDocumentBody?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); updateToolbarState(); } return; } if (e.target?.closest?.("#paperussAiDrawer,#paperussFloatingAiBar,#modalRoot")) return; if (!isPrintBodyKeyboardContext(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       selectAllPrintDocumentBody(false);
@@ -30925,7 +31083,7 @@ ${bodyText}
       if((e.ctrlKey||e.metaKey)&&!e.altKey&&key==="h"){e.preventDefault();openFindReplace(true);return}
       if((e.ctrlKey||e.metaKey)&&!e.altKey&&key==="k"&&isEd){e.preventDefault();openLinkEditor();return}
       if((e.ctrlKey||e.metaKey)&&e.shiftKey&&key==="v"&&isEd){paperussPastePlainUntil=Date.now()+1800;return}
-      if(isEd&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==="F3"){e.preventDefault();paperussModules.require("editor.history").snapshot(state2.currentId,true);cycleToggleCase();if(getEditorLayout()==="print")syncFromPageSlots({recompose:true,preserveSelection:true});else handleBodyInput();paperussModules.require("editor.history").snapshot(state2.currentId,true);updateToolbarState();return}
+      if(isEd&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==="F3"){e.preventDefault();paperussModules.require("editor.history").snapshot(state2.currentId,true);cycleToggleCase();if(isPaginatedPrintActive())syncFromPageSlots({recompose:true,preserveSelection:true});else handleBodyInput();paperussModules.require("editor.history").snapshot(state2.currentId,true);updateToolbarState();return}
       if(isEd&&(e.ctrlKey||e.metaKey)&&!e.altKey&&key==="=" ){e.preventDefault();paperussModules.require("editor.commands").execute(e.shiftKey?"superscript":"subscript");return}
       if(isEd&&handleEditorListBackspace(e))return;
       if(isEd&&handleEditorListEnter(e))return;
@@ -74415,7 +74573,7 @@ shell.style.setProperty("--cw-header-height", (design.navigation.headerHeight ||
           if (val) triggerHeroDrawerAi(val, true);
         }
       };
-    }var apply=el.querySelector("[data-cw-object-apply]");if(apply)apply.onclick=applyObjectInteraction;var clear=el.querySelector("[data-cw-object-clear]");if(clear)clear.onclick=clearObjectInteraction;var native=el.querySelector("[data-cw-native-link]");if(native)native.onclick=function(){document.querySelector('[data-cmd="createLink"]')?.click();closeInspector()};refreshIcons?.();var siteAsset=el.querySelectorAll("[data-cw-site-asset]");siteAsset.forEach(function(b){b.onclick=function(){chooseGroveIdentityAsset(b.dataset.cwSiteAsset)}});el.querySelectorAll("[data-cw-clear-asset]").forEach(function(b){b.onclick=function(){var field=b.dataset.cwClearAsset;setGroveDesign(function(d){if(field==="logo"){d.identity.logoMediaId="";d.identity.logoSrc=""}else{d.identity.faviconMediaId="";d.identity.faviconSrc=""}return d});openInspector("site")}});return true}
+    }var apply=el.querySelector("[data-cw-object-apply]");if(apply)apply.onclick=applyObjectInteraction;var clear=el.querySelector("[data-cw-object-clear]");if(clear)clear.onclick=clearObjectInteraction;var native=el.querySelector("[data-cw-native-link]");if(native)native.onclick=function(){document.querySelector("[data-cmd='createLink']")?.click();closeInspector()};refreshIcons?.();var siteAsset=el.querySelectorAll("[data-cw-site-asset]");siteAsset.forEach(function(b){b.onclick=function(){chooseGroveIdentityAsset(b.dataset.cwSiteAsset)}});el.querySelectorAll("[data-cw-clear-asset]").forEach(function(b){b.onclick=function(){var field=b.dataset.cwClearAsset;setGroveDesign(function(d){if(field==="logo"){d.identity.logoMediaId="";d.identity.logoSrc=""}else{d.identity.faviconMediaId="";d.identity.faviconSrc=""}return d});openInspector("site")}});return true}
   function closeInspector(){canopyWebState.inspector="";canopyWebState.inspectorEl?.classList.remove("open");document.body.classList.remove("canopy-web-inspector-docked");syncRibbonState()}
   /* v44.6.3.1 — predictable Web popover dismissal. */
   if(!window.__paperussCanopyWebOutsideDismiss44631){
@@ -77827,7 +77985,7 @@ function bootstrap(){installLazyGate()}
   /* PAPERUSS_BUILD is declared once with the storage/package constants. */
   function paperussDashboardInstall(){
     if(window._paperussWorkspaceDashboard)return window._paperussWorkspaceDashboard;
-    let panel=null,playerSyncTimer=null;
+    let panel=null,playerSyncTimer=null,musicHidden=false;
     const safe=(v)=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
     const activeNotes=()=>((window._paperussCanopyApp?.getNotes?.()||[]).filter(n=>n&&!n.archived&&!n.trashedAt).sort((a,b)=>(Number(b.pinned?1:0)-Number(a.pinned?1:0))||(Number(b.updatedAt||0)-Number(a.updatedAt||0))));
     const tasks=()=>{try{return window._paperussTasks?.list?.()||[]}catch(_){return[]}};
@@ -77837,7 +77995,7 @@ function bootstrap(){installLazyGate()}
     // ------------------------------------------------------- User guide ---
     // Three cards in a row. The track slides to the next row of three, so the
     // guide reads as a short carousel and never grows into a long list.
-    let guideIndex = 0, guideTimer = null;
+    let guideIndex = 0, guideTimer = null, guideHold = false;
     const GUIDE_PAGES = [
       [
         { icon: "file-text", title: "Start a note", text: "New note opens a blank Leaf. Pick a template if you want a head start." },
@@ -77867,7 +78025,7 @@ function bootstrap(){installLazyGate()}
     const startGuideAuto = () => {
       if (guideTimer) clearInterval(guideTimer);
       guideTimer = setInterval(() => {
-        if (!panel?.isConnected || !panel.classList.contains("is-open")) return;
+        if (!panel?.isConnected || !panel.classList.contains("is-open") || guideHold || paperussDashReducedMotion()) return;
         guideIndex = (guideIndex + 1) % GUIDE_PAGES.length;
         applyGuideSlide();
       }, 7000);
@@ -77973,14 +78131,14 @@ function bootstrap(){installLazyGate()}
       const dateLabel=now.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
       const pwaUpdateReady=!!pwaState.updateReady;
       const patchNote=(typeof window._paperussLatestPatchNote==="function")?window._paperussLatestPatchNote():null;
-      const patchHtml=patchNote?`<div class="ap-dash-patch${patchNote.seen?"":" is-new"}"><span class="ap-dash-patch-badge">${patchNote.seen?"Patch notes":"New in this update"}</span><strong>What's new in ${safe(patchNote.version)}</strong><small>${safe(patchNote.date)}${patchNote.headline?" \u00b7 "+safe(patchNote.headline):""}</small><ul>${patchNote.items.map(x=>`<li>${safe(x)}</li>`).join("")}</ul><button type="button" class="ap-dash-patch-open" data-dash-action="changelog">Read all release notes <span>\u2192</span></button></div>`:"";
+      const patchHtml=patchNote?(patchNote.seen?`<div class="ap-dash-patch is-compact"><button type="button" class="ap-dash-patch-open" data-dash-action="changelog"><strong>What's new in ${safe(patchNote.version)}</strong><span>\u2192</span></button></div>`:`<div class="ap-dash-patch is-new"><span class="ap-dash-patch-badge">New in this update</span><strong>What's new in ${safe(patchNote.version)}</strong><small>${safe(patchNote.date)}${patchNote.headline?" \u00b7 "+safe(patchNote.headline):""}</small><ul>${patchNote.items.map(x=>`<li>${safe(x)}</li>`).join("")}</ul><button type="button" class="ap-dash-patch-open" data-dash-action="changelog">Read all release notes <span>\u2192</span></button></div>`):"";
       const player=window.paperussZenPlaylist,musicTrack=player?.currentTrack,musicTitle=musicTrack?.title||"A little room to focus",musicSource=musicTrack?.source||(musicTrack?"Zen Audio":"Choose a soundscape to begin"),musicPlaying=!!player?.isPlaying;
       const recent=notes.slice(0,5).map(paperussDashRecentRow).join("")||paperussDashEmpty("notes", "Your library is ready for its first note.");
       const agenda=today.slice(0,4).map(paperussDashAgendaRow).join("")||paperussDashEmpty("agenda", "A clear day. Add an event or protect time for focused work.");
       const projectHtml=proj.slice(0,3).map(paperussDashProjectRow).join("")||paperussDashEmpty("projects", "Your active projects will appear here.");
 
       const guideDots=GUIDE_PAGES.map((_,i)=>`<button type="button" class="ap-dash-guide-dot${i===guideIndex?" is-active":""}" data-dash-guide-dot="${i}" aria-label="Tips page ${i+1}"></button>`).join("");
-      const guideHtml=`<article class="ap-dash-card ap-dash-guide"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">A SHORT USER GUIDE</span><h2>What AiPruss can do</h2></div><div class="ap-dash-guide-nav"><button type="button" class="ap-dash-round" data-dash-guide="prev" aria-label="Earlier tips">&#8592;</button><button type="button" class="ap-dash-round" data-dash-guide="next" aria-label="More tips">&#8594;</button></div></div><div class="ap-dash-guide-viewport"><div class="ap-dash-guide-track" data-dash-guide-track style="transform:translateX(-${guideIndex*100}%)">${guideMarkup()}</div></div><div class="ap-dash-guide-dots">${guideDots}</div></article>`;      panel.innerHTML=`<div class="ap-dash-shell"><header class="ap-dash-top"><a class="ap-dash-brand" href="#" data-dash-action="close"><img class="ap-dash-brandmark" src="assets/icons/paperuss-192.png" alt="" width="38" height="38" decoding="async"><span><strong>AiPruss</strong><small>NOTES · PAPERS · PAGES</small></span></a><div class="ap-dash-top-right"><span class="ap-dash-date">${safe(dateLabel)}</span><button class="ap-dash-continue" data-dash-action="close">Continue to workspace <span>\u2192</span></button></div></header><main class="ap-dash-main"><section class="ap-dash-welcome"><div><div class="ap-dash-eyebrow">A CALM PLACE TO BEGIN</div><h1>${greeting}.</h1><p>A pen, a page, and a calm place to think. Your notes and papers stay on your own device.</p></div><div class="ap-dash-welcome-art" aria-hidden="true"><span class="ap-dash-orbit orbit-one"></span><span class="ap-dash-orbit orbit-two"></span><span class="ap-dash-sprout">\u2733</span></div></section><section class="ap-dash-quick" aria-label="Quick actions"><button data-dash-action="new"><span class="ap-dash-action-icon green">\uff0b</span><span><strong>New note</strong><small>Start with a blank page</small></span></button><button data-dash-action="ai"><span class="ap-dash-action-icon plum">\u2726</span><span><strong>Ask ButterflAI</strong><small>Think, write, or explore</small></span></button><button data-dash-action="tasks"><span class="ap-dash-action-icon gold">\u2713</span><span><strong>Plan your work</strong><small>${todo.length} open task${todo.length===1?"":"s"}</small></span></button><button data-dash-action="calendar"><span class="ap-dash-action-icon blue">\u25f7</span><span><strong>Open calendar</strong><small>${today.length?`${today.length} event${today.length===1?"":"s"} today`:"Make room for what matters"}</small></span></button></section><section class="ap-dash-stats" aria-label="Workspace overview"><article><span class="ap-dash-stat-icon">\u25a4</span><strong>${notes.length}</strong><small>Notes in your library</small></article><article><span class="ap-dash-stat-icon">\u2713</span><strong>${todo.length}</strong><small>Open tasks</small></article><article><span class="ap-dash-stat-icon">\u25f7</span><strong>${today.length}</strong><small>Events today</small></article><article><span class="ap-dash-stat-icon">\u25c7</span><strong>${proj.length}</strong><small>Active projects</small></article></section><section class="ap-dash-grid"><article class="ap-dash-card ap-dash-recent-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recent notes</h2></div><button data-dash-action="library">View library <span>\u2192</span></button></div><div class="ap-dash-recent-list">${recent}</div><button class="ap-dash-card-footer" data-dash-action="new">Create a new note <span>\uff0b</span></button></article><div class="ap-dash-side-stack"><article class="ap-dash-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">MAKE TODAY YOURS</span><h2>On the agenda</h2></div><span class="ap-dash-card-tools"><button type="button" class="ap-dash-round" data-dash-new-event aria-label="New event" title="New event">\uff0b</button><button type="button" class="ap-dash-round" data-dash-action="calendar" aria-label="Open calendar">\u2192</button></span></div><div class="ap-dash-agenda">${agenda}</div></article><article class="ap-dash-card ap-dash-project-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">KEEP MOMENTUM</span><h2>Active projects</h2></div><button class="ap-dash-round" data-dash-action="tasks" aria-label="Open projects">\u2192</button></div><div>${projectHtml}</div></article></div><article class="ap-dash-card ap-dash-music-card${musicPlaying?" is-playing":""}"><div class="ap-dash-music-art" aria-hidden="true"><span class="ap-dash-music-orbit"></span><span class="ap-dash-music-note">\u266b</span><span class="ap-dash-equalizer"><i></i><i></i><i></i><i></i><i></i></span></div><div class="ap-dash-music-copy"><span class="ap-dash-eyebrow">A SOUNDTRACK FOR YOUR WORK</span><h2 data-dash-music-title>${safe(musicTitle)}</h2><p data-dash-music-source>${safe(musicSource)}</p></div><div class="ap-dash-player-controls"><button type="button" data-dash-music="prev" aria-label="Previous track" title="Previous track">\u23ee</button><button type="button" class="ap-dash-play" data-dash-music="play" aria-label="${musicPlaying?"Pause":"Play"}" title="${musicPlaying?"Pause":"Play"}">${musicPlaying?"\u275a\u275a":"\u25b6"}</button><button type="button" data-dash-music="next" aria-label="Next track" title="Next track">\u23ed</button></div><button type="button" class="ap-dash-music-open" data-dash-music="open">Explore sounds <span>\u2197</span></button></article><article class="ap-dash-card ap-dash-update-card"><span class="ap-dash-update-icon"><i data-lucide="refresh-cw"></i></span><div class="ap-dash-update-copy"><span class="ap-dash-eyebrow">APP MAINTENANCE</span><h2>Keep AiPruss up to date</h2><p data-dash-update-status>${pwaUpdateReady?"A new version is downloaded and ready.":"Check for the latest features and improvements."}</p></div><div class="ap-dash-update-actions"><button type="button" class="ap-dash-check-update" data-dash-update="check">Check for updates</button><button type="button" class="ap-dash-apply-update" data-dash-update="apply" ${pwaUpdateReady?"":"hidden"}>Update now <span>\u2192</span></button></div>${patchHtml}</article>${guideHtml}</section><footer class="ap-dash-footer"><span>Made for thoughtful work.</span><span>Private by design <i>\xb7</i> Ready when you are</span></footer></main></div>`;
+      const guideHtml=`<article class="ap-dash-card ap-dash-guide"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">A SHORT USER GUIDE</span><h2>What AiPruss can do</h2></div><div class="ap-dash-guide-nav"><button type="button" class="ap-dash-round" data-dash-guide="prev" aria-label="Earlier tips">&#8592;</button><button type="button" class="ap-dash-round" data-dash-guide="next" aria-label="More tips">&#8594;</button></div></div><div class="ap-dash-guide-viewport"><div class="ap-dash-guide-track" data-dash-guide-track style="transform:translateX(-${guideIndex*100}%)">${guideMarkup()}</div></div><div class="ap-dash-guide-dots">${guideDots}</div></article>`;      panel.innerHTML=`<div class="ap-dash-shell"><header class="ap-dash-top"><button type="button" class="ap-dash-brand" data-dash-action="close"><img class="ap-dash-brandmark" src="assets/icons/paperuss-192.png" alt="" width="38" height="38" decoding="async"><span><strong>AiPruss</strong><small>NOTES · PAPERS · PAGES</small></span></button><div class="ap-dash-top-right"><span class="ap-dash-date">${safe(dateLabel)}</span><button class="ap-dash-continue" data-dash-action="workspace">Continue to workspace <span>\u2192</span></button></div></header><main class="ap-dash-main"><section class="ap-dash-welcome"><div><div class="ap-dash-eyebrow">A CALM PLACE TO BEGIN</div><h1>${greeting}.</h1><p>A pen, a page, and a calm place to think. Your notes and papers stay on your own device.</p></div><div class="ap-dash-welcome-art" aria-hidden="true"><span class="ap-dash-orbit orbit-one"></span><span class="ap-dash-orbit orbit-two"></span><span class="ap-dash-sprout">\u2733</span></div></section><section class="ap-dash-quick" aria-label="Quick actions"><button data-dash-action="new"><span class="ap-dash-action-icon green">\uff0b</span><span><strong>New note</strong><small>Start with a blank page</small></span></button><button data-dash-action="ai"><span class="ap-dash-action-icon plum">\u2726</span><span><strong>Ask ButterflAI</strong><small>Think, write, or explore</small></span></button><button data-dash-action="tasks"><span class="ap-dash-action-icon gold">\u2713</span><span><strong>Plan your work</strong><small>Collect tasks and dates</small></span></button><button data-dash-action="calendar"><span class="ap-dash-action-icon blue">\u25f7</span><span><strong>Open calendar</strong><small>Make room for what matters</small></span></button></section><section class="ap-dash-stats" aria-label="Workspace counts"><article><strong>${notes.length}</strong><small>note${notes.length===1?"":"s"}</small></article><article><strong>${todo.length}</strong><small>open task${todo.length===1?"":"s"}</small></article><article><strong>${today.length}</strong><small>event${today.length===1?"":"s"} today</small></article><article><strong>${proj.length}</strong><small>project${proj.length===1?"":"s"}</small></article></section><section class="ap-dash-grid"><article class="ap-dash-card ap-dash-recent-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recent notes</h2></div><button data-dash-action="library">View library <span>\u2192</span></button></div><div class="ap-dash-recent-list">${recent}</div><button class="ap-dash-card-footer" data-dash-action="new">Create a new note <span>\uff0b</span></button></article><div class="ap-dash-side-stack"><article class="ap-dash-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">MAKE TODAY YOURS</span><h2>On the agenda</h2></div><span class="ap-dash-card-tools"><button type="button" class="ap-dash-round" data-dash-new-event aria-label="New event" title="New event">\uff0b</button><button type="button" class="ap-dash-round" data-dash-action="calendar" aria-label="Open calendar">\u2192</button></span></div><div class="ap-dash-agenda">${agenda}</div></article><article class="ap-dash-card ap-dash-project-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">KEEP MOMENTUM</span><h2>Active projects</h2></div><button class="ap-dash-round" data-dash-action="tasks" aria-label="Open projects">\u2192</button></div><div>${projectHtml}</div></article></div><article class="ap-dash-card ap-dash-music-card${musicPlaying?" is-playing":""}"><div class="ap-dash-music-art" aria-hidden="true"><span class="ap-dash-music-orbit"></span><span class="ap-dash-music-note">\u266b</span><span class="ap-dash-equalizer"><i></i><i></i><i></i><i></i><i></i></span></div><div class="ap-dash-music-copy"><span class="ap-dash-eyebrow">A SOUNDTRACK FOR YOUR WORK</span><h2 data-dash-music-title>${safe(musicTitle)}</h2><p data-dash-music-source>${safe(musicSource)}</p></div><div class="ap-dash-player-controls"><button type="button" data-dash-music="prev" aria-label="Previous track" title="Previous track">\u23ee</button><button type="button" class="ap-dash-play" data-dash-music="play" aria-label="${musicPlaying?"Pause":"Play"}" title="${musicPlaying?"Pause":"Play"}">${musicPlaying?"\u275a\u275a":"\u25b6"}</button><button type="button" data-dash-music="next" aria-label="Next track" title="Next track">\u23ed</button></div><button type="button" class="ap-dash-music-open" data-dash-music="open" aria-label="Explore sounds" title="Explore sounds">\u2197</button><button type="button" class="ap-dash-music-hide" data-dash-music="hide" aria-label="Hide the music bar" title="Hide the music bar">\u00d7</button></article><article class="ap-dash-card ap-dash-update-card"><span class="ap-dash-update-icon"><i data-lucide="refresh-cw"></i></span><div class="ap-dash-update-copy"><span class="ap-dash-eyebrow">APP MAINTENANCE</span><h2>Keep AiPruss up to date</h2><p data-dash-update-status>${pwaUpdateReady?"A new version is downloaded and ready.":"Check for the latest features and improvements."}</p></div><div class="ap-dash-update-actions"><button type="button" class="ap-dash-check-update" data-dash-update="check">Check for updates</button><button type="button" class="ap-dash-apply-update" data-dash-update="apply" ${pwaUpdateReady?"":"hidden"}>Update now <span>\u2192</span></button></div>${patchHtml}</article>${guideHtml}</section><footer class="ap-dash-footer"><span>Made for thoughtful work.</span><span>Private by design <i>\xb7</i> Ready when you are</span></footer></main></div>`;if(musicHidden)panel.querySelector(".ap-dash-music-card")?.remove();
       panel.classList.remove("is-open");
       void panel.offsetWidth;
       panel.classList.add("is-open");
@@ -77993,15 +78151,23 @@ function bootstrap(){installLazyGate()}
         el.textContent="0";requestAnimationFrame(tick);
       });
     };
-    const close=()=>{panel?.classList.remove("is-open");panel?.classList.remove("ap-dash-audio-active");document.body.classList.remove("ap-dashboard-open");if(playerSyncTimer){clearInterval(playerSyncTimer);playerSyncTimer=null}if(guideTimer){clearInterval(guideTimer);guideTimer=null}};
-    const open=()=>{if(!panel)return;show();startGuideAuto();document.body.classList.add("ap-dashboard-open");syncMusicCard();if(!playerSyncTimer)playerSyncTimer=setInterval(()=>{syncMusicCard();syncUpdateCard()},900)};
+    let lastFocus=null;
+    const paperussDashRememberFocus=()=>{lastFocus=document.activeElement instanceof HTMLElement?document.activeElement:null};
+    const paperussDashReturnFocus=()=>{try{const home=document.getElementById("apDashboardHomeBtn");if(home&&home.offsetParent!==null){home.focus({preventScroll:true});return}lastFocus?.focus?.({preventScroll:true})}catch(_){}};
+    const close=()=>{panel?.classList.remove("is-open");panel?.classList.remove("ap-dash-audio-active");document.body.classList.remove("ap-dashboard-open");if(playerSyncTimer){clearInterval(playerSyncTimer);playerSyncTimer=null}if(guideTimer){clearInterval(guideTimer);guideTimer=null}paperussDashReturnFocus();};
+    const open=()=>{if(!panel)return;paperussDashRememberFocus();show();startGuideAuto();document.body.classList.add("ap-dashboard-open");panel.focus({preventScroll:true});syncMusicCard();if(!playerSyncTimer)playerSyncTimer=setInterval(()=>{syncMusicCard();syncUpdateCard()},900)};
     const route=(action)=>{close();if(action==="new"){const n=window.createNote?.();if(n?.id)window.selectNote?.(n.id);return}if(action==="ai"){window.openDrawer?.();return}const filter=action==="tasks"?"tasks":action==="calendar"?"calendar":"all";document.querySelector(`.nav-btn[data-filter="${filter}"]`)?.click()};
-    panel=document.createElement("section");panel.id="apWorkspaceDashboard";panel.className="ap-dashboard";panel.setAttribute("role","dialog");panel.setAttribute("aria-label","AiPruss workspace dashboard");document.body.appendChild(panel);
+    panel=document.createElement("section");panel.id="apWorkspaceDashboard";panel.className="ap-dashboard";panel.setAttribute("role","dialog");panel.setAttribute("aria-label","AiPruss workspace dashboard");panel.setAttribute("aria-modal","true");panel.tabIndex=-1;document.body.appendChild(panel);
     const syncMusicCard=()=>{const p=window.paperussZenPlaylist,t=p?.currentTrack,title=panel.querySelector("[data-dash-music-title]"),source=panel.querySelector("[data-dash-music-source]"),play=panel.querySelector('[data-dash-music="play"]');if(title)title.textContent=t?.title||"A little room to focus";if(source)source.textContent=t?.source||(t?"Zen Audio":"Choose a soundscape to begin");if(play){play.textContent=p?.isPlaying?"\u275a\u275a":"\u25b6";play.setAttribute("aria-label",p?.isPlaying?"Pause":"Play");play.title=p?.isPlaying?"Pause":"Play"}const accent=t? p?.accentForTrack?.(t):null;panel.style.setProperty("--dash-mesh-accent",accent||"#78936e");panel.classList.toggle("ap-dash-audio-active",!!p?.isPlaying);panel.querySelector(".ap-dash-music-card")?.classList.toggle("is-playing",!!p?.isPlaying)};
     let updateCheckToken=0;
     const syncUpdateCard=()=>{const status=panel.querySelector("[data-dash-update-status]"),apply=panel.querySelector('[data-dash-update="apply"]');if(status&&pwaState.updateReady)status.textContent="A new version is downloaded and ready.";if(apply)apply.hidden=!pwaState.updateReady};
     const checkHomeUpdate=async(button)=>{const status=panel.querySelector("[data-dash-update-status]");if(!status)return;const token=++updateCheckToken;button.disabled=true;button.textContent="Checking...";status.textContent="Checking for a newer version...";try{if(!("serviceWorker" in navigator)||!window.isSecureContext){status.textContent="Update checks need a secure app connection.";return}if(!pwaState.registration?.active){registerOfflineServiceWorker();status.textContent="Connecting to the update service. Try again in a moment.";return}const checked=await checkForPwaUpdate(true);if(token!==updateCheckToken)return;const started=Date.now();while(!pwaState.updateReady&&pwaState.registration?.installing&&Date.now()-started<9000)await new Promise(resolve=>setTimeout(resolve,300));if(pwaState.updateReady){status.textContent="A new version is downloaded and ready."}else if(pwaState.registration?.installing){status.textContent="A new version was found and is downloading. You can keep working."}else{status.textContent=checked?"You are up to date. No update is available right now.":"Couldn't check for updates. Check your connection and try again."}}catch(_){status.textContent="Couldn't check for updates. Check your connection and try again."}finally{if(token===updateCheckToken){button.disabled=false;button.textContent="Check for updates";syncUpdateCard()}}};
-    panel.addEventListener("click",e=>{const updateBtn=e.target.closest("[data-dash-update]");if(updateBtn){e.preventDefault();if(updateBtn.dataset.dashUpdate==="check")checkHomeUpdate(updateBtn);else if(updateBtn.dataset.dashUpdate==="apply"&&pwaState.updateReady){close();paperussApplyPwaUpdateNow()}return}const musicBtn=e.target.closest("[data-dash-music]");if(musicBtn){e.preventDefault();const p=window.paperussZenPlaylist,action=musicBtn.dataset.dashMusic;if(action==="play")p?.togglePlay?.();else if(action==="next")p?.next?.();else if(action==="prev")p?.prev?.();else if(action==="open"){close();window.paperussOpenAmbientAudio?.()}setTimeout(syncMusicCard,90);return}const pinBtn=e.target.closest("[data-dash-pin]");
+    const paperussDashReducedMotion=()=>{try{return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)}catch(_){return false}};
+panel.addEventListener("pointerover",e=>{if(e.target.closest?.(".ap-dash-guide"))guideHold=true});
+panel.addEventListener("pointerout",e=>{const g=e.target.closest?.(".ap-dash-guide");if(g&&!g.contains(e.relatedTarget))guideHold=false});
+panel.addEventListener("focusin",e=>{if(e.target.closest?.(".ap-dash-guide"))guideHold=true});
+panel.addEventListener("focusout",e=>{const g=e.target.closest?.(".ap-dash-guide");if(g&&!g.contains(e.relatedTarget))guideHold=false});
+panel.addEventListener("click",e=>{const updateBtn=e.target.closest("[data-dash-update]");if(updateBtn){e.preventDefault();if(updateBtn.dataset.dashUpdate==="check")checkHomeUpdate(updateBtn);else if(updateBtn.dataset.dashUpdate==="apply"&&pwaState.updateReady){close();paperussApplyPwaUpdateNow()}return}const musicBtn=e.target.closest("[data-dash-music]");if(musicBtn){e.preventDefault();const p=window.paperussZenPlaylist,action=musicBtn.dataset.dashMusic;if(action==="play")p?.togglePlay?.();else if(action==="next")p?.next?.();else if(action==="prev")p?.prev?.();else if(action==="open"){close();window.paperussOpenAmbientAudio?.()}else if(action==="hide"){musicHidden=true;panel.querySelector(".ap-dash-music-card")?.remove();return}setTimeout(syncMusicCard,90);return}const pinBtn=e.target.closest("[data-dash-pin]");
 if(pinBtn){e.preventDefault();e.stopPropagation();const pinId=pinBtn.dataset.dashPin;const wasOn=pinBtn.classList.contains("is-on");if(typeof window.togglePin==="function")window.togglePin(pinId);const notes=window._paperussCanopyApp?.getNotes?.()||[];const live=notes.find(n=>n&&n.id===pinId);const nowOn=live?!!live.pinned:!wasOn;pinBtn.classList.toggle("is-on",nowOn);pinBtn.title=nowOn?"Unpin note":"Pin note";pinBtn.setAttribute("aria-label",pinBtn.title);pinBtn.innerHTML='<i data-lucide="'+(nowOn?"pin-off":"pin")+'"></i>';const pinRow=pinBtn.closest(".ap-dash-recent");pinRow?.classList.toggle("is-pinned",nowOn);try{window.lucide?.createIcons?.()}catch(_){}if(typeof refreshIcons==="function")refreshIcons();return}
 const deleteRecentBtn=e.target.closest("[data-dash-delete]");
 if(deleteRecentBtn){e.preventDefault();e.stopPropagation();const id=deleteRecentBtn.dataset.dashDelete;if(typeof window._moveNoteToTrash==="function"){window._moveNoteToTrash(id);show()}else if(typeof window.deleteNote==="function"){window.deleteNote(id);setTimeout(show,80)}return}
@@ -78015,7 +78181,18 @@ const agendaRow=e.target.closest("[data-dash-event]");
 if(agendaRow){e.preventDefault();e.stopPropagation();const iso=agendaRow.dataset.dashEvent;const evId=agendaRow.dataset.dashEventId;close();const openDetail=window._openEventDetail||window.openEventDetailModal;if(evId&&typeof openDetail==="function"){openDetail(evId);return}const when=iso?new Date(iso):new Date();const stamp=Number.isFinite(when.getTime())?when.getTime():Date.now();document.querySelector('.nav-btn[data-filter="calendar"]')?.click();if(typeof state2!=="undefined")state2.calendarSelectedDate=stamp;window.renderCalendarView?.();return}
 const newEventBtn=e.target.closest("[data-dash-new-event]");
 if(newEventBtn){e.preventDefault();e.stopPropagation();close();const openCreator=window._openCalendarEventCreator||window.openCalendarEventCreator;if(typeof openCreator==="function"){const now=new Date();const hour=Math.min(23,Math.max(8,now.getHours()+1));openCreator(now.getFullYear(),now.getMonth(),now.getDate(),hour)}else{document.querySelector('.nav-btn[data-filter="calendar"]')?.click();toast("Open the Calendar to add an event",true)}return}
-const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault();e.stopPropagation();const noteId=noteBtn.dataset.dashNote;close();const activeFilter=document.querySelector(".nav-btn.active")?.dataset.filter;if(activeFilter&&!["all","pinned","archived","trash"].includes(activeFilter)){document.querySelector('.nav-btn[data-filter="all"]')?.click()}window.selectNote?.(noteId);return}const guideBtn=e.target.closest("[data-dash-guide]");if(guideBtn){e.preventDefault();goGuide(guideIndex+(guideBtn.dataset.dashGuide==="prev"?-1:1));return}const guideDot=e.target.closest("[data-dash-guide-dot]");if(guideDot){e.preventDefault();goGuide(Number(guideDot.dataset.dashGuideDot));return}const btn=e.target.closest("[data-dash-action]");if(btn){e.preventDefault();const a=btn.dataset.dashAction;if(a==="close")close();else if(a==="library")route("library");else if(a==="changelog"){close();(window._paperussShowWhatsNew||function(){})()}else route(a)}});
+const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault();e.stopPropagation();const noteId=noteBtn.dataset.dashNote;close();const activeFilter=document.querySelector(".nav-btn.active")?.dataset.filter;if(activeFilter&&!["all","pinned","archived","trash"].includes(activeFilter)){document.querySelector('.nav-btn[data-filter="all"]')?.click()}window.selectNote?.(noteId);return}const guideBtn=e.target.closest("[data-dash-guide]");if(guideBtn){e.preventDefault();goGuide(guideIndex+(guideBtn.dataset.dashGuide==="prev"?-1:1));return}const guideDot=e.target.closest("[data-dash-guide-dot]");if(guideDot){e.preventDefault();goGuide(Number(guideDot.dataset.dashGuideDot));return}const btn=e.target.closest("[data-dash-action]");if(btn){e.preventDefault();const a=btn.dataset.dashAction;if(a==="close")close();else if(a==="workspace"){close();if(window.innerWidth<=640){var _allNotes=(window._paperussCanopyApp&&typeof window._paperussCanopyApp.getNotes==="function")?window._paperussCanopyApp.getNotes():[];var _wid=(typeof state2!=="undefined"&&state2&&state2.currentId)?state2.currentId:(_allNotes&&_allNotes[0]?_allNotes[0].id:"");if(_wid&&typeof window.selectNote==="function"){window.selectNote(_wid);if(typeof showMobileEditor==="function")showMobileEditor();}}}else if(a==="library")route("library");else if(a==="changelog"){close();(window._paperussShowWhatsNew||function(){})()}else route(a)}});
+    panel.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        const list = [...panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+          .filter((el) => !el.disabled && el.offsetParent !== null);
+        if (list.length) {
+          const first = list[0], last = list[list.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+      }
+    });
     panel.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       const row = e.target.closest?.("[data-dash-project]");
@@ -78081,7 +78258,18 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
     await v4563BootStep('protectStartupLeaf',()=>v44531ProtectStartupLeaf(),{optional:true});
 
     await v4563BootStep('renderCoreUi',()=>v4563BootRender(),{optional:true});
-    await v4563BootStep('installWorkspaceDashboard',()=>paperussDashboardInstall(),{optional:true});
+    await v4563BootStep('installWorkspaceDashboard',()=>paperussDashboardInstall(),{optional:true});
+    // A phone starts on its notes list; no resize event fires at startup.
+    await v4563BootStep('phoneBootView',()=>{
+      if(window.innerWidth<=640&&typeof showMobileList==="function")showMobileList();
+      if(!window._paperussPhoneFitBound){
+        window._paperussPhoneFitBound=true;
+        window.addEventListener("resize",()=>{
+          const ed=document.getElementById("editor");
+          if(window.innerWidth<=640&&ed&&ed.classList.contains("mobile-show"))requestAnimationFrame(()=>{try{applyDocumentZoom({pdf:false})}catch(_){}});
+        });
+      }
+    },{optional:true});
     v4563BootState.coreReady=!!document.getElementById('noteList')&&!!document.getElementById('editor');
 
     // Everything below this line is an accessory to the core document shell.
@@ -78823,4 +79011,818 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
     if (typeof v445NormalizeEvent === "function") window.v445NormalizeEvent = (...args) => v445NormalizeEvent(...args);
     if (typeof v445Uid === "function") window.v445Uid = (...args) => v445Uid(...args);
   }
+})();
+
+/* P33 — Pocket Notes. A phone tab bar turns the notes list into an app screen:
+   Notes, Tasks, Search and More. The bar is a shell only; every button clicks
+   the control the app already owns, so no note data path changes. */
+(function initPaperussPhoneTabs() {
+  if (window.__paperussPhoneTabs) return;
+  window.__paperussPhoneTabs = true;
+
+  var TABS = [
+    { key: "notes", label: "Notes", icon: "notebook-pen" },
+    { key: "tasks", label: "Tasks", icon: "check-square" },
+    { key: "search", label: "Search", icon: "search" },
+    { key: "more", label: "More", icon: "menu" }
+  ];
+  var bar = null;
+
+  function navButton(filter) {
+    return document.querySelector('.nav-btn[data-filter="' + filter + '"]');
+  }
+  function openNoteList() {
+    var editor = document.getElementById("editor");
+    if (editor && editor.classList.contains("mobile-show")) {
+      var back = document.getElementById("backBtn");
+      if (back) back.click();
+    }
+  }
+  function drawer(open) {
+    var sidebar = document.getElementById("sidebar");
+    var backdrop = document.getElementById("sidebarBackdrop");
+    if (sidebar) sidebar.classList.toggle("open", open);
+    if (backdrop) backdrop.classList.toggle("active", open);
+    document.body.classList.toggle("phone-drawer-open", !!open);
+  }
+  function syncActive() {
+    if (!bar) return;
+    var active = document.querySelector(".nav-btn.active");
+    var filter = active ? active.dataset.filter : "all";
+    var kids = bar.querySelectorAll("[data-phone-tab]");
+    for (var i = 0; i < kids.length; i++) {
+      var key = kids[i].dataset.phoneTab;
+      var on = (key === "notes" && filter === "all") || (key === "tasks" && filter === "tasks");
+      kids[i].classList.toggle("is-active", on);
+      if (on) kids[i].setAttribute("aria-current", "page");
+      else kids[i].removeAttribute("aria-current");
+    }
+  }
+  function build() {
+    if (bar || document.getElementById("phoneTabBar")) return;
+    bar = document.createElement("nav");
+    bar.id = "phoneTabBar";
+    bar.className = "phone-tab-bar";
+    bar.setAttribute("aria-label", "Phone navigation");
+    bar.innerHTML = TABS.map(function (tab) {
+      return '<button type="button" class="phone-tab" data-phone-tab="' + tab.key +
+        '" aria-label="' + tab.label + '"><i data-lucide="' + tab.icon + '"></i><span>' +
+        tab.label + "</span></button>";
+    }).join("");
+    document.body.appendChild(bar);
+    try { if (window.lucide && window.lucide.createIcons) window.lucide.createIcons(); } catch (_) {}
+    bar.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-phone-tab]");
+      if (!button) return;
+      event.preventDefault();
+      var key = button.dataset.phoneTab;
+      if (key === "search") {
+        openNoteList();
+        drawer(false);
+        var all = navButton("all");
+        if (all) all.click();
+        var home = window._paperussWorkspaceDashboard;
+        if (home && typeof home.close === "function") home.close();
+        var input = document.getElementById("searchInput");
+        if (input) {
+          input.focus({ preventScroll: true });
+          if (input.select) input.select();
+        }
+        return;
+      }
+      if (key === "more") {
+        drawer(true);
+        return;
+      }
+      /* P45 - Notes and Tasks open the home workspace on their card. */
+      drawer(false);
+      openNoteList();
+      var homePanel = window._paperussWorkspaceDashboard;
+      if (key === "tasks") {
+        var tasksBtn = navButton("tasks");
+        if (tasksBtn) tasksBtn.click();
+      } else {
+        var allBtn = navButton("all");
+        if (allBtn) allBtn.click();
+      }
+      if (homePanel && typeof homePanel.open === "function") homePanel.open();
+      setTimeout(function () {
+        var panel = document.getElementById("apWorkspaceDashboard");
+        if (!panel) return;
+        var card = key === "tasks"
+          ? [].slice.call(panel.querySelectorAll(".ap-dash-card, .ap-dash-project-card"))
+              .filter(function (item) { return /MAKE TODAY YOURS/i.test(item.textContent || ""); })[0]
+          : panel.querySelector(".ap-dash-recent-card");
+        if (card) card.scrollIntoView({ block: "start", behavior: "auto" });
+        else panel.scrollTop = 0;
+      }, 260);
+      setTimeout(syncActive, 300);
+    });
+    syncActive();
+  }
+
+  document.addEventListener("click", function (event) {
+    if (!bar) return;
+    if (event.target.closest("#sidebarBackdrop")) drawer(false);
+    if (event.target.closest("#sidebar .nav-btn, #sidebar .branch-row, #sidebar .leaf-row")) {
+      drawer(false);
+      setTimeout(syncActive, 60);
+    }
+    setTimeout(syncActive, 40);
+  }, true);
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
+  else build();
+})();
+
+/* P33 — Keep the phone tab bar on the screen it belongs to. A document or the
+   workspace home hides it; the notes list and the tasks board keep it. The
+   editor element is shared by both, so the guard reads real geometry. */
+/* P36 - The phone list keeps its exits. The New Note button shipped with no
+   handler, so this block clicks the real New Note button. The dim layer for
+   the phone All Notes sheet lives here too. */
+(function initPaperussPhoneHome() {
+  if (window.__paperussPhoneHome) return;
+  window.__paperussPhoneHome = true;
+
+  /* The floating button is a shell-only copy: click the real New Note button. */
+  document.addEventListener("click", function (event) {
+    var fab = event.target && event.target.closest ? event.target.closest("#mobileFab") : null;
+    if (!fab) return;
+    event.preventDefault();
+    var real = document.getElementById("newNoteBtn");
+    if (real) real.click();
+    else if (typeof window.createNote === "function") window.createNote();
+  }, true);
+
+  /* A tap on the dim layer closes the All Notes sheet through its real button. */
+  function buildScrim() {
+    if (document.getElementById("phoneAllNotesScrim")) return;
+    var scrim = document.createElement("div");
+    scrim.id = "phoneAllNotesScrim";
+    scrim.className = "phone-all-notes-scrim";
+    scrim.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      var allNotes = document.getElementById("footerAllNotesBtn");
+      if (allNotes) allNotes.click();
+    });
+    document.body.appendChild(scrim);
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", buildScrim);
+  else buildScrim();
+
+  /* The AI meter is a full-surface dialog. Any control that opens the nav
+     drawer, a sheet, a modal or the All Notes panel closes it first, so two
+     surfaces never sit on top of each other. */
+  function closeAiMeter() {
+    var root = document.getElementById("modalRoot");
+    if (!root || !document.getElementById("paperussAiMeterOverlay")) return;
+    root.replaceChildren();
+  }
+  var AI_METER_CLOSERS = "#menuToggle, [data-phone-tab], #footerAllNotesBtn, #phoneRibbonBtn, #editorMoreWrap, #footerOutlineBtn, #openPrintRibbonModalBtn, #tagTriggerBtn, #footerBranchBtn, #footerLeafBtn, #phoneViewSwitchBtn, .nav-btn, #sidebar .branch-row, #backBtn, #mobileFab, #newNoteBtn";
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest("#paperussAiMeterOverlay")) return;
+    if (!target.closest(AI_METER_CLOSERS)) return;
+    closeAiMeter();
+  }, true);
+})();
+
+(function keepPhoneTabsInView() {
+  if (window.__paperussPhoneTabGuard) return;
+  window.__paperussPhoneTabGuard = true;
+  var raf = 0;
+
+  function sync() {
+    var bar = document.getElementById("phoneTabBar");
+    if (!bar) return;
+    var editor = document.getElementById("editor");
+    var content = document.getElementById("editorContent");
+    var dash = document.getElementById("apWorkspaceDashboard");
+    var sidebar = document.getElementById("sidebar");
+    var phone = window.matchMedia("(max-width:640px)").matches;
+    var docOpen = !!(editor && editor.classList.contains("mobile-show") &&
+      content && content.getBoundingClientRect().height > 10);
+    /* P45 - the home workspace keeps the bar, so a tab can lead to its card. */
+var hide = !phone || docOpen ||
+  document.body.classList.contains("phone-drawer-open") ||
+  (sidebar && sidebar.classList.contains("open"));
+    bar.style.setProperty("display", hide ? "none" : "flex", "important");
+  }
+  function queue() {
+    if (raf) return;
+    raf = requestAnimationFrame(function () { raf = 0; sync(); });
+  }
+
+  var editor = document.getElementById("editor");
+  if (editor && window.MutationObserver) {
+    new MutationObserver(queue).observe(editor, {
+      attributes: true, subtree: true, attributeFilter: ["class", "style"]
+    });
+  }
+  document.addEventListener("click", queue, true);
+  window.addEventListener("resize", queue);
+  window.addEventListener("orientationchange", queue);
+  setInterval(sync, 800);
+  sync();
+})();
+
+/* ========================================================
+   P34 — PHONE EDITOR SHELL
+   A writing bar for thumbs, a ribbon sheet for the rest of the format
+   commands, a grouped document sheet on the top bar, and a thin status strip.
+   Every control here is the app's own control: the shell moves or clicks real
+   buttons, so no command is lost and no note data path changes.
+   ======================================================== */
+(function initPaperussPhoneEditorShell() {
+  if (window.__paperussPhoneEditorShell) return;
+  window.__paperussPhoneEditorShell = true;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var desk = { sheet: null, backdrop: null, title: null, body: null, open: false, kind: null };
+  var ribbonMoved = null;
+
+  // A sheet only ever shows a hidden real control from a place the picker
+  // can measure. Nothing is re-implemented.
+  function clickControl(id) {
+    var el = $(id);
+    if (!el) return false;
+    try {
+      if (window.rememberToolbarSelection) window.rememberToolbarSelection();
+    } catch (_) {}
+    try { el.click(); } catch (_) {}
+    return true;
+  }
+  function clickSelector(selector) {
+    var el = document.querySelector(selector);
+    if (!el) return false;
+    try {
+      if (window.rememberToolbarSelection) window.rememberToolbarSelection();
+    } catch (_) {}
+    try { el.click(); } catch (_) {}
+    return true;
+  }
+  function icons() {
+    try { if (window.lucide && window.lucide.createIcons) window.lucide.createIcons(); } catch (_) {}
+  }
+
+  /* ---------- the sheet frame ---------- */
+  function ensureSheet() {
+    if (desk.sheet) return;
+    var backdrop = document.createElement("div");
+    backdrop.id = "phoneSheetBackdrop";
+    backdrop.className = "phone-sheet-backdrop";
+    var sheet = document.createElement("section");
+    sheet.id = "phoneSheet";
+    sheet.className = "phone-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    sheet.setAttribute("aria-labelledby", "phoneSheetTitle");
+    sheet.innerHTML =
+      '<div class="phone-sheet-grip" aria-hidden="true"></div>' +
+      '<header class="phone-sheet-head">' +
+        '<strong id="phoneSheetTitle">Formatting</strong>' +
+        '<button type="button" class="phone-sheet-close" id="phoneSheetClose" aria-label="Close">\u2715</button>' +
+      "</header>" +
+      '<div class="phone-sheet-body" id="phoneSheetBody"></div>';
+    document.body.appendChild(backdrop);
+    document.body.appendChild(sheet);
+    desk.sheet = sheet;
+    desk.backdrop = backdrop;
+    desk.title = $("phoneSheetTitle");
+    desk.body = $("phoneSheetBody");
+
+    backdrop.addEventListener("click", closeSheet);
+    $("phoneSheetClose").addEventListener("click", closeSheet);
+    // Keep the caret in the page while a command runs.
+    desk.body.addEventListener("mousedown", function (e) {
+      if (e.target.closest("button")) e.preventDefault();
+    });
+    desk.body.addEventListener("click", function (e) {
+      var row = e.target.closest("[data-phone-run]");
+      if (row) {
+        e.preventDefault();
+        var sel = row.dataset.phoneRun;
+        if (sel.charAt(0) === "#") clickControl(sel.slice(1));
+        else clickSelector(sel);
+        closeSheet();
+        return;
+      }
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && desk.open) closeSheet();
+    });
+  }
+
+  function openSheet(title, html, kind) {
+    ensureSheet();
+    desk.title.textContent = title;
+    desk.body.innerHTML = html;
+    desk.sheet.classList.add("is-open");
+    desk.backdrop.classList.add("is-open");
+    desk.open = true;
+    desk.kind = kind || null;
+    document.body.classList.add("phone-sheet-open");
+    icons();
+    if (kind === "ribbon") mountRibbonPickers();
+  }
+
+  function closeSheet() {
+    if (!desk.sheet || !desk.open) return;
+    desk.sheet.classList.remove("is-open");
+    desk.backdrop.classList.remove("is-open");
+    desk.open = false;
+    desk.kind = null;
+    document.body.classList.remove("phone-sheet-open");
+    unmountRibbonPickers();
+    try {
+      if (window.restoreToolbarSelection) window.restoreToolbarSelection();
+    } catch (_) {}
+  }
+
+  /* ---------- ribbon ---------- */
+  // These pickers live in the bar today. They move into the ribbon while it is
+  // open, because a hidden picker cannot open its own sheet.
+  var PICKERS = [
+    { id: "fontStylePicker", label: "Font", icon: "type" },
+    { id: "szPicker", label: "Size", icon: "baseline" },
+    { id: "textEffectsPicker", label: "Effects", icon: "sparkles" },
+    { id: "lineSpacingPicker", label: "Spacing", icon: "chevrons-up-down" },
+    { id: "alignPicker", label: "Align", icon: "align-left" },
+    { id: "listsPicker", label: "Nested lists", icon: "list-tree" },
+    { id: "tablePicker", label: "Table", icon: "table" }
+  ];
+  var ribbonHomes = null;
+
+  function mountRibbonPickers() {
+    if (ribbonMoved) return;
+    var host = $("phoneRibbonPickers");
+    if (!host) return;
+    ribbonMoved = [];
+    ribbonHomes = [];
+    PICKERS.forEach(function (p) {
+      var el = $(p.id);
+      var slot = host.querySelector('[data-picker-slot="' + p.id + '"]');
+      if (!el || !slot) return;
+      ribbonMoved.push(el);
+      ribbonHomes.push({ el: el, home: el.parentNode, next: el.nextSibling });
+      slot.appendChild(el);
+      el.classList.add("phone-picker-live");
+    });
+    icons();
+  }
+  function unmountRibbonPickers() {
+    if (!ribbonMoved) return;
+    ribbonHomes.forEach(function (item) {
+      item.el.classList.remove("phone-picker-live");
+      if (item.home) item.home.insertBefore(item.el, item.next && item.next.parentNode === item.home ? item.next : null);
+    });
+    ribbonMoved = null;
+    ribbonHomes = null;
+  }
+
+  function row(label, icon, target) {
+    return '<button type="button" class="phone-sheet-row" data-phone-run="' + target + '">' +
+      '<i data-lucide="' + icon + '"></i><span>' + label + "</span>" +
+      '<i data-lucide="chevron-right" class="phone-sheet-row-chev"></i></button>';
+  }
+  function pickerRow(p) {
+    return '<div class="phone-sheet-row phone-sheet-picker" data-picker-slot="' + p.id + '">' +
+      '<i data-lucide="' + p.icon + '"></i><span>' + p.label + "</span>" +
+      '<i data-lucide="chevron-right" class="phone-sheet-row-chev"></i></div>';
+  }
+  function group(title, html) {
+    return '<div class="phone-sheet-group"><h3>' + title + "</h3>" + html + "</div>";
+  }
+
+  function openRibbon() {
+    ensureSheet();
+    var typeRows = PICKERS.slice(0, 4).map(pickerRow).join("");
+    var listRows = PICKERS.slice(4).map(pickerRow).join("");
+    var html =
+      '<div id="phoneRibbonPickers">' +
+        group("Type", typeRows) +
+        group("Lists & table", listRows) +
+      "</div>" +
+      group("Bulleted & numbered",
+        row("Bulleted list", "list", "[data-cmd='insertUnorderedList']") +
+        row("Numbered list", "list-ordered", "[data-cmd='insertOrderedList']")) +
+      group("Marks",
+        row("Strikethrough", "strikethrough", "[data-cmd='strikeThrough']") +
+        row("Superscript", "superscript", "[data-cmd='superscript']") +
+        row("Subscript", "subscript", "[data-cmd='subscript']") +
+        row("Inline code", "code", "[data-cmd='code']") +
+        row("Link", "link", "[data-cmd='createLink']") +
+        row("Clear formatting", "remove-formatting", "[data-cmd='removeFormat']")) +
+      group("Blocks",
+        row("Quote", "quote", "[data-parastyle='blockquote']") +
+        row("Code block", "square-code", "[data-parastyle='pre']") +
+        row("Divider", "minus", "[data-cmd='divider']") +
+        row("Image", "image", "#directImageBtn")) +
+      group("Tools",
+        row("Find & replace", "search", "#findReplaceBtn") +
+        row("Indent", "indent-increase", "#indentBtn") +
+        row("Outdent", "indent-decrease", "#outdentBtn"));
+    openSheet("Formatting", html, "ribbon");
+  }
+
+  /* ---------- writing bar ---------- */
+  function buildWritingBar() {
+    var bar = $("formatBar");
+    if (!bar || $("phoneRibbonBtn")) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "phoneRibbonBtn";
+    btn.className = "tool-btn";
+    btn.title = "More formatting";
+    btn.setAttribute("aria-label", "More formatting");
+    btn.innerHTML = '<i data-lucide="ellipsis"></i>';
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openRibbon();
+    });
+    bar.appendChild(btn);
+    icons();
+  }
+
+  /* ---------- top bar: title and status line ---------- */
+  function buildTitleBlock() {
+    var zone = $("headerDocumentZone");
+    var title = $("noteTitle");
+    if (!zone || !title || $("phoneTitleBlock")) return;
+    var block = document.createElement("div");
+    block.id = "phoneTitleBlock";
+    block.className = "phone-title-block";
+    title.parentNode.insertBefore(block, title);
+    block.appendChild(title);
+    var status = document.createElement("span");
+    status.id = "phoneDocStatus";
+    status.className = "phone-doc-status";
+    status.textContent = "Saved";
+    block.appendChild(status);
+  }
+  function syncStatusLine() {
+    var status = $("phoneDocStatus");
+    if (!status) return;
+    var leaf = ($("footerLeafLabel") || {}).textContent || "";
+    var saved = ($("saveStatus") || {}).textContent || "";
+    saved = saved.replace(/\s+/g, " ").trim();
+    if (/saved/i.test(saved)) saved = "Saved";
+    else if (/saving/i.test(saved)) saved = "Saving\u2026";
+    else saved = "";
+    var text = [leaf.trim(), saved].filter(Boolean).join(" \u00b7 ");
+    if (text && status.textContent !== text) status.textContent = text;
+  }
+
+  /* ---------- grouped document sheet (top bar dots) ---------- */
+  function buildDocSheet() {
+    var panel = $("editorMorePanel");
+    if (!panel || $("phoneDocGroup")) return;
+    var wrap = document.createElement("div");
+    wrap.className = "bottom-sheet-group";
+    wrap.id = "phoneDocGroup";
+    wrap.innerHTML =
+      '<div class="phone-sheet-group-title">Organize</div>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerBranchBtn"><i data-lucide="folder-tree"></i> Move to branch</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#tagTriggerBtn"><i data-lucide="tag"></i> Tags</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerAllNotesBtn"><i data-lucide="leaf"></i> All notes</button>' +
+      '<div class="phone-sheet-group-title">View</div>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#layoutPrintBtn"><i data-lucide="file-text"></i> Page view</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#layoutFoliageBtn"><i data-lucide="presentation"></i> Slides view</button>' +
+      '<div class="phone-sheet-group-title">Screen</div>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#pdfFooterPresentBtn"><i data-lucide="play"></i> Present</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerZenBtn"><i data-lucide="flower-2"></i> Zen ambience</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerFocusBtn"><i data-lucide="maximize-2"></i> Focus mode</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerShortcutsBtn"><i data-lucide="keyboard"></i> Keyboard shortcuts</button>' +
+      '<div class="phone-sheet-group-title">Info</div>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#docStatsPill"><i data-lucide="bar-chart-2"></i> Word count</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerAiMeterBtn"><i data-lucide="sparkles"></i> AI meter</button>' +
+      '<button type="button" class="profile-menu-item" data-phone-run="#footerSyncStatus"><i data-lucide="cloud-off"></i> Sync settings</button>';
+    panel.appendChild(wrap);
+
+    panel.addEventListener("mousedown", function (e) {
+      if (e.target.closest("button")) e.preventDefault();
+    });
+    panel.addEventListener("click", function (e) {
+      var row = e.target.closest("[data-phone-run]");
+      if (!row) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var openRow = row;
+      // A hidden trigger still needs a place on the screen, so the app's
+      // popover can measure it. Give it one for the length of the click.
+      var el = document.querySelector(openRow.dataset.phoneRun);
+      if (el && !el.getBoundingClientRect().width) {
+        var was = el.getAttribute("style");
+        el.style.cssText = "position:fixed;left:50%;bottom:74px;width:1px;height:1px;opacity:0;pointer-events:none";
+        el.click();
+        setTimeout(function () {
+          if (was === null) el.removeAttribute("style");
+          else el.setAttribute("style", was);
+        }, 200);
+      } else {
+        clickSelector(openRow.dataset.phoneRun);
+      }
+      var moreBtn = $("editorMoreBtn");
+      if (moreBtn) moreBtn.setAttribute("aria-expanded", "false");
+      var morePanel = $("editorMorePanel");
+      if (morePanel) morePanel.classList.remove("show");
+    }, true);
+    icons();
+  }
+
+  /* ---------- boot ---------- */
+  function build() {
+    if (!$("editor")) return;
+    buildWritingBar();
+    buildTitleBlock();
+    /* P34: the document sheet is built by the phone document sheet patch. */
+    syncStatusLine();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
+  else build();
+  setInterval(function () {
+    build();
+    syncStatusLine();
+  }, 1500);
+
+  window._paperussPhoneSheet = { open: openSheet, close: closeSheet };
+})();
+
+/* P34 — the document sheet. The app's own panel is a child of the header, and
+   the header's backdrop filter makes a fixed panel unusable on a phone. This
+   sheet shows the same actions plus the phone-only groups, and every row clicks
+   the real button it replaces. */
+(function phoneDocumentSheet() {
+  var PC = window._paperussPhoneSheet;
+  if (!PC || window.__paperussPhoneDocSheet) return;
+  window.__paperussPhoneDocSheet = true;
+
+  function $(id) { return document.getElementById(id); }
+
+  var ROWS = [
+    { group: "Save & send", items: [
+      ["Export Word (.docx)", "file-text", "#moreExportDocxBtn"],
+      ["Export Markdown (.md)", "file-code", "#moreExportMdBtn"],
+      ["Copy for Google Docs", "clipboard-copy", "#moreCopyGoogleBtn"],
+      ["Print / PDF", "printer", "#morePrintBtn"],
+      ["Share note", "share-2", "#moreShareBtn"],
+      ["Make slides from this note", "sparkles", "#moreGenerateFoliageBtn"]
+    ] },
+    { group: "Organize", items: [
+      ["Move to branch", "folder-tree", "#footerBranchBtn"],
+      ["Tags", "tag", "#tagTriggerBtn"],
+      ["All notes", "leaf", "#footerAllNotesBtn"],
+      ["Switch leaf", "files", "#footerLeafBtn"]
+    ] },
+    { group: "View", items: [
+      ["Mobile View", "smartphone", "phone-view:mobile"],
+      ["Page Sheet (A4)", "file-text", "phone-view:sheet"],
+      ["Slides (Foliage)", "presentation", "#layoutFoliageBtn"]
+    ] },
+    { group: "Screen", items: [
+      ["Present", "play", "#pdfFooterPresentBtn"],
+      ["Zen ambience", "flower-2", "#footerZenBtn"],
+      ["Focus mode", "maximize-2", "#footerFocusBtn"],
+      ["Keyboard shortcuts", "keyboard", "#footerShortcutsBtn"]
+    ] },
+    { group: "Info", items: [
+      ["Word count", "bar-chart-2", "#docStatsPill"],
+      ["AI meter", "sparkles", "#footerAiMeterBtn"],
+      ["Sync settings", "cloud-off", "#footerSyncStatus"]
+    ] }
+  ];
+
+  function sheetHTML() {
+    return ROWS.map(function (section) {
+      return '<div class="phone-sheet-group"><h3>' + section.group + "</h3>" +
+        section.items.map(function (item) {
+          var label = item[0];
+          var isViewRow = item[2].indexOf("phone-view:") === 0;
+          var isActiveView = isViewRow && window._paperussPhoneView && item[2].slice(11) === window._paperussPhoneView.get();
+          if (isActiveView) label = "\u2713  " + label;
+          return '<button type="button" class="phone-sheet-row' + (isActiveView ? " is-active" : "") + '" data-phone-run="' + item[2] + '">' +
+            '<i data-lucide="' + item[1] + '"></i><span>' + label + "</span>" +
+            '<i data-lucide="chevron-right" class="phone-sheet-row-chev"></i></button>';
+        }).join("") + "</div>";
+    }).join("");
+  }
+
+  // A hidden trigger needs a place on screen before its popover can measure it.
+  function fire(selector) {
+    var el = selector.charAt(0) === "#" ? $(selector.slice(1)) : document.querySelector(selector);
+    if (!el) return;
+    try { if (window.rememberToolbarSelection) window.rememberToolbarSelection(); } catch (_) {}
+    var box = el.getBoundingClientRect();
+    if (box.width || box.height) { el.click(); return; }
+    var was = el.getAttribute("style");
+    el.style.cssText = "position:fixed;left:50%;bottom:76px;width:1px;height:1px;opacity:0;pointer-events:none";
+    el.click();
+    setTimeout(function () {
+      if (was === null) el.removeAttribute("style");
+      else el.setAttribute("style", was);
+    }, 220);
+  }
+
+  document.addEventListener("click", function (e) {
+    var row = e.target.closest("#phoneSheet [data-phone-run]");
+    if (!row) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var selector = row.dataset.phoneRun;
+    PC.close();
+    if (selector.indexOf("phone-view:") === 0) {
+      setTimeout(function () {
+        if (window._paperussPhoneView) window._paperussPhoneView.set(selector.slice(11));
+      }, 60);
+      return;
+    }
+    setTimeout(function () { fire(selector); }, 60);
+  }, true);
+
+  document.addEventListener("click", function (e) {
+    if (!window.matchMedia("(max-width:640px)").matches) return;
+    if (!e.target.closest || !e.target.closest("#editorMoreBtn")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    PC.open("Document", sheetHTML(), "doc");
+  }, true);
+
+  var oldGroup = $("phoneDocGroup");
+  if (oldGroup && oldGroup.parentNode) oldGroup.parentNode.removeChild(oldGroup);
+})();
+
+/* ========================================================
+   P35 - PHONE VIEW SWITCH, TOP BAR HISTORY, KEYBOARD DONE
+   The phone can write in a reflowed Mobile View or read the A4 page sheet.
+   The switch sits in the status strip and in the document sheet. Undo, redo
+   and a keyboard Done button join the top bar. Every button clicks the app's
+   own hidden control, so no command is re-implemented.
+   ======================================================== */
+(function initPaperussPhoneMobileShell() {
+  if (window.__paperussPhoneMobileShell) return;
+  window.__paperussPhoneMobileShell = true;
+
+  function $(id) { return document.getElementById(id); }
+  function view() { return window._paperussPhoneView ? window._paperussPhoneView.get() : "mobile"; }
+  function icons() {
+    try { if (window.lucide && window.lucide.createIcons) window.lucide.createIcons(); } catch (_) {}
+  }
+
+  function buildViewSwitch() {
+    var footer = $("editorFooter");
+    if (!footer || $("phoneViewSwitchBtn")) return;
+    var host = footer.querySelector(".footer-right-group") || footer;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "phoneViewSwitchBtn";
+    btn.className = "phone-view-switch";
+    btn.innerHTML = '<i data-lucide="smartphone"></i><span id="phoneViewSwitchLabel">Mobile</span>';
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!window._paperussPhoneView) return;
+      window._paperussPhoneView.set(view() === "mobile" ? "sheet" : "mobile");
+      syncViewSwitch();
+    });
+    host.appendChild(btn);
+    icons();
+  }
+  function syncViewSwitch() {
+    var btn = $("phoneViewSwitchBtn");
+    if (!btn) return;
+    var v = view();
+    if (btn.dataset.mode === v) return;
+    btn.dataset.mode = v;
+    btn.title = v === "mobile" ? "Mobile View - tap for the A4 page sheet" : "Page Sheet (A4) - tap for Mobile View";
+    btn.innerHTML = '<i data-lucide="' + (v === "mobile" ? "smartphone" : "file-text") + '"></i><span id="phoneViewSwitchLabel">' + (v === "mobile" ? "Mobile" : "A4 Sheet") + "</span>";
+    icons();
+  }
+
+  function buildTopBarActions() {
+    var actions = document.querySelector("#appHeader .editor-topbar-actions");
+    if (!actions || $("phoneUndoBtn")) return;
+    var undo = document.createElement("button");
+    undo.type = "button";
+    undo.id = "phoneUndoBtn";
+    undo.className = "phone-top-btn";
+    undo.title = "Undo";
+    undo.setAttribute("aria-label", "Undo");
+    undo.innerHTML = '<i data-lucide="undo-2"></i>';
+    undo.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); var b = $("undoBtn"); if (b) b.click(); });
+
+    var redo = document.createElement("button");
+    redo.type = "button";
+    redo.id = "phoneRedoBtn";
+    redo.className = "phone-top-btn";
+    redo.title = "Redo";
+    redo.setAttribute("aria-label", "Redo");
+    redo.innerHTML = '<i data-lucide="redo-2"></i>';
+    redo.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); var b = $("redoBtn"); if (b) b.click(); });
+
+    var done = document.createElement("button");
+    done.type = "button";
+    done.id = "phoneKbDoneBtn";
+    done.className = "phone-top-btn phone-kb-done";
+    done.textContent = "Done";
+    done.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var active = document.activeElement;
+      if (active && active.blur) active.blur();
+      document.body.classList.remove("virtual-keyboard-open");
+    });
+
+    var moreWrap = $("editorMoreWrap");
+    var host = moreWrap && moreWrap.parentNode ? moreWrap.parentNode : actions;
+    host.insertBefore(undo, moreWrap || null);
+    host.insertBefore(redo, moreWrap || null);
+    host.insertBefore(done, moreWrap || null);
+    icons();
+  }
+
+  function syncHistory() {
+    [["phoneUndoBtn", "undoBtn"], ["phoneRedoBtn", "redoBtn"]].forEach(function (pair) {
+      var mine = $(pair[0]), real = $(pair[1]);
+      if (!mine || !real) return;
+      var off = real.classList.contains("disabled") || real.getAttribute("aria-disabled") === "true";
+      mine.classList.toggle("is-off", off);
+      mine.disabled = off;
+    });
+  }
+
+  function build() {
+    if (!$("editor")) return;
+    buildViewSwitch();
+    buildTopBarActions();
+    syncViewSwitch();
+    syncHistory();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
+  else build();
+  document.addEventListener("click", function () { setTimeout(build, 60); }, true);
+  window.addEventListener("resize", build);
+  window.addEventListener("paperuss:phone-view", function () { build(); syncViewSwitch(); });
+  // A resize can arrive without a resize event (an embedded view, a keyboard
+  // bar). Poll the one number that decides the surface, and act only on a change.
+  var lastPhoneWidth = window.innerWidth <= 640;
+  function checkWidth() {
+    var isPhone = window.innerWidth <= 640;
+    if (isPhone === lastPhoneWidth) return;
+    lastPhoneWidth = isPhone;
+    if (!isPhone) {
+      document.body.classList.remove("phone-flow-view");
+      var deskEl = document.getElementById("deskBackdropArea");
+      if (deskEl) {
+        deskEl.classList.remove("phone-flow-view");
+        deskEl.style.removeProperty("padding-left");
+        deskEl.style.removeProperty("padding-right");
+      }
+    }
+    if (window._paperussPhoneView && window._paperussPhoneView.resync) window._paperussPhoneView.resync();
+  }
+  setInterval(function () { build(); syncViewSwitch(); syncHistory(); checkWidth(); }, 1200);
+})();
+
+/* P39 - The phone app bar follows the scroll: down hides it, up brings it
+   back, and any tap restores it. One capture listener sees every scroller. */
+(function initPaperussPhoneHeaderScroll() {
+  if (window.__paperussPhoneHeaderScroll) return;
+  window.__paperussPhoneHeaderScroll = true;
+  var lastTop = 0, lastRun = 0;
+  function isPhone() { try { return window.matchMedia("(max-width:640px)").matches; } catch (_) { return false; } }
+  function setHidden(hidden) {
+    if (!isPhone()) hidden = false;
+    if (document.body.classList.contains("phone-header-hidden") === hidden) return;
+    document.body.classList.toggle("phone-header-hidden", hidden);
+  }
+  function readTop(target) {
+    if (!target || target === document || target === window || target === document.documentElement || target === document.body) {
+      return window.scrollY || document.documentElement.scrollTop || 0;
+    }
+    if (target.nodeType === 1 && typeof target.scrollTop === "number") return target.scrollTop;
+    return null;
+  }
+  function onScroll(event) {
+    var top = readTop(event && event.target);
+    if (top === null) return;
+    if (document.body.classList.contains("ap-dashboard-open")) { setHidden(false); return; }
+    var stamp = Date.now();
+    if (stamp - lastRun < 60) { lastTop = top; return; }
+    lastRun = stamp;
+    var delta = top - lastTop;
+    if (top <= 16) setHidden(false);
+    else if (delta > 8) setHidden(true);
+    else if (delta < -8) setHidden(false);
+    lastTop = top;
+  }
+  window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  document.addEventListener("click", function () { lastTop = 0; setHidden(false); }, true);
+  window.addEventListener("resize", function () { setHidden(false); }, { passive: true });
 })();
