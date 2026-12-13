@@ -127,7 +127,7 @@ test("exactly one consumer owns the attribute and the renderer stays", () => {
     bundle.split('data-insert-calculeaf="').length - 1, 1,
     "the CalcuLeaf card must keep rendering the button"
   );
-  assert.ok(bundle.includes("> Insert Table into Note</button>"), "the card label must stay");
+  assert.ok(bundle.includes('replyCardBtn("Insert Table into Note", "plus-square"'), "the card label must stay");
   // the sibling :::leaf wiring from PR #26 is untouched
   assert.equal(
     bundle.split('closest("[data-create-single-leaf]")').length - 1, 1,
