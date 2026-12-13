@@ -18723,7 +18723,11 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       const syncEnabled = localStorage.getItem("paperuss_sync_ws_theme") === "true";
       const currentZenTheme = this.theme || localStorage.getItem("paperuss_zen_theme") || "default";
 
-      document.body.removeAttribute("data-zen-theme");
+      if (currentZenTheme !== "default") {
+        document.body.setAttribute("data-zen-theme", currentZenTheme);
+      } else {
+        document.body.removeAttribute("data-zen-theme");
+      }
       if (syncEnabled && currentZenTheme !== "default") {
         document.body.setAttribute("data-workspace-theme", currentZenTheme);
       } else {
@@ -18771,7 +18775,12 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       if (syncLbl) syncLbl.textContent = this.syncWorkspace ? "✓ Synced" : "Off";
     }
   };
-  window.paperussZenAtmosphere = paperussZenAtmosphere;
+  window.paperussZenAtmosphere = paperussZenAtmosphere;
+  // The home reads the Zen atmosphere, so restore it on every load.
+  try {
+    const bootZenTheme = localStorage.getItem("paperuss_zen_theme");
+    if (bootZenTheme && bootZenTheme !== "default") document.body.setAttribute("data-zen-theme", bootZenTheme);
+  } catch (_) {}
 
   // 5. Floating Selection Contextual Bubble (Streamlined into Unified Floating AI Bar)
   const paperussZenBubble = {

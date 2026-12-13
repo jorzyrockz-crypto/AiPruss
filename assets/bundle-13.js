@@ -8586,21 +8586,13 @@
     if(comp)return comp;
     comp=document.createElement("div");
     comp.id="paperussButterflaiCompanion";
-    comp.setAttribute("title","ButterflAI Living Companion 3.0 (Click or press Enter to open chat; Tab for quick actions; hover for Radial Wheel)");
+    comp.setAttribute("title","ButterflAI Living Companion 3.0 (Click or press Enter to open chat)");
     
     comp.innerHTML=`
       <div class="butterflai-flight-body emotion-peaceful" role="button" tabindex="0" aria-label="ButterflAI companion. Open chat.">
         ${butterflaiLivingSvg(44, "peaceful")}
         <span class="butterflai-pulse-badge hidden">0</span>
       </div>
-      <div class="butterflai-radial-wheel" id="butterflaiRadialWheel" role="group" aria-label="ButterflAI quick actions">
-        <button type="button" class="butterflai-radial-petal" data-petal="1" data-comp-action="polish" aria-label="Polish in place" title="🪄 Polish In-Place"><i data-lucide="wand-sparkles"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="2" data-comp-action="structure" aria-label="Structure note" title="📊 Structure Note"><i data-lucide="list-tree"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="3" id="butterflaiHubPetal" data-comp-action="hub" aria-label="Workspace alerts and tools" aria-controls="butterflaiNotificationHub" aria-expanded="false" title="🔔 Workspace Alerts & Tools Hub"><i data-lucide="bell"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="4" data-comp-action="pomodoro" aria-label="Start focus timer" title="☕ 25m Focus Sprint"><i data-lucide="timer"></i></button>
-        <button type="button" class="butterflai-radial-petal" data-petal="5" data-comp-action="open" aria-label="Open AI assistant" title="💬 Open AI Assistant"><i data-lucide="message-square"></i></button>
-      </div>
-
       <div class="butterflai-notification-hub" id="butterflaiNotificationHub" role="region" aria-label="ButterflAI workspace hub">
         <div class="butterflai-hub-header">
           <span class="butterflai-hub-title">${butterflaiLivingSvg(16, "peaceful")} <strong>ButterflAI Hub</strong></span>
@@ -10524,8 +10516,9 @@ function submitCurrentPrompt(){
         const prompt = starterCard.dataset.starterPrompt;
         const p = d.querySelector("#paperussAiPrompt");
         if(prompt){
-          // A chip that names a skill stages that skill; one that is plain prose
-          // goes into the composer as text. Neither sends on its own now.
+          // A chip that names a skill stages that skill; one that is plain
+          // prose goes into the composer as text. The chip then sends at
+          // once, so the user does not have to press Send after the choice.
           const first = prompt.trim().split(/\s+/)[0];
           const skill = first.startsWith("/") ? findSkillCommand(first) : null;
           if(skill){
@@ -10534,8 +10527,9 @@ function submitCurrentPrompt(){
             if(rest && p){ p.value = rest; }
           } else if(p){
             p.value = prompt;
-            p.focus();
           }
+          if (typeof window.paperussAiAutoGrowPrompt === "function") try { window.paperussAiAutoGrowPrompt(p); } catch(_) {}
+          submitCurrentPrompt();
         }
         return;
       }

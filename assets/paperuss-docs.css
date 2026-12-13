@@ -42840,3 +42840,88 @@ body.dark-theme:not([data-workspace-theme]) #apWorkspaceDashboard {
   #apWorkspaceDashboard .ap-dash-empty-art * { animation: none !important; }
   #apWorkspaceDashboard .ap-dash-empty-draw { stroke-dashoffset: 0; }
 }
+
+/* P38. The user bubble in dark mode was a flat blue-grey. Every dark palette
+   is green-tinted, so that slate read as a stray empty tile with no edge.
+   The bubble now mixes its fill from the palette ink and paper, and it takes
+   a hairline border and a soft shadow, so it still looks like a message. */
+html[data-theme="dark"] .paperuss-ai-msg.user .paperuss-ai-msg-body,
+body.dark .paperuss-ai-msg.user .paperuss-ai-msg-body,
+.dark-theme .paperuss-ai-msg.user .paperuss-ai-msg-body {
+  background: color-mix(in srgb, var(--fg, #f0f4f1) 10%, var(--paper, #111c16)) !important;
+  border: 1px solid color-mix(in srgb, var(--fg, #f0f4f1) 14%, var(--border, #23352b)) !important;
+  color: var(--fg, #f0f4f1) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28) !important;
+}
+html[data-theme="dark"] .paperuss-ai-msg.user .paperuss-ai-msg-body a,
+body.dark .paperuss-ai-msg.user .paperuss-ai-msg-body a,
+.dark-theme .paperuss-ai-msg.user .paperuss-ai-msg-body a {
+  color: color-mix(in srgb, var(--accent, #5aa86c) 45%, var(--fg, #f0f4f1)) !important;
+}
+
+/* P39. The Zen atmospheres reach the home.
+   The --zen-* palette was only declared inside body.paperuss-zen-mode, so the
+   home fell back to the sage paper whenever the user left Zen mode. Each
+   atmosphere now declares the same four palette tokens on the body itself,
+   and the P25 home rules read them. The Zen-mode rules still win by selector
+   strength, and they carry the same values, so nothing changes in Zen mode. */
+body[data-zen-theme="washi"] {
+  --zen-paper: #faf8f3;
+  --zen-fg: #2c2825;
+  --zen-h: #1a1816;
+  --zen-accent: #8c6d46;
+}
+body[data-zen-theme="sakura"] {
+  --zen-paper: #fff8f9;
+  --zen-fg: #2b1b22;
+  --zen-h: #9f1239;
+  --zen-accent: #e11d48;
+}
+body[data-zen-theme="papyrus"] {
+  --zen-paper: #f9f4e8;
+  --zen-fg: #312516;
+  --zen-h: #78350f;
+  --zen-accent: #b45309;
+}
+body[data-zen-theme="obsidian"] {
+  --zen-paper: #11151e;
+  --zen-fg: #e2e8f0;
+  --zen-h: #f8fafc;
+  --zen-accent: #38bdf8;
+}
+body[data-zen-theme="forest"] {
+  --zen-paper: #0f1f17;
+  --zen-fg: #d9ece1;
+  --zen-h: #ecfdf5;
+  --zen-accent: #34d399;
+}
+body[data-zen-theme="redwood"] {
+  --zen-paper: #111d16;
+  --zen-fg: #e5efe7;
+  --zen-h: #ffffff;
+  --zen-accent: #52b788;
+}
+body[data-zen-theme="twilight"] {
+  --zen-paper: #16132b;
+  --zen-fg: #e4e2f5;
+  --zen-h: #f5f3ff;
+  --zen-accent: #a78bfa;
+}
+body[data-zen-theme="cyberpunk"] {
+  --zen-paper: #0f121d;
+  --zen-fg: #e2e8f0;
+  --zen-h: #38bdf8;
+  --zen-accent: #06b6d4;
+}
+body[data-zen-theme="hearth"] {
+  --zen-paper: #1e150f;
+  --zen-fg: #f3e8dc;
+  --zen-h: #fef3c7;
+  --zen-accent: #f59e0b;
+}
+body[data-zen-theme="abyss"] {
+  --zen-paper: #0a1b24;
+  --zen-fg: #d9eef5;
+  --zen-h: #f0fdfa;
+  --zen-accent: #14b8a6;
+}
