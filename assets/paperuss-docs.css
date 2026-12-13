@@ -42230,7 +42230,7 @@ body.dark .paperuss-ai-inline-loading .approval-revert-btn {
    still apply, because every rule here is behind body[data-workspace-theme].
    Panels are mixed from paper and ink, so they lift off a light paper and glow
    a little on a dark one without a second set of colours. */
-body[data-workspace-theme] #apWorkspaceDashboard {
+#apWorkspaceDashboard {
   --dash-paper: var(--zen-paper, #f4f3ed);
   --dash-ink: var(--zen-fg, #22332b);
   --dash-head: var(--zen-h, #1a1816);
@@ -42244,132 +42244,132 @@ body[data-workspace-theme] #apWorkspaceDashboard {
   background: var(--dash-paper) !important;
   color: var(--dash-ink) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-shell {
+#apWorkspaceDashboard .ap-dash-shell {
   background: radial-gradient(ellipse at 80% 5%, color-mix(in srgb, var(--dash-accent) 18%, transparent), transparent 33%), var(--dash-paper) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-top {
+#apWorkspaceDashboard .ap-dash-top {
   background: color-mix(in srgb, var(--dash-paper) 88%, var(--dash-accent) 12%) !important;
   border-bottom-color: var(--dash-line) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-brand,
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-brand strong {
+#apWorkspaceDashboard .ap-dash-brand,
+#apWorkspaceDashboard .ap-dash-brand strong {
   color: var(--dash-head) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-brand small,
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-date {
+#apWorkspaceDashboard .ap-dash-brand small,
+#apWorkspaceDashboard .ap-dash-date {
   color: var(--dash-muted) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-brandmark {
+#apWorkspaceDashboard .ap-dash-brandmark {
   background: var(--dash-accent) !important;
   color: var(--dash-on-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-continue {
+#apWorkspaceDashboard .ap-dash-continue {
   background: var(--dash-card) !important;
   border-color: var(--dash-line) !important;
   color: var(--dash-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-welcome {
+#apWorkspaceDashboard .ap-dash-welcome {
   background: linear-gradient(112deg,
     color-mix(in srgb, var(--dash-accent) 74%, #000000),
     color-mix(in srgb, var(--dash-accent) 46%, #000000)) !important;
   color: var(--dash-on-accent) !important;
   box-shadow: 0 18px 42px color-mix(in srgb, var(--dash-accent) 24%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-welcome h1 {
+#apWorkspaceDashboard .ap-dash-welcome h1 {
   color: var(--dash-on-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-welcome p {
+#apWorkspaceDashboard .ap-dash-welcome p {
   color: color-mix(in srgb, var(--dash-on-accent) 78%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-welcome .ap-dash-eyebrow {
+#apWorkspaceDashboard .ap-dash-welcome .ap-dash-eyebrow {
   color: color-mix(in srgb, var(--dash-on-accent) 72%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-sprout {
+#apWorkspaceDashboard .ap-dash-sprout {
   color: color-mix(in srgb, var(--dash-on-accent) 88%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-orbit {
+#apWorkspaceDashboard .ap-dash-orbit {
   border-color: color-mix(in srgb, var(--dash-on-accent) 30%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-quick > button, .ap-dash-stats article, .ap-dash-card) {
+#apWorkspaceDashboard :is(.ap-dash-quick > button, .ap-dash-stats article, .ap-dash-card) {
   background: var(--dash-card) !important;
   border-color: var(--dash-line) !important;
   color: var(--dash-ink) !important;
   box-shadow: 0 5px 16px color-mix(in srgb, var(--dash-ink) 7%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-quick > button:hover {
+#apWorkspaceDashboard .ap-dash-quick > button:hover {
   border-color: color-mix(in srgb, var(--dash-accent) 58%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-quick strong, .ap-dash-stats article strong, .ap-dash-card-head h2, .ap-dash-recent strong, .ap-dash-recent-open, .ap-dash-music-copy h2, .ap-dash-agenda-row strong, .ap-dash-project strong) {
+#apWorkspaceDashboard :is(.ap-dash-quick strong, .ap-dash-stats article strong, .ap-dash-card-head h2, .ap-dash-recent strong, .ap-dash-recent-open, .ap-dash-music-copy h2, .ap-dash-agenda-row strong, .ap-dash-project strong) {
   color: var(--dash-head) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-quick small, .ap-dash-stats article small, .ap-dash-recent small, .ap-dash-empty, .ap-dash-music-copy p, .ap-dash-time, .ap-dash-agenda-row small, .ap-dash-project small) {
+#apWorkspaceDashboard :is(.ap-dash-quick small, .ap-dash-stats article small, .ap-dash-recent small, .ap-dash-empty, .ap-dash-music-copy p, .ap-dash-time, .ap-dash-agenda-row small, .ap-dash-project small) {
   color: var(--dash-muted) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-stat-icon, .ap-dash-action-icon) {
+#apWorkspaceDashboard :is(.ap-dash-stat-icon, .ap-dash-action-icon) {
   background: var(--dash-soft) !important;
   color: var(--dash-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-card-head > button, .ap-dash-round, .ap-dash-card-footer) {
+#apWorkspaceDashboard :is(.ap-dash-card-head > button, .ap-dash-round, .ap-dash-card-footer) {
   color: var(--dash-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-round {
+#apWorkspaceDashboard .ap-dash-round {
   background: var(--dash-card) !important;
   border-color: var(--dash-line) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-card-footer {
+#apWorkspaceDashboard .ap-dash-card-footer {
   background: var(--dash-soft) !important;
   border-color: color-mix(in srgb, var(--dash-accent) 42%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-recent {
+#apWorkspaceDashboard .ap-dash-recent {
   border-top-color: color-mix(in srgb, var(--dash-ink) 10%, transparent) !important;
   color: var(--dash-ink) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-recent:hover {
+#apWorkspaceDashboard .ap-dash-recent:hover {
   background: var(--dash-soft) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-mini {
+#apWorkspaceDashboard .ap-dash-mini {
   color: var(--dash-muted) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-mini:hover {
+#apWorkspaceDashboard .ap-dash-mini:hover {
   background: var(--dash-soft) !important;
   color: var(--dash-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-agenda-row,
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-project {
+#apWorkspaceDashboard .ap-dash-agenda-row,
+#apWorkspaceDashboard .ap-dash-project {
   border-top-color: color-mix(in srgb, var(--dash-ink) 10%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-music-card {
+#apWorkspaceDashboard .ap-dash-music-card {
   background: color-mix(in srgb, var(--dash-paper) 94%, var(--dash-accent) 6%) !important;
   border-color: var(--dash-line) !important;
   box-shadow: 0 16px 42px color-mix(in srgb, var(--dash-ink) 18%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-music-art {
+#apWorkspaceDashboard .ap-dash-music-art {
   background: linear-gradient(145deg, var(--dash-soft), var(--dash-card)) !important;
   border-color: var(--dash-line) !important;
   color: var(--dash-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-music-orbit {
+#apWorkspaceDashboard .ap-dash-music-orbit {
   border-color: var(--dash-line) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-equalizer i {
+#apWorkspaceDashboard .ap-dash-equalizer i {
   background: var(--dash-accent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-player-controls button, .ap-dash-music-open, .ap-dash-check-update, .ap-dash-apply-update) {
+#apWorkspaceDashboard :is(.ap-dash-player-controls button, .ap-dash-music-open, .ap-dash-check-update, .ap-dash-apply-update) {
   color: var(--dash-accent) !important;
   border-color: var(--dash-line) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard :is(.ap-dash-music-open, .ap-dash-check-update) {
+#apWorkspaceDashboard :is(.ap-dash-music-open, .ap-dash-check-update) {
   background: var(--dash-card) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-player-controls button:hover {
+#apWorkspaceDashboard .ap-dash-player-controls button:hover {
   background: var(--dash-soft) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-player-controls .ap-dash-play {
+#apWorkspaceDashboard .ap-dash-player-controls .ap-dash-play {
   background: var(--dash-accent) !important;
   color: var(--dash-on-accent) !important;
   box-shadow: 0 5px 13px color-mix(in srgb, var(--dash-accent) 30%, transparent) !important;
 }
-body[data-workspace-theme] #apWorkspaceDashboard .ap-dash-apply-update {
+#apWorkspaceDashboard .ap-dash-apply-update {
   background: var(--dash-accent) !important;
   color: var(--dash-on-accent) !important;
 }
@@ -42537,3 +42537,306 @@ html[data-theme="light"] .zen-stream-error-head strong {
 html[data-theme="light"] .zen-stream-error-row > span {
   color: #475569;
 }
+
+/* P30. The bubble is the message body alone.
+   The bubble paint used to live on the whole user row, so the copy and edit
+   buttons were drawn inside it. The row is now a transparent column, so the
+   buttons sit under the bubble, outside it. */
+.paperuss-ai-msg.user {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  gap: 0 !important;
+  width: fit-content !important;
+  max-width: 80% !important;
+  margin-left: auto !important;
+  padding: 0 !important;
+  background: transparent !important;
+  color: var(--fg, #1e293b) !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.paperuss-ai-msg.user .paperuss-ai-msg-body {
+  max-width: 100% !important;
+  padding: 8px 14px !important;
+  background: #f1f3f5 !important;
+  color: #1e293b !important;
+  border: none !important;
+  border-radius: 16px 16px 4px 16px !important;
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .paperuss-ai-msg.user .paperuss-ai-msg-body,
+body.dark .paperuss-ai-msg.user .paperuss-ai-msg-body,
+.dark-theme .paperuss-ai-msg.user .paperuss-ai-msg-body {
+  background: #2d3748 !important;
+  color: #f8fafc !important;
+}
+.paperuss-ai-msg.user .paperuss-ai-user-actions {
+  margin-top: 3px !important;
+  padding: 0 2px !important;
+  justify-content: flex-end !important;
+}
+
+/* P31. The home recent-note row has two children: the button that opens the
+   note and the pin/delete buttons. An older rule from the single-button row,
+   .ap-dash-recent > span:nth-child(2) { flex: 1 }, now matched the action
+   group, so it stretched and left the two buttons in the middle of the row.
+   The action group keeps its own width, and the open button takes the rest. */
+.ap-dash-recent > span:nth-child(2) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.ap-dash-recent .ap-dash-recent-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ap-dash-recent-actions {
+  margin-left: auto;
+}
+
+/* P32. Dark mode reaches the home.
+   P25 made the home read the workspace palette, but only while a workspace
+   theme was set on the body. Dark mode alone left the home on the light sage
+   paper. The P25 rules now always apply, and this block gives them the dark
+   palette the default dark Zen theme already uses. A workspace theme still
+   wins, because its rule keeps the body attribute in its selector. */
+html[data-theme="dark"] body:not([data-workspace-theme]) #apWorkspaceDashboard,
+body.dark:not([data-workspace-theme]) #apWorkspaceDashboard,
+body.dark-theme:not([data-workspace-theme]) #apWorkspaceDashboard {
+  --dash-paper: #121e17;
+  --dash-ink: #eef5ef;
+  --dash-head: #ffffff;
+  --dash-accent: #5aa86c;
+}
+
+/* P33. The Update button keeps a readable label. The shared accent-colour
+   rule above is written with :is() and reaches (1,1,1), which beats the
+   (1,1,0) rule that paints this button, so its label came out in the accent
+   colour on the accent fill. This selector is one class stronger. */
+#apWorkspaceDashboard .ap-dash-apply-update.ap-dash-apply-update {
+  color: var(--dash-on-accent) !important;
+  border-color: color-mix(in srgb, var(--dash-accent) 78%, #000000) !important;
+}
+
+/* P34. The last sage-only parts of the home follow the palette too.
+   The update card, the patch-notes card, the guide cards, the eyebrows and
+   the footer kept their fixed sage ink, so on a dark paper they turned dark
+   on dark. They now read the same --dash-* inks as the rest of the home.
+   The welcome band keeps its own near-white inks, because its rules match
+   more classes and therefore win. */
+#apWorkspaceDashboard .ap-dash-eyebrow {
+  color: var(--dash-muted) !important;
+}
+#apWorkspaceDashboard .ap-dash-update-card h2,
+#apWorkspaceDashboard .ap-dash-patch strong,
+#apWorkspaceDashboard .ap-dash-guide-item strong {
+  color: var(--dash-head) !important;
+}
+#apWorkspaceDashboard .ap-dash-update-copy p,
+#apWorkspaceDashboard .ap-dash-update-copy small,
+#apWorkspaceDashboard .ap-dash-patch small,
+#apWorkspaceDashboard .ap-dash-patch li,
+#apWorkspaceDashboard .ap-dash-guide-item p,
+#apWorkspaceDashboard .ap-dash-footer,
+#apWorkspaceDashboard .ap-dash-footer span,
+#apWorkspaceDashboard .ap-dash-footer i {
+  color: var(--dash-muted) !important;
+}
+#apWorkspaceDashboard .ap-dash-patch-badge,
+#apWorkspaceDashboard .ap-dash-patch-open,
+#apWorkspaceDashboard .ap-dash-patch-open span,
+#apWorkspaceDashboard .ap-dash-guide-icon {
+  color: var(--dash-accent) !important;
+}
+#apWorkspaceDashboard .ap-dash-update-icon {
+  background: var(--dash-soft) !important;
+  color: var(--dash-accent) !important;
+}
+#apWorkspaceDashboard .ap-dash-guide-dot,
+#apWorkspaceDashboard .ap-dash-patch {
+  border-color: var(--dash-line) !important;
+}
+
+/* P35. The last light fills in the home. The patch card, the guide cards,
+   their icon tiles, the pager dots and the note icon in a recent row were
+   painted with fixed pale sage, so they stayed light on a dark paper. They
+   now mix from the palette, and the muted ink is a little stronger so small
+   text keeps its contrast in dark mode. */
+#apWorkspaceDashboard {
+  --dash-muted: color-mix(in srgb, var(--dash-ink) 76%, var(--dash-paper));
+}
+#apWorkspaceDashboard .ap-dash-patch,
+#apWorkspaceDashboard .ap-dash-guide-item {
+  background: var(--dash-soft) !important;
+  border-color: var(--dash-line) !important;
+}
+#apWorkspaceDashboard .ap-dash-patch-badge {
+  background: var(--dash-soft) !important;
+  color: var(--dash-accent) !important;
+}
+#apWorkspaceDashboard .ap-dash-guide-icon {
+  background: var(--dash-card) !important;
+  border-color: var(--dash-line) !important;
+  color: var(--dash-accent) !important;
+}
+#apWorkspaceDashboard .ap-dash-guide-dot {
+  background: color-mix(in srgb, var(--dash-ink) 22%, transparent) !important;
+  border-color: var(--dash-line) !important;
+}
+#apWorkspaceDashboard .ap-dash-guide-dot.is-active {
+  background: var(--dash-accent) !important;
+}
+#apWorkspaceDashboard .ap-dash-note-icon {
+  background: color-mix(in srgb, var(--note-accent, #5d775f) 16%, var(--dash-card)) !important;
+  border-color: color-mix(in srgb, var(--note-accent, #5d775f) 34%, transparent) !important;
+}
+
+/* P36. The mini player inside a music reply. A reply that starts a station
+   carries its own controls, so the chat does not send anyone to the Zen
+   Controls modal to pause or skip. Colours read the message surface, so the
+   card works in both themes. */
+.pai-mini-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 6%, var(--surface, #ffffff));
+}
+.pai-mini-player-art {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 14%, transparent);
+  color: var(--bf-accent, #7c5ce6);
+}
+.pai-mini-player-art svg,
+.pai-mini-player-art i { width: 16px; height: 16px; }
+.pai-mini-player-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pai-mini-player-copy strong {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--fg, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pai-mini-player-copy small {
+  font-size: 10px;
+  color: var(--fg-muted, #64748b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pai-mini-player-controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pai-mini-player-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-muted, #475569);
+  cursor: pointer;
+}
+.pai-mini-player-btn:hover {
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 12%, transparent);
+  color: var(--bf-accent, #7c5ce6);
+}
+.pai-mini-player-btn svg,
+.pai-mini-player-btn i { width: 14px; height: 14px; }
+.pai-mini-player-btn.is-primary {
+  background: color-mix(in srgb, var(--bf-accent, #7c5ce6) 16%, transparent);
+  color: var(--bf-accent, #7c5ce6);
+}
+@media (max-width: 420px) {
+  .pai-mini-player { flex-wrap: wrap; }
+  .pai-mini-player-controls { margin-left: auto; }
+}
+
+/* P37. The empty cards on the home get a small drawing and slow motion.
+   Each empty state used to be one grey sentence. It now carries a quiet
+   line drawing that takes the card accent in every theme, with motion that
+   stops when the reader asks for reduced motion. */
+#apWorkspaceDashboard .ap-dash-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 18px 8px 16px;
+  text-align: center;
+}
+#apWorkspaceDashboard .ap-dash-empty-art {
+  width: 92px;
+  height: 62px;
+  flex: none;
+  color: var(--dash-accent);
+  overflow: visible;
+}
+#apWorkspaceDashboard .ap-dash-empty-text {
+  max-width: 34ch;
+}
+#apWorkspaceDashboard .ap-dash-empty-float {
+  animation: apDashEmptyFloat 4.8s ease-in-out infinite;
+}
+#apWorkspaceDashboard .ap-dash-empty-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: apDashEmptyDraw 3.8s ease-in-out infinite;
+}
+#apWorkspaceDashboard .ap-dash-empty-rays {
+  transform-origin: 74px 22px;
+  animation: apDashEmptyRays 26s linear infinite;
+}
+#apWorkspaceDashboard .ap-dash-empty-sway {
+  transform-origin: 74px 46px;
+  animation: apDashEmptySway 5.5s ease-in-out infinite;
+}
+#apWorkspaceDashboard .ap-dash-empty-spark {
+  animation: apDashEmptySpark 3.2s ease-in-out infinite;
+}
+@keyframes apDashEmptyFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes apDashEmptyDraw {
+  0% { stroke-dashoffset: 1; }
+  45%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes apDashEmptyRays {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes apDashEmptySway {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes apDashEmptySpark {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #apWorkspaceDashboard .ap-dash-empty-art * { animation: none !important; }
+  #apWorkspaceDashboard .ap-dash-empty-draw { stroke-dashoffset: 0; }
+}

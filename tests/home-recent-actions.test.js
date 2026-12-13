@@ -35,15 +35,23 @@ test("the list uses the row builder", () => {
   assert.match(BUNDLE, /const recent=notes\.slice\(0,5\)\.map\(paperussDashRecentRow\)\.join/);
 });
 
-test("pin and delete call the real note APIs, then redraw the home", () => {
+test("pin updates its own row and delete redraws the home", () => {
   const start = BUNDLE.indexOf('const pinBtn=e.target.closest("[data-dash-pin]");');
   assert.ok(start > 0, "the row actions are missing");
-  const block = BUNDLE.slice(start, start + 700);
-  assert.match(block, /window\.togglePin\(pinBtn\.dataset\.dashPin\)/);
-  assert.match(block, /window\._moveNoteToTrash\(id\)/);
-  assert.match(block, /show\(\)/);
+  const block = BUNDLE.slice(start, start + 1400);
+  const deleteAt = block.indexOf("const deleteRecentBtn=");
+  assert.ok(deleteAt > 0, "the delete branch is missing");
+  const pinBranch = block.slice(0, deleteAt);
+  assert.match(pinBranch, /window\.togglePin\(pinId\)/);
+  // Pinning only changes that row, so the home must not redraw.
+  assert.doesNotMatch(pinBranch, /show\(\)/, "pinning must not redraw the home");
+  assert.match(pinBranch, /pinBtn\.classList\.toggle\("is-on",nowOn\)/);
+  assert.match(pinBranch, /classList\.toggle\("is-pinned",nowOn\)/);
+  const deleteBranch = block.slice(deleteAt);
+  assert.match(deleteBranch, /window\._moveNoteToTrash\(id\)/);
+  assert.match(deleteBranch, /show\(\)/);
   // Deleting never removes a note outright when the trash is available.
-  assert.match(block, /typeof window\._moveNoteToTrash==="function"/);
+  assert.match(deleteBranch, /typeof window\._moveNoteToTrash==="function"/);
 });
 
 test("the row keeps its buttons reachable on a touch screen", () => {

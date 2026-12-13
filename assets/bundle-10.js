@@ -17938,6 +17938,28 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // PapeRuss v58.620.0 — Enhanced Zen Mode Suite Controllers
 
   // 1. Embedded Background Music & Video Playlist Engine
+  // One way to open the ambient player from anywhere. The home music card and
+  // the ButterflAI hub both call this, so nobody has to open the Zen Controls
+  // modal first. The Zen modal owns the panel wiring (close buttons, the
+  // minimize control that parks the player as the floating mini player), so
+  // this clicks its Audio button in the same task: the modal never paints and
+  // the panel opens exactly as it does from the modal.
+  function paperussOpenAmbientAudio() {
+    const panel = document.getElementById("zenAudioSubMenu");
+    if (!panel) return false;
+    if (!panel.classList.contains("show")) {
+      const zenBtn = document.getElementById("footerZenBtn");
+      if (!zenBtn) return false;
+      zenBtn.click();
+      const audioBtn = document.getElementById("modalRoot")?.querySelector('[data-zen-act="audio"]');
+      if (!audioBtn) return false;
+      audioBtn.click();
+    }
+    panel.classList.add("show");
+    if (panel.parentElement !== document.body) document.body.appendChild(panel);
+    return true;
+  }
+  window.paperussOpenAmbientAudio = paperussOpenAmbientAudio;
   const paperussZenPlaylist = {
     presets: [
       { id: "lofi-stream", title: "Lofi Study Beats 24/7", source: "Lofi Radio", type: "stream", url: "https://play.streamafrica.net/lofiradio", thumbIcon: "radio", accent: "#6366f1" },
@@ -77849,6 +77871,41 @@ function bootstrap(){installLazyGate()}
     };
     // A recent note is a row: the title opens it, and two small buttons pin
     // it or delete it without leaving the home.
+    // An empty card shows a small drawing instead of a bare sentence. The art
+    // is inline SVG, so it takes the card ink in every theme, and CSS gives it
+    // slow motion. A reduced-motion setting turns the motion off.
+    function paperussDashEmptyArt(kind) {
+      if (kind === "agenda") {
+        return '<svg class="ap-dash-empty-art" viewBox="0 0 96 64" aria-hidden="true" focusable="false">' +
+          '<rect x="18" y="16" width="44" height="36" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.45"></rect>' +
+          '<path d="M18 27h44" stroke="currentColor" stroke-width="1.4" opacity="0.4"></path>' +
+          '<path d="M30 12v8M50 12v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.55"></path>' +
+          '<circle class="ap-dash-empty-float" cx="74" cy="22" r="6" fill="none" stroke="currentColor" stroke-width="1.6"></circle>' +
+          '<path class="ap-dash-empty-rays" d="M74 10V7M74 34v3M62 22h-3M86 22h3M66 14l-2-2M82 30l2 2M82 14l2-2M66 30l-2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.6"></path>' +
+          '<circle class="ap-dash-empty-spark" cx="33" cy="46" r="2" fill="currentColor"></circle>' +
+        '</svg>';
+      }
+      if (kind === "projects") {
+        return '<svg class="ap-dash-empty-art" viewBox="0 0 96 64" aria-hidden="true" focusable="false">' +
+          '<rect x="20" y="26" width="34" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"></rect>' +
+          '<rect x="29" y="18" width="34" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55"></rect>' +
+          '<path class="ap-dash-empty-draw" pathLength="1" d="M37 30h18M37 36h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>' +
+          '<g class="ap-dash-empty-sway"><path d="M74 46V30" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>' +
+          '<path d="M74 30c-6 0-8.5-5-8.5-9.5 5 0 8.5 4.5 8.5 9.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path>' +
+          '<path d="M74 30c6 0 8.5-5 8.5-9.5-5 0-8.5 4.5-8.5 9.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></g>' +
+        '</svg>';
+      }
+      return '<svg class="ap-dash-empty-art" viewBox="0 0 96 64" aria-hidden="true" focusable="false">' +
+        '<rect x="24" y="10" width="48" height="44" rx="7" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.45"></rect>' +
+        '<path class="ap-dash-empty-draw" pathLength="1" d="M34 24h28M34 32h21M34 40h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>' +
+        '<circle class="ap-dash-empty-float" cx="70" cy="16" r="3" fill="currentColor" opacity="0.6"></circle>' +
+        '<circle class="ap-dash-empty-spark" cx="22" cy="48" r="2" fill="currentColor"></circle>' +
+      '</svg>';
+    }
+    function paperussDashEmpty(kind, text) {
+      return '<div class="ap-dash-empty" data-empty="' + kind + '">' + paperussDashEmptyArt(kind) +
+        '<span class="ap-dash-empty-text">' + safe(text) + '</span></div>';
+    }
     const paperussDashRecentRow = (n) => {
       const stamp = new Date(Number(n.updatedAt) || Date.now()).toLocaleDateString(undefined, { month: "short", day: "numeric" });
       const leaves = Array.isArray(n.leaves) ? " \u00b7 " + n.leaves.length + " Leaf" + (n.leaves.length === 1 ? "" : "es") : "";
@@ -77909,9 +77966,9 @@ function bootstrap(){installLazyGate()}
       const patchNote=(typeof window._paperussLatestPatchNote==="function")?window._paperussLatestPatchNote():null;
       const patchHtml=patchNote?`<div class="ap-dash-patch${patchNote.seen?"":" is-new"}"><span class="ap-dash-patch-badge">${patchNote.seen?"Patch notes":"New in this update"}</span><strong>What's new in ${safe(patchNote.version)}</strong><small>${safe(patchNote.date)}${patchNote.headline?" \u00b7 "+safe(patchNote.headline):""}</small><ul>${patchNote.items.map(x=>`<li>${safe(x)}</li>`).join("")}</ul><button type="button" class="ap-dash-patch-open" data-dash-action="changelog">Read all release notes <span>\u2192</span></button></div>`:"";
       const player=window.paperussZenPlaylist,musicTrack=player?.currentTrack,musicTitle=musicTrack?.title||"A little room to focus",musicSource=musicTrack?.source||(musicTrack?"Zen Audio":"Choose a soundscape to begin"),musicPlaying=!!player?.isPlaying;
-      const recent=notes.slice(0,5).map(paperussDashRecentRow).join("")||'<div class="ap-dash-empty">Your library is ready for its first note.</div>';
-      const agenda=today.slice(0,4).map(paperussDashAgendaRow).join("")||'<div class="ap-dash-empty">A clear day. Add an event or protect time for focused work.</div>';
-      const projectHtml=proj.slice(0,3).map(paperussDashProjectRow).join("")||'<div class="ap-dash-empty">Your active projects will appear here.</div>';
+      const recent=notes.slice(0,5).map(paperussDashRecentRow).join("")||paperussDashEmpty("notes", "Your library is ready for its first note.");
+      const agenda=today.slice(0,4).map(paperussDashAgendaRow).join("")||paperussDashEmpty("agenda", "A clear day. Add an event or protect time for focused work.");
+      const projectHtml=proj.slice(0,3).map(paperussDashProjectRow).join("")||paperussDashEmpty("projects", "Your active projects will appear here.");
 
       const guideDots=GUIDE_PAGES.map((_,i)=>`<button type="button" class="ap-dash-guide-dot${i===guideIndex?" is-active":""}" data-dash-guide-dot="${i}" aria-label="Tips page ${i+1}"></button>`).join("");
       const guideHtml=`<article class="ap-dash-card ap-dash-guide"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">A SHORT USER GUIDE</span><h2>What AiPruss can do</h2></div><div class="ap-dash-guide-nav"><button type="button" class="ap-dash-round" data-dash-guide="prev" aria-label="Earlier tips">&#8592;</button><button type="button" class="ap-dash-round" data-dash-guide="next" aria-label="More tips">&#8594;</button></div></div><div class="ap-dash-guide-viewport"><div class="ap-dash-guide-track" data-dash-guide-track style="transform:translateX(-${guideIndex*100}%)">${guideMarkup()}</div></div><div class="ap-dash-guide-dots">${guideDots}</div></article>`;      panel.innerHTML=`<div class="ap-dash-shell"><header class="ap-dash-top"><a class="ap-dash-brand" href="#" data-dash-action="close"><img class="ap-dash-brandmark" src="assets/icons/paperuss-192.png" alt="" width="38" height="38" decoding="async"><span><strong>AiPruss</strong><small>NOTES · PAPERS · PAGES</small></span></a><div class="ap-dash-top-right"><span class="ap-dash-date">${safe(dateLabel)}</span><button class="ap-dash-continue" data-dash-action="close">Continue to workspace <span>\u2192</span></button></div></header><main class="ap-dash-main"><section class="ap-dash-welcome"><div><div class="ap-dash-eyebrow">A CALM PLACE TO BEGIN</div><h1>${greeting}.</h1><p>A pen, a page, and a calm place to think. Your notes and papers stay on your own device.</p></div><div class="ap-dash-welcome-art" aria-hidden="true"><span class="ap-dash-orbit orbit-one"></span><span class="ap-dash-orbit orbit-two"></span><span class="ap-dash-sprout">\u2733</span></div></section><section class="ap-dash-quick" aria-label="Quick actions"><button data-dash-action="new"><span class="ap-dash-action-icon green">\uff0b</span><span><strong>New note</strong><small>Start with a blank page</small></span></button><button data-dash-action="ai"><span class="ap-dash-action-icon plum">\u2726</span><span><strong>Ask ButterflAI</strong><small>Think, write, or explore</small></span></button><button data-dash-action="tasks"><span class="ap-dash-action-icon gold">\u2713</span><span><strong>Plan your work</strong><small>${todo.length} open task${todo.length===1?"":"s"}</small></span></button><button data-dash-action="calendar"><span class="ap-dash-action-icon blue">\u25f7</span><span><strong>Open calendar</strong><small>${today.length?`${today.length} event${today.length===1?"":"s"} today`:"Make room for what matters"}</small></span></button></section><section class="ap-dash-stats" aria-label="Workspace overview"><article><span class="ap-dash-stat-icon">\u25a4</span><strong>${notes.length}</strong><small>Notes in your library</small></article><article><span class="ap-dash-stat-icon">\u2713</span><strong>${todo.length}</strong><small>Open tasks</small></article><article><span class="ap-dash-stat-icon">\u25f7</span><strong>${today.length}</strong><small>Events today</small></article><article><span class="ap-dash-stat-icon">\u25c7</span><strong>${proj.length}</strong><small>Active projects</small></article></section><section class="ap-dash-grid"><article class="ap-dash-card ap-dash-recent-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recent notes</h2></div><button data-dash-action="library">View library <span>\u2192</span></button></div><div class="ap-dash-recent-list">${recent}</div><button class="ap-dash-card-footer" data-dash-action="new">Create a new note <span>\uff0b</span></button></article><div class="ap-dash-side-stack"><article class="ap-dash-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">MAKE TODAY YOURS</span><h2>On the agenda</h2></div><span class="ap-dash-card-tools"><button type="button" class="ap-dash-round" data-dash-new-event aria-label="New event" title="New event">\uff0b</button><button type="button" class="ap-dash-round" data-dash-action="calendar" aria-label="Open calendar">\u2192</button></span></div><div class="ap-dash-agenda">${agenda}</div></article><article class="ap-dash-card ap-dash-project-card"><div class="ap-dash-card-head"><div><span class="ap-dash-eyebrow">KEEP MOMENTUM</span><h2>Active projects</h2></div><button class="ap-dash-round" data-dash-action="tasks" aria-label="Open projects">\u2192</button></div><div>${projectHtml}</div></article></div><article class="ap-dash-card ap-dash-music-card${musicPlaying?" is-playing":""}"><div class="ap-dash-music-art" aria-hidden="true"><span class="ap-dash-music-orbit"></span><span class="ap-dash-music-note">\u266b</span><span class="ap-dash-equalizer"><i></i><i></i><i></i><i></i><i></i></span></div><div class="ap-dash-music-copy"><span class="ap-dash-eyebrow">A SOUNDTRACK FOR YOUR WORK</span><h2 data-dash-music-title>${safe(musicTitle)}</h2><p data-dash-music-source>${safe(musicSource)}</p></div><div class="ap-dash-player-controls"><button type="button" data-dash-music="prev" aria-label="Previous track" title="Previous track">\u23ee</button><button type="button" class="ap-dash-play" data-dash-music="play" aria-label="${musicPlaying?"Pause":"Play"}" title="${musicPlaying?"Pause":"Play"}">${musicPlaying?"\u275a\u275a":"\u25b6"}</button><button type="button" data-dash-music="next" aria-label="Next track" title="Next track">\u23ed</button></div><button type="button" class="ap-dash-music-open" data-dash-music="open">Explore sounds <span>\u2197</span></button></article><article class="ap-dash-card ap-dash-update-card"><span class="ap-dash-update-icon"><i data-lucide="refresh-cw"></i></span><div class="ap-dash-update-copy"><span class="ap-dash-eyebrow">APP MAINTENANCE</span><h2>Keep AiPruss up to date</h2><p data-dash-update-status>${pwaUpdateReady?"A new version is downloaded and ready.":"Check for the latest features and improvements."}</p></div><div class="ap-dash-update-actions"><button type="button" class="ap-dash-check-update" data-dash-update="check">Check for updates</button><button type="button" class="ap-dash-apply-update" data-dash-update="apply" ${pwaUpdateReady?"":"hidden"}>Update now <span>\u2192</span></button></div>${patchHtml}</article>${guideHtml}</section><footer class="ap-dash-footer"><span>Made for thoughtful work.</span><span>Private by design <i>\xb7</i> Ready when you are</span></footer></main></div>`;
@@ -77935,8 +77992,8 @@ function bootstrap(){installLazyGate()}
     let updateCheckToken=0;
     const syncUpdateCard=()=>{const status=panel.querySelector("[data-dash-update-status]"),apply=panel.querySelector('[data-dash-update="apply"]');if(status&&pwaState.updateReady)status.textContent="A new version is downloaded and ready.";if(apply)apply.hidden=!pwaState.updateReady};
     const checkHomeUpdate=async(button)=>{const status=panel.querySelector("[data-dash-update-status]");if(!status)return;const token=++updateCheckToken;button.disabled=true;button.textContent="Checking...";status.textContent="Checking for a newer version...";try{if(!("serviceWorker" in navigator)||!window.isSecureContext){status.textContent="Update checks need a secure app connection.";return}if(!pwaState.registration?.active){registerOfflineServiceWorker();status.textContent="Connecting to the update service. Try again in a moment.";return}const checked=await checkForPwaUpdate(true);if(token!==updateCheckToken)return;const started=Date.now();while(!pwaState.updateReady&&pwaState.registration?.installing&&Date.now()-started<9000)await new Promise(resolve=>setTimeout(resolve,300));if(pwaState.updateReady){status.textContent="A new version is downloaded and ready."}else if(pwaState.registration?.installing){status.textContent="A new version was found and is downloading. You can keep working."}else{status.textContent=checked?"You are up to date. No update is available right now.":"Couldn't check for updates. Check your connection and try again."}}catch(_){status.textContent="Couldn't check for updates. Check your connection and try again."}finally{if(token===updateCheckToken){button.disabled=false;button.textContent="Check for updates";syncUpdateCard()}}};
-    panel.addEventListener("click",e=>{const updateBtn=e.target.closest("[data-dash-update]");if(updateBtn){e.preventDefault();if(updateBtn.dataset.dashUpdate==="check")checkHomeUpdate(updateBtn);else if(updateBtn.dataset.dashUpdate==="apply"&&pwaState.updateReady){close();paperussApplyPwaUpdateNow()}return}const musicBtn=e.target.closest("[data-dash-music]");if(musicBtn){e.preventDefault();const p=window.paperussZenPlaylist,action=musicBtn.dataset.dashMusic;if(action==="play")p?.togglePlay?.();else if(action==="next")p?.next?.();else if(action==="prev")p?.prev?.();else if(action==="open"){close();document.getElementById("zenAudioMenuBtn")?.click()}setTimeout(syncMusicCard,90);return}const pinBtn=e.target.closest("[data-dash-pin]");
-if(pinBtn){e.preventDefault();e.stopPropagation();if(typeof window.togglePin==="function")window.togglePin(pinBtn.dataset.dashPin);show();return}
+    panel.addEventListener("click",e=>{const updateBtn=e.target.closest("[data-dash-update]");if(updateBtn){e.preventDefault();if(updateBtn.dataset.dashUpdate==="check")checkHomeUpdate(updateBtn);else if(updateBtn.dataset.dashUpdate==="apply"&&pwaState.updateReady){close();paperussApplyPwaUpdateNow()}return}const musicBtn=e.target.closest("[data-dash-music]");if(musicBtn){e.preventDefault();const p=window.paperussZenPlaylist,action=musicBtn.dataset.dashMusic;if(action==="play")p?.togglePlay?.();else if(action==="next")p?.next?.();else if(action==="prev")p?.prev?.();else if(action==="open"){close();window.paperussOpenAmbientAudio?.()}setTimeout(syncMusicCard,90);return}const pinBtn=e.target.closest("[data-dash-pin]");
+if(pinBtn){e.preventDefault();e.stopPropagation();const pinId=pinBtn.dataset.dashPin;const wasOn=pinBtn.classList.contains("is-on");if(typeof window.togglePin==="function")window.togglePin(pinId);const notes=window._paperussCanopyApp?.getNotes?.()||[];const live=notes.find(n=>n&&n.id===pinId);const nowOn=live?!!live.pinned:!wasOn;pinBtn.classList.toggle("is-on",nowOn);pinBtn.title=nowOn?"Unpin note":"Pin note";pinBtn.setAttribute("aria-label",pinBtn.title);pinBtn.innerHTML='<i data-lucide="'+(nowOn?"pin-off":"pin")+'"></i>';const pinRow=pinBtn.closest(".ap-dash-recent");pinRow?.classList.toggle("is-pinned",nowOn);try{window.lucide?.createIcons?.()}catch(_){}if(typeof refreshIcons==="function")refreshIcons();return}
 const deleteRecentBtn=e.target.closest("[data-dash-delete]");
 if(deleteRecentBtn){e.preventDefault();e.stopPropagation();const id=deleteRecentBtn.dataset.dashDelete;if(typeof window._moveNoteToTrash==="function"){window._moveNoteToTrash(id);show()}else if(typeof window.deleteNote==="function"){window.deleteNote(id);setTimeout(show,80)}return}
 const projectDoneBtn=e.target.closest("[data-dash-project-done]");

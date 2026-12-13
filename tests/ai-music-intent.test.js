@@ -192,7 +192,9 @@ test("the composer dispatches the intent before any model call", () => {
   const dispatchAt = BUNDLE.indexOf("const musicIntent = paperussMusicIntent(text);");
   const citeAt = BUNDLE.indexOf('if (text.toLowerCase().startsWith("/cite")) {');
   assert.ok(dispatchAt > 0 && citeAt > dispatchAt, "the music intent must be checked before /cite and the model fallback");
-  assert.ok(BUNDLE.includes('addMessage("assistant", paperussRunMusicIntent(musicIntent));'));
+  assert.ok(BUNDLE.includes('const musicReplyText = paperussRunMusicIntent(musicIntent);'));
+  // The started-station reply carries its own mini player card.
+  assert.ok(BUNDLE.includes('paperussMusicMiniCard(musicReplyTrack)'), "the reply carries a mini player card");
 });
 
 test("the empty state offers the capability as a starter chip", () => {

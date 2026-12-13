@@ -8789,7 +8789,13 @@
       const pill = e.target.closest(".butterflai-companion-pill, .butterflai-hub-quick-btn");
       if (pill) {
         e.stopPropagation();
-        const act = pill.dataset.compAction;
+        const act = pill.dataset.compAction;
+        if (act === "audio") {
+          // The hub's Ambient Audio tile opens the player directly.
+          globalThis.paperussOpenAmbientAudio?.();
+          comp.querySelector(".butterflai-notification-hub")?.classList.remove("active");
+          return;
+        }
         openDrawer();
         const p = document.getElementById("paperussAiPrompt");
 
@@ -8963,6 +8969,7 @@
         ];
       }
 
+      tiles.push({ icon: "headphones", label: "Ambient Audio", act: "audio" });
       grid.innerHTML = tiles.map(t => `
         <button type="button" class="butterflai-hub-quick-btn" data-comp-action="${t.act}">
           <i data-lucide="${t.icon}"></i>
@@ -9985,6 +9992,27 @@
     return null;
   }
 
+  // A reply that starts a station now carries its own small player, so the
+  // user can pause, skip or open the full player without leaving the chat.
+  function paperussMusicMiniCard(track) {
+    const pl = window.paperussZenPlaylist;
+    const playing = !!(pl && pl.isPlaying);
+    const title = (track && (track.title || track.source)) || "Zen Audio";
+    const source = (track && track.source && track.source !== title) ? track.source : "Zen Sanctuary";
+    const icon = playing ? "pause" : "play";
+    const label = playing ? "Pause" : "Play";
+    return '<div class="pai-mini-player" data-ai-mp-card>' +
+      '<span class="pai-mini-player-art" aria-hidden="true"><i data-lucide="headphones"></i></span>' +
+      '<span class="pai-mini-player-copy"><strong>' + esc(title) + '</strong><small>' + esc(source) + '</small></span>' +
+      '<span class="pai-mini-player-controls" role="group" aria-label="Player controls">' +
+        '<button type="button" class="pai-mini-player-btn" data-ai-mp="prev" aria-label="Previous station" title="Previous station"><i data-lucide="skip-back"></i></button>' +
+        '<button type="button" class="pai-mini-player-btn is-primary" data-ai-mp="play" aria-label="' + label + '" title="' + label + '"><i data-lucide="' + icon + '"></i></button>' +
+        '<button type="button" class="pai-mini-player-btn" data-ai-mp="next" aria-label="Next station" title="Next station"><i data-lucide="skip-forward"></i></button>' +
+        '<button type="button" class="pai-mini-player-btn" data-ai-mp="open" aria-label="Open the full player" title="Open the full player"><i data-lucide="maximize-2"></i></button>' +
+      '</span>' +
+    '</div>';
+  }
+
   function paperussRunMusicIntent(intent) {
     const pl = window.paperussZenPlaylist;
     if (!pl || typeof pl.playTrack !== "function") {
@@ -10041,7 +10069,9 @@ function submitCurrentPrompt(){
         p.value = "";
         if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
         stagedAttachments = []; renderStagedAttachments();
-        addMessage("assistant", paperussRunMusicIntent(musicIntent));
+        const musicReplyText = paperussRunMusicIntent(musicIntent);
+        const musicReplyTrack = musicIntent.action === "play" ? (window.paperussZenPlaylist?.currentTrack || null) : null;
+        addMessage("assistant", musicReplyTrack ? musicReplyText + "\n\n" + paperussMusicMiniCard(musicReplyTrack) : musicReplyText);
         renderMessages(); renderComposer(); scrollMessages(); saveCurrentThread();
         return;
       }
@@ -10432,6 +10462,36 @@ function submitCurrentPrompt(){
     };
 
     d.addEventListener("click",e=>{
+      // Mini player inside a music reply: the buttons drive the house
+      // player, and the card keeps its icon and station in step.
+      const miniBtn = e.target.closest("[data-ai-mp]");
+      if (miniBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const act = miniBtn.dataset.aiMp;
+        const pl = window.paperussZenPlaylist;
+        if (act === "open") { window.paperussOpenAmbientAudio?.(); return; }
+        if (act === "prev") pl?.prev?.();
+        else if (act === "next") pl?.next?.();
+        else if (act === "play") pl?.togglePlay?.();
+        const card = miniBtn.closest("[data-ai-mp-card]");
+        const track = pl && pl.currentTrack;
+        if (card && track) {
+          const strong = card.querySelector(".pai-mini-player-copy strong");
+          const small = card.querySelector(".pai-mini-player-copy small");
+          if (strong) strong.textContent = track.title || track.source || "Zen Audio";
+          if (small) small.textContent = (track.source && track.source !== (track.title || track.source)) ? track.source : "Zen Sanctuary";
+        }
+        const playBtn = (card || d).querySelector('[data-ai-mp="play"]');
+        if (playBtn && pl) {
+          const playing = !!pl.isPlaying;
+          playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+          playBtn.title = playing ? "Pause" : "Play";
+          playBtn.innerHTML = '<i data-lucide="' + (playing ? "pause" : "play") + '"></i>';
+          if (typeof refreshIcons === "function") refreshIcons(card || d);
+        }
+        return;
+      }
       const messageMoreBtn = e.target.closest(".butterflai-more-trigger");
       if (messageMoreBtn) {
         e.preventDefault();
