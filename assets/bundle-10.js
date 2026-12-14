@@ -79271,6 +79271,19 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
   window.__paperussPhoneTabGuard = true;
   var raf = 0;
 
+  /* P78 - write the display only when the value changes.
+     The tick ran on every phone screen and wrote the same value again and
+     again. A webview that counts that as a style change repaints the bar, and
+     the repaint over a scrolling page reads as a flicker. */
+  var lastBar = null;
+  var lastDisplay = "";
+  function setBarDisplay(bar, value) {
+    if (bar === lastBar && value === lastDisplay) return;
+    lastBar = bar;
+    lastDisplay = value;
+    bar.style.setProperty("display", value, "important");
+  }
+
   function sync() {
     var bar = document.getElementById("phoneTabBar");
     if (!bar) return;
@@ -79285,7 +79298,7 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
 var hide = !phone || docOpen ||
   document.body.classList.contains("phone-drawer-open") ||
   (sidebar && sidebar.classList.contains("open"));
-    bar.style.setProperty("display", hide ? "none" : "flex", "important");
+    setBarDisplay(bar, hide ? "none" : "flex");
   }
   function queue() {
     if (raf) return;
