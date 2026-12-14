@@ -10326,47 +10326,55 @@
     
     <div class="paperuss-ai-messages" id="paperussAiMessages">
       <div class="paperuss-ai-empty">
+        <div class="paperuss-ai-welcome">
         <div class="paperuss-ai-empty-mascot">${butterflaiIconSvg(30)}</div>
         <strong>How can I help you today?</strong>
         <p>Ask anything about this note, generate graphics, or plan your schedule.</p>
-        <div class="paperuss-ai-starter-list">
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="Summarize this note and highlight key actionable takeaways.">
-            <i data-lucide="scan-text"></i>
-            <span>Summarize active note & takeaways</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
-            <i data-lucide="sun"></i>
-            <span>☀️ Daily Briefing</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="play music">
-            <i data-lucide="music"></i>
-            <span>Play music (Zen Sanctuary)</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
-            <i data-lucide="book-open"></i>
-            <span>📖 Story Generator</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/matrix Literature synthesis on this topic">
-            <i data-lucide="table"></i>
-            <span>📊 Literature Review Matrix (/matrix)</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/study Action Research & Academic Protocol">
-            <i data-lucide="book-open-check"></i>
-            <span>📖 Academic Study Protocol (/study)</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/brief Executive Research Defense Deck">
-            <i data-lucide="panels-top-left"></i>
-            <span>📑 Research Slide Deck (/brief)</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/grill-me System Architecture & Feature Alignment">
-            <i data-lucide="flame" style="color:#f59e0b;"></i>
-            <span>🔥 Grill Me Socratic Alignment (/grill-me)</span>
-          </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/variables Hypothesis & Variable Mapper">
-            <i data-lucide="git-fork"></i>
-            <span>🔬 Variable & Hypothesis Matrix (/variables)</span>
-          </button>
         </div>
+        <div class="paperuss-ai-starter-list">
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="Summarize this note and highlight key actionable takeaways.">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="scan-text"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Summarize active note</strong><small>Key points and takeaways</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/briefing">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="sun"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Daily Briefing</strong><small>Today, in one calm page</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="play music">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="music"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Play music</strong><small>Zen Sanctuary, a quiet track</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/story A time-traveling archivist in ancient Alexandria">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="book-open"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Story Generator</strong><small>A short tale from one line</small></span>
+          </button>
+          <div class="paperuss-ai-quick-more" id="paperussAiQuickMore" hidden>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/matrix Literature synthesis on this topic">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="table"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Literature Review Matrix</strong><small>Sources in one table</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/study Action Research & Academic Protocol">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="book-open-check"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Academic Study Protocol</strong><small>Plan a study session</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/brief Executive Research Defense Deck">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="panels-top-left"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Research Slide Deck</strong><small>A deck from your paper</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/grill-me System Architecture & Feature Alignment">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="flame"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Grill Me</strong><small>Sharp questions, one branch</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/variables Hypothesis & Variable Mapper">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="git-fork"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Variable Matrix</strong><small>From idea to variables</small></span>
+          </button>
+          </div>
+          <button type="button" class="paperuss-ai-quick-toggle" data-bf-more-prompts aria-controls="paperussAiQuickMore" aria-expanded="false">
+            <span class="paperuss-ai-quick-toggle-label">More prompts</span>
+            <i data-lucide="chevron-down"></i>
+          </button>
+</div>
       </div>
     </div>
 
@@ -16505,4 +16513,26 @@ function submitCurrentPrompt(){
     if (e.key === "Escape") close();
   });
   window._paperussAiMoreMenuClose = close;
+})();
+
+/* P50 - four quick actions show; the rest wait behind one row. */
+(function initPaperussAiQuickMore() {
+  if (window.__paperussAiQuickMore) return;
+  window.__paperussAiQuickMore = true;
+  document.addEventListener("click", function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("[data-bf-more-prompts]") : null;
+    if (!btn) return;
+    e.preventDefault();
+    var list = btn.closest(".paperuss-ai-starter-list");
+    var more = list && list.querySelector(".paperuss-ai-quick-more");
+    if (!more) return;
+    var open = more.hasAttribute("hidden");
+    if (open) more.removeAttribute("hidden");
+    else more.setAttribute("hidden", "");
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.classList.toggle("open", open);
+    var label = btn.querySelector(".paperuss-ai-quick-toggle-label");
+    if (label) label.textContent = open ? "Fewer prompts" : "More prompts";
+    if (typeof refreshIcons === "function") refreshIcons();
+  });
 })();
