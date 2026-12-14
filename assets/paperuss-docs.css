@@ -45852,3 +45852,28 @@ html:not([data-theme="dark"]) body.paperuss-zen-mode[data-zen-theme="cyberpunk"]
   background: #e0f2fe !important;
   color: #0369a1 !important;
 }
+/* P82 - the phone home keeps the dark palette in dark mode. */
+@media (max-width: 640px) {
+  html[data-theme="dark"] #apWorkspaceDashboard .ap-dash-top {
+    background: color-mix(in srgb, var(--dash-paper) 88%, var(--dash-accent) 12%) !important;
+    border-bottom-color: var(--dash-line) !important;
+  }
+  html[data-theme="dark"] #apWorkspaceDashboard .ap-dash-welcome {
+    background: linear-gradient(112deg,
+      color-mix(in srgb, var(--dash-accent) 74%, #000000),
+      color-mix(in srgb, var(--dash-accent) 46%, #000000)) !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="dark"] #apWorkspaceDashboard :is(.ap-dash-card, .ap-dash-quick > button) {
+    background: var(--dash-card) !important;
+    border-color: var(--dash-line) !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="dark"] #apWorkspaceDashboard .ap-dash-music-art {
+    background: color-mix(in srgb, var(--dash-paper) 90%, var(--dash-accent) 10%) !important;
+  }
+  html[data-theme="dark"] #apWorkspaceDashboard .ap-dash-music-card {
+    background: var(--dash-card) !important;
+    border-color: var(--dash-line) !important;
+  }
+}
