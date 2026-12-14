@@ -31898,6 +31898,38 @@ ${bodyText}
     positionTableTools();
   }
 
+  /* P63B - a double touch opens a table cell for typing. A finger has no
+     dblclick, so the second touch on the same cell calls the cell editor
+     directly. A touch range keeps its taps, and an open cell is left alone. */
+  (function bindPaperussDoubleTapEncode() {
+    if (window.__paperussDoubleTapEncode) return;
+    window.__paperussDoubleTapEncode = true;
+    let last = null;
+    document.addEventListener("pointerup", (e) => {
+      if (e.pointerType !== "touch") return;
+      const cell = e.target.closest?.("td,th");
+      if (!cell || !cell.closest("table") || !calculeafSurfaceFor(cell)) { last = null; return; }
+      if (tableState.touchSelectionMode || tableState.editCell === cell) { last = null; return; }
+      // The first tap's handler can take long enough to swallow the gap, so
+      // time the gesture by when each touch happened, not when it was handled.
+      const now = e.timeStamp || Date.now();
+      if (last && last.cell === cell && now - last.time <= 350
+          && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 24) {
+        last = null;
+        const x = e.clientX, y = e.clientY;
+        // The table's own tap handler runs after this listener and would
+        // close the cell again, so open it on the next turn.
+        setTimeout(() => {
+          if (!cell.isConnected) return;
+          if (cell.hasAttribute("data-formula-tokens")) startFormulaEdit(cell);
+          else enterCalcuLeafEditMode(cell, x, y);
+        }, 0);
+        return;
+      }
+      last = { cell, time: now, x: e.clientX, y: e.clientY };
+    }, true);
+  })();
+
   function exitCalcuLeafEditMode(focusEditor = true) {
     const cell = tableState.editCell;
     if (cell) {
@@ -65221,6 +65253,46 @@ Finalize budget & deliverables</textarea>
     window._paperussFoliage.addAttachment = foliageAddAttachment;
   } catch(_) {}
 
+  /* P62 - the sheet covers the lower half of a phone screen. Keep it open
+     and raise the changed text above its top edge. The P62 CSS rule puts
+     the sheet height of slack below the last line, so the end of the note
+     can scroll clear of the edge. */
+  /* P62 - trailing empty paragraphs are not the end of the note. Pick the
+     last block that has text or media, so the reveal lands on the reply. */
+  function paperussLastContentBlock(root) {
+    if (!root) return null;
+    const kids = Array.from(root.children || []);
+    for (let i = kids.length - 1; i >= 0; i -= 1) {
+      const el = kids[i];
+      if ((el.textContent || "").trim()) return el;
+      if (el.querySelector && el.querySelector("img,table,video,figure,pre,blockquote")) return el;
+    }
+    return root.lastElementChild || root;
+  }
+
+  function paperussPhoneRevealAiInsert(root) {
+    if (!(window.innerWidth <= 640)) return;
+    const target = paperussLastContentBlock(root);
+    if (!target) return;
+    const drawer = document.getElementById("paperussAiDrawer");
+    const sheetTop = drawer && drawer.classList.contains("open")
+      ? drawer.getBoundingClientRect().top : window.innerHeight;
+    const scroller = document.getElementById("deskBackdropArea")
+      || document.getElementById("editorScrollContainer");
+    if (!scroller) { try { target.scrollIntoView({ block: "center" }); } catch (_) {} return; }
+    const area = scroller.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    const topLimit = area.top + 12;
+    const bottomLimit = Math.min(area.bottom, sheetTop - 16);
+    if (!(bottomLimit > topLimit)) return;
+    let next = scroller.scrollTop;
+    if (box.bottom > bottomLimit) next += box.bottom - bottomLimit;
+    else if (box.top < topLimit) next -= topLimit - box.top;
+    if (next === scroller.scrollTop) return;
+    // A smooth scroll did nothing on the phone layout, so set the position.
+    scroller.scrollTop = next;
+  }
+
   function paperussAiInsertResponseHtml(html) {
     if (paperussAiWorkspaceLoading()) return { ok: false, message: PAPERUSS_AI_LOADING_MESSAGE };
     const note = getNote(state2.currentId);
@@ -65229,9 +65301,14 @@ Finalize budget & deliverables</textarea>
     if (isFoliageLeaf(leaf) || isPdfSmartLeaf(leaf)) return { ok: false, message: "Open a text document to insert this response." };
     const cleanHtml = sanitizeForStorage(html);
     if (!cleanHtml.trim()) return { ok: false, message: "No content to insert." };
-    const roots = getEditorLayout() === "print"
+    // P61 - a phone in Mobile View empties #pagesContainer and edits
+    // #noteBody, so the saved Leaf Print layout must not decide where the
+    // reply can land.
+    const printRoots = isPaginatedPrintActive()
       ? Array.from(document.querySelectorAll("#pagesContainer .page-content-slot"))
-      : [bodyEl()].filter(Boolean);
+      : [];
+    const flowRoot = bodyEl();
+    const roots = printRoots.length ? printRoots : [flowRoot].filter(Boolean);
     if (!roots.length) return { ok: false, message: "No active document is available." };
     const selection = window.getSelection();
     if (!selection) return { ok: false, message: "Could not access the document selection." };
@@ -65250,6 +65327,7 @@ Finalize budget & deliverables</textarea>
     insertHTMLAtCaret(cleanHtml);
     save();
     paperussModules.require("editor.history").snapshot(note.id, true);
+    paperussPhoneRevealAiInsert(root);
     return { ok: true, message: "Inserted response into the document." };
   }
 
@@ -65326,11 +65404,17 @@ Finalize budget & deliverables</textarea>
     insertResponseHtml: paperussAiInsertResponseHtml,
     createResponseNote: (title, html) => {
       if (paperussAiWorkspaceLoading()) throw new Error(PAPERUSS_AI_LOADING_MESSAGE);
-      return createNote({
+      const createdNote = createNote({
         title,
         content: sanitizeForStorage(html),
         tags: ["butterflai-response"]
       });
+      // P61 - on a phone the new note opened behind the AI half sheet, so
+      // the writer never saw the note that the reply made.
+      if (createdNote && window.innerWidth <= 640) {
+        try { if (typeof window.closeDrawer === "function") window.closeDrawer(); } catch (_) {}
+      }
+      return createdNote;
     }
   };
   try { if (typeof foliageCurrent !== "undefined") window.foliageCurrent = foliageCurrent; } catch(_) {}
@@ -79781,17 +79865,24 @@ var hide = !phone || docOpen ||
   setInterval(function () { build(); syncViewSwitch(); syncHistory(); checkWidth(); }, 1200);
 })();
 
-/* P39 - The phone app bar follows the scroll: down hides it, up brings it
-   back, and any tap restores it. One capture listener sees every scroller. */
+/* P39/P77 - The phone app bar follows the scroll: down hides it, up brings it
+   back, and any tap restores it. P77: only the page scrollers move it. A
+   sheet, a menu or the chat scrolls on its own and leaves the bar alone, and
+   each scroller keeps its own last position, so the bar cannot flip. */
 (function initPaperussPhoneHeaderScroll() {
   if (window.__paperussPhoneHeaderScroll) return;
   window.__paperussPhoneHeaderScroll = true;
-  var lastTop = 0, lastRun = 0;
+  var lastTarget = null, lastTop = 0, lastRun = 0, lastToggle = 0;
+  var PAGE_SCROLLERS = ["editorContent", "editorScroll", "noteList", "note-list"];
+  var PANEL_SELECTOR = "#phoneSheet,#imgSheet,#tblTools,#notifPanel,.profile-panel,#paperussAiDrawer,#paperussAiMessages,.modal,.modal-overlay,#apWorkspaceDashboard,.ap-dashboard,.editor-more-panel,.editor-find-panel,.tag-popover,.doc-hub-panel,.doc-inspector-popover,.mobile-actions-panel,[role=\"dialog\"],[role=\"menu\"]";
   function isPhone() { try { return window.matchMedia("(max-width:640px)").matches; } catch (_) { return false; } }
   function setHidden(hidden) {
     if (!isPhone()) hidden = false;
     if (document.body.classList.contains("phone-header-hidden") === hidden) return;
     document.body.classList.toggle("phone-header-hidden", hidden);
+    /* The bar changes the page layout as it moves, and that can fire one more
+       scroll event. Hold the next decision until the page is still. */
+    lastToggle = Date.now();
   }
   function readTop(target) {
     if (!target || target === document || target === window || target === document.documentElement || target === document.body) {
@@ -79800,20 +79891,33 @@ var hide = !phone || docOpen ||
     if (target.nodeType === 1 && typeof target.scrollTop === "number") return target.scrollTop;
     return null;
   }
+  function followsPage(target) {
+    if (!target || target === document || target === window || target === document.documentElement || target === document.body) return true;
+    if (target.nodeType !== 1) return false;
+    if (PAGE_SCROLLERS.indexOf(target.id) >= 0) return true;
+    try { if (target.closest(PANEL_SELECTOR)) return false; } catch (_) {}
+    return true;
+  }
   function onScroll(event) {
-    var top = readTop(event && event.target);
+    var target = event && event.target;
+    if (!followsPage(target)) return;
+    var top = readTop(target);
     if (top === null) return;
     if (document.body.classList.contains("ap-dashboard-open")) { setHidden(false); return; }
     var stamp = Date.now();
-    if (stamp - lastRun < 60) { lastTop = top; return; }
+    /* Another scroller starts from its own position. Mixing two positions in
+       one baseline made the bar jump between hidden and shown. */
+    if (target !== lastTarget) { lastTarget = target; lastTop = top; return; }
+    if (stamp - lastToggle < 400) { lastTop = top; return; }
+    if (stamp - lastRun < 80) { lastTop = top; return; }
     lastRun = stamp;
     var delta = top - lastTop;
     if (top <= 16) setHidden(false);
-    else if (delta > 8) setHidden(true);
-    else if (delta < -8) setHidden(false);
+    else if (delta > 10) setHidden(true);
+    else if (delta < -10) setHidden(false);
     lastTop = top;
   }
   window.addEventListener("scroll", onScroll, { passive: true, capture: true });
-  document.addEventListener("click", function () { lastTop = 0; setHidden(false); }, true);
-  window.addEventListener("resize", function () { setHidden(false); }, { passive: true });
+  document.addEventListener("click", function () { lastTarget = null; lastTop = 0; setHidden(false); }, true);
+  window.addEventListener("resize", function () { lastTarget = null; setHidden(false); }, { passive: true });
 })();
