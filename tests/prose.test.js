@@ -810,6 +810,13 @@ test("the palette offers one thesis entry and no retired research commands", () 
   THESIS.T.stages().forEach((s) => assert.ok(!commands.includes(s.cmd), `${s.cmd} is both a stage and a palette entry`));
 });
 
+test("a starter chip never sends the retired /research command", () => {
+  const prompts = [...BUNDLE.matchAll(/data-starter-prompt="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(!prompts.some((p) => /^\/research\b/.test(p)), "/research is retired");
+  // The deep research chip is the thesis entry now.
+  assert.ok(prompts.some((p) => /^\/thesis\b/.test(p)), "a starter chip must open /thesis");
+});
+
 test("a retired command names its replacement instead of running a near-copy", () => {
   const src = THESIS.brand.replace(/\r/g, "");
   assert.match(src, /That command was retired/);

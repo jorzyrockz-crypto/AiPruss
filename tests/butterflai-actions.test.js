@@ -229,7 +229,7 @@ test("message menus become scrollable when neither side is tall enough", () => {
 
 const editorBundle = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "utf8");
 
-function makeInsertHarness({ layout = "print", validSelection = true, noteExists = true, leafType = "richtext", loading = false } = {}) {
+function makeInsertHarness({ layout = "print", phoneMobile = false, validSelection = true, noteExists = true, leafType = "richtext", loading = false } = {}) {
   const start = editorBundle.indexOf("  function paperussAiInsertResponseHtml(");
   const end = editorBundle.indexOf("  window._paperussAiApp =", start);
   assert.ok(start >= 0 && end > start, "could not locate the editor insertion adapter");
@@ -256,6 +256,10 @@ function makeInsertHarness({ layout = "print", validSelection = true, noteExists
     isPdfSmartLeaf(leaf) { return leaf.leafType === "pdf-form"; },
     sanitizeForStorage(html) { calls.push(["sanitize", html]); return `safe:${html}`; },
     getEditorLayout() { return layout; },
+    // A phone in Mobile View empties #pagesContainer whatever the saved layout
+    // says, so the adapter must ask the live surface question.
+    isPaginatedPrintActive() { return layout === "print" && !phoneMobile; },
+    paperussPhoneRevealAiInsert() {},
     bodyEl() { return roots[0]; },
     document: {
       querySelectorAll() { return roots; },
@@ -290,6 +294,15 @@ test("response insert falls back to the end of the last Print page", () => {
   assert.equal(h.context.paperussAiInsertResponseHtml("text").ok, true);
   assert.ok(h.calls.some(call => call[0] === "selectEndOf" && call[1] === 1));
   assert.ok(h.calls.some(call => call[0] === "focus" && call[1] === 1));
+});
+
+test("a phone inserts into the flow body instead of an emptied page slot", () => {
+  const h = makeInsertHarness({ layout: "print", phoneMobile: true });
+  const result = h.context.paperussAiInsertResponseHtml("<p>Answer</p>");
+  assert.equal(result.ok, true);
+  assert.ok(h.calls.some(call => call[0] === "focus" && call[1] === 0));
+  assert.ok(!h.calls.some(call => call[0] === "selectEndOf"), "no page slot to target on a phone");
+  assert.ok(h.calls.some(call => call[0] === "insert" && call[1] === "safe:<p>Answer</p>"));
 });
 
 test("response insert reports unsupported or missing documents without editing", () => {

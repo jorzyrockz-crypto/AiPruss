@@ -7037,7 +7037,7 @@
       }
 
       let text = String(typeof rawRes === "object" && rawRes !== null ? (rawRes.text || "") : (rawRes || "")).trim();
-      if(actionId === "briefing" || /^\*\*(?:Morning|Afternoon|Evening) briefing �/.test(text)){
+      if(actionId === "briefing" || /^\*\*(?:Morning|Afternoon|Evening) briefing �/.test(text)){
         text = polishBriefingMarkdown(text);
       }
       const sources = (typeof rawRes === "object" && rawRes !== null && Array.isArray(rawRes.sources)) ? rawRes.sources : [];
@@ -7243,7 +7243,7 @@
       else if(cmd==="chart")out=applyChartType(result);
       else if(cmd==="replace")out=applyReplace(result);
       else if(cmd==="insert")out=applyInsert(result);
-      if(out?.ok){notify("PapeRuss AI change applied");captureContext({preserveScope:false})}else notify(out?.message||"That AI suggestion could not be applied here.",true);
+      if(out?.ok){notify("PapeRuss AI change applied");paperussButterflaiPhoneRevealAfterApply();captureContext({preserveScope:false})}else notify(out?.message||"That AI suggestion could not be applied here.",true);
     }catch(err){console.error("PapeRuss AI apply",err);notify(err?.message||"Could not apply the AI suggestion.",true)}
   }
     /* ── PapeRuss AI RichText Sanitizer & Markdown Engine (v58.171.0) ── */
@@ -7265,7 +7265,7 @@
       caps.canInsert = !!(ctx.activeNote === true || ctx.activeLeaf === true);
       caps.canProject = !!(window._paperussProjects && typeof window._paperussProjects.create === "function") || (typeof projectsCore !== "undefined" && projectsCore && typeof projectsCore.create === "function");
       caps.canWorkflow = caps.canProject && typeof addTaskFromAi === "function" && typeof addCalendarEventFromAi === "function";
-      caps.target = caps.openLeaf ? (String(ctx.noteTitle || "Untitled Note").trim() + (ctx.leafTitle ? " � " + String(ctx.leafTitle).trim() : "")) : "";
+      caps.target = caps.openLeaf ? (String(ctx.noteTitle || "Untitled Note").trim() + (ctx.leafTitle ? " � " + String(ctx.leafTitle).trim() : "")) : "";
     } catch (_) {}
     return caps;
   }
@@ -8245,6 +8245,80 @@
     return isHtml ? text : aiMarkdownToEditorHtml(text);
   }
 
+  /* P62 - the AI drawer is a half sheet over the phone editor. While it is
+     open the desk keeps the sheet height of slack below the last line, so
+     the end of the note can scroll above the sheet edge. */
+  let paperussButterflaiSheetObserver = null;
+  function paperussButterflaiWatchSheet(drawer) {
+    if (paperussButterflaiSheetObserver || typeof ResizeObserver !== "function" || !drawer) return;
+    paperussButterflaiSheetObserver = new ResizeObserver(() => paperussButterflaiSyncSheetClearance());
+    paperussButterflaiSheetObserver.observe(drawer);
+  }
+
+  function paperussButterflaiSyncSheetClearance() {
+    const body = document.body;
+    if (!body) return;
+    const drawer = document.getElementById("paperussAiDrawer");
+    paperussButterflaiWatchSheet(drawer);
+    if (!(window.innerWidth <= 640) || !drawer || !drawer.classList.contains("open")) {
+      body.style.removeProperty("--paperuss-ai-sheet-clearance");
+      return;
+    }
+    const rect = drawer.getBoundingClientRect();
+    if (!(rect.height > 0)) return;
+    body.style.setProperty("--paperuss-ai-sheet-clearance",
+      Math.round(Math.max(0, window.innerHeight - rect.top)) + "px");
+  }
+
+  /* P62 - bring a changed block above the sheet edge. A pending inline edit
+     wins over the last block, because a replace changes the selection, not
+     the end. */
+  /* P62 - trailing empty paragraphs are not the end of the note. Pick the
+     last block that has text or media, so the reveal lands on the reply. */
+  function paperussButterflaiLastContentBlock(root) {
+    if (!root) return null;
+    const kids = Array.from(root.children || []);
+    for (let i = kids.length - 1; i >= 0; i -= 1) {
+      const el = kids[i];
+      if ((el.textContent || "").trim()) return el;
+      if (el.querySelector && el.querySelector("img,table,video,figure,pre,blockquote")) return el;
+    }
+    return root.lastElementChild || root;
+  }
+
+  function paperussButterflaiRevealAboveSheet(el) {
+    if (!(window.innerWidth <= 640) || !el) return;
+    paperussButterflaiSyncSheetClearance();
+    const drawer = document.getElementById("paperussAiDrawer");
+    const sheetTop = drawer && drawer.classList.contains("open")
+      ? drawer.getBoundingClientRect().top : window.innerHeight;
+    const scroller = document.getElementById("deskBackdropArea")
+      || document.getElementById("editorScrollContainer");
+    if (!scroller) { try { el.scrollIntoView({ block: "center" }); } catch (_) {} return; }
+    const area = scroller.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const topLimit = area.top + 12;
+    const bottomLimit = Math.min(area.bottom, sheetTop - 16);
+    if (!(bottomLimit > topLimit)) return;
+    let next = scroller.scrollTop;
+    if (box.bottom > bottomLimit) next += box.bottom - bottomLimit;
+    else if (box.top < topLimit) next -= topLimit - box.top;
+    if (next === scroller.scrollTop) return;
+    // A smooth scroll did nothing on the phone layout, so set the position.
+    scroller.scrollTop = next;
+  }
+
+  function paperussButterflaiPhoneRevealAfterApply() {
+    if (!(window.innerWidth <= 640)) return;
+    const staged = document.querySelector("[data-ai-pending-id]")
+      || paperussButterflaiLastContentBlock(document.getElementById("noteBody"));
+    paperussButterflaiRevealAboveSheet(staged);
+  }
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("resize", () => paperussButterflaiSyncSheetClearance());
+  }
+
   function applyInsert(result) {
     if (!result) return { ok: false, message: "No content to insert" };
     const html = butterflaiResponseHtml(result.html || result.text || "");
@@ -8257,7 +8331,9 @@
       const text = (doc.body?.textContent || "").trim();
       return window._paperussFoliageAI?.insertText?.(text) || { ok: false, message: "The slide editor is unavailable." };
     }
-    return window._paperussAiApp?.insertResponseHtml?.(html) || { ok: false, message: "The document editor is unavailable." };
+    const inserted = window._paperussAiApp?.insertResponseHtml?.(html) || { ok: false, message: "The document editor is unavailable." };
+    if (inserted && inserted.ok) paperussButterflaiPhoneRevealAfterApply();
+    return inserted;
   }
 
   function applyChartType(result){
@@ -14164,6 +14240,7 @@ function submitCurrentPrompt(){
     d.setAttribute("aria-hidden", "false");
     d.classList.add("open");
     document.body.classList.add("paperuss-ai-open");
+    paperussButterflaiSyncSheetClearance();
     d._butterflaiSplitLayout?.sync();
     renderMessages();updateStatus();
     requestAnimationFrame(()=>{
@@ -14191,6 +14268,7 @@ function submitCurrentPrompt(){
       d._butterflaiSplitLayout?.queueWorkspaceResize();
     }
     document.body.classList.remove("paperuss-ai-open", "paperuss-ai-split-view");
+    paperussButterflaiSyncSheetClearance();
     document.body.style.removeProperty("--paperuss-ai-split-width");
     if (restoreFocus && butterflaiDrawerReturnFocus?.isConnected) {
       try { butterflaiDrawerReturnFocus.focus({preventScroll:true}); } catch (_) {}
@@ -14774,7 +14852,7 @@ function submitCurrentPrompt(){
         const t = safeParseJsonCard(jsonStr) || JSON.parse(jsonStr);
         const title = String(t.title || "New Task").trim();
         const caps = replyCardCaps();
-        const meta = [t.priority ? String(t.priority).toUpperCase() : "", t.dueDate ? ("Due " + t.dueDate) : ""].filter(Boolean).join(" � ");
+        const meta = [t.priority ? String(t.priority).toUpperCase() : "", t.dueDate ? ("Due " + t.dueDate) : ""].filter(Boolean).join(" � ");
         const buttons =
           (caps.canTask ? replyCardBtn("Add to Tasks", "plus", 'data-create-task="' + esc(JSON.stringify(t)) + '"', true) : "") +
           replyCardKeep(title, caps.canTask);
@@ -15419,7 +15497,7 @@ function submitCurrentPrompt(){
             <i data-lucide="sun"></i>
             <span>☀️ Daily Briefing</span>
           </button>
-          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/research latest trends on this topic">
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/thesis latest trends on this topic">
             <i data-lucide="book-open-check"></i>
             <span>Deep Research Brief</span>
           </button>
