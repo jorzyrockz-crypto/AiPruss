@@ -44429,3 +44429,117 @@ body.dark #paperussAiDrawer .paperuss-ai-welcome,
   line-height:1.5!important
 }
 
+/* ========================================================
+   P50 - THE STARTER ROWS BECOME QUICK ACTIONS
+   The starter list was nine flat chips. It is now a short list of quick
+   actions in the home shape language: a tinted 32px icon tile, a label and a
+   sub-label. Four rows show at once, and one quiet row opens the rest.
+   ======================================================== */
+#paperussAiDrawer .paperuss-ai-starter-list{
+  gap:6px!important;
+  margin-top:0!important
+}
+#paperussAiDrawer .paperuss-ai-starter-list .paperuss-ai-starter-chip{
+  min-height:46px!important;
+  padding:7px 10px!important;
+  gap:10px!important;
+  border-radius:12px!important;
+  background:color-mix(in srgb,#ffffff 3%,transparent)!important;
+  border:1px solid var(--bf-card-line,color-mix(in srgb,var(--border,#e2e8f0) 70%,transparent))!important;
+  box-shadow:none!important;
+  color:var(--fg,#1e293b)!important;
+  font-size:11.5px!important;
+  font-weight:600!important;
+  transition:background .12s ease,border-color .12s ease!important
+}
+#paperussAiDrawer .paperuss-ai-starter-list .paperuss-ai-starter-chip:hover{
+  background:color-mix(in srgb,#7c5ce6 6%,transparent)!important;
+  border-color:color-mix(in srgb,#7c5ce6 30%,var(--bf-card-line,transparent))!important;
+  color:var(--fg,#1e293b)!important;
+  transform:none!important;
+  box-shadow:none!important
+}
+/* The tinted icon tile. */
+#paperussAiDrawer .paperuss-ai-quick-tile{
+  display:grid!important;
+  place-items:center!important;
+  flex:0 0 var(--bf-tile-size,32px)!important;
+  width:var(--bf-tile-size,32px)!important;
+  height:var(--bf-tile-size,32px)!important;
+  border-radius:var(--bf-tile-radius,9px)!important;
+  background:color-mix(in srgb,#7c5ce6 12%,transparent)!important;
+  color:#7c5ce6!important
+}
+#paperussAiDrawer .paperuss-ai-quick-tile svg,
+#paperussAiDrawer .paperuss-ai-quick-tile i{
+  width:15px!important;
+  height:15px!important;
+  margin:0!important;
+  color:inherit!important;
+  display:block!important
+}
+/* The label and the sub-label share one quiet column. */
+#paperussAiDrawer .paperuss-ai-quick-copy{
+  display:flex!important;
+  flex:1 1 auto!important;
+  flex-direction:column!important;
+  gap:1px!important;
+  min-width:0!important;
+  text-align:left!important;
+  line-height:1.25!important;
+  white-space:normal!important
+}
+#paperussAiDrawer .paperuss-ai-quick-copy strong{
+  font-size:11.5px!important;
+  font-weight:600!important;
+  color:var(--fg,#1e293b)!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#paperussAiDrawer .paperuss-ai-quick-copy small{
+  font-size:10px!important;
+  font-weight:500!important;
+  color:color-mix(in srgb,var(--fg,#1e293b) 55%,transparent)!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+/* The quiet row that opens the rest. */
+#paperussAiDrawer .paperuss-ai-quick-more[hidden]{
+  display:none!important
+}
+#paperussAiDrawer .paperuss-ai-quick-more{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:6px!important
+}
+#paperussAiDrawer .paperuss-ai-quick-toggle{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  width:100%!important;
+  min-height:34px!important;
+  height:34px!important;
+  margin:0!important;
+  padding:0 10px!important;
+  border:none!important;
+  border-radius:9px!important;
+  background:transparent!important;
+  color:color-mix(in srgb,var(--fg,#1e293b) 62%,transparent)!important;
+  font-size:10.5px!important;
+  font-weight:650!important;
+  cursor:pointer!important
+}
+#paperussAiDrawer .paperuss-ai-quick-toggle:hover{
+  background:color-mix(in srgb,#7c5ce6 7%,transparent)!important
+}
+#paperussAiDrawer .paperuss-ai-quick-toggle svg,
+#paperussAiDrawer .paperuss-ai-quick-toggle i{
+  width:13px!important;
+  height:13px!important;
+  margin:0!important;
+  transition:transform .15s ease!important
+}
+#paperussAiDrawer .paperuss-ai-quick-toggle.open svg,
+#paperussAiDrawer .paperuss-ai-quick-toggle.open i{
+  transform:rotate(180deg)!important
+}
+
