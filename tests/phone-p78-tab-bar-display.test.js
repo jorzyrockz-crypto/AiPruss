@@ -8,11 +8,29 @@ const test = require("node:test");
 
 const BUNDLE = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "utf8");
 const START = BUNDLE.indexOf("function keepPhoneTabsInView()");
-const block = START >= 0 ? BUNDLE.slice(START, START + 2600) : "";
+const END = START >= 0 ? BUNDLE.indexOf("})();", START) : -1;
+const block = END > START ? BUNDLE.slice(START, END) : "";
 
 test("the tab bar script is there", () => {
   assert.ok(START > 0, "keepPhoneTabsInView missing");
-  assert.match(block, /setInterval\(sync, 800\)/);
+});
+
+// P85: the 800ms poll is gone. The bar follows real events: a class change on
+// the body, the sidebar or the editor, a size change of the editor content, a
+// breakpoint change, a tap, a resize or a return to the tab.
+test("the tab bar sync is event driven, not polled", () => {
+  assert.doesNotMatch(block, /setInterval\(/, "no poll timer in the tab bar guard");
+  // P85c: the watcher follows the live tree, because a render rebuilds the
+  // editor and the sidebar after this script runs.
+  assert.match(block, /new MutationObserver\(queue\)\.observe\(document\.body, \{/);
+  assert.match(block, /attributes: true, subtree: true, attributeFilter: \["class"\]/);
+  assert.match(block, /resizeWatcher\.observe\(content\);/);
+  assert.match(block, /if \(!content \|\| content === watchedContent\) return;/);
+  assert.match(block, /phoneQuery\.addEventListener\("change", queue\)/);
+  // P85b: a frame paused in the background never runs, so the guard is cleared
+  // when the page comes back.
+  assert.match(block, /raf = 0; \/\* an animation frame paused in the background never ran \*\//);
+  assert.match(block, /if \(document\.hidden\) return;\s+raf = 0;/);
 });
 
 test("the display write is remembered", () => {

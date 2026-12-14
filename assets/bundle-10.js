@@ -3010,6 +3010,7 @@
       <button class="tag-section-title" id="tagsToggleBtn" type="button" title="Show or hide Tags"><span>Tags</span><span class="tag-section-count" id="tagCountSummary">0</span></button>
       <div id="tagList"></div>
     </div>
+    <button type="button" class="phone-drawer-theme" id="phoneDrawerThemeBtn" aria-pressed="false"><i data-lucide="moon" class="w-4 h-4"></i> <span id="phoneDrawerThemeLabel">Dark mode</span></button>
     <div class="sidebar-footer">
       <div id="storageText">0 notes \xB7 stored locally</div>
       <div class="storage-bar"><div class="storage-fill" id="storageFill" style="width:0%"></div></div>
@@ -27243,23 +27244,45 @@ ${bodyText}
     const mobileActionsBtn = document.getElementById("mobileActionsBtn");
     const mobileActionsPanel = document.getElementById("mobileActionsPanel");
     const closeMobileActions = () => mobileActionsPanel?.classList.remove("show");
-    /* P81 - the phone overflow menu names the mode it will switch to. */
-    const syncMobileThemeMenuItem = () => {
-      const btn = document.getElementById("mobileThemeBtn");
+    /* P84 - one helper names and draws the theme switch for every phone
+       control. The label and the icon follow the mode. */
+    window.paperussSyncThemeSwitch = function (btnId, labelId) {
+      var btn = document.getElementById(btnId);
       if (!btn) return;
-      const dark = document.documentElement.getAttribute("data-theme") === "dark";
-      const label = document.getElementById("mobileThemeLabel");
+      var dark = document.documentElement.getAttribute("data-theme") === "dark";
+      var label = document.getElementById(labelId);
       if (label) label.textContent = dark ? "Light mode" : "Dark mode";
-      const icon = btn.querySelector("i, svg");
-      const iconName = dark ? "sun" : "moon";
-      if (icon && icon.getAttribute("data-lucide") !== iconName) {
-        const next = document.createElement("i");
+      var icon = btn.querySelector("i, svg");
+      var name = dark ? "sun" : "moon";
+      if (icon && icon.getAttribute("data-lucide") !== name) {
+        var next = document.createElement("i");
         next.className = "w-4 h-4";
-        next.setAttribute("data-lucide", iconName);
+        next.setAttribute("data-lucide", name);
         icon.replaceWith(next);
-        refreshIcons?.();
+        try {
+          if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+          else if (typeof refreshIcons === "function") refreshIcons();
+        } catch (_) {}
       }
       btn.setAttribute("aria-pressed", String(dark));
+    };
+    /* P84b - every phone theme switch follows any theme change, not only a
+       menu open or a click. One watcher sees the data-theme attribute. */
+    window.paperussSyncPhoneThemeSwitches = function () {
+      window.paperussSyncThemeSwitch("mobileThemeBtn", "mobileThemeLabel");
+      window.paperussSyncThemeSwitch("phoneDrawerThemeBtn", "phoneDrawerThemeLabel");
+    };
+    try {
+      new MutationObserver(function () {
+        window.paperussSyncPhoneThemeSwitches();
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    } catch (_) {}
+    window.paperussSyncPhoneThemeSwitches();
+    /* P81 - the phone overflow menu names the mode it will switch to. */
+    const syncMobileThemeMenuItem = () => {
+      if (typeof window.paperussSyncThemeSwitch === "function") {
+        window.paperussSyncThemeSwitch("mobileThemeBtn", "mobileThemeLabel");
+      }
     };
     const mobileThemeBtn = document.getElementById("mobileThemeBtn");
     if (mobileThemeBtn) {
@@ -79157,6 +79180,26 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
     if (sidebar) sidebar.classList.toggle("open", open);
     if (backdrop) backdrop.classList.toggle("active", open);
     document.body.classList.toggle("phone-drawer-open", !!open);
+    if (open) { bindDrawerTheme(); syncDrawerTheme(); }
+  }
+
+  /* P84 - the label and icon sync is shared; see paperussSyncThemeSwitch. */
+  function syncDrawerTheme() {
+    if (typeof window.paperussSyncThemeSwitch === "function") {
+      window.paperussSyncThemeSwitch("phoneDrawerThemeBtn", "phoneDrawerThemeLabel");
+    }
+  }
+  function bindDrawerTheme() {
+    var btn = document.getElementById("phoneDrawerThemeBtn");
+    if (!btn || btn.dataset.p83Bound) return;
+    btn.dataset.p83Bound = "1";
+    btn.addEventListener("click", function (event) {
+      event.preventDefault();
+      var toggle = document.getElementById("themeToggle");
+      if (toggle) toggle.click();
+      syncDrawerTheme();
+    });
+    syncDrawerTheme();
   }
   function syncActive() {
     if (!bar) return;
@@ -79317,6 +79360,7 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
   function sync() {
     var bar = document.getElementById("phoneTabBar");
     if (!bar) return;
+    watchContent();
     var editor = document.getElementById("editor");
     var content = document.getElementById("editorContent");
     var dash = document.getElementById("apWorkspaceDashboard");
@@ -79335,16 +79379,43 @@ var hide = !phone || docOpen ||
     raf = requestAnimationFrame(function () { raf = 0; sync(); });
   }
 
-  var editor = document.getElementById("editor");
-  if (editor && window.MutationObserver) {
-    new MutationObserver(queue).observe(editor, {
-      attributes: true, subtree: true, attributeFilter: ["class", "style"]
+  /* P85 - the bar follows real events, not an 800ms timer. The timer woke the
+     CPU and forced a layout read with nothing to show for it. A class change
+     anywhere in the shell, a size change of the editor content, a breakpoint
+     change, a tap, a resize or a return to the tab queues one sync.
+     P85c - the watcher follows the live editor: the watcher sits on the body with
+     subtree:true, so a render that rebuilds the editor or the sidebar cannot
+     leave it on a stale node. */
+  if (window.MutationObserver) {
+    new MutationObserver(queue).observe(document.body, {
+      attributes: true, subtree: true, attributeFilter: ["class"]
     });
   }
+  var resizeWatcher = null;
+  var watchedContent = null;
+  function watchContent() {
+    if (!window.ResizeObserver) return;
+    var content = document.getElementById("editorContent");
+    if (!content || content === watchedContent) return;
+    if (!resizeWatcher) resizeWatcher = new ResizeObserver(queue);
+    resizeWatcher.disconnect();
+    resizeWatcher.observe(content);
+    watchedContent = content;
+  }
+  try {
+    var phoneQuery = window.matchMedia("(max-width:640px)");
+    if (phoneQuery.addEventListener) phoneQuery.addEventListener("change", queue);
+    else if (phoneQuery.addListener) phoneQuery.addListener(queue);
+  } catch (_) {}
   document.addEventListener("click", queue, true);
   window.addEventListener("resize", queue);
   window.addEventListener("orientationchange", queue);
-  setInterval(sync, 800);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    raf = 0; /* an animation frame paused in the background never ran */
+    sync();
+  });
+  watchContent();
   sync();
 })();
 
@@ -79664,7 +79735,9 @@ var hide = !phone || docOpen ||
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
   else build();
+  /* P85 - a background tab does no work. */
   setInterval(function () {
+    if (document.hidden) return;
     build();
     syncStatusLine();
   }, 1500);
@@ -79905,7 +79978,7 @@ var hide = !phone || docOpen ||
     }
     if (window._paperussPhoneView && window._paperussPhoneView.resync) window._paperussPhoneView.resync();
   }
-  setInterval(function () { build(); syncViewSwitch(); syncHistory(); checkWidth(); }, 1200);
+  setInterval(function () { if (document.hidden) return; build(); syncViewSwitch(); syncHistory(); checkWidth(); }, 1200);
 })();
 
 /* P39/P77 - The phone app bar follows the scroll: down hides it, up brings it

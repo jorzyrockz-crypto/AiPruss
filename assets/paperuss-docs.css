@@ -45877,3 +45877,34 @@ html:not([data-theme="dark"]) body.paperuss-zen-mode[data-zen-theme="cyberpunk"]
     border-color: var(--dash-line) !important;
   }
 }
+/* P83 - the phone drawer carries the dark / light switch. */
+/* Off on a wide screen: the header keeps #themeToggle there. */
+#phoneDrawerThemeBtn {
+  display: none;
+}
+@media (max-width: 640px) {
+  #sidebar #phoneDrawerThemeBtn {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin: 8px 0 0 !important;
+    padding: 9px 10px !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: var(--fg) !important;
+    font: inherit;
+    font-size: 13px !important;
+    text-align: left;
+    cursor: pointer;
+  }
+  #sidebar #phoneDrawerThemeBtn:hover,
+  #sidebar #phoneDrawerThemeBtn:focus-visible {
+    background: var(--hover) !important;
+  }
+  #sidebar #phoneDrawerThemeBtn svg {
+    width: 16px;
+    height: 16px;
+  }
+}
