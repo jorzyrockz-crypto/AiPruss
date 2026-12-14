@@ -10326,9 +10326,11 @@
     
     <div class="paperuss-ai-messages" id="paperussAiMessages">
       <div class="paperuss-ai-empty">
+        <div class="paperuss-ai-welcome">
         <div class="paperuss-ai-empty-mascot">${butterflaiIconSvg(30)}</div>
         <strong>How can I help you today?</strong>
         <p>Ask anything about this note, generate graphics, or plan your schedule.</p>
+        </div>
         <div class="paperuss-ai-starter-list">
           <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="Summarize this note and highlight key actionable takeaways.">
             <i data-lucide="scan-text"></i>
@@ -10366,7 +10368,12 @@
             <i data-lucide="git-fork"></i>
             <span>🔬 Variable & Hypothesis Matrix (/variables)</span>
           </button>
-        </div>
+        </div>
+          <button type="button" class="paperuss-ai-quick-toggle" data-bf-more-prompts aria-controls="paperussAiQuickMore" aria-expanded="false">
+            <span class="paperuss-ai-quick-toggle-label">More prompts</span>
+            <i data-lucide="chevron-down"></i>
+          </button>
+</div>
       </div>
     </div>
 
