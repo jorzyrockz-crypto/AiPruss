@@ -44580,3 +44580,774 @@ body.dark #paperussAiDrawer .paperuss-ai-composer-card,
 #paperussAiDrawer .paperuss-ai-composer-card .paperuss-ai-send:hover{
   background:#6d4cd4!important
 }
+
+/* ========================================================
+   P52 - ONE PHONE WORKSPACE AT A TIME
+   The note list is a desktop sidebar. On a phone it stayed above the editor,
+   so its own head ("Calendar Planner", "Todos & Projects") and its planner
+   cards painted over the calendar week and the todo hub. A workspace view now
+   owns the screen alone. Calendar, todos, media hub and settings share one
+   frame, and each body leaves room for the phone tab bar.
+   ======================================================== */
+@media (max-width:640px){
+  /* 1. The list column stays out of the way while a workspace shows. */
+  body:has(#calendarView.show) #noteList.note-list,
+  body:has(#tasksView.show) #noteList.note-list,
+  body:has(#mediaHubView.show) #noteList.note-list,
+  body:has(#settingsView.show) #noteList.note-list{
+    display:none!important
+  }
+
+  /* 2. Calendar: one scrolling page, a compact head and whole day names. */
+  body #calendarView.calendar-view.show{
+    padding:8px 8px calc(80px + env(safe-area-inset-bottom,0px))!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important
+  }
+  body #calendarView #calWorkspace{
+    height:auto!important;
+    min-height:0!important;
+    padding:0!important;
+    gap:8px!important;
+    overflow:visible!important
+  }
+  body #calendarView .cal-topbar{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:stretch!important;
+    gap:6px!important;
+    margin-bottom:8px!important
+  }
+  body #calendarView .cal-date-nav{
+    gap:6px!important;
+    justify-content:space-between!important
+  }
+  body #calendarView .cal-current-date-title{
+    font-size:13.5px!important;
+    letter-spacing:-.01em!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important
+  }
+  body #calendarView .cal-nav-arrow,
+  body #calendarView .btn.cal-today-pill,
+  body #calendarView .cal-view-segmented,
+  body #calendarView .cal-seg-btn,
+  body #calendarView .cal-create-event-btn{
+    min-height:34px!important;
+    height:34px!important
+  }
+  body #calendarView .cal-create-event-btn{justify-content:center!important}
+  body #calendarView #calCanvasContainer{
+    height:auto!important;
+    min-height:0!important;
+    overflow:visible!important
+  }
+  body #calendarView .cal-weekly-view{
+    height:auto!important;
+    min-height:0!important;
+    overflow:visible!important
+  }
+  /* A 43px day column cannot hold "Wednesday" at 7.5px. */
+  body #calendarView .cal-day-header-card{overflow:hidden!important}
+  body #calendarView .cdh-name{
+    max-width:100%!important;
+    font-size:6.5px!important;
+    letter-spacing:0!important;
+    overflow:hidden!important;
+    white-space:nowrap!important
+  }
+
+  /* 3. Todos: head, filters and create buttons stack; the page scrolls. */
+  body #tasksView.tasks-view.show{
+    overflow-y:auto!important;
+    overflow-x:hidden!important
+  }
+  body #tasksView .tasks-header{
+    padding:10px 12px 8px!important;
+    gap:8px!important;
+    align-items:stretch!important;
+    flex-wrap:wrap!important
+  }
+  body #tasksView .tasks-header-left{
+    gap:8px!important;
+    min-width:0!important
+  }
+  body #tasksView .tasks-header h2{
+    font-size:17px!important;
+    min-width:0!important;
+    overflow:hidden!important;
+    white-space:nowrap!important;
+    text-overflow:ellipsis!important
+  }
+  body #tasksView #tasksTabs{
+    overflow-x:auto!important;
+    flex-wrap:nowrap!important;
+    scrollbar-width:none
+  }
+  body #tasksView #tasksTabs::-webkit-scrollbar{display:none}
+  body #tasksView .task-create-bar{
+    padding:8px 12px!important;
+    gap:8px!important
+  }
+  body #tasksView .tasks-body{
+    padding:0 12px!important;
+    overflow:visible!important
+  }
+
+  /* 4. Media Hub and Settings join the same frame. */
+  body #mediaHubView.media-hub-view.show{overflow-y:auto!important}
+  body #mediaHubView .mh-header{
+    padding:12px 14px!important;
+    gap:8px!important;
+    flex-wrap:wrap!important
+  }
+  body #mediaHubView .mh-header h2{font-size:17px!important}
+  body #mediaHubView .mh-tabs{
+    overflow-x:auto!important;
+    flex-wrap:nowrap!important;
+    padding:0 12px 8px!important;
+    scrollbar-width:none
+  }
+  body #mediaHubView .mh-tabs::-webkit-scrollbar{display:none}
+  body #mediaHubView .mh-tab{
+    flex:0 0 auto!important;
+    white-space:nowrap!important;
+    min-height:36px!important
+  }
+  body #mediaHubView .mh-body{
+    padding:12px!important;
+    padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))!important
+  }
+  body #settingsView.settings-view.show{
+    padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))!important
+  }
+  body #settingsView .settings-header{
+    padding:12px 14px!important;
+    gap:8px!important
+  }
+  body #settingsView .settings-body{
+    padding:12px 14px 0!important
+  }
+}
+
+/* ========================================================
+   P53 - PHONE FRAME FOR EVERY DIALOG
+   Dialogs are centered in a fixed overlay. On a phone a dialog taller than
+   the screen lost its header and its buttons, because the overlay could not
+   scroll. The overlay now scrolls, a dialog fills the phone width, the long
+   dialogs scroll inside their own frame, two-column bodies stack, and the
+   action row wraps with 44px touch targets.
+   ======================================================== */
+@media (max-width:640px){
+  /* 1. The overlay scrolls and clears the notch and the home bar. */
+  .modal-overlay{
+    align-items:flex-start!important;
+    justify-content:center!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch!important;
+    padding:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px))!important
+  }
+
+  /* 2. A dialog takes the phone width. Full-screen sheets keep their own size. */
+  .modal-overlay>.modal:not(.paperuss-sites-modal):not(.crop-modal){
+    box-sizing:border-box!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+    margin:0 auto!important;
+    max-height:none!important;
+    border-radius:16px!important
+  }
+
+  /* 3. Dialogs that already own a scroll body keep their footer on screen. */
+  .modal-overlay>.modal.note-settings-modal,
+  .modal-overlay>.modal.paperuss-ai-settings-dialog,
+  .modal-overlay>.modal.pj-detail-redesign{
+    display:flex!important;
+    flex-direction:column!important;
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    overflow:hidden!important
+  }
+  .modal.note-settings-modal .note-settings-body,
+  .modal.paperuss-ai-settings-dialog .paperuss-ai-settings-body,
+  .modal.pj-detail-redesign .v47-body{
+    min-height:0!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch
+  }
+
+  /* 4. Other long dialogs scroll as one frame, so nothing is out of reach. */
+  .modal-overlay>.modal.recovery-modal,
+  .modal-overlay>.modal.note-sync-modal,
+  .modal-overlay>.modal.note-composer-modal,
+  .modal-overlay>.modal.note-overview-modal,
+  .modal-overlay>.modal.v47-task-modal,
+  .modal-overlay>.modal.pj-project-dialog,
+  .modal-overlay>.modal.pj-step-picker,
+  .modal-overlay>.modal.v454-recycled-veins-modal,
+  .modal-overlay>.modal.paperuss-confirm-dialog{
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+    -webkit-overflow-scrolling:touch
+  }
+
+  /* 5. A column pair inside a dialog becomes one column. */
+  .modal .pj-dialog-columns,
+  .modal .v445-eem-body-columns,
+  .modal .note-composer-grid,
+  .modal .paperuss-ai-settings-grid,
+  .modal .recovery-top,
+  .modal .note-sync-row{
+    grid-template-columns:1fr!important
+  }
+  .modal .note-sync-row{gap:8px!important}
+  .modal .note-sync-row .btn{justify-self:start!important}
+
+  /* 6. The action row wraps, and each button is a full touch target. */
+  .modal-overlay .modal-actions{
+    flex-wrap:wrap!important;
+    gap:8px!important
+  }
+  .modal-overlay .modal-actions>.btn{
+    flex:1 1 auto!important;
+    min-height:44px!important;
+    justify-content:center!important
+  }
+  .modal-overlay .modal-actions>span[style*="flex:1"]{display:none!important}
+
+  /* 7. A text field at 16px stops iOS from zooming the page on focus. */
+  .modal-overlay .modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+  .modal-overlay .modal select,
+  .modal-overlay .modal textarea{
+    min-height:42px!important;
+    max-width:100%!important;
+    font-size:16px!important
+  }
+  .modal-overlay .modal textarea{min-height:96px!important}
+
+  /* 8. The embed dialog is inline styled, so it needs its own frame. */
+  #embedModalOverlay>.modal{
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    overflow:hidden!important
+  }
+  #embedModalOverlay>.modal>div:nth-child(2){
+    min-height:0!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch
+  }
+  #embedModalOverlay div[style*="grid-template-columns:repeat(3"]{
+    grid-template-columns:1fr 1fr!important
+  }
+  #embedModalOverlay .paperuss-embed-service-pill{
+    min-height:44px!important;
+    font-size:12px!important
+  }
+
+  /* 9. The veins event dialog keeps its head and foot when the body scrolls. */
+  .modal.v454-recycled-veins-modal .v454-veins-modal-header{
+    position:sticky!important;
+    top:0!important;
+    z-index:2!important;
+    background:var(--card,#fff)!important
+  }
+  .modal-overlay>.modal.v454-recycled-veins-modal>.v454-veins-modal-footer{
+    flex-wrap:wrap!important;
+    gap:8px!important
+  }
+
+  /* 10. Short dialogs keep their text readable on one column. */
+  .modal-overlay .modal h3{font-size:16.5px!important;line-height:1.25!important}
+  .modal-overlay .modal>p{font-size:13px!important;line-height:1.5!important}
+}
+
+@media (max-width:380px){
+  .modal-overlay .modal-actions{
+    flex-direction:column-reverse!important
+  }
+  .modal-overlay .modal-actions>.btn{
+    flex:1 1 100%!important;
+    width:100%!important
+  }
+}
+
+/* ========================================================
+   P53b - DIALOG FOOTERS
+   Task, Task-Lite, Project and Project-Detail dialogs keep their buttons in
+   .v47-foot instead of .modal-actions, so they kept 32px buttons on a phone.
+   They now wrap and reach the 44px touch target.
+   ======================================================== */
+@media (max-width:640px){
+  .modal-overlay .v47-foot,
+  .modal-overlay .v454-veins-modal-footer{
+    flex-wrap:wrap!important;
+    gap:8px!important
+  }
+  .modal-overlay .v47-foot .btn,
+  .modal-overlay .v454-veins-modal-footer .btn{
+    flex:1 1 auto!important;
+    min-height:44px!important;
+    justify-content:center!important
+  }
+  .modal-overlay .v47-foot-left,
+  .modal-overlay .v47-foot-right{
+    flex-wrap:wrap!important;
+    min-width:0!important
+  }
+  .modal-overlay .v47-foot-right{margin-left:0!important}
+  .modal-overlay .v47-close{
+    width:38px!important;
+    height:38px!important
+  }
+}
+
+/* ========================================================
+   P54 - EVENT AND PROJECT DIALOGS AS PHONE SHEETS
+   New Project and Create Calendar Event carry a two-column form.
+   On a phone the grid track still sized to the widest field, so the
+   right column and the long rows ran off the screen. Each dialog is now
+   one sheet: a fixed head, a scrolling body, a fixed foot, one column,
+   and rows that stack or wrap instead of clipping.
+   ======================================================== */
+@media (max-width:640px){
+  /* The :not() keeps the same weight as the P53 width rule, which sets
+     max-height:none. Without it this cap loses and the sheet runs off screen. */
+  .modal-overlay>.modal.v445-event-editor-modal:not(.is-dragging),
+  .modal-overlay>.modal.pj-project-dialog:not(.is-dragging){
+    box-sizing:border-box!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:0!important;
+    padding:0!important;
+    overflow:hidden!important;
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    border-radius:18px!important
+  }
+
+  /* 1. The head keeps its size and stays on screen. */
+  .modal.v445-event-editor-modal .v445-eem-header,
+  .modal.pj-project-dialog .pj-dialog-header{
+    flex:0 0 auto!important;
+    margin:0!important;
+    padding:15px 15px 11px!important;
+    border-bottom:1px solid var(--border-muted,rgba(15,23,42,.08))!important;
+    background:var(--card,var(--overlay))!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-heading h3,
+  .modal.pj-project-dialog .pj-dialog-heading h3{font-size:16.5px!important;line-height:1.25!important}
+  .modal.v445-event-editor-modal .v445-eem-heading p,
+  .modal.pj-project-dialog .pj-dialog-heading p{font-size:11.5px!important;line-height:1.35!important}
+  .modal.v445-event-editor-modal .v454-event-card-close,
+  .modal.pj-project-dialog .v454-event-card-close{
+    flex:0 0 36px!important;
+    width:36px!important;
+    height:36px!important;
+    margin:0!important
+  }
+  .modal.v445-event-editor-modal .v454-event-card-close svg,
+  .modal.pj-project-dialog .v454-event-card-close svg{width:18px!important;height:18px!important}
+
+  /* 2. The body is the only scrolling part. */
+  .modal.v445-event-editor-modal>.v445-eem-body-columns,
+  .modal.pj-project-dialog>.pj-dialog-columns{
+    flex:1 1 auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch;
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:14px!important;
+    padding:14px 15px 4px!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-col,
+  .modal.pj-project-dialog .pj-dialog-col,
+  .modal.v445-event-editor-modal .v445-eem-field,
+  .modal.pj-project-dialog .v47-field,
+  .modal.v445-event-editor-modal .v445-eem-attachment-box,
+  .modal.pj-project-dialog .pj-briefing-box{min-width:0!important}
+  .modal.pj-project-dialog .v47-grid{
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:12px!important
+  }
+
+  /* 3. Two-field rows stack. Long button rows become one button per line. */
+  .modal.v445-event-editor-modal .v445-eem-grid-2{
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:10px!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-input-icon-wrap{min-width:0!important}
+  .modal.v445-event-editor-modal .v445-eem-input-icon-wrap input,
+  .modal.v445-event-editor-modal .v445-eem-input-icon-wrap select{
+    width:100%!important;
+    min-width:0!important;
+    height:44px!important;
+    font-size:16px!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-category-pills{
+    grid-template-columns:1fr 1fr!important;
+    gap:7px!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-cat-pill{
+    height:42px!important;
+    font-size:12px!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-att-empty-row{flex-wrap:wrap!important}
+  .modal.v445-event-editor-modal .v445-eem-choose-leaf-btn,
+  .modal.v445-event-editor-modal .v445-eem-create-note-btn{
+    flex:1 1 100%!important;
+    width:100%!important;
+    height:44px!important;
+    font-size:12.5px!important
+  }
+  .modal.pj-project-dialog .pj-team-add-row{flex-wrap:wrap!important}
+  .modal.pj-project-dialog .pj-member-select{
+    flex:1 1 100%!important;
+    min-width:0!important;
+    height:44px!important;
+    font-size:16px!important
+  }
+  .modal.pj-project-dialog .pj-add-custom-btn{
+    flex:1 1 auto!important;
+    height:44px!important
+  }
+  .modal.pj-project-dialog .pj-icon-picker{
+    width:100%!important;
+    max-width:100%!important;
+    box-sizing:border-box!important
+  }
+  .modal.pj-project-dialog .pj-icon-trigger,
+  .modal.pj-project-dialog .pj-theme-preview,
+  .modal.pj-project-dialog .pj-briefing-header,
+  .modal.pj-project-dialog .pj-team-header{min-width:0!important}
+  .modal.pj-project-dialog .pj-name-hero,
+  .modal.pj-project-dialog .v47-field textarea,
+  .modal.pj-project-dialog .v47-field select{
+    width:100%!important;
+    min-width:0!important;
+    box-sizing:border-box!important
+  }
+  .modal.pj-project-dialog .pj-name-hero{
+    height:46px!important;
+    font-size:16px!important
+  }
+
+  /* 4. The foot stays on screen with full touch targets. */
+  .modal.v445-event-editor-modal .v445-eem-footer,
+  .modal.pj-project-dialog .v47-foot{
+    flex:0 0 auto!important;
+    flex-wrap:wrap!important;
+    gap:8px!important;
+    margin:0!important;
+    padding:11px 15px calc(11px + env(safe-area-inset-bottom,0px))!important;
+    border-top:1px solid var(--border-muted,rgba(15,23,42,.08))!important;
+    background:var(--card,var(--overlay))!important
+  }
+  .modal.v445-event-editor-modal .v445-eem-footer .btn,
+  .modal.pj-project-dialog .v47-foot .btn{
+    flex:1 1 auto!important;
+    min-height:46px!important;
+    justify-content:center!important;
+    font-size:13px!important
+  }
+
+  /* 5. The ButterflAI ball sits over the fields. A dialog hides it. */
+  body.paperuss-modal-open .butterflai-flight-body{
+    visibility:hidden!important;
+    pointer-events:none!important
+  }
+}
+
+/* ========================================================
+   P55 - THE HOME MUSIC PILL CLEARS THE PHONE TAB BAR
+   The Home music pill and the phone tab bar both sit at the bottom, so the
+   bar covered the lower half of the pill. The pill now sits above the bar,
+   the home gets room for both, and toasts clear the pill.
+   ======================================================== */
+@media (max-width:640px){
+  body.ap-dashboard-open #apWorkspaceDashboard .ap-dash-music-card,
+  body:has(#apWorkspaceDashboard.is-open) #apWorkspaceDashboard .ap-dash-music-card{
+    bottom:calc(76px + env(safe-area-inset-bottom,0px))!important;
+    width:calc(100% - 18px)!important;
+    max-width:560px!important;
+    z-index:99980!important
+  }
+  body.ap-dashboard-open #apWorkspaceDashboard .ap-dash-main,
+  body:has(#apWorkspaceDashboard.is-open) #apWorkspaceDashboard .ap-dash-main{
+    padding-bottom:calc(164px + env(safe-area-inset-bottom,0px))!important
+  }
+  body.ap-dashboard-open #toast-container,
+  body:has(#apWorkspaceDashboard.is-open) #toast-container{
+    bottom:calc(148px + env(safe-area-inset-bottom,0px))!important;
+    top:auto!important
+  }
+}
+
+/* ========================================================
+   P56 - THE CALENDAR WEEK IS READABLE ON A PHONE
+   Seven day columns in 390px left 41px each, so "WEDNESDAY" had to shrink to
+   6.5px. A phone now shows a three-letter day name at 10.5px, gets a narrow
+   time gutter, and keeps 40px or larger controls.
+   ======================================================== */
+@media (max-width:640px){
+  body #calendarView .cal-week-header-row,
+  body #calendarView .cal-hour-track-row{
+    grid-template-columns:26px repeat(7,minmax(0,1fr))!important;
+    gap:3px!important
+  }
+  body #calendarView .cdh-name{
+    max-width:100%!important;
+    font-size:10.5px!important;
+    letter-spacing:.02em!important;
+    line-height:1.15!important
+  }
+  body #calendarView .cdh-name .cdh-abbr{display:inline!important}
+  body #calendarView .cdh-name .cdh-full{display:none!important}
+  body #calendarView .cdh-num{font-size:15px!important}
+  body #calendarView .cal-day-header-card{
+    padding:6px 2px!important;
+    gap:2px!important;
+    min-height:52px!important;
+    justify-content:center!important
+  }
+  body #calendarView .tz-label{font-size:9.5px!important;letter-spacing:0!important}
+
+  /* 2. Every control reaches a thumb. */
+  body #calendarView .cal-nav-arrow{
+    width:44px!important;
+    min-width:44px!important;
+    height:44px!important;
+    min-height:44px!important
+  }
+  body #calendarView .btn.cal-today-pill{
+    height:40px!important;
+    min-height:40px!important;
+    padding:0 14px!important;
+    font-size:12.5px!important
+  }
+  body #calendarView .cal-view-segmented{
+    height:40px!important;
+    min-height:40px!important
+  }
+  body #calendarView .cal-seg-btn{
+    height:38px!important;
+    min-height:38px!important;
+    padding:0 11px!important;
+    font-size:12px!important
+  }
+  body #calendarView .cal-create-event-btn{
+    height:44px!important;
+    min-height:44px!important;
+    font-size:12.5px!important
+  }
+}
+
+/* ========================================================
+   P57 - TODOS AND MEDIA HUB GET THUMB-SIZED CONTROLS
+   The filter tabs were 32px high, the two create buttons 34px, and the
+   Media Hub tabs 36px. All now reach the 44px touch target.
+   ======================================================== */
+@media (max-width:640px){
+  body #tasksView #tasksTabs .mh-tab{
+    min-height:44px!important;
+    height:44px!important;
+    padding:0 13px!important;
+    font-size:12px!important
+  }
+  body #tasksView .task-create-bar{
+    gap:9px!important
+  }
+  body #tasksView .task-create-bar .btn{
+    min-height:44px!important;
+    height:44px!important;
+    font-size:13px!important;
+    justify-content:center!important
+  }
+  body #tasksView .task-fab{
+    min-height:48px!important;
+    height:48px!important;
+    font-size:13px!important
+  }
+  body #mediaHubView .mh-tabs{
+    max-width:100%!important;
+    box-sizing:border-box!important;
+    gap:7px!important
+  }
+  body #mediaHubView .mh-tab{
+    min-height:44px!important;
+    height:44px!important;
+    padding:0 15px!important;
+    font-size:12.5px!important
+  }
+  body.paperuss-ai-open #paperussAiDrawer [data-ai-close],
+  body.paperuss-ai-open #paperussAiDrawer .paperuss-ai-more-btn{
+    width:40px!important;
+    min-width:40px!important;
+    height:40px!important
+  }
+}
+
+/* ========================================================
+   P58 - A READABLE TEXT FLOOR ON A PHONE
+   Status pills, tab labels and the calendar time gutter fell to 9-10px.
+   They now stop at 11px, and a calendar event title stops at 10.5px.
+   ======================================================== */
+@media (max-width:640px){
+  body #tasksView .mh-stat-pill,
+  body #mediaHubView .mh-stat-pill,
+  body #tasksView #tasksTabs .mh-tab span,
+  body #mediaHubView .mh-tab span{font-size:11px!important}
+  body #calendarView .cal-hour-indicator{font-size:10px!important}
+  body #calendarView .cal-event-card .cec-title{font-size:10.5px!important;line-height:1.2!important}
+  .ap-dash-music-copy p,
+  .ap-dash-music-copy small{font-size:11px!important}
+}
+
+/* ========================================================
+   P59 - THE TWO TALL DIALOGS ON A PHONE
+   Universal Leaves Architect capped at 88vh, and Zen Controls capped at
+   440px, both with no phone rule. Each is now a sheet inside the screen,
+   with a scrolling body and one form column.
+   ======================================================== */
+@media (max-width:640px){
+  .modal-overlay>.modal.paperuss-leaves-architect-modal{
+    width:calc(100vw - 16px)!important;
+    max-width:calc(100vw - 16px)!important;
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    border-radius:18px!important;
+    overflow:hidden!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-header{
+    flex:0 0 auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    padding:13px 14px!important;
+    gap:10px!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-title{font-size:15px!important;line-height:1.25!important}
+  .modal.paperuss-leaves-architect-modal .leaves-arch-subtitle{font-size:11.5px!important;line-height:1.35!important}
+  .modal.paperuss-leaves-architect-modal .leaves-arch-close{
+    width:38px!important;
+    height:38px!important;
+    flex:0 0 38px!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-body{
+    flex:1 1 auto!important;
+    min-height:0!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch;
+    padding:12px 14px!important;
+    gap:13px!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-field-group,
+  .modal.paperuss-leaves-architect-modal .leaves-arch-field-group>div,
+  .modal.paperuss-leaves-architect-modal .leaves-arch-input{min-width:0!important}
+  .modal.paperuss-leaves-architect-modal .leaves-arch-radio-grid{
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:8px!important
+  }
+  .modal.paperuss-leaves-architect-modal input,
+  .modal.paperuss-leaves-architect-modal select,
+  .modal.paperuss-leaves-architect-modal textarea{
+    width:100%!important;
+    min-width:0!important;
+    box-sizing:border-box!important;
+    font-size:16px!important;
+    min-height:44px!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-footer{
+    flex:0 0 auto!important;
+    flex-wrap:wrap!important;
+    gap:8px!important;
+    padding:11px 14px calc(11px + env(safe-area-inset-bottom,0px))!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-footer-actions{
+    flex:1 1 100%!important;
+    flex-wrap:wrap!important;
+    gap:8px!important
+  }
+  .modal.paperuss-leaves-architect-modal .leaves-arch-btn-primary,
+  .modal.paperuss-leaves-architect-modal .leaves-arch-btn-secondary{
+    flex:1 1 auto!important;
+    min-height:44px!important;
+    justify-content:center!important
+  }
+
+  /* Zen Controls: a sheet instead of a 440px card. */
+  #paperussZenControlsOverlay .paperuss-page-setup-modal{
+    width:calc(100vw - 20px)!important;
+    max-width:calc(100vw - 20px)!important;
+    max-height:calc(100dvh - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    margin:auto!important;
+    box-sizing:border-box!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch
+  }
+  #paperussZenControlsOverlay .paperuss-page-setup-modal .btn{min-height:44px!important}
+  #paperussZenControlsOverlay .paperuss-page-setup-modal .zen-controls-card{min-width:0!important}
+}
+
+/* ========================================================
+   P60 - TOASTS FIT A PHONE
+   A toast kept a 240px minimum width and the container centred every one,
+   so a stack was wider than the screen and covered the content. The stack
+   now fills the width, and it never grows taller than half the screen.
+   ======================================================== */
+@media (max-width:640px){
+  #toast-container{
+    left:10px!important;
+    right:10px!important;
+    width:auto!important;
+    max-width:none!important;
+    gap:6px!important;
+    align-items:stretch!important;
+    max-height:50dvh!important;
+    overflow:hidden!important
+  }
+  .toast{
+    min-width:0!important;
+    width:auto!important;
+    max-width:100%!important;
+    padding:10px 12px!important;
+    font-size:12.5px!important;
+    line-height:1.35!important;
+    border-radius:12px!important
+  }
+  .toast .toast-action{margin-left:auto!important;flex:0 0 auto!important}
+}
+
+/* ========================================================
+   P55b - THE HOME MUSIC PILL KEEPS ITS PLACE
+   The card rises with a transform animation, which replaced the
+   translateX(-50%) that centred it, so its left edge sat at the middle of
+   the screen. Fixed edges with no transform hold it in place.
+   ======================================================== */
+@media (max-width:640px){
+  body.ap-dashboard-open #apWorkspaceDashboard .ap-dash-music-card,
+  body.ap-dashboard-open #apWorkspaceDashboard .ap-dash-music-card:hover,
+  body:has(#apWorkspaceDashboard.is-open) #apWorkspaceDashboard .ap-dash-music-card,
+  body:has(#apWorkspaceDashboard.is-open) #apWorkspaceDashboard .ap-dash-music-card:hover{
+    left:9px!important;
+    right:9px!important;
+    width:auto!important;
+    max-width:none!important;
+    margin:0!important;
+    transform:none!important
+  }
+}
+
+/* ========================================================
+   P59b - THE LEAVES ARCHITECT SHEET KEEPS ITS HEIGHT CAP
+   A later phone rule set max-height:none on every dialog, so the sheet grew
+   5px past the screen. The dialog id wins that tie.
+   ======================================================== */
+@media (max-width:640px){
+  #leavesArchitectOverlay .paperuss-leaves-architect-modal{
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    overflow:hidden!important
+  }
+}
