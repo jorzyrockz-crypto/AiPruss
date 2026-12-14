@@ -45715,3 +45715,25 @@ body.dark #paperussAiDrawer .paperuss-ai-composer-card,
     --flat-line: color-mix(in srgb, var(--fg) 38%, transparent);
   }
 }
+/* P79 - the phone dashboard counts are one quiet block, not four boxes. */
+@media (max-width: 640px) {
+  #apWorkspaceDashboard .ap-dash-stats {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px !important;
+    margin: 0 0 14px !important;
+  }
+  #apWorkspaceDashboard .ap-dash-stats article {
+    display: inline-flex !important;
+    align-items: baseline;
+    gap: 5px;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  #apWorkspaceDashboard .ap-dash-stats article:not(:last-child)::after {
+    content: none !important;
+  }
+}
