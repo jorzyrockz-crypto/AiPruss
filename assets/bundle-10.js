@@ -2930,6 +2930,8 @@
           <i data-lucide="ellipsis" class="w-4 h-4"></i>
         </button>
         <div class="mobile-actions-panel" id="mobileActionsPanel">
+
+          <button class="profile-menu-item" id="mobileThemeBtn" aria-pressed="false"><i data-lucide="moon" class="w-4 h-4"></i> <span id="mobileThemeLabel">Dark mode</span></button>
           <button class="profile-menu-item" id="mobileDocHubBtn"><i data-lucide="folder" class="w-4 h-4"></i> File & Export</button>
           <button class="profile-menu-item" id="mobileShareBtn"><i data-lucide="share-2" class="w-4 h-4"></i> Share note</button>
           <button class="profile-menu-item" id="mobilePrintBtn"><i data-lucide="printer" class="w-4 h-4"></i> Print / PDF</button>
@@ -27241,11 +27243,39 @@ ${bodyText}
     const mobileActionsBtn = document.getElementById("mobileActionsBtn");
     const mobileActionsPanel = document.getElementById("mobileActionsPanel");
     const closeMobileActions = () => mobileActionsPanel?.classList.remove("show");
+    /* P81 - the phone overflow menu names the mode it will switch to. */
+    const syncMobileThemeMenuItem = () => {
+      const btn = document.getElementById("mobileThemeBtn");
+      if (!btn) return;
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      const label = document.getElementById("mobileThemeLabel");
+      if (label) label.textContent = dark ? "Light mode" : "Dark mode";
+      const icon = btn.querySelector("i, svg");
+      const iconName = dark ? "sun" : "moon";
+      if (icon && icon.getAttribute("data-lucide") !== iconName) {
+        const next = document.createElement("i");
+        next.className = "w-4 h-4";
+        next.setAttribute("data-lucide", iconName);
+        icon.replaceWith(next);
+        refreshIcons?.();
+      }
+      btn.setAttribute("aria-pressed", String(dark));
+    };
+    const mobileThemeBtn = document.getElementById("mobileThemeBtn");
+    if (mobileThemeBtn) {
+      mobileThemeBtn.onclick = () => {
+        closeMobileActions();
+        document.getElementById("themeToggle")?.click();
+        syncMobileThemeMenuItem();
+        refreshIcons?.();
+      };
+    }
     if (mobileActionsBtn) {
       mobileActionsBtn.onclick = (e) => {
         e.stopPropagation();
         document.getElementById("profilePanel")?.classList.remove("show");
         setNotifPanelOpen(false);
+        syncMobileThemeMenuItem();
         mobileActionsPanel?.classList.toggle("show");
       };
     }
