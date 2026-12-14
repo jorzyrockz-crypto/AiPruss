@@ -30,7 +30,9 @@ test("P43 the living companion is 48px on a phone", () => {
   assert.match(block, /\.butterflai-flight-body\{\s*width:48px!important;height:48px!important/);
 });
 
-test("P43 All Notes opens the home workspace on a phone", () => {
-  assert.match(BUNDLE, /if \(window\.innerWidth <= 640 && clickedFilter === "all"\) \{/);
-  assert.match(BUNDLE, /phoneHome\.open\(\)/);
+test("P52d All Notes opens the list on a phone", () => {
+  assert.match(BUNDLE, /P52d - All Notes shows the note list/);
+  const p52 = BUNDLE.slice(BUNDLE.indexOf("P52d - All Notes shows the note list"));
+  assert.doesNotMatch(p52.slice(0, 400), /phoneHome\.open\(\)/);
+  assert.match(p52.slice(0, 400), /showMobileList\(\);/);
 });

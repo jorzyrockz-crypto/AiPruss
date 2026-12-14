@@ -116,9 +116,10 @@ test("the phone strip opens the existing All Notes panel as a bottom sheet", () 
   assert.match(BUNDLE, /if \(window\.innerWidth > 640\) document\.getElementById\("allNotesPopoverSearch"\)\?\.focus\(\)/);
 });
 
-test("the phone back control opens the workspace home view", () => {
+test("the phone back control returns to the note list", () => {
+  assert.match(BUNDLE, /P52e - Back returns to the note list/);
   assert.match(BUNDLE, /showMobileList\(\);\s*var home = window\._paperussWorkspaceDashboard;/);
-  assert.match(BUNDLE, /if \(home && typeof home\.open === "function"\) home\.open\(\);/);
+  assert.match(BUNDLE, /if \(home && typeof home\.close === "function"\) home\.close\(\);/);
 });
 
 test("the AI meter is a phone sheet that yields to other surfaces", () => {

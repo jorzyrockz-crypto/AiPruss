@@ -12081,7 +12081,7 @@ window._paperussCitationChips = {
       headerHtml += `
       <div class="cal-day-header-card ${isToday ? "is-today" : ""} ${isSelected ? "is-selected" : ""}"
            role="button" tabindex="0" aria-label="Select ${esc(d.toLocaleDateString())}" onclick="window._selectCalendarDate(${d.getTime()})">
-        <span class="cdh-name">${dayName}</span>
+        <span class="cdh-name"><span class="cdh-full">${dayName}</span><span class="cdh-abbr">${dayName.slice(0, 3)}</span></span>
         <strong class="cdh-num">${d.getDate()}</strong>
       </div>
     `;
@@ -27312,11 +27312,10 @@ ${bodyText}
           else showMobileEditor();
         }
         closeSidebarMobile();
-        /* P43 - on a phone the All Notes entry is the home workspace. */
+        /* P52d - All Notes shows the note list. The home is the first screen
+           and the Home button, so a list entry must not open it again. */
         if (window.innerWidth <= 640 && clickedFilter === "all") {
           showMobileList();
-          var phoneHome = window._paperussWorkspaceDashboard;
-          if (phoneHome && typeof phoneHome.open === "function") phoneHome.open();
         }
       };
     });
@@ -27419,10 +27418,10 @@ ${bodyText}
           return;
         }
         if (window.innerWidth <= 640) {
-          /* Back leaves the document and opens the workspace home view. */
+          /* P52e - Back returns to the note list, not the home card. */
           showMobileList();
           var home = window._paperussWorkspaceDashboard;
-          if (home && typeof home.open === "function") home.open();
+          if (home && typeof home.close === "function") home.close();
         }
         else openNoteListPanel();
       };
@@ -79094,10 +79093,10 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
         drawer(true);
         return;
       }
-      /* P45 - Notes and Tasks open the home workspace on their card. */
+      /* P52 - a tab opens its own list, not the home card. The home stays the
+         first screen and the Home button still opens it. */
       drawer(false);
       openNoteList();
-      var homePanel = window._paperussWorkspaceDashboard;
       if (key === "tasks") {
         var tasksBtn = navButton("tasks");
         if (tasksBtn) tasksBtn.click();
@@ -79105,18 +79104,10 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
         var allBtn = navButton("all");
         if (allBtn) allBtn.click();
       }
-      if (homePanel && typeof homePanel.open === "function") homePanel.open();
-      setTimeout(function () {
-        var panel = document.getElementById("apWorkspaceDashboard");
-        if (!panel) return;
-        var card = key === "tasks"
-          ? [].slice.call(panel.querySelectorAll(".ap-dash-card, .ap-dash-project-card"))
-              .filter(function (item) { return /MAKE TODAY YOURS/i.test(item.textContent || ""); })[0]
-          : panel.querySelector(".ap-dash-recent-card");
-        if (card) card.scrollIntoView({ block: "start", behavior: "auto" });
-        else panel.scrollTop = 0;
-      }, 260);
-      setTimeout(syncActive, 300);
+      /* P52c - close the home after the nav click: the phone "all" nav opens it. */
+      var homePanel = window._paperussWorkspaceDashboard;
+      if (homePanel && typeof homePanel.close === "function") homePanel.close();
+      setTimeout(syncActive, 120);
     });
     syncActive();
   }
