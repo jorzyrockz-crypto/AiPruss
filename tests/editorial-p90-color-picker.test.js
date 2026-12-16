@@ -47,7 +47,7 @@ test("P90 labels are sentence case and the custom row keeps its three controls",
   assert.match(b, /#textColorDropdown \.color-picker-custom \{[^}]*width: 100% !important;/);
   assert.match(b, /#textColorDropdown #textColorCustom \{[^}]*width: 34px !important;[^}]*height: 34px !important;/);
   assert.match(b, /#textColorDropdown #textColorHex \{[^}]*height: 34px !important;[^}]*font-size: 13px !important;/);
-  assert.match(b, /#textColorDropdown #textColorApply \{[^}]*height: 34px !important;[^}]*color: var\(--accent\) !important;/);
+  assert.match(b, /#textColorDropdown #textColorApply \{[^}]*height: 34px !important;[^}]*color: color-mix\(in srgb, var\(--accent, #2d6a4f\) 60%, var\(--fg, #17231b\)\) !important;/);
 });
 
 test("P90 shares one focus ring and stays out of modals and toasts", () => {
@@ -61,4 +61,18 @@ test("P90 shares one focus ring and stays out of modals and toasts", () => {
   assert.doesNotMatch(b, /gradient\(/);
   assert.doesNotMatch(b, /#[\w-]+#[\w-]+/);
   assert.match(b, /@media \(max-width: 640px\) \{[\s\S]*?#textColorHex \{[^}]*font-size: 16px !important;/);
+});
+
+test("P90 hover cues hold contrast in every theme", () => {
+  const b = block();
+  // Apply text mixes accent with the ink token, so it stays above 4.5:1 on
+  // the soft accent fill in dark mode and the light workspace themes.
+  assert.match(b, /#textColorDropdown #textColorApply:hover \{[^}]*background: color-mix\(in srgb, var\(--accent\) 18%, transparent\) !important;/);
+  // Hover ring on tiles and swatches mixes accent with the ink so it reaches
+  // 3:1 on the panel, e.g. light Hearth (accent alone was 2.96:1).
+  assert.match(b, /#textColorDropdown \.color-picker-head \.text-color-none:hover,\s*html\[data-theme\] body #textColorDropdown \.color-picker-grid \.text-color-swatch:hover,\s*html\[data-theme\] body #textColorDropdown \.color-picker-grid \.text-color-swatch\.active \{[^}]*outline: 2px solid color-mix\(in srgb, var\(--accent, #2d6a4f\) 60%, var\(--fg, #17231b\)\) !important;[^}]*outline-offset: 1px !important;/);
+  // The colour tile and the hex field show a firmer border on hover.
+  assert.match(b, /#textColorDropdown #textColorCustom:hover,\s*html\[data-theme\] body #textColorDropdown #textColorHex:hover \{[^}]*border-color: color-mix\(in srgb, var\(--fg\) 50%, transparent\) !important;/);
+  // The hover ring comes before the focus ring, so focus wins when both apply.
+  assert.ok(b.indexOf(".text-color-none:hover") < b.indexOf("#textColorApply:focus-visible"), "hover ring must come before focus ring");
 });

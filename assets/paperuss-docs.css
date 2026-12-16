@@ -47117,7 +47117,7 @@ html[data-theme] body #textColorDropdown #textColorApply {
   border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent) !important;
   border-radius: 8px !important;
   background: var(--ed-soft) !important;
-  color: var(--accent) !important;
+  color: color-mix(in srgb, var(--accent, #2d6a4f) 60%, var(--fg, #17231b)) !important;
   font-family: inherit !important;
   font-size: 13px !important;
   box-shadow: none !important;
@@ -47125,6 +47125,19 @@ html[data-theme] body #textColorDropdown #textColorApply {
 }
 html[data-theme] body #textColorDropdown #textColorApply:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+}
+
+/* Hover cues: tiles and swatches get an accent-and-ink ring that reads on any
+   panel, including light Hearth; the two fields get a firmer border line. */
+html[data-theme] body #textColorDropdown .color-picker-head .text-color-none:hover,
+html[data-theme] body #textColorDropdown .color-picker-grid .text-color-swatch:hover,
+html[data-theme] body #textColorDropdown .color-picker-grid .text-color-swatch.active {
+  outline: 2px solid color-mix(in srgb, var(--accent, #2d6a4f) 60%, var(--fg, #17231b)) !important;
+  outline-offset: 1px !important;
+}
+html[data-theme] body #textColorDropdown #textColorCustom:hover,
+html[data-theme] body #textColorDropdown #textColorHex:hover {
+  border-color: color-mix(in srgb, var(--fg) 50%, transparent) !important;
 }
 
 /* One accent ring for every control in the menu: a 2 px paper gap and a 2 px
@@ -47183,5 +47196,162 @@ html[data-theme] body #textColorDropdown #textColorContrastHint.warn {
   html[data-theme] body #textColorDropdown #textColorApply {
     height: 40px !important;
     padding: 0 14px !important;
+  }
+}
+
+/* P91 - TABLET TOOLBAR WRAP AND SQUARE AVATAR
+   The format bar wraps into rows on tablet widths so every tool stays on
+   screen. The touch-tablet avatar stays square, and the 641-760 px portrait
+   header keeps its last action button on screen. */
+@media (min-width: 641px) {
+  html[data-theme] body #editor #formatBar {
+    flex-wrap: wrap !important;
+    height: auto !important;
+    min-height: 48px !important;
+    max-height: none !important;
+    overflow: visible !important;
+    row-gap: 0 !important;
+    padding: 4px 14px !important;
+  }
+}
+@media (min-width: 641px) and (max-width: 1366px), (min-width: 641px) and (pointer: coarse) {
+  html[data-theme] body #editor #formatBar .tool-btn {
+    height: 40px !important;
+    min-height: 40px !important;
+    min-width: 36px !important;
+  }
+}
+html[data-theme] body.paperuss-tablet-mode #appHeader .header-utility-cluster .profile-avatar-btn {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+}
+@media (min-width: 641px) and (max-width: 760px) and (orientation: portrait) {
+  html[data-theme] body.paperuss-tablet-mode #appHeader #headerDocumentZone {
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+  }
+  html[data-theme] body.paperuss-tablet-mode #appHeader .header-actions {
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+  }
+}
+
+/* P92 - TABLET CALENDAR, TASKS, DIALOGS AND AI SETTINGS
+   The calendar top bar wraps so its controls do not overlap at 641-767 px.
+   Calendar, task and dialog controls reach a 40 px touch height. The event
+   editor body stacks below 901 px and uses zero-minimum grid tracks above it,
+   so no field runs past the right edge. The AI settings close button no longer
+   prints its label inside the icon. */
+@media (min-width: 641px) {
+  html[data-theme] body #calendarView .cal-topbar {
+    flex-wrap: wrap !important;
+    row-gap: 8px !important;
+  }
+  html[data-theme] body #calendarView .cal-date-nav { flex: 0 0 auto !important; }
+  html[data-theme] body #calendarView .cal-nav-arrow {
+    flex: 0 0 auto !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+  }
+  html[data-theme] body #calendarView .btn.cal-today-pill {
+    flex: 0 0 auto !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 14px !important;
+  }
+  html[data-theme] body #calendarView .cal-view-segmented {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 48px !important;
+    padding: 3px !important;
+  }
+  html[data-theme] body #calendarView .cal-seg-btn {
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 14px !important;
+  }
+  html[data-theme] body #calendarView .cal-create-event-btn {
+    flex: 0 0 auto !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 16px !important;
+  }
+  html[data-theme] body #calendarView .cdh-name .cdh-abbr { display: none !important; }
+  html[data-theme] body #calendarView .cdh-name .cdh-full { display: inline !important; }
+  html[data-theme] body #tasksView #tasksTabs .mh-tab {
+    min-height: 40px !important;
+    height: 40px !important;
+    padding: 0 13px !important;
+  }
+  html[data-theme] body #tasksView #taskCreateBar .v46-view-pill-btn {
+    min-height: 40px !important;
+    height: 40px !important;
+    padding: 0 14px !important;
+  }
+  html[data-theme] body .v47-task-modal .v47-qchip {
+    min-height: 40px !important;
+    padding: 0 12px !important;
+  }
+  html[data-theme] body .paperuss-ai-settings-dialog .paperuss-ai-provider-grid button {
+    min-height: 40px !important;
+    height: auto !important;
+  }
+  html[data-theme] body .paperuss-dialog-header .icon-btn[aria-label]::after {
+    content: none !important;
+    display: none !important;
+  }
+  html[data-theme] body .v445-eem-footer .btn {
+    min-height: 40px !important;
+  }
+  html[data-theme] body .v445-event-editor-modal .v454-event-card-close,
+  html[data-theme] body .pj-project-dialog .v454-event-card-close {
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    flex: 0 0 40px !important;
+    border-radius: 9px !important;
+  }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  html[data-theme] body .v445-eem-body-columns {
+    grid-template-columns: minmax(0, 1fr) !important;
+    max-height: calc(100dvh - 190px) !important;
+    overflow-y: auto !important;
+  }
+}
+@media (min-width: 901px) {
+  html[data-theme] body.paperuss-tablet-mode .v445-event-editor-modal {
+    width: min(840px, calc(100vw - 24px)) !important;
+    max-width: min(840px, calc(100vw - 24px)) !important;
+  }
+  html[data-theme] body .v445-eem-body-columns {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) !important;
+  }
+}
+@media (min-width: 721px) {
+  html[data-theme] body .v445-eem-col,
+  html[data-theme] body .v445-eem-field,
+  html[data-theme] body .v445-eem-grid-2 {
+    min-width: 0 !important;
+  }
+  html[data-theme] body .v445-eem-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  html[data-theme] body .v445-eem-input-icon-wrap,
+  html[data-theme] body .v445-eem-input-icon-wrap input,
+  html[data-theme] body .v445-eem-input-icon-wrap select,
+  html[data-theme] body .v445-eem-field input,
+  html[data-theme] body .v445-eem-field select,
+  html[data-theme] body .v445-eem-field textarea {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
 }

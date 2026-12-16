@@ -182,7 +182,7 @@ html[data-theme] body #textColorDropdown #textColorApply {
   border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent) !important;
   border-radius: 8px !important;
   background: var(--ed-soft) !important;
-  color: var(--accent) !important;
+  color: color-mix(in srgb, var(--accent, #2d6a4f) 60%, var(--fg, #17231b)) !important;
   font-family: inherit !important;
   font-size: 13px !important;
   box-shadow: none !important;
@@ -190,6 +190,19 @@ html[data-theme] body #textColorDropdown #textColorApply {
 }
 html[data-theme] body #textColorDropdown #textColorApply:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+}
+
+/* Hover cues: tiles and swatches get an accent-and-ink ring that reads on any
+   panel, including light Hearth; the two fields get a firmer border line. */
+html[data-theme] body #textColorDropdown .color-picker-head .text-color-none:hover,
+html[data-theme] body #textColorDropdown .color-picker-grid .text-color-swatch:hover,
+html[data-theme] body #textColorDropdown .color-picker-grid .text-color-swatch.active {
+  outline: 2px solid color-mix(in srgb, var(--accent, #2d6a4f) 60%, var(--fg, #17231b)) !important;
+  outline-offset: 1px !important;
+}
+html[data-theme] body #textColorDropdown #textColorCustom:hover,
+html[data-theme] body #textColorDropdown #textColorHex:hover {
+  border-color: color-mix(in srgb, var(--fg) 50%, transparent) !important;
 }
 
 /* One accent ring for every control in the menu: a 2 px paper gap and a 2 px
