@@ -347,8 +347,13 @@
       const menu = drop();
       if (!menu) return;
       const wasOpen = menu.classList.contains("show");
+      const closedTriggers = { paraStyleDropdown: "paraStyleBtn", fontStyleDropdown: "fontStyleBtn", szDropdown: "szBtn", hlDropdown: "hlBtn", textColorDropdown: "textColorBtn", alignDropdown: "alignBtn", lineSpacingDropdown: "lineSpacingBtn", insertDropdown: "insertMenuBtn", listsDropdown: "listsBtn", textEffectsDropdown: "textEffectsBtn", tableGridPicker: "tableBtn", tagPopover: "tagTriggerBtn" };
       document.querySelectorAll(".text-color-dropdown,.text-effects-dropdown,.hl-dropdown,.sz-dropdown,.font-style-dropdown,.para-style-dropdown,.line-spacing-dropdown,.align-dropdown,.insert-dropdown,.lists-dropdown,.format-more-dropdown,.table-grid-picker,.tag-popover").forEach((m) => {
-        if (m !== menu) m.classList.remove("show");
+        if (m !== menu) {
+          m.classList.remove("show");
+          const trigger = closedTriggers[m.id] ? document.getElementById(closedTriggers[m.id]) : null;
+          if (trigger) trigger.setAttribute("aria-expanded", "false");
+        }
       });
       if (wasOpen) {
         close();

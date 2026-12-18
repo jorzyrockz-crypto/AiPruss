@@ -102,8 +102,9 @@ test("the station accent repaints both player surfaces and falls back to the the
   // updateUI is the single repaint point: selection, play/pause events,
   // error skips and init restore all funnel through it
   assert.match(EDITOR, /this\.applyStationAccent\(\);[\r\n]+      this\.renderPlaylistDOM\(\);/);
-  // the mini-player music icon reads the same variable chain
-  assert.match(EDITOR, /color:var\(--zen-accent,var\(--accent,#517153\)\);flex-shrink:0/);
+  // the mini-player art tile reads the same variable chain
+  assert.match(EDITOR, /<span class="paperuss-mini-art" aria-hidden="true"><i data-lucide="music"><\/i><\/span>/);
+  assert.match(DOCS, /\.paperuss-mini-player \.paperuss-mini-art \{[\s\S]{0,400}?color: var\(--zen-accent, var\(--accent, #be123c\)\) !important/);
 });
 
 test("custom tracks derive a deterministic accent from their URL", () => {

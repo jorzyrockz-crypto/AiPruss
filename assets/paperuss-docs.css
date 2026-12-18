@@ -47355,3 +47355,2344 @@ html[data-theme] body.paperuss-tablet-mode #appHeader .header-utility-cluster .p
     box-sizing: border-box !important;
   }
 }
+
+/* P93 - LIGHT WORKSHOP TOOLBAR
+   The editor toolbar is a quiet light dock: one sheet-white surface,
+   borderless ghost controls, soft ink hovers and an accent tint for active
+   tools and open menus. On desktop with a fine pointer it floats as a compact
+   rounded dock above the page. Touch tablets and phones keep the docked strip
+   and their touch sizes. Colours come from the P88 editor tokens. */
+html[data-theme] body #editor #formatBar {
+  --tb-plate: color-mix(in srgb, var(--fg, #0f172a) 5%, transparent);
+  --tb-plate-hover: color-mix(in srgb, var(--fg, #0f172a) 8%, transparent);
+  --tb-accent-soft: color-mix(in srgb, var(--accent, #517153) 12%, transparent);
+  --tb-line: color-mix(in srgb, var(--fg, #0f172a) 9%, transparent);
+  --tb-line-soft: color-mix(in srgb, var(--fg, #0f172a) 7%, transparent);
+  --tb-ring: color-mix(in srgb, var(--accent, #517153) 20%, transparent);
+  --tb-edge: color-mix(in srgb, var(--accent, #517153) 55%, transparent);
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  background: var(--ed-sheet, var(--surface, #ffffff)) !important;
+  border-bottom-color: var(--tb-line-soft) !important;
+  box-shadow: none !important;
+}
+
+  /* One control language: borderless ghost pills with soft ink states. */
+html[data-theme] body #editor #formatBar .tool-btn {
+  border-color: transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-weight: 500 !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s cubic-bezier(.22, 1, .36, 1), box-shadow .16s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html[data-theme] body #editor #formatBar .tool-btn:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #editor #formatBar .tool-btn.active,
+html[data-theme] body #editor #formatBar .tool-btn[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--accent, #517153) !important;
+  font-weight: 500 !important;
+}
+html[data-theme] body #editor #formatBar .tool-btn:focus-visible {
+  outline: none !important;
+  border-color: var(--tb-edge) !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #editor #formatBar .tool-btn.active:focus-visible,
+html[data-theme] body #editor #formatBar .tool-btn[aria-expanded="true"]:focus-visible {
+  color: var(--accent, #517153) !important;
+}
+
+  /* Type fields: ghost controls with one UI sans voice, no boxes. */
+html[data-theme] body #editor #formatBar #paraStyleBtn,
+html[data-theme] body #editor #formatBar #fontStyleBtn {
+  border-color: transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #editor #formatBar #paraStyleBtn:hover,
+html[data-theme] body #editor #formatBar #fontStyleBtn:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #editor #formatBar #paraStyleBtn:focus-visible,
+html[data-theme] body #editor #formatBar #fontStyleBtn:focus-visible {
+  outline: none !important;
+  border-color: var(--tb-edge) !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+}
+html[data-theme] body #editor #formatBar #paraStyleBtn.active,
+html[data-theme] body #editor #formatBar #fontStyleBtn.active,
+html[data-theme] body #editor #formatBar #paraStyleBtn[aria-expanded="true"],
+html[data-theme] body #editor #formatBar #fontStyleBtn[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--accent, #517153) !important;
+}
+html[data-theme] body #editor #formatBar #paraStyleLabel,
+html[data-theme] body #editor #formatBar #fontStyleLabel {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+}
+html[data-theme] body #editor #formatBar .font-size-compact {
+  border-color: transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), box-shadow .16s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html[data-theme] body #editor #formatBar .font-size-compact:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+}
+html[data-theme] body #editor #formatBar .font-size-compact:focus-within {
+  background: var(--tb-plate) !important;
+  border-color: var(--tb-edge) !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+}
+html[data-theme] body #editor #formatBar .font-size-input {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+html[data-theme] body #editor #formatBar .font-size-unit {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #editor #formatBar #szBtn {
+  border-radius: 8px !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #editor #formatBar #szBtn:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+
+
+  /* "+ Media" joins the ghost controls instead of carrying a box. */
+html[data-theme] body #editor #formatBar #insertMenuBtn {
+  border-color: transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-weight: 500 !important;
+}
+html[data-theme] body #editor #formatBar #insertMenuBtn:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #editor #formatBar #insertMenuBtn.active,
+html[data-theme] body #editor #formatBar #insertMenuBtn[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--accent, #517153) !important;
+}
+html[data-theme] body #editor #formatBar #insertMenuBtn span {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+}
+
+  /* Separators: short, quiet hairlines. */
+html[data-theme] body #editor #formatBar .tool-sep {
+  width: 1px !important;
+  height: 16px !important;
+  margin: 0 5px !important;
+  background: var(--tb-line-soft) !important;
+  border-radius: 99px !important;
+}
+
+  /* Overflow menu button: quiet ellipsis that shares the active tint. */
+html[data-theme] body #editor #formatBar #formatOverflowBtn {
+  color: var(--fg-muted, #64748b) !important;
+  font-weight: 600 !important;
+}
+html[data-theme] body #editor #formatBar #formatOverflowBtn:hover {
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #editor #formatBar.show-all-tools #formatOverflowBtn,
+html[data-theme] body #editor #formatBar #formatOverflowBtn.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--accent, #517153) !important;
+}
+
+  /* Desktop with a fine pointer: a compact rounded dock above the page. */
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  html[data-theme] body #editor #formatBar {
+    width: fit-content !important;
+    max-width: calc(100% - 32px) !important;
+    min-height: 48px !important;
+    height: auto !important;
+    margin: 8px auto 2px !important;
+    padding: 4px 12px !important;
+    gap: 2px !important;
+    border: 1px solid var(--tb-line-soft) !important;
+    border-bottom: 1px solid var(--tb-line-soft) !important;
+    border-radius: 14px !important;
+    background: var(--ed-sheet, var(--surface, #ffffff)) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 10px 24px -8px rgba(0, 0, 0, .12) !important;
+  }
+  html[data-theme] body #editor #formatBar .tool-btn {
+    height: 34px !important;
+    min-height: 34px !important;
+    min-width: 32px !important;
+    padding: 0 7px !important;
+    font-size: 13px !important;
+    line-height: 1 !important;
+  }
+  html[data-theme] body #editor #formatBar #paraStyleBtn,
+  html[data-theme] body #editor #formatBar #fontStyleBtn {
+    height: 34px !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 8px !important;
+    gap: 4px !important;
+  }
+  html[data-theme] body #editor #formatBar .font-size-compact {
+    height: 34px !important;
+    padding: 0 3px !important;
+  }
+  html[data-theme] body #editor #formatBar .font-size-input {
+    width: 32px !important;
+    height: 28px !important;
+  }
+  html[data-theme] body #editor #formatBar #szBtn {
+    width: 18px !important;
+    min-width: 18px !important;
+    height: 28px !important;
+  }
+  html[data-theme] body #editor #formatBar #insertMenuBtn {
+    height: 34px !important;
+    padding: 0 9px !important;
+    gap: 5px !important;
+  }
+  html[data-theme] body #editor #formatBar #formatOverflowBtn {
+    margin-left: 2px !important;
+    padding: 0 6px !important;
+    font-size: 16px !important;
+    letter-spacing: .5px !important;
+    line-height: 1 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body #editor #formatBar,
+  html[data-theme] body #editor #formatBar * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* P94 - LIGHT WORKSHOP SURFACES
+   The other editing toolbars join the light workshop toolbar: Canopy ribbon,
+   Foliage toolbar, image toolbar and batch bar, table toolbar and menus,
+   floating page setup (print) bar and popovers, object and page furniture
+   toolbars. One white surface, ghost pills, soft ink hovers, accent tint for
+   active and open controls, quiet hairlines, soft floating shadow. */
+html[data-theme] body #canopyWebRibbon,
+html[data-theme] body #canopyBlogBar,
+html[data-theme] body #foliageToolbar,
+html[data-theme] body #imgToolbar,
+html[data-theme] body #foliageImageToolbar,
+html[data-theme] body #imgBatchBar,
+html[data-theme] body #tblTools,
+html[data-theme] body .tbl-submenu,
+html[data-theme] body .tbl-color-dropdown,
+html[data-theme] body #paperussPrintSetupBar,
+html[data-theme] body .paperuss-print-setup-pop,
+html[data-theme] body #paperussObjectToolbar,
+html[data-theme] body .pf-toolbar {
+  --tb-plate-hover: color-mix(in srgb, var(--fg, #0f172a) 8%, transparent);
+  --tb-accent-soft: color-mix(in srgb, var(--accent, #517153) 12%, transparent);
+  --tb-line: color-mix(in srgb, var(--fg, #0f172a) 9%, transparent);
+  --tb-line-soft: color-mix(in srgb, var(--fg, #0f172a) 7%, transparent);
+  --tb-ring: color-mix(in srgb, var(--accent, #517153) 20%, transparent);
+  --tb-edge: color-mix(in srgb, var(--accent, #517153) 55%, transparent);
+  --tb-font: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif);
+  --tb-transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s cubic-bezier(.22, 1, .36, 1), box-shadow .16s cubic-bezier(.22, 1, .36, 1);
+  --tb-dock-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 10px 24px -8px rgba(0, 0, 0, .12);
+}
+
+/* Shared dock surface for the floating toolbars. */
+html[data-theme] body #imgToolbar.img-toolbar,
+html[data-theme] body #foliageImageToolbar.img-toolbar,
+html[data-theme] body #tblTools.tbl-tools,
+html[data-theme] body #paperussPrintSetupBar.paperuss-print-setup,
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar,
+html[data-theme] body .pf-toolbar {
+  gap: 2px !important;
+  border: 1px solid var(--tb-line) !important;
+  border-radius: 14px !important;
+  background: var(--surface, #ffffff) !important;
+  box-shadow: var(--tb-dock-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--tb-font) !important;
+  outline: none !important;
+}
+
+/* Shared surface for the toolbar menus and the page setup popovers. */
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-panel,
+html[data-theme] body .tbl-submenu,
+html[data-theme] body .paperuss-print-setup-pop {
+  padding: 5px !important;
+  gap: 1px !important;
+  border: 1px solid var(--tb-line) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--tb-dock-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--tb-font) !important;
+}
+
+/* Shared ghost control base: one borderless pill in every toolbar. */
+html[data-theme] body #canopyWebRibbon .cw-segment button,
+html[data-theme] body #canopyWebRibbon .cw-tool,
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-btn,
+html[data-theme] body #canopyBlogBar .cb-seg-btn,
+html[data-theme] body #canopyBlogBar .cb-action-btn,
+html[data-theme] body #foliageToolbar .foliage-tool,
+html[data-theme] body .img-toolbar button,
+html[data-theme] body #imgBatchBar button,
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn,
+html[data-theme] body .pf-toolbar button {
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: var(--tb-transition) !important;
+}
+
+  /* Canopy ribbon: a quiet sheet-white strip with the same ghost controls. */
+html[data-theme] body #canopyWebRibbon {
+  padding: 0 !important;
+  gap: 0 !important;
+  background: var(--ed-sheet, var(--paper-bg, var(--surface, #ffffff))) !important;
+  border-bottom: 1px solid var(--tb-line-soft) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--tb-font) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-ribbon-primary-row {
+  min-height: 48px !important;
+  padding: 6px 16px !important;
+  gap: 2px !important;
+  border-bottom: 0 !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-ribbon-second-row {
+  min-height: 38px !important;
+  padding: 4px 16px !important;
+  gap: 6px !important;
+  background: transparent !important;
+  border-top: 1px solid var(--tb-line-soft) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-brand {
+  gap: 5px !important;
+  padding: 0 6px 0 2px !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  color: var(--accent, #517153) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-brand-icon {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 6px !important;
+  background: var(--tb-accent-soft) !important;
+  color: var(--accent, #517153) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-segment {
+  padding: 0 !important;
+  gap: 2px !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-segment button,
+html[data-theme] body #canopyWebRibbon .cw-tool,
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-btn {
+  height: 34px !important;
+  padding: 0 9px !important;
+  gap: 5px !important;
+  line-height: 1 !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-segment button:hover:not(.active),
+html[data-theme] body #canopyWebRibbon .cw-tool:hover:not(.active),
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-btn:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-segment button.active,
+html[data-theme] body #canopyWebRibbon .cw-tool.active,
+html[data-theme] body #canopyWebRibbon .cw-tool[aria-expanded="true"],
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-wrap.open .cw-ribbon-dropdown-btn,
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-btn[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-panel {
+  background: var(--ed-sheet, var(--surface, #ffffff)) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-item {
+  height: 34px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-item:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-divider {
+  background: var(--tb-line-soft) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-tabs {
+  padding: 0 !important;
+  gap: 2px !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-tab {
+  height: 28px !important;
+  padding: 0 9px !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-tab:hover:not(.active) {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-tab.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-label {
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-pill {
+  height: 28px !important;
+  padding: 0 9px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  transform: none !important;
+  box-shadow: none !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-pill:hover:not(.active) {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+  transform: none !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-shelf-pill.active {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-toggle-deck-btn {
+  height: 28px !important;
+  padding: 0 9px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-toggle-deck-btn:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #canopyWebRibbon #cwPublishBlogBtn {
+  height: 34px !important;
+  padding: 0 12px !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: var(--accent, #517153) !important;
+  color: var(--accent-fg, #ffffff) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #canopyWebRibbon #cwPublishBlogBtn:hover {
+  background: var(--accent-emphasis, var(--accent, #517153)) !important;
+  color: var(--accent-fg, #ffffff) !important;
+}
+
+  /* Canopy Live Blog bar: the visible Canopy ribbon in the current Blog view. */
+html[data-theme] body #canopyBlogBar {
+  padding: 6px 16px !important;
+  gap: 8px !important;
+  min-height: 48px !important;
+  border-bottom: 1px solid var(--tb-line-soft) !important;
+  background: var(--ed-sheet, var(--paper-bg, var(--surface, #ffffff))) !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+}
+html[data-theme] body #canopyBlogBar .cb-brand {
+  gap: 6px !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+html[data-theme] body #canopyBlogBar .cb-brand svg {
+  color: var(--accent, #517153) !important;
+}
+html[data-theme] body #canopyBlogBar .cb-seg {
+  padding: 2px !important;
+  gap: 2px !important;
+  border: 1px solid transparent !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+}
+html[data-theme] body #canopyBlogBar .cb-seg-btn {
+  height: 30px !important;
+  padding: 0 10px !important;
+  gap: 5px !important;
+  border-radius: 9px !important;
+}
+html[data-theme] body #canopyBlogBar .cb-seg-btn:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #canopyBlogBar .cb-seg-btn.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #canopyBlogBar .cb-action-btn {
+  height: 34px !important;
+  padding: 0 11px !important;
+  gap: 5px !important;
+}
+html[data-theme] body #canopyBlogBar .cb-action-btn:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #canopyBlogBar .cb-action-btn.is-primary {
+  background: var(--accent, #517153) !important;
+  border-color: transparent !important;
+  color: var(--accent-fg, #ffffff) !important;
+}
+html[data-theme] body #canopyBlogBar .cb-action-btn.is-primary:hover {
+  background: var(--accent-emphasis, var(--accent, #517153)) !important;
+  color: var(--accent-fg, #ffffff) !important;
+}
+html[data-theme] body #canopyBlogBar .cb-action-btn.is-published {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+
+  /* Foliage toolbar: the same sheet-white strip and ghost tool pills. */
+html[data-theme] body #foliageToolbar {
+  min-height: 48px !important;
+  padding: 6px 16px !important;
+  gap: 2px !important;
+  background: var(--ed-sheet, var(--paper-bg, var(--surface, #ffffff))) !important;
+  border-bottom: 1px solid var(--tb-line-soft) !important;
+  box-shadow: none !important;
+  font-family: var(--tb-font) !important;
+}
+html[data-theme] body #foliageToolbar::before {
+  height: 34px !important;
+  padding: 0 6px 0 2px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--accent, #517153) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html[data-theme] body #foliageToolbar .foliage-tool {
+  height: 34px !important;
+  padding: 0 9px !important;
+  gap: 5px !important;
+  line-height: 1 !important;
+}
+html[data-theme] body #foliageToolbar .foliage-tool:hover:not(.primary):not(.active) {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #foliageToolbar .foliage-tool.active,
+html[data-theme] body #foliageToolbar .foliage-tool.foliage-tool-active,
+html[data-theme] body #foliageToolbar .foliage-tool.foliage-layers-active,
+html[data-theme] body #foliageToolbar .foliage-tool[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #foliageToolbar .foliage-tool.primary {
+  background: var(--accent, #517153) !important;
+  border-color: transparent !important;
+  color: var(--accent-fg, #ffffff) !important;
+}
+html[data-theme] body #foliageToolbar .foliage-tool.primary:hover {
+  background: var(--accent-emphasis, var(--accent, #517153)) !important;
+  color: #ffffff !important;
+}
+html[data-theme] body #foliageToolbar .foliage-slide-count {
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+
+  /* Floating image toolbar: a soft rounded white dock above the picture. */
+html[data-theme] body #imgToolbar.img-toolbar,
+html[data-theme] body #foliageImageToolbar.img-toolbar {
+  padding: 4px 10px !important;
+}
+html[data-theme] body .img-toolbar button {
+  height: 34px !important;
+  min-width: 34px !important;
+  padding: 0 8px !important;
+  gap: 5px !important;
+  line-height: 1 !important;
+}
+html[data-theme] body .img-toolbar .itb-pill-btn {
+  padding: 0 9px !important;
+}
+html[data-theme] body .img-toolbar .itb-size-btn {
+  min-width: 38px !important;
+  padding: 0 7px !important;
+}
+html[data-theme] body .img-toolbar button:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body .img-toolbar button.active,
+html[data-theme] body .img-toolbar button[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body .img-toolbar .itb-group.itb-segmented {
+  padding: 0 !important;
+  gap: 2px !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+}
+
+  /* Image batch bar: the dock stays at the top edge, now light and quiet. */
+html[data-theme] body #imgBatchBar.img-batch-bar {
+  width: max-content !important;
+  max-width: calc(100vw - 16px) !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
+  gap: 2px !important;
+  padding: 6px 12px !important;
+  border: 1px solid var(--tb-line) !important;
+  border-radius: 0 0 14px 14px !important;
+  background: var(--surface, #ffffff) !important;
+  box-shadow: var(--tb-dock-shadow) !important;
+  font-family: var(--tb-font) !important;
+}
+html[data-theme] body #imgBatchBar::-webkit-scrollbar {
+  display: none;
+}
+html[data-theme] body #imgBatchBar .ibb-count {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--fg, #0f172a) !important;
+  border-right: 1px solid var(--tb-line-soft) !important;
+}
+html[data-theme] body #imgBatchBar button {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  height: 34px !important;
+  padding: 0 9px !important;
+}
+html[data-theme] body #imgBatchBar button:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #imgBatchBar button.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body #imgBatchBar .ibb-sep {
+  flex: 0 0 auto !important;
+}
+
+  /* Table toolbar and its menus: the same dock and ghost icon pills. */
+html[data-theme] body #tblTools.tbl-tools {
+  padding: 4px 6px !important;
+}
+html[data-theme] body #tblTools.tbl-tools button {
+  width: 34px !important;
+  height: 34px !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  box-shadow: none !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body #tblTools.tbl-tools button:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #tblTools.tbl-tools button.active,
+html[data-theme] body #tblTools.tbl-tools button[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body .tbl-submenu {
+  background: var(--surface, #ffffff) !important;
+}
+html[data-theme] body .tbl-submenu button {
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--tb-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body .tbl-submenu button:hover {
+  background: var(--tb-plate-hover) !important;
+}
+html[data-theme] body .tbl-submenu .tbl-sep {
+  background: var(--tb-line-soft) !important;
+  margin: 4px 2px !important;
+}
+html[data-theme] body .tbl-color-dropdown {
+  padding: 8px !important;
+  border: 1px solid var(--tb-line) !important;
+  border-radius: 12px !important;
+  background: var(--surface, #ffffff) !important;
+  box-shadow: var(--tb-dock-shadow) !important;
+}
+html[data-theme] body .tbl-color-dropdown .tbl-color-swatch {
+  border-color: var(--tb-line) !important;
+}
+
+  /* Floating page setup bar: the print ribbon's live toolbar, in the same light. */
+html[data-theme] body #paperussPrintSetupBar.paperuss-print-setup {
+  height: 46px !important;
+  padding: 0 8px 0 4px !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #paperussPrintSetupBar.paperuss-print-setup[style*="left: 50%"] {
+  margin-left: 0 !important;
+  transform: translateX(-50%) !important;
+}
+html[data-theme] body #paperussPrintSetupBar.paperuss-print-setup.is-dragging {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .22), 0 2px 6px rgba(0, 0, 0, .08) !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-grip {
+  width: 20px !important;
+  height: 34px !important;
+  border-radius: 8px !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-grip:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn {
+  height: 34px !important;
+  padding: 0 9px !important;
+  gap: 5px !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn.is-open,
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn.pf-enabled,
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn.is-primary {
+  margin-left: 4px !important;
+  padding: 0 12px !important;
+  background: var(--accent, #517153) !important;
+  color: var(--accent-fg, #ffffff) !important;
+}
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn.is-primary:hover {
+  background: var(--accent-emphasis, var(--accent, #517153)) !important;
+  color: #ffffff !important;
+}
+html[data-theme] body .paperuss-print-setup-pop {
+  background: var(--surface, #ffffff) !important;
+}
+html[data-theme] body .paperuss-print-setup-pop .ribbon-opt {
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  font-family: var(--tb-font) !important;
+  color: var(--fg, #0f172a) !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body .paperuss-print-setup-pop .ribbon-opt strong {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+html[data-theme] body .paperuss-print-setup-pop .ribbon-opt small {
+  font-size: 13px !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body .paperuss-print-setup-pop .ribbon-opt:hover {
+  background: var(--tb-plate-hover) !important;
+}
+html[data-theme] body .paperuss-print-setup-pop .ribbon-opt.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+
+  /* Shape and text box toolbar, and the page furniture toolbar. */
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar,
+html[data-theme] body .pf-toolbar {
+  padding: 4px 6px !important;
+}
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar button,
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar .paperuss-object-color {
+  width: 34px !important;
+  height: 34px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--fg-secondary, #475569) !important;
+  transition: var(--tb-transition) !important;
+}
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar button:hover,
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar .paperuss-object-color:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar button.active,
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar button[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar button:focus-visible,
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar .paperuss-object-color:focus-within {
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+}
+html[data-theme] body .pf-toolbar button {
+  height: 34px !important;
+  min-width: 34px !important;
+  padding: 0 9px !important;
+  gap: 5px !important;
+}
+html[data-theme] body .pf-toolbar button:hover {
+  background: var(--tb-plate-hover) !important;
+  border-color: transparent !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body .pf-toolbar button.active,
+html[data-theme] body .pf-toolbar button[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+
+/* Shared focus ring, hairline separator and danger hover. */
+html[data-theme] body #canopyWebRibbon .cw-segment button:focus-visible,
+html[data-theme] body #canopyWebRibbon .cw-tool:focus-visible,
+html[data-theme] body #canopyWebRibbon .cw-ribbon-dropdown-btn:focus-visible,
+html[data-theme] body #canopyWebRibbon .cw-shelf-tab:focus-visible,
+html[data-theme] body #canopyWebRibbon .cw-shelf-pill:focus-visible,
+html[data-theme] body #canopyBlogBar .cb-seg-btn:focus-visible,
+html[data-theme] body #canopyBlogBar .cb-action-btn:focus-visible,
+html[data-theme] body #foliageToolbar .foliage-tool:focus-visible,
+html[data-theme] body .img-toolbar button:focus-visible,
+html[data-theme] body #imgBatchBar button:focus-visible,
+html[data-theme] body #tblTools.tbl-tools button:focus-visible,
+html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn:focus-visible,
+html[data-theme] body .pf-toolbar button:focus-visible {
+  outline: none !important;
+  border-color: var(--tb-edge) !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+}
+html[data-theme] body #canopyWebRibbon .cw-sep,
+html[data-theme] body #foliageToolbar .foliage-toolbar-sep,
+html[data-theme] body .img-toolbar .itb-sep,
+html[data-theme] body #imgBatchBar .ibb-sep,
+html[data-theme] body #tblTools.tbl-tools .tbl-sep,
+html[data-theme] body #paperussObjectToolbar.paperuss-object-toolbar .paperuss-object-sep,
+html[data-theme] body .pf-toolbar .pf-tb-sep {
+  width: 1px !important;
+  height: 16px !important;
+  margin: 0 5px !important;
+  background: var(--tb-line-soft) !important;
+}
+html[data-theme] body .img-toolbar button.danger:hover,
+html[data-theme] body #imgBatchBar button.danger:hover,
+html[data-theme] body #tblTools.tbl-tools button.danger:hover,
+html[data-theme] body .tbl-submenu button.danger:hover,
+html[data-theme] body .pf-toolbar .danger:hover {
+  background: color-mix(in srgb, var(--danger, #ef4444) 12%, transparent) !important;
+  color: var(--danger, #ef4444) !important;
+}
+
+/* Dark themes use bright accents; dark ink keeps primary actions readable. */
+html[data-theme="dark"] body #canopyBlogBar .cb-action-btn.is-primary:not(.is-published),
+html[data-theme="dark"] body #canopyBlogBar .cb-action-btn.is-primary:not(.is-published):hover,
+html[data-theme="dark"] body #canopyWebRibbon #cwPublishBlogBtn,
+html[data-theme="dark"] body #canopyWebRibbon #cwPublishBlogBtn:hover,
+html[data-theme="dark"] body #foliageToolbar .foliage-tool.primary,
+html[data-theme="dark"] body #foliageToolbar .foliage-tool.primary:hover,
+html[data-theme="dark"] body #paperussPrintSetupBar .paperuss-print-setup-btn.is-primary,
+html[data-theme="dark"] body #paperussPrintSetupBar .paperuss-print-setup-btn.is-primary:hover {
+  color: #08130d !important;
+}
+
+  /* Tablet: hide secondary Foliage labels so the strip fits without sideways scroll. */
+@media (max-width: 1120px) {
+  html[data-theme] body .editor.foliage-mode .foliage-toolbar :is([data-foliage-cap="transition"], [data-foliage-advanced="design"], [data-foliage-view="toggle"], [data-foliage-cap="size"], [data-foliage-action="duplicate-slide"], [data-foliage-merge-shapes="trigger"], [data-foliage-precision="arrange"]) .foliage-tool-label {
+    display: none !important;
+  }
+}
+
+  /* Portrait tablet: wrap the image toolbar so its last controls stay visible. */
+@media (min-width: 641px) and (max-width: 960px) {
+  html[data-theme] body #imgToolbar.img-toolbar {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    row-gap: 2px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body :is(#canopyWebRibbon, #canopyWebRibbon *, #canopyBlogBar, #canopyBlogBar *, #foliageToolbar, #foliageToolbar *, .img-toolbar, .img-toolbar *, #imgBatchBar, #imgBatchBar *, #tblTools, #tblTools *, .tbl-submenu, .tbl-submenu *, #paperussPrintSetupBar, #paperussPrintSetupBar *, .paperuss-print-setup-pop, .paperuss-print-setup-pop *, #paperussObjectToolbar, #paperussObjectToolbar *, .pf-toolbar, .pf-toolbar *) {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+/* END P94 */
+/* P95 - TOOLBAR DROPDOWN POLISH
+   One light, readable panel for every editor toolbar dropdown, in every
+   theme and on every viewport. Panels define their own tokens from --fg and
+   --accent because they are portaled to body. The font size button gets an
+   explicit open tint. On phones every panel docks as one bottom sheet. */
+html[data-theme] body #paraStyleDropdown,
+html[data-theme] body #fontStyleDropdown,
+html[data-theme] body #szDropdown,
+html[data-theme] body #hlDropdown,
+html[data-theme] body #textEffectsDropdown,
+html[data-theme] body #alignDropdown,
+html[data-theme] body #lineSpacingDropdown,
+html[data-theme] body #insertDropdown,
+html[data-theme] body #listsDropdown,
+html[data-theme] body #tableGridPicker,
+html[data-theme] body .itb-dropdown-panel {
+  --tb-line: color-mix(in srgb, var(--fg, #0f172a) 9%, transparent);
+  --tb-line-soft: color-mix(in srgb, var(--fg, #0f172a) 7%, transparent);
+  --tb-plate-hover: color-mix(in srgb, var(--fg, #0f172a) 8%, transparent);
+  --tb-accent-soft: color-mix(in srgb, var(--accent, #517153) 12%, transparent);
+  --tb-ring: color-mix(in srgb, var(--accent, #517153) 20%, transparent);
+  background: var(--surface, #ffffff) !important;
+  color: var(--fg, #0f172a) !important;
+  border: 1px solid var(--tb-line) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 10px 24px -8px rgba(0, 0, 0, .12) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+}
+html[data-theme] body #tableGridPicker {
+  padding: 12px !important;
+}
+html[data-theme] body .itb-dropdown-panel {
+  padding: 6px !important;
+  gap: 1px !important;
+}
+
+  /* Menu rows: one ghost row in every menu. */
+html[data-theme] body #paraStyleDropdown .ps-opt,
+html[data-theme] body #lineSpacingDropdown .ls-opt,
+html[data-theme] body #szDropdown .sz-opt,
+html[data-theme] body #insertDropdown .insert-opt,
+html[data-theme] body #alignDropdown .align-opt,
+html[data-theme] body #listsDropdown .tool-btn,
+html[data-theme] body #insertDropdown .toolbar-insert-item,
+html[data-theme] body #insertDropdown .tbl-picker .tool-btn,
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt {
+  border-radius: 8px !important;
+  border: 0 !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html[data-theme] body #paraStyleDropdown .ps-opt,
+html[data-theme] body #lineSpacingDropdown .ls-opt,
+html[data-theme] body #szDropdown .sz-opt,
+html[data-theme] body #insertDropdown .insert-opt,
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt {
+  min-height: 36px !important;
+  padding: 8px 10px !important;
+}
+html[data-theme] body #paraStyleDropdown .ps-opt:hover,
+html[data-theme] body #lineSpacingDropdown .ls-opt:hover,
+html[data-theme] body #szDropdown .sz-opt:hover,
+html[data-theme] body #insertDropdown .insert-opt:hover,
+html[data-theme] body #alignDropdown .align-opt:hover,
+html[data-theme] body #listsDropdown .tool-btn:hover,
+html[data-theme] body #insertDropdown .toolbar-insert-item:hover,
+html[data-theme] body #insertDropdown .tbl-picker .tool-btn:hover,
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body #paraStyleDropdown .ps-opt.active,
+html[data-theme] body #lineSpacingDropdown .ls-opt.active,
+html[data-theme] body #szDropdown .sz-opt.active,
+html[data-theme] body #alignDropdown .align-opt.active,
+html[data-theme] body #listsDropdown .tool-btn.active,
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body #paraStyleDropdown .ps-opt:focus-visible,
+html[data-theme] body #lineSpacingDropdown .ls-opt:focus-visible,
+html[data-theme] body #szDropdown .sz-opt:focus-visible,
+html[data-theme] body #insertDropdown .insert-opt:focus-visible,
+html[data-theme] body #alignDropdown .align-opt:focus-visible,
+html[data-theme] body #listsDropdown .tool-btn:focus-visible,
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+}
+
+  /* Quiet sublines, section labels and dividers. */
+html[data-theme] body #paraStyleDropdown .ps-sub,
+html[data-theme] body #lineSpacingDropdown .ls-hint,
+html[data-theme] body .itb-dropdown-panel .itb-drop-hint {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #lineSpacingDropdown .ls-header,
+html[data-theme] body #fontStyleDropdown .font-picker-section-label,
+html[data-theme] body #textEffectsDropdown .effects-picker-head,
+html[data-theme] body #textEffectsDropdown .itb-dropdown-header,
+html[data-theme] body .itb-dropdown-panel .itb-dropdown-header,
+html[data-theme] body #listsDropdown .toolbar-menu-label,
+html[data-theme] body #insertDropdown .insert-section-label {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #listsDropdown .toolbar-menu-shortcut {
+  font-size: 13px !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #listsDropdown .toolbar-menu-divider {
+  background: var(--tb-line-soft) !important;
+}
+
+  /* Active-row sublines, labels and keys use secondary ink. */
+html[data-theme] body #paraStyleDropdown .ps-opt.active .ps-sub,
+html[data-theme] body #lineSpacingDropdown .ls-opt.active .ls-hint,
+html[data-theme] body #listsDropdown .tool-btn.active .toolbar-menu-shortcut,
+html[data-theme] body #fontStyleDropdown .font-family-option.active .font-family-option-meta {
+  color: var(--fg-secondary, #475569) !important;
+}
+html[data-theme] body #textColorDropdown .color-picker-label,
+html[data-theme] body #textColorDropdown #textColorContrastHint:not(.warn),
+html[data-theme] body .hl-dropdown .hl-swatch.hl-none,
+html[data-theme] body .itb-dropdown-panel .itb-drop-kbd {
+  color: var(--fg-secondary, #475569) !important;
+}
+
+  /* Font picker, text effects and table grid details. */
+html[data-theme] body #fontStyleDropdown .font-picker-actions {
+  background: var(--surface, #ffffff) !important;
+  border-top: 1px solid var(--tb-line-soft) !important;
+}
+html[data-theme] body #textEffectsDropdown .effects-picker-head {
+  border-bottom-color: var(--tb-line-soft) !important;
+}
+html[data-theme] body #textEffectsDropdown .text-effect-card {
+  border-radius: 8px !important;
+  color: var(--fg, #0f172a) !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html[data-theme] body #textEffectsDropdown .text-effect-card:hover {
+  background: var(--tb-plate-hover) !important;
+}
+html[data-theme] body #textEffectsDropdown .text-effect-card.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body #paraStyleDropdown .ps-opt.active .ps-title,
+html[data-theme] body #fontStyleDropdown .font-family-option.active {
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body #textEffectsDropdown .effects-track-btn.active,
+html[data-theme] body #textEffectsDropdown .effects-case-btn.active {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body #tableGridPicker .tgp-label {
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body #tableGridPicker .tgp-cell {
+  border-color: var(--tb-line) !important;
+  background: color-mix(in srgb, var(--fg, #0f172a) 4%, transparent) !important;
+}
+html[data-theme] body #tableGridPicker .tgp-cell.hl {
+  background: var(--accent, #517153) !important;
+  border-color: var(--accent, #517153) !important;
+}
+
+  /* Font size trigger: the open tint must beat the three-id P89 #szBtn rule. */
+html[data-theme] body #editor #formatBar #szBtn[aria-expanded="true"] {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+
+  /* Phone: every toolbar dropdown docks as one light bottom sheet. */
+@media (max-width: 640px) {
+  html[data-theme] body #paraStyleDropdown,
+html[data-theme] body #fontStyleDropdown,
+html[data-theme] body #szDropdown,
+html[data-theme] body #hlDropdown,
+html[data-theme] body #textEffectsDropdown,
+html[data-theme] body #alignDropdown,
+html[data-theme] body #lineSpacingDropdown,
+html[data-theme] body #insertDropdown,
+html[data-theme] body #listsDropdown,
+html[data-theme] body #tableGridPicker,
+html[data-theme] body .itb-dropdown-panel,
+html[data-theme] body #textColorDropdown {
+    position: fixed !important;
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: min(70dvh, 620px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    border-radius: 18px !important;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    box-shadow: 0 -10px 34px rgba(0, 0, 0, .16) !important;
+    z-index: 600 !important;
+  }
+  html[data-theme] body #tableGridPicker .tgp-grid {
+    grid-template-columns: repeat(6, 30px) !important;
+    gap: 5px !important;
+    justify-content: center !important;
+  }
+  html[data-theme] body #tableGridPicker .tgp-cell {
+    width: 30px !important;
+    height: 30px !important;
+  }
+  html[data-theme] body #tableGridPicker .tgp-label {
+    text-align: center !important;
+  }
+  html[data-theme] body #insertDropdown {
+    flex-wrap: nowrap !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body #paraStyleDropdown,
+html[data-theme] body #fontStyleDropdown,
+html[data-theme] body #szDropdown,
+html[data-theme] body #hlDropdown,
+html[data-theme] body #textEffectsDropdown,
+html[data-theme] body #alignDropdown,
+html[data-theme] body #lineSpacingDropdown,
+html[data-theme] body #insertDropdown,
+html[data-theme] body #listsDropdown,
+html[data-theme] body #tableGridPicker,
+html[data-theme] body .itb-dropdown-panel,
+html[data-theme] body #textColorDropdown,
+  html[data-theme] body #paraStyleDropdown *,
+  html[data-theme] body #fontStyleDropdown *,
+  html[data-theme] body #szDropdown *,
+  html[data-theme] body #hlDropdown *,
+  html[data-theme] body #textEffectsDropdown *,
+  html[data-theme] body #alignDropdown *,
+  html[data-theme] body #lineSpacingDropdown *,
+  html[data-theme] body #insertDropdown *,
+  html[data-theme] body #listsDropdown *,
+  html[data-theme] body #tableGridPicker *,
+  html[data-theme] body .itb-dropdown-panel *,
+  html[data-theme] body #textColorDropdown * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+/* END P95 */
+/* P96 - ZEN THEME TOKEN PALETTES
+   The 8 Zen themes share one palette in light and dark mode. Derived tokens
+   follow the base palette; per-theme overrides replace them. */
+
+/* ===== DERIVED TOKENS ===== */
+html[data-theme] body[data-workspace-theme],
+html[data-theme] body.paperuss-zen-mode[data-zen-theme],
+:root[data-theme][data-workspace-theme] {
+  --canvas: var(--bg) !important;
+  --canvas-bg: var(--bg) !important;
+  --card-bg: var(--card) !important;
+  --paperuss-chrome: var(--header-bg) !important;
+  --floating-surface: var(--overlay) !important;
+  --zen-paper: var(--paper-bg) !important;
+  --zen-fg: var(--fg) !important;
+  --zen-accent: var(--accent) !important;
+  --zen-code-bg: var(--code-bg) !important;
+  --zen-hud-fg: var(--zen-fg) !important;
+}
+
+html[data-theme="light"] body[data-workspace-theme],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme],
+:root[data-theme="light"][data-workspace-theme] {
+  --zen-code-fg: var(--accent-emphasis) !important;
+}
+
+html[data-theme="dark"] body[data-workspace-theme],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme],
+:root[data-theme="dark"][data-workspace-theme] {
+  --zen-code-fg: var(--zen-accent) !important;
+}
+
+/* ===== LIGHT PALETTES ===== */
+/* default, light. */
+html[data-theme="light"] body[data-workspace-theme="default"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="default"],
+:root[data-theme="light"][data-workspace-theme="default"] {
+  --bg: #F4F5F7 !important;
+  --paper-bg: #FFFFFF !important;
+  --surface: #FFFFFF !important;
+  --card: #F7F9FB !important;
+  --card-hover: #F1F4F7 !important;
+  --overlay: #FFFFFF !important;
+  --header-bg: #FFFFFF !important;
+  --sidebar-bg: #F6F8FA !important;
+  --sidebar-hover: #EEF2F6 !important;
+  --sidebar-text: #334155 !important;
+  --fg: #0F172A !important;
+  --fg-secondary: #475569 !important;
+  --fg-muted: #64748B !important;
+  --border: #E2E8F0 !important;
+  --border-muted: #EEF2F6 !important;
+  --subtle: #F1F5F9 !important;
+  --hover: #F1F5F9 !important;
+  --inset: #F1F5F9 !important;
+  --accent: #2D6A4F !important;
+  --accent-emphasis: #1B4332 !important;
+  --accent-soft: rgba(45, 106, 79, 0.10) !important;
+  --accent-ring: rgba(45, 106, 79, 0.28) !important;
+  --selection: rgba(45, 106, 79, 0.16) !important;
+  --code-bg: #F1F5F9 !important;
+  --paperuss-chrome-soft: #F8FAFC !important;
+  --floating-border: #E2E8F0 !important;
+  --zen-desk: #F4F5F7 !important;
+  --zen-h: #0B1220 !important;
+  --zen-quote-bg: #EFF5F1 !important;
+  --zen-hud-bg: rgba(255, 255, 255, 0.94) !important;
+  --zen-hud-border: rgba(45, 106, 79, 0.22) !important;
+}
+/* sakura, light. */
+html[data-theme="light"] body[data-workspace-theme="sakura"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="sakura"],
+:root[data-theme="light"][data-workspace-theme="sakura"] {
+  --bg: #FDF4F5 !important;
+  --paper-bg: #FFFAFB !important;
+  --surface: #FFFBFC !important;
+  --card: #FFF7F9 !important;
+  --card-hover: #FCEBEF !important;
+  --overlay: #FFFAFB !important;
+  --header-bg: #FBEEF1 !important;
+  --sidebar-bg: #FCEFF2 !important;
+  --sidebar-hover: #F8E1E7 !important;
+  --sidebar-text: #5C3E4A !important;
+  --fg: #2B1B22 !important;
+  --fg-secondary: #5C3E4A !important;
+  --fg-muted: #7A5560 !important;
+  --border: rgba(225, 29, 72, 0.18) !important;
+  --border-muted: rgba(225, 29, 72, 0.11) !important;
+  --subtle: rgba(225, 29, 72, 0.06) !important;
+  --hover: rgba(225, 29, 72, 0.10) !important;
+  --inset: #FBEEF1 !important;
+  --accent: #BE123C !important;
+  --accent-emphasis: #9F1239 !important;
+  --accent-soft: rgba(225, 29, 72, 0.10) !important;
+  --accent-ring: rgba(225, 29, 72, 0.28) !important;
+  --selection: rgba(225, 29, 72, 0.18) !important;
+  --code-bg: #FAE8EB !important;
+  --paperuss-chrome-soft: #FCEFF2 !important;
+  --floating-border: rgba(225, 29, 72, 0.22) !important;
+  --zen-desk: #FBEFF2 !important;
+  --zen-h: #9F1239 !important;
+  --zen-quote-bg: #FCE7EB !important;
+  --zen-hud-bg: rgba(251, 238, 241, 0.94) !important;
+  --zen-hud-border: rgba(225, 29, 72, 0.24) !important;
+}
+/* cyberpunk, light. */
+html[data-theme="light"] body[data-workspace-theme="cyberpunk"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="cyberpunk"],
+:root[data-theme="light"][data-workspace-theme="cyberpunk"] {
+  --bg: #F1F7FB !important;
+  --paper-bg: #F5FAFE !important;
+  --surface: #F8FCFF !important;
+  --card: #F2F9FD !important;
+  --card-hover: #E4F2FA !important;
+  --overlay: #FBFDFF !important;
+  --header-bg: #E6F1F9 !important;
+  --sidebar-bg: #EBF5FA !important;
+  --sidebar-hover: #D7EBF6 !important;
+  --sidebar-text: #274257 !important;
+  --fg: #0D1B2A !important;
+  --fg-secondary: #2F4A62 !important;
+  --fg-muted: #3F5A73 !important;
+  --border: rgba(14, 116, 144, 0.22) !important;
+  --border-muted: rgba(14, 116, 144, 0.13) !important;
+  --subtle: rgba(6, 182, 212, 0.07) !important;
+  --hover: rgba(6, 182, 212, 0.12) !important;
+  --inset: #E6F1F9 !important;
+  --accent: #0E7490 !important;
+  --accent-emphasis: #155E75 !important;
+  --accent-soft: rgba(6, 182, 212, 0.12) !important;
+  --accent-ring: rgba(6, 182, 212, 0.30) !important;
+  --selection: rgba(6, 182, 212, 0.20) !important;
+  --code-bg: #E0F2FE !important;
+  --paperuss-chrome-soft: #EBF5FA !important;
+  --floating-border: rgba(14, 116, 144, 0.26) !important;
+  --zen-desk: #E9F3FA !important;
+  --zen-h: #0E7490 !important;
+  --zen-quote-bg: #E0F2FE !important;
+  --zen-hud-bg: rgba(230, 241, 249, 0.94) !important;
+  --zen-hud-border: rgba(14, 116, 144, 0.28) !important;
+  --zen-accent: #0891B2 !important;
+}
+/* hearth, light. */
+html[data-theme="light"] body[data-workspace-theme="hearth"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="hearth"],
+:root[data-theme="light"][data-workspace-theme="hearth"] {
+  --bg: #FBF6EF !important;
+  --paper-bg: #FFFDF9 !important;
+  --surface: #FFFDF9 !important;
+  --card: #FFF8EE !important;
+  --card-hover: #FBEEDB !important;
+  --overlay: #FFFDF9 !important;
+  --header-bg: #F5EBDC !important;
+  --sidebar-bg: #F8F0E4 !important;
+  --sidebar-hover: #F1E3CE !important;
+  --sidebar-text: #5A4330 !important;
+  --fg: #2B1D12 !important;
+  --fg-secondary: #5A4330 !important;
+  --fg-muted: #6E5540 !important;
+  --border: rgba(194, 65, 12, 0.22) !important;
+  --border-muted: rgba(194, 65, 12, 0.12) !important;
+  --subtle: rgba(217, 119, 6, 0.07) !important;
+  --hover: rgba(217, 119, 6, 0.12) !important;
+  --inset: #F5EBDC !important;
+  --accent: #C2410C !important;
+  --accent-emphasis: #9A3412 !important;
+  --accent-soft: rgba(194, 65, 12, 0.12) !important;
+  --accent-ring: rgba(194, 65, 12, 0.30) !important;
+  --selection: rgba(194, 65, 12, 0.20) !important;
+  --code-bg: #F2E1C8 !important;
+  --paperuss-chrome-soft: #F8F0E4 !important;
+  --floating-border: rgba(217, 119, 6, 0.26) !important;
+  --zen-desk: #F5EBDC !important;
+  --zen-h: #9A3412 !important;
+  --zen-quote-bg: #F8E7D3 !important;
+  --zen-hud-bg: rgba(245, 235, 220, 0.94) !important;
+  --zen-hud-border: rgba(194, 65, 12, 0.28) !important;
+}
+/* abyss, light. */
+html[data-theme="light"] body[data-workspace-theme="abyss"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="abyss"],
+:root[data-theme="light"][data-workspace-theme="abyss"] {
+  --bg: #EFF7F8 !important;
+  --paper-bg: #F6FCFD !important;
+  --surface: #F7FCFD !important;
+  --card: #F1FAFB !important;
+  --card-hover: #E0F3F5 !important;
+  --overlay: #F9FDFE !important;
+  --header-bg: #E3F1F3 !important;
+  --sidebar-bg: #E9F4F6 !important;
+  --sidebar-hover: #D5EAED !important;
+  --sidebar-text: #2D474E !important;
+  --fg: #12272C !important;
+  --fg-secondary: #31515A !important;
+  --fg-muted: #4B676E !important;
+  --border: rgba(15, 118, 110, 0.20) !important;
+  --border-muted: rgba(15, 118, 110, 0.12) !important;
+  --subtle: rgba(15, 118, 110, 0.07) !important;
+  --hover: rgba(15, 118, 110, 0.12) !important;
+  --inset: #E3F1F3 !important;
+  --accent: #0F766E !important;
+  --accent-emphasis: #115E59 !important;
+  --accent-soft: rgba(15, 118, 110, 0.12) !important;
+  --accent-ring: rgba(15, 118, 110, 0.28) !important;
+  --selection: rgba(15, 118, 110, 0.20) !important;
+  --code-bg: #D9F0F1 !important;
+  --paperuss-chrome-soft: #E9F4F6 !important;
+  --floating-border: rgba(13, 148, 136, 0.24) !important;
+  --zen-desk: #E6F2F4 !important;
+  --zen-h: #115E59 !important;
+  --zen-quote-bg: #D9F0F1 !important;
+  --zen-hud-bg: rgba(227, 241, 243, 0.94) !important;
+  --zen-hud-border: rgba(15, 118, 110, 0.26) !important;
+}
+/* papyrus, light. */
+html[data-theme="light"] body[data-workspace-theme="papyrus"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="papyrus"],
+:root[data-theme="light"][data-workspace-theme="papyrus"] {
+  --bg: #F9F3E3 !important;
+  --paper-bg: #FDF9EF !important;
+  --surface: #FDFBF5 !important;
+  --card: #FAF4E7 !important;
+  --card-hover: #F1E6CF !important;
+  --overlay: #FFFDF8 !important;
+  --header-bg: #F5ECD8 !important;
+  --sidebar-bg: #F4ECDA !important;
+  --sidebar-hover: #E9DCC0 !important;
+  --sidebar-text: #5C4830 !important;
+  --fg: #292017 !important;
+  --fg-secondary: #57422B !important;
+  --fg-muted: #7A5C36 !important;
+  --border: #DFD2B5 !important;
+  --border-muted: #E9DFC7 !important;
+  --subtle: #F4ECDA !important;
+  --hover: #EFE3CB !important;
+  --inset: #F1E7D3 !important;
+  --accent: #B45309 !important;
+  --accent-emphasis: #92400E !important;
+  --accent-soft: rgba(180, 83, 9, 0.11) !important;
+  --accent-ring: rgba(180, 83, 9, 0.28) !important;
+  --selection: rgba(180, 83, 9, 0.18) !important;
+  --code-bg: #ECE3CC !important;
+  --paperuss-chrome-soft: #F4ECDA !important;
+  --floating-border: #DFD2B5 !important;
+  --zen-desk: #F3EAD7 !important;
+  --zen-h: #78350F !important;
+  --zen-quote-bg: #EFE4CD !important;
+  --zen-hud-bg: rgba(245, 236, 216, 0.94) !important;
+  --zen-hud-border: rgba(180, 83, 9, 0.24) !important;
+  --zen-fg: #312516 !important;
+}
+/* redwood, light. */
+html[data-theme="light"] body[data-workspace-theme="redwood"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="redwood"],
+:root[data-theme="light"][data-workspace-theme="redwood"] {
+  --bg: #F1F6F3 !important;
+  --paper-bg: #F8FCFA !important;
+  --surface: #F9FCFA !important;
+  --card: #F3FAF6 !important;
+  --card-hover: #E3F3EA !important;
+  --overlay: #FAFDFB !important;
+  --header-bg: #E7F0EA !important;
+  --sidebar-bg: #EBF3EE !important;
+  --sidebar-hover: #DAEBE0 !important;
+  --sidebar-text: #345043 !important;
+  --fg: #16261D !important;
+  --fg-secondary: #345043 !important;
+  --fg-muted: #4C6456 !important;
+  --border: rgba(21, 128, 61, 0.18) !important;
+  --border-muted: rgba(21, 128, 61, 0.11) !important;
+  --subtle: rgba(21, 128, 61, 0.06) !important;
+  --hover: rgba(21, 128, 61, 0.11) !important;
+  --inset: #E7F0EA !important;
+  --accent: #15803D !important;
+  --accent-emphasis: #166534 !important;
+  --accent-soft: rgba(21, 128, 61, 0.11) !important;
+  --accent-ring: rgba(21, 128, 61, 0.28) !important;
+  --selection: rgba(21, 128, 61, 0.18) !important;
+  --code-bg: #E0F0E6 !important;
+  --paperuss-chrome-soft: #EBF3EE !important;
+  --floating-border: rgba(21, 128, 61, 0.24) !important;
+  --zen-desk: #E9F2EC !important;
+  --zen-h: #14532D !important;
+  --zen-quote-bg: #E0F0E6 !important;
+  --zen-hud-bg: rgba(231, 240, 234, 0.94) !important;
+  --zen-hud-border: rgba(21, 128, 61, 0.26) !important;
+}
+/* obsidian, light. */
+html[data-theme="light"] body[data-workspace-theme="obsidian"],
+html[data-theme="light"] body.paperuss-zen-mode[data-zen-theme="obsidian"],
+:root[data-theme="light"][data-workspace-theme="obsidian"] {
+  --bg: #EEF1F6 !important;
+  --paper-bg: #F9FAFD !important;
+  --surface: #F9FAFC !important;
+  --card: #F3F6FB !important;
+  --card-hover: #E4EAF4 !important;
+  --overlay: #FAFBFD !important;
+  --header-bg: #E4E9F1 !important;
+  --sidebar-bg: #E9EDF4 !important;
+  --sidebar-hover: #D9E1ED !important;
+  --sidebar-text: #364152 !important;
+  --fg: #111827 !important;
+  --fg-secondary: #364152 !important;
+  --fg-muted: #4B5563 !important;
+  --border: rgba(17, 24, 39, 0.14) !important;
+  --border-muted: rgba(17, 24, 39, 0.09) !important;
+  --subtle: rgba(51, 65, 85, 0.06) !important;
+  --hover: rgba(51, 65, 85, 0.10) !important;
+  --inset: #E4E9F1 !important;
+  --accent: #334155 !important;
+  --accent-emphasis: #1E293B !important;
+  --accent-soft: rgba(51, 65, 85, 0.11) !important;
+  --accent-ring: rgba(51, 65, 85, 0.26) !important;
+  --selection: rgba(51, 65, 85, 0.18) !important;
+  --code-bg: #E2E8F0 !important;
+  --paperuss-chrome-soft: #E9EDF4 !important;
+  --floating-border: rgba(17, 24, 39, 0.18) !important;
+  --zen-desk: #E8ECF3 !important;
+  --zen-h: #0F172A !important;
+  --zen-quote-bg: #E2E8F0 !important;
+  --zen-hud-bg: rgba(228, 233, 241, 0.94) !important;
+  --zen-hud-border: rgba(51, 65, 85, 0.24) !important;
+  --zen-accent: #475569 !important;
+}
+
+/* ===== DARK PALETTES ===== */
+/* default, dark. */
+html[data-theme="dark"] body[data-workspace-theme="default"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="default"],
+:root[data-theme="dark"][data-workspace-theme="default"] {
+  --bg: #0A110D !important;
+  --paper-bg: #121E17 !important;
+  --surface: #121E17 !important;
+  --card: #15231B !important;
+  --card-hover: #1B2C22 !important;
+  --overlay: #1A2B21 !important;
+  --header-bg: #0C1610 !important;
+  --sidebar-bg: #0C1610 !important;
+  --sidebar-hover: #15241B !important;
+  --sidebar-text: #D5E4D8 !important;
+  --fg: #EEF5EF !important;
+  --fg-secondary: #B5C9B9 !important;
+  --fg-muted: #94AD9B !important;
+  --border: #263A2E !important;
+  --border-muted: #1C2C23 !important;
+  --subtle: #0E1812 !important;
+  --hover: rgba(90, 168, 108, 0.12) !important;
+  --inset: #09100B !important;
+  --accent: #5AA86C !important;
+  --accent-emphasis: #6EBF81 !important;
+  --accent-soft: rgba(90, 168, 108, 0.18) !important;
+  --accent-ring: rgba(90, 168, 108, 0.38) !important;
+  --selection: rgba(90, 168, 108, 0.28) !important;
+  --code-bg: #0E1812 !important;
+  --paperuss-chrome-soft: #101D15 !important;
+  --floating-border: rgba(157, 180, 162, 0.24) !important;
+  --zen-desk: #0A110D !important;
+  --zen-h: #FFFFFF !important;
+  --zen-quote-bg: rgba(90, 168, 108, 0.12) !important;
+  --zen-hud-bg: rgba(18, 30, 23, 0.94) !important;
+  --zen-hud-border: rgba(90, 168, 108, 0.26) !important;
+}
+/* sakura, dark. */
+html[data-theme="dark"] body[data-workspace-theme="sakura"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="sakura"],
+:root[data-theme="dark"][data-workspace-theme="sakura"] {
+  --bg: #140E15 !important;
+  --paper-bg: #1D1420 !important;
+  --surface: #1D1420 !important;
+  --card: #24182A !important;
+  --card-hover: #2C1D33 !important;
+  --overlay: #2A1C30 !important;
+  --header-bg: #18101A !important;
+  --sidebar-bg: #160F18 !important;
+  --sidebar-hover: #211627 !important;
+  --sidebar-text: #E6CEDC !important;
+  --fg: #F8EAF3 !important;
+  --fg-secondary: #D8BFD0 !important;
+  --fg-muted: #C8AEC0 !important;
+  --border: rgba(244, 114, 182, 0.22) !important;
+  --border-muted: rgba(244, 114, 182, 0.14) !important;
+  --subtle: rgba(244, 114, 182, 0.08) !important;
+  --hover: rgba(244, 114, 182, 0.14) !important;
+  --inset: #110C12 !important;
+  --accent: #F472B6 !important;
+  --accent-emphasis: #F9A8D4 !important;
+  --accent-soft: rgba(244, 114, 182, 0.16) !important;
+  --accent-ring: rgba(244, 114, 182, 0.34) !important;
+  --selection: rgba(244, 114, 182, 0.26) !important;
+  --code-bg: #281A2B !important;
+  --paperuss-chrome-soft: #1D1420 !important;
+  --floating-border: rgba(244, 114, 182, 0.28) !important;
+  --zen-desk: #140E15 !important;
+  --zen-h: #FBCFE8 !important;
+  --zen-quote-bg: rgba(244, 114, 182, 0.12) !important;
+  --zen-hud-bg: rgba(24, 16, 26, 0.94) !important;
+  --zen-hud-border: rgba(244, 114, 182, 0.26) !important;
+}
+/* cyberpunk, dark. */
+html[data-theme="dark"] body[data-workspace-theme="cyberpunk"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="cyberpunk"],
+:root[data-theme="dark"][data-workspace-theme="cyberpunk"] {
+  --bg: #07090F !important;
+  --paper-bg: #0F1320 !important;
+  --surface: #0F1320 !important;
+  --card: #141A2B !important;
+  --card-hover: #1B2338 !important;
+  --overlay: #1A2236 !important;
+  --header-bg: #0A0E18 !important;
+  --sidebar-bg: #090D16 !important;
+  --sidebar-hover: #141B2D !important;
+  --sidebar-text: #D7E1EE !important;
+  --fg: #E2E8F0 !important;
+  --fg-secondary: #B9C7D9 !important;
+  --fg-muted: #94A3B8 !important;
+  --border: rgba(6, 182, 212, 0.24) !important;
+  --border-muted: rgba(6, 182, 212, 0.14) !important;
+  --subtle: #0C1220 !important;
+  --hover: rgba(6, 182, 212, 0.12) !important;
+  --inset: #05070C !important;
+  --accent: #06B6D4 !important;
+  --accent-emphasis: #22D3EE !important;
+  --accent-soft: rgba(6, 182, 212, 0.16) !important;
+  --accent-ring: rgba(6, 182, 212, 0.36) !important;
+  --selection: rgba(6, 182, 212, 0.26) !important;
+  --code-bg: #161C2E !important;
+  --paperuss-chrome-soft: #0F1320 !important;
+  --floating-border: rgba(6, 182, 212, 0.32) !important;
+  --zen-desk: #07090F !important;
+  --zen-h: #7DD3FC !important;
+  --zen-quote-bg: rgba(6, 182, 212, 0.12) !important;
+  --zen-hud-bg: rgba(10, 14, 24, 0.94) !important;
+  --zen-hud-border: rgba(6, 182, 212, 0.32) !important;
+  --zen-accent: #22D3EE !important;
+}
+/* hearth, dark. */
+html[data-theme="dark"] body[data-workspace-theme="hearth"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="hearth"],
+:root[data-theme="dark"][data-workspace-theme="hearth"] {
+  --bg: #16110F !important;
+  --paper-bg: #1E1715 !important;
+  --surface: #1E1715 !important;
+  --card: #261D19 !important;
+  --card-hover: #2F241F !important;
+  --overlay: #2C211C !important;
+  --header-bg: #1A1311 !important;
+  --sidebar-bg: #191311 !important;
+  --sidebar-hover: #2A1F1A !important;
+  --sidebar-text: #F0DFC9 !important;
+  --fg: #FEF3C7 !important;
+  --fg-secondary: #E7CFA9 !important;
+  --fg-muted: #C9AC8C !important;
+  --border: #3D2F2B !important;
+  --border-muted: #2C211E !important;
+  --subtle: #211916 !important;
+  --hover: rgba(245, 158, 11, 0.14) !important;
+  --inset: #110D0B !important;
+  --accent: #F59E0B !important;
+  --accent-emphasis: #FBBF24 !important;
+  --accent-soft: rgba(245, 158, 11, 0.16) !important;
+  --accent-ring: rgba(245, 158, 11, 0.34) !important;
+  --selection: rgba(245, 158, 11, 0.26) !important;
+  --code-bg: #291E19 !important;
+  --paperuss-chrome-soft: #1E1715 !important;
+  --floating-border: rgba(245, 158, 11, 0.32) !important;
+  --zen-desk: #16110F !important;
+  --zen-h: #FDE68A !important;
+  --zen-quote-bg: rgba(245, 158, 11, 0.12) !important;
+  --zen-hud-bg: rgba(24, 18, 15, 0.94) !important;
+  --zen-hud-border: rgba(245, 158, 11, 0.28) !important;
+}
+/* abyss, dark. */
+html[data-theme="dark"] body[data-workspace-theme="abyss"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="abyss"],
+:root[data-theme="dark"][data-workspace-theme="abyss"] {
+  --bg: #040914 !important;
+  --paper-bg: #091222 !important;
+  --surface: #091222 !important;
+  --card: #0D1930 !important;
+  --card-hover: #132340 !important;
+  --overlay: #12213C !important;
+  --header-bg: #060E1C !important;
+  --sidebar-bg: #060E1C !important;
+  --sidebar-hover: #0C1B31 !important;
+  --sidebar-text: #CFE5F7 !important;
+  --fg: #DBEAFE !important;
+  --fg-secondary: #B7D2EE !important;
+  --fg-muted: #86A9CF !important;
+  --border: #193158 !important;
+  --border-muted: #10223D !important;
+  --subtle: #071325 !important;
+  --hover: rgba(20, 184, 166, 0.14) !important;
+  --inset: #03070F !important;
+  --accent: #14B8A6 !important;
+  --accent-emphasis: #2DD4BF !important;
+  --accent-soft: rgba(20, 184, 166, 0.16) !important;
+  --accent-ring: rgba(20, 184, 166, 0.34) !important;
+  --selection: rgba(20, 184, 166, 0.26) !important;
+  --code-bg: #0C1C2C !important;
+  --paperuss-chrome-soft: #091222 !important;
+  --floating-border: rgba(20, 184, 166, 0.32) !important;
+  --zen-desk: #050F14 !important;
+  --zen-h: #99F6E4 !important;
+  --zen-quote-bg: rgba(20, 184, 166, 0.12) !important;
+  --zen-hud-bg: rgba(8, 20, 28, 0.94) !important;
+  --zen-hud-border: rgba(20, 184, 166, 0.30) !important;
+  --zen-paper: #0A1B24 !important;
+  --zen-fg: #D9EEF5 !important;
+  --zen-accent: #2DD4BF !important;
+  --zen-code-bg: #0F2530 !important;
+  --zen-hud-fg: #F0FDFA !important;
+}
+/* papyrus, dark. */
+html[data-theme="dark"] body[data-workspace-theme="papyrus"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="papyrus"],
+:root[data-theme="dark"][data-workspace-theme="papyrus"] {
+  --bg: #17120D !important;
+  --paper-bg: #211A12 !important;
+  --surface: #211A12 !important;
+  --card: #2A2117 !important;
+  --card-hover: #34291C !important;
+  --overlay: #30261B !important;
+  --header-bg: #1C1610 !important;
+  --sidebar-bg: #1A140F !important;
+  --sidebar-hover: #2D2418 !important;
+  --sidebar-text: #EADCC6 !important;
+  --fg: #F3E9D9 !important;
+  --fg-secondary: #D7C4A8 !important;
+  --fg-muted: #C2AD91 !important;
+  --border: rgba(214, 163, 60, 0.24) !important;
+  --border-muted: rgba(214, 163, 60, 0.14) !important;
+  --subtle: #1D1710 !important;
+  --hover: rgba(214, 163, 60, 0.14) !important;
+  --inset: #120E0A !important;
+  --accent: #D6A33C !important;
+  --accent-emphasis: #E8BF6A !important;
+  --accent-soft: rgba(214, 163, 60, 0.16) !important;
+  --accent-ring: rgba(214, 163, 60, 0.34) !important;
+  --selection: rgba(214, 163, 60, 0.26) !important;
+  --code-bg: #2B2116 !important;
+  --paperuss-chrome-soft: #211A12 !important;
+  --floating-border: rgba(214, 163, 60, 0.30) !important;
+  --zen-desk: #17120D !important;
+  --zen-h: #F0D9A6 !important;
+  --zen-quote-bg: rgba(214, 163, 60, 0.12) !important;
+  --zen-hud-bg: rgba(26, 20, 15, 0.94) !important;
+  --zen-hud-border: rgba(214, 163, 60, 0.28) !important;
+}
+/* redwood, dark. */
+html[data-theme="dark"] body[data-workspace-theme="redwood"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="redwood"],
+:root[data-theme="dark"][data-workspace-theme="redwood"] {
+  --bg: #080E0A !important;
+  --paper-bg: #111D16 !important;
+  --surface: #111D16 !important;
+  --card: #16271E !important;
+  --card-hover: #1D3327 !important;
+  --overlay: #1B3025 !important;
+  --header-bg: #0B1510 !important;
+  --sidebar-bg: #0B1711 !important;
+  --sidebar-hover: #14271C !important;
+  --sidebar-text: #D3E7DA !important;
+  --fg: #E5EFE7 !important;
+  --fg-secondary: #C1D6C7 !important;
+  --fg-muted: #99B5A3 !important;
+  --border: #234737 !important;
+  --border-muted: #182F25 !important;
+  --subtle: #0D1812 !important;
+  --hover: rgba(82, 183, 136, 0.14) !important;
+  --inset: #060B08 !important;
+  --accent: #34D399 !important;
+  --accent-emphasis: #6EE7B7 !important;
+  --accent-soft: rgba(52, 211, 153, 0.16) !important;
+  --accent-ring: rgba(52, 211, 153, 0.34) !important;
+  --selection: rgba(52, 211, 153, 0.26) !important;
+  --code-bg: #16261D !important;
+  --paperuss-chrome-soft: #111D16 !important;
+  --floating-border: rgba(82, 183, 136, 0.30) !important;
+  --zen-desk: #080E0A !important;
+  --zen-h: #ECFDF5 !important;
+  --zen-quote-bg: rgba(52, 211, 153, 0.12) !important;
+  --zen-hud-bg: rgba(14, 24, 18, 0.94) !important;
+  --zen-hud-border: rgba(82, 183, 136, 0.26) !important;
+  --zen-hud-fg: #EEF5EF !important;
+}
+/* obsidian, dark. */
+html[data-theme="dark"] body[data-workspace-theme="obsidian"],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme="obsidian"],
+:root[data-theme="dark"][data-workspace-theme="obsidian"] {
+  --bg: #090B10 !important;
+  --paper-bg: #11151E !important;
+  --surface: #11151E !important;
+  --card: #171C28 !important;
+  --card-hover: #1E2636 !important;
+  --overlay: #1D2433 !important;
+  --header-bg: #0D1017 !important;
+  --sidebar-bg: #0C0F16 !important;
+  --sidebar-hover: #181D2B !important;
+  --sidebar-text: #D8E0EA !important;
+  --fg: #E2E8F0 !important;
+  --fg-secondary: #B9C4D2 !important;
+  --fg-muted: #94A3B8 !important;
+  --border: #263042 !important;
+  --border-muted: #1A2231 !important;
+  --subtle: #0E121A !important;
+  --hover: rgba(56, 189, 248, 0.12) !important;
+  --inset: #06080D !important;
+  --accent: #38BDF8 !important;
+  --accent-emphasis: #7DD3FC !important;
+  --accent-soft: rgba(56, 189, 248, 0.16) !important;
+  --accent-ring: rgba(56, 189, 248, 0.34) !important;
+  --selection: rgba(56, 189, 248, 0.26) !important;
+  --code-bg: #171C28 !important;
+  --paperuss-chrome-soft: #11151E !important;
+  --floating-border: rgba(148, 163, 184, 0.26) !important;
+  --zen-desk: #090B10 !important;
+  --zen-h: #F8FAFC !important;
+  --zen-quote-bg: rgba(56, 189, 248, 0.10) !important;
+  --zen-hud-bg: rgba(15, 19, 28, 0.94) !important;
+  --zen-hud-border: rgba(148, 163, 184, 0.24) !important;
+  --zen-hud-fg: #F1F5F9 !important;
+}
+
+/* ===== THEME SURFACES =====
+   Apply the palette to the workspace chrome and to Zen mode. */
+html[data-theme] body[data-workspace-theme],
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] {
+  background: var(--bg) !important;
+  color: var(--fg) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#appHeader, #header),
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#appHeader, #header) {
+  background: var(--header-bg) !important;
+  color: var(--fg) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#sidebar, .sidebar),
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#sidebar, .sidebar) {
+  background: var(--sidebar-bg) !important;
+  color: var(--sidebar-text) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#editor, #editorContent, .editor-content, #editorScrollContainer, .editor-scroll-container, #deskBackdropArea, .desk-backdrop-area, #pagesContainer, .pages-container),
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#editor, #editorContent, .editor-content, #editorScrollContainer, .editor-scroll-container, #deskBackdropArea, .desk-backdrop-area, #pagesContainer, .pages-container) {
+  background: var(--zen-desk) !important;
+  color: var(--zen-fg) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#noteBody, .note-editor, .print-page-card, .page-content-slot, .page-sheet, .paperuss-print-sheet, .canopy-page-card),
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#noteBody, .note-editor, .print-page-card, .page-content-slot, .page-sheet, .paperuss-print-sheet, .canopy-page-card) {
+  --fg: var(--zen-fg);
+  --fg-secondary: var(--zen-fg);
+  --leaf-auto-color: var(--zen-fg);
+  background: var(--zen-paper) !important;
+  color: var(--zen-fg) !important;
+  border-color: var(--zen-hud-border) !important;
+  caret-color: var(--zen-accent) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#noteBody, .page-content-slot) :is(h1, h2, h3, h4, h5, h6),
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#noteBody, .page-content-slot) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--zen-h) !important;
+  border-color: var(--zen-hud-border) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#noteBody, .page-content-slot) :is(p, li, td, th, dt, dd, label, span:not([style*="color"])),
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#noteBody, .page-content-slot) :is(p, li, td, th, dt, dd, label, span:not([style*="color"])) {
+  color: var(--zen-fg) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#noteBody, .page-content-slot) blockquote,
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#noteBody, .page-content-slot) blockquote {
+  border-left-color: var(--zen-accent) !important;
+  background: var(--zen-quote-bg) !important;
+  color: var(--zen-fg) !important;
+}
+
+html[data-theme] body[data-workspace-theme] :is(#noteBody, .page-content-slot) code,
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#noteBody, .page-content-slot) code {
+  background: var(--zen-code-bg) !important;
+  color: var(--zen-code-fg) !important;
+  border-color: var(--zen-hud-border) !important;
+}
+
+html[data-theme] body[data-workspace-theme] #editorFooter {
+  background: var(--header-bg) !important;
+  color: var(--fg) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] #editorFooter {
+  background: var(--zen-hud-bg) !important;
+  color: var(--zen-hud-fg) !important;
+  border-color: var(--zen-hud-border) !important;
+}
+
+html[data-theme] body[data-workspace-theme] #formatBar {
+  color: var(--fg) !important;
+}
+
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] :is(#zenHud, #zenFloatingHud, .zen-floating-hud, .zen-sub-menu) {
+  background: var(--zen-hud-bg) !important;
+  color: var(--zen-hud-fg) !important;
+  border-color: var(--zen-hud-border) !important;
+}
+
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] .zen-hud-icon {
+  color: var(--accent-emphasis) !important;
+}
+
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] .zen-hud-words {
+  background: color-mix(in srgb, var(--zen-accent) 14%, transparent) !important;
+  color: var(--zen-hud-fg) !important;
+}
+
+html[data-theme] body[data-workspace-theme] #paperussZenControlsOverlay [data-zen-theme-pick].btn-primary,
+html[data-theme] body.paperuss-zen-mode[data-zen-theme] #paperussZenControlsOverlay [data-zen-theme-pick].btn-primary {
+  color: var(--accent-emphasis) !important;
+  border-color: var(--accent) !important;
+}
+
+/* P98 - ZEN MINI PLAYER REFRESH
+   The minimised Zen audio player reads as one compact media card: a white
+   sheet, accent art tile, clear title, dark play/pause circle with a soft
+   accent glow, a ringed expand control and a quiet close. */
+html[data-theme] body .paperuss-mini-player {
+  width: fit-content !important;
+  max-width: min(410px, calc(100vw - 24px)) !important;
+  height: 60px !important;
+  box-sizing: border-box !important;
+  padding: 0 10px 0 11px !important;
+  gap: 9px !important;
+  border-radius: 18px !important;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 82%, transparent) !important;
+  background: var(--surface, #ffffff) !important;
+  box-shadow: 0 10px 26px -12px color-mix(in srgb, var(--fg, #0f172a) 24%, transparent), 0 2px 5px color-mix(in srgb, var(--fg, #0f172a) 6%, transparent) !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  overflow: hidden !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-art {
+  flex: 0 0 auto !important;
+  width: 38px !important;
+  height: 38px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--zen-accent, var(--accent, #be123c)) 13%, var(--surface, #ffffff)) !important;
+  color: var(--zen-accent, var(--accent, #be123c)) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-art svg,
+html[data-theme] body .paperuss-mini-player .paperuss-mini-art i {
+  width: 17px !important;
+  height: 17px !important;
+  flex: 0 0 auto !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-player-title {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  max-width: clamp(120px, 22vw, 175px) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.005em !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-player-controls {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn {
+  flex: 0 0 auto !important;
+  width: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid transparent !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--fg, #0f172a) !important;
+  box-shadow: none !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s cubic-bezier(.22, 1, .36, 1), border-color .16s cubic-bezier(.22, 1, .36, 1), box-shadow .16s cubic-bezier(.22, 1, .36, 1), transform .16s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn svg,
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn i {
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 auto !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="prev"],
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="next"] {
+  width: 26px !important;
+  height: 32px !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="prev"] svg,
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="prev"] i,
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="next"] svg,
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="next"] i {
+  width: 12px !important;
+  height: 12px !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn:hover {
+  background: color-mix(in srgb, var(--fg, #0f172a) 6%, transparent) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="play"] {
+  width: 38px !important;
+  height: 38px !important;
+  margin: 0 2px !important;
+  border-color: transparent !important;
+  background: var(--fg, #0f172a) !important;
+  color: var(--surface, #ffffff) !important;
+  box-shadow: 0 10px 20px -5px color-mix(in srgb, var(--zen-accent, var(--accent, #be123c)) 48%, transparent) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="play"] svg,
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="play"] i {
+  width: 14px !important;
+  height: 14px !important;
+  fill: currentColor !important;
+  stroke-width: 1.6 !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="play"]:hover {
+  background: color-mix(in srgb, var(--fg, #0f172a) 88%, var(--zen-accent, var(--accent, #be123c))) !important;
+  color: var(--surface, #ffffff) !important;
+  transform: translateY(-1px) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="play"]:active {
+  transform: scale(.96) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="expand"] {
+  width: 32px !important;
+  height: 32px !important;
+  border-color: color-mix(in srgb, var(--border, #cbd5e1) 86%, transparent) !important;
+  color: var(--fg-secondary, #475569) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="expand"]:hover {
+  border-color: var(--zen-accent, var(--accent, #be123c)) !important;
+  color: var(--zen-accent, var(--accent, #be123c)) !important;
+  background: color-mix(in srgb, var(--zen-accent, var(--accent, #be123c)) 9%, transparent) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="close"] {
+  color: var(--fg-muted, #64748b) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="close"]:hover {
+  background: color-mix(in srgb, var(--fg, #0f172a) 6%, transparent) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body .paperuss-mini-player .paperuss-mini-btn:focus-visible {
+  outline: none !important;
+  border-color: var(--zen-accent, var(--accent, #be123c)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zen-accent, var(--accent, #be123c)) 24%, transparent) !important;
+}
+@media (max-width: 480px) {
+  html[data-theme] body .paperuss-mini-player {
+    height: 54px !important;
+    padding: 0 8px 0 9px !important;
+    gap: 7px !important;
+    border-radius: 16px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-art {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 10px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-art svg,
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-art i {
+    width: 16px !important;
+    height: 16px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-player-title {
+    max-width: clamp(90px, 36vw, 150px) !important;
+    font-size: 13px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-player-controls {
+    gap: 1px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn {
+    width: 27px !important;
+    height: 28px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="prev"],
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="next"] {
+    width: 22px !important;
+    height: 28px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="play"] {
+    width: 34px !important;
+    height: 34px !important;
+    margin: 0 1px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn[data-mp="expand"] {
+    width: 29px !important;
+    height: 29px !important;
+  }
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn svg,
+  html[data-theme] body .paperuss-mini-player .paperuss-mini-btn i {
+    width: 13px !important;
+    height: 13px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body .paperuss-mini-player,
+  html[data-theme] body .paperuss-mini-player * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* P99 - IMAGE TOOLBAR DROPDOWN POLISH */
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt.active .itb-drop-hint {
+  color: var(--fg-secondary, #475569) !important;
+}
+html[data-theme] body .itb-dropdown-panel .itb-drop-opt.active .itb-opt-icon {
+  opacity: 1 !important;
+}
+html[data-theme] body .itb-dropdown-panel .itb-dropdown-note {
+  padding: 8px 10px 6px !important;
+  margin-top: 4px !important;
+  border-top: 1px solid var(--tb-line-soft) !important;
+  color: var(--fg-muted, #64748b) !important;
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+}
+html[data-theme] body .itb-dropdown-panel .visual-opacity-grid {
+  gap: 4px !important;
+  padding: 2px !important;
+}
+html[data-theme] body .itb-dropdown-panel .visual-opacity-grid button {
+  height: 36px !important;
+  padding: 0 6px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: color-mix(in srgb, var(--fg, #0f172a) 4%, transparent) !important;
+  color: var(--fg, #0f172a) !important;
+  font-family: var(--ed-body, Inter, ui-sans-serif, system-ui, sans-serif) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html[data-theme] body .itb-dropdown-panel .visual-opacity-grid button:hover {
+  background: var(--tb-plate-hover) !important;
+  color: var(--fg, #0f172a) !important;
+}
+html[data-theme] body .itb-dropdown-panel .visual-opacity-grid button.active {
+  background: var(--tb-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--tb-accent-ink, var(--accent, #517153)) !important;
+}
+html[data-theme] body .itb-dropdown-panel .visual-opacity-grid button:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--tb-ring) !important;
+}
+html[data-theme="dark"] body #imgSheet .img-sheet-item.danger {
+  color: color-mix(in srgb, var(--danger, #ef4444) 78%, #ffffff) !important;
+}
+/* END P99 */
+
+/* P100 - TOOLBAR DROPDOWN CONTRAST IN EVERY THEME */
+html[data-theme] body {
+  --tb-accent-ink: color-mix(in srgb, var(--accent, #517153) 72%, var(--fg, #0f172a));
+}
+
+  /* Open and active toolbar triggers keep the accent hue with readable ink. */
+html[data-theme] body #editor #formatBar .tool-btn.active,
+html[data-theme] body #editor #formatBar .tool-btn[aria-expanded="true"],
+html[data-theme] body #editor #formatBar .tool-btn.active:focus-visible,
+html[data-theme] body #editor #formatBar .tool-btn[aria-expanded="true"]:focus-visible,
+html[data-theme] body #editor #formatBar #paraStyleBtn.active,
+html[data-theme] body #editor #formatBar #fontStyleBtn.active,
+html[data-theme] body #editor #formatBar #paraStyleBtn[aria-expanded="true"],
+html[data-theme] body #editor #formatBar #fontStyleBtn[aria-expanded="true"],
+html[data-theme] body #editor #formatBar #insertMenuBtn.active,
+html[data-theme] body #editor #formatBar #insertMenuBtn[aria-expanded="true"] {
+  color: var(--tb-accent-ink) !important;
+}
+/* END P100 */
+
+/* P101 - ZEN PHONE AND TABLET AUDIT
+   The Zen HUD fits every phone width and the Zen Controls and Home accents
+   keep readable contrast in all 8 Zen themes, light and dark. */
+html[data-theme] body #apWorkspaceDashboard.ap-dashboard :is(.ap-dash-action-icon, .ap-dash-note-icon, .ap-dash-music-art) {
+  color: var(--accent-emphasis, var(--dash-accent)) !important;
+}
+
+html[data-theme] body #paperussZenControlsOverlay .paperuss-page-setup-modal h3 + p {
+  color: var(--fg-secondary, #475569) !important;
+  opacity: 1 !important;
+}
+
+@media (max-width: 720px) {
+  body.paperuss-zen-mode .zen-floating-hud,
+  body.paperuss-zen-mode #zenFloatingHud {
+    left: 8px !important;
+    right: 8px !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 38px !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 4px 6px !important;
+    padding: 6px 8px !important;
+    border-radius: 20px !important;
+  }
+  body.paperuss-zen-mode .zen-floating-hud > * {
+    flex-shrink: 0 !important;
+  }
+  body.paperuss-zen-mode .zen-floating-hud > .zen-hud-divider {
+    display: none !important;
+  }
+  body.paperuss-zen-mode .zen-floating-hud .zen-hud-title {
+    max-width: 96px !important;
+  }
+}
+/* END P101 */
+
+/* P102 - DARK ZEN DONE BUTTON
+   The Zen Controls Done button stays clear against every dark Zen modal. */
+html[data-theme="dark"] body #paperussZenControlsOverlay .paperuss-page-setup-modal .btn[data-close],
+html[data-theme="dark"] body[data-workspace-theme] #paperussZenControlsOverlay .paperuss-page-setup-modal .btn[data-close],
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme] #paperussZenControlsOverlay .paperuss-page-setup-modal .btn[data-close] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--overlay, var(--card))) !important;
+  border: 1px solid var(--accent) !important;
+  color: var(--fg) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] body #paperussZenControlsOverlay .paperuss-page-setup-modal .btn[data-close]:hover,
+html[data-theme="dark"] body[data-workspace-theme] #paperussZenControlsOverlay .paperuss-page-setup-modal .btn[data-close]:hover,
+html[data-theme="dark"] body.paperuss-zen-mode[data-zen-theme] #paperussZenControlsOverlay .paperuss-page-setup-modal .btn[data-close]:hover {
+  background: color-mix(in srgb, var(--accent) 26%, var(--overlay, var(--card))) !important;
+  border-color: var(--accent-emphasis) !important;
+  color: var(--fg) !important;
+}
+/* END P102 */
+
+/* P103 - WORKSPACE TOOLBAR CONTRAST
+   Header, Foliage and page setup ink stays readable in all 8 workspace
+   themes. On tablet widths the page setup bar wraps so no control is hidden. */
+html[data-theme] body #appHeader.header .header-actions .header-new-btn,
+html[data-theme] body #appHeader.header .header-actions .header-new-btn :is(span, svg, i) {
+  color: var(--ed-sheet, var(--paper-bg, var(--surface, #ffffff))) !important;
+}
+
+html[data-theme] body #appHeader.header .header-utility-cluster span.notif-badge {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+html[data-theme] body #appHeader.header .header-utility-cluster .profile-avatar-btn {
+  background: var(--accent) !important;
+  color: var(--bg, #ffffff) !important;
+}
+
+html[data-theme] body #appHeader.header .header-utility-cluster .profile-avatar-btn > span,
+html[data-theme] body .foliage-crop-tab-btn.active,
+html[data-theme] body .foliage-freecrop-launch-btn {
+  color: var(--bg, #ffffff) !important;
+}
+
+html[data-theme] body #appHeader.header .search-wrap .kbd,
+html[data-theme] body .foliage-notes-head small,
+html[data-theme] body .foliage-empty-tip,
+html[data-theme] body .paperuss-print-setup-pop .ribbon-opt small {
+  color: var(--fg-secondary, #475569) !important;
+}
+
+@media (max-width: 1024px) {
+  html[data-theme] body #paperussPrintSetupBar.paperuss-print-setup {
+    height: auto !important;
+    padding: 5px 7px !important;
+  }
+  html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-row {
+    flex: 1 1 auto !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    overflow: visible !important;
+    row-gap: 2px !important;
+  }
+  html[data-theme] body #paperussPrintSetupBar .paperuss-print-setup-btn {
+    padding: 0 8px !important;
+    font-size: 12px !important;
+  }
+}
+/* END P103 */
