@@ -49710,3 +49710,96 @@ html[data-theme="dark"] body:is([data-workspace-theme], .paperuss-zen-mode[data-
   box-shadow: 0 1px 2px rgba(0, 0, 0, .28), 0 18px 44px rgba(0, 0, 0, .38) !important;
 }
 /* END P104 */
+
+/* P105 - LIVING CANVAS BEHIND THE DESK
+   The living canvas particles sit on the editor desk, behind the page sheets
+   and UI chrome. The desk layers go clear so the editor keeps the desk colour
+   behind the particles. Views without the document desk hide the canvas. */
+#editor #zenLivingCanvas {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+}
+html[data-workspace-canvas-theme="themed"][data-theme="dark"] #app #editor :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer),
+html[data-workspace-canvas-theme="themed"] body[data-workspace-theme] #app #editor :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer),
+html[data-workspace-canvas-theme] body.paperuss-zen-mode[data-zen-theme] #app #editor :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer),
+#app #editor :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer) {
+  background: transparent !important;
+}
+#editor :is(.print-page-card, .page-sheet, .page-print-wrapper, .paperuss-print-sheet, #noteBody, #printRuler) {
+  z-index: 1 !important;
+}
+#editor:not(:has(.editor-content.show)) #zenLivingCanvas,
+#editor:is(.foliage-mode, .pdf-smart-mode) #zenLivingCanvas,
+#editor[data-canopy-web-mode="web"] #zenLivingCanvas {
+  display: none !important;
+}
+/* END P105 */
+
+/* P111 - ZEN CONTROLS MODAL NEXT TO ITS ENTRY BUTTON
+   The Zen Controls card opens above the footer Zen button that opened it.
+   JS sets the --zen-anchor-* values from the button rect. The fallbacks keep
+   the old top-right placement. Phone widths keep the full-width sheet. */
+@media (min-width: 641px) {
+  #paperussZenControlsOverlay {
+    align-items: var(--zen-anchor-align, flex-start) !important;
+    padding: var(--zen-anchor-top, 98px) var(--zen-anchor-right, 20px) var(--zen-anchor-bottom, 16px) var(--zen-anchor-left, 20px) !important;
+  }
+  #paperussZenControlsOverlay .paperuss-page-setup-modal {
+    max-height: calc(100vh - var(--zen-anchor-top, 98px) - var(--zen-anchor-bottom, 16px)) !important;
+    overflow-y: auto !important;
+  }
+}
+/* END P111 */
+
+/* P113 - LIVING BACKDROP ON THE MOBILE EDITOR
+   The phone editor is a fixed full-screen sheet with opaque surfaces, so the
+   living canvas behind it was never seen. On phone widths the editor desk goes
+   clear, the Mobile View text surface goes clear, and the A4 page cards stay
+   opaque. The canvas follows the visible viewport height. */
+@media (max-width: 640px) {
+  /* 1. Show the canvas only inside the open phone editor. */
+  #editor #zenLivingCanvas {
+    top: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    opacity: .7 !important;
+  }
+  html body #editor:not(.mobile-show) #zenLivingCanvas,
+  html body #editor.mobile-show:is(.foliage-mode, .pdf-smart-mode) #zenLivingCanvas,
+  html body #editor.mobile-show[data-canopy-web-mode="web"] #zenLivingCanvas {
+    display: none !important;
+  }
+  /* 2. Clear the phone editor desk so the backdrop shows behind the page. */
+  html body #editor.mobile-show,
+  html body.paperuss-zen-mode[data-zen-theme] #editor.mobile-show,
+  html[data-workspace-canvas-theme] body #editor.mobile-show,
+  html[data-workspace-canvas-theme] body[data-workspace-theme] #editor.mobile-show,
+  html[data-workspace-canvas-theme] body.paperuss-zen-mode[data-zen-theme] #editor.mobile-show {
+    background: transparent !important;
+  }
+  html body #editor.mobile-show :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer, .editor-content),
+  html body.paperuss-zen-mode[data-zen-theme] #editor.mobile-show :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer, .editor-content),
+  html[data-workspace-canvas-theme] body #editor.mobile-show :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer, .editor-content),
+  html[data-workspace-canvas-theme] body[data-workspace-theme] #editor.mobile-show :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer, .editor-content),
+  html[data-workspace-canvas-theme] body.paperuss-zen-mode[data-zen-theme] #editor.mobile-show :is(#editorContent, #editorScrollContainer, #deskBackdropArea, #pagesContainer, .editor-content) {
+    background: transparent !important;
+  }
+  /* 3. Mobile View: the flowing text surface goes clear too. */
+  html body #editor.mobile-show.phone-flow-view #noteBody,
+  html body.paperuss-zen-mode[data-zen-theme] #editor.mobile-show.phone-flow-view #noteBody,
+  html[data-workspace-canvas-theme] body #editor.mobile-show.phone-flow-view #noteBody,
+  html[data-workspace-canvas-theme] body[data-workspace-theme] #editor.mobile-show.phone-flow-view #noteBody,
+  html[data-workspace-canvas-theme] body.paperuss-zen-mode[data-zen-theme] #editor.mobile-show.phone-flow-view #noteBody {
+    background: transparent !important;
+  }
+  /* 4. Page Sheet cards stay on paper above the backdrop. */
+  html body #editor.mobile-show #pagesContainer :is(.print-page-card, .page-sheet) {
+    z-index: 1 !important;
+  }
+}
+/* END P113 */

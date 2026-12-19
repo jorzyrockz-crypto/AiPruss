@@ -6092,7 +6092,19 @@
             <button class="zen-choice-pill" data-zen-canvas="stars" onclick="paperussZenCanvas.setEffect('stars')">✨ Starfield</button>
             <button class="zen-choice-pill" data-zen-canvas="leaves" onclick="paperussZenCanvas.setEffect('leaves')">🍂 Leaves</button>
             <button class="zen-choice-pill" data-zen-canvas="hearth" onclick="paperussZenCanvas.setEffect('hearth')">🕯️ Hearth</button>
+            <button class="zen-choice-pill" data-zen-canvas="christmas" onclick="paperussZenCanvas.setEffect('christmas')">🎄 Christmas</button>
+            <button class="zen-choice-pill" data-zen-canvas="newyear" onclick="paperussZenCanvas.setEffect('newyear')">🎆 New Year</button>
+            <button class="zen-choice-pill" data-zen-canvas="birthday" onclick="paperussZenCanvas.setEffect('birthday')">🎂 Birthday</button>
+            <button class="zen-choice-pill" data-zen-canvas="valentines" onclick="paperussZenCanvas.setEffect('valentines')">💖 Valentines</button>
+            <button class="zen-choice-pill" data-zen-canvas="holiday" onclick="paperussZenCanvas.setEffect('holiday')">🎊 Holiday</button>
             <button class="zen-choice-pill" data-zen-canvas="off" onclick="paperussZenCanvas.setEffect('off')">None</button>
+          </div>
+          <div class="zen-pills-row" style="margin-top:2px">
+            <button class="zen-choice-pill" data-zen-canvas-intensity="light" onclick="paperussZenCanvas.setIntensity('light')">Light</button>
+            <button class="zen-choice-pill" data-zen-canvas-intensity="normal" onclick="paperussZenCanvas.setIntensity('normal')">Normal</button>
+            <button class="zen-choice-pill" data-zen-canvas-intensity="rich" onclick="paperussZenCanvas.setIntensity('rich')">Rich</button>
+            <button class="zen-choice-pill" data-zen-canvas-auto="on" onclick="paperussZenCanvas.setAutoSeason(true)">Auto season</button>
+            <button class="zen-choice-pill" data-zen-canvas-auto="off" onclick="paperussZenCanvas.setAutoSeason(false)">Manual</button>
           </div>
         </div>
 
@@ -15281,6 +15293,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
       try { applyDocumentZoom({ pdf: false }); } catch (_) {}
     }
     try { if (typeof refreshIcons === "function") refreshIcons(); } catch (_) {}
+    try { if (window.paperussZenCanvas && typeof window.paperussZenCanvas._applyNow === "function") window.paperussZenCanvas._applyNow(); } catch (_) {}
     try { window.dispatchEvent(new CustomEvent("paperuss:phone-view", { detail: { view: next } })); } catch (_) {}
     if (!options.silent) toast(next === "sheet" ? "Page Sheet (A4)" : "Mobile View");
     return next;
@@ -19297,57 +19310,268 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   window.paperussZenASMR = paperussZenASMR;
 
   // 2. Living Canvas Visual Particle Backdrop & Shader Engine
+  // P110 - Living Canvas engine: visibility pause, reduced motion, HiDPI,
+  // intensity, theme tuning, frame cap, auto season, mouse push.
+  const PAPERUSS_CANVAS_FX = {
+    sakura: {}, leaves: {}, cyberpunk: {}, stars: {}, hearth: {}, abyss: {},
+    papyrus: {}, rain: {}, redwood: {}, christmas: {}, newyear: {},
+    birthday: {}, valentines: {}, holiday: {}
+  };
   const paperussZenCanvas = {
     effect: localStorage.getItem("paperuss_zen_canvas_fx") || "off",
+    intensity: localStorage.getItem("paperuss_zen_canvas_intensity") || "normal",
+    autoSeason: localStorage.getItem("paperuss_zen_canvas_auto") === "true",
     canvas: null,
     ctx: null,
     animId: null,
     particles: [],
     mouseX: -1000,
     mouseY: -1000,
+    dpr: 1,
+    lowPower: false,
+    lightDesk: false,
+    _vw: 0,
+    _vh: 0,
+    _reduceMotion: false,
+    _alphaScale: 1,
 
     trackMouse(e) {
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
     },
 
+    maxDpr() {
+      return Math.min(window.devicePixelRatio || 1, 2);
+    },
+
+    _isLightDesk() {
+      try {
+        const editor = document.getElementById("editor");
+        const el = editor || document.body;
+        const bg = getComputedStyle(el).backgroundColor || "";
+        let m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (m && (m[4] === undefined || parseFloat(m[4]) > 0.5)) {
+          return (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255 > 0.55;
+        }
+        const bodyBg = getComputedStyle(document.body).backgroundColor || "";
+        m = bodyBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (m) return (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255 > 0.55;
+      } catch (_) {}
+      return false;
+    },
+
+    _detectEnv() {
+      this._reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      this.lowPower = !!((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || Math.min(window.innerWidth, window.innerHeight) <= 600 || window.innerWidth <= 640);
+      const light = this._isLightDesk();
+      if (light !== this.lightDesk) {
+        this.lightDesk = light;
+        if (this.canvas && this.particles.length) this.createParticles();
+      }
+    },
+
+    seasonalEffect(date) {
+      const d = date || new Date();
+      const m = d.getMonth() + 1;
+      const day = d.getDate();
+      if (m === 2 && day <= 14) return "valentines";
+      if (m === 12 && day <= 26) return "christmas";
+      if ((m === 12 && day >= 27) || (m === 1 && day === 1)) return "newyear";
+      return "";
+    },
+
+    displayFx() {
+      if (this.autoSeason) {
+        const s = this.seasonalEffect();
+        if (s) return s;
+      }
+      return this.effect;
+    },
+
+    currentFx() {
+      const shown = this.displayFx();
+      if (shown !== "off") return shown;
+      return paperussZenAtmosphere.theme;
+    },
+
+    // P112 - backdrop performance: visibility is measured at most once per second.
+    _isCanvasShown() {
+      if (!this.canvas) return false;
+      const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+      if (this._shownCache !== null && this._shownCache !== undefined && (now - (this._shownAt || 0)) < 1000) return this._shownCache;
+      try {
+        const cs = getComputedStyle(this.canvas);
+        if (cs.display === "none" || cs.visibility === "hidden") { this._shownCache = false; this._shownAt = now; return false; }
+        this._shownCache = this.canvas.getClientRects().length > 0;
+        this._shownAt = now;
+        return this._shownCache;
+      } catch (_) { return true; }
+    },
+
+    _ensureWatcher() {
+      if (this._watchBound) return;
+      this._watchBound = true;
+      // P112 - backdrop performance: coalesce bursts and ignore class changes
+      // that cannot hide or show the canvas (typing toggles many of them).
+      let resumeTimer = 0;
+      const schedule = () => {
+        if (resumeTimer) return;
+        resumeTimer = setTimeout(() => { resumeTimer = 0; this.resumeIfNeeded(); }, 140);
+      };
+      document.addEventListener("visibilitychange", () => this.resumeIfNeeded());
+      window.addEventListener("pageshow", () => this.resumeIfNeeded());
+      try {
+        const editor = document.getElementById("editor");
+        const editorRelevant = (records) => records.some((r) => {
+          const t = r.target;
+          if (!t || !t.classList) return false;
+          if (t === editor || t.id === "editor") return true;
+          if (t.classList.contains("editor-content")) return true;
+          return r.attributeName === "data-canopy-web-mode";
+        });
+        if (editor) {
+          const mo = new MutationObserver((records) => { if (editorRelevant(records)) schedule(); });
+          mo.observe(editor, { attributes: true, subtree: true, attributeFilter: ["class", "data-canopy-web-mode"] });
+          this._mo = mo;
+        }
+        const themeMo = new MutationObserver(schedule);
+        themeMo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-workspace-canvas-theme", "style"] });
+        if (document.body) themeMo.observe(document.body, { attributes: true, attributeFilter: ["class", "data-zen-theme", "data-workspace-theme", "style"] });
+        this._themeMo = themeMo;
+      } catch (_) {}
+    },
+
+    resumeIfNeeded() {
+      if (!this.canvas) return;
+      this._shownCache = null;
+      this._detectEnv();
+      const shown = this.displayFx() !== "off" && this._isCanvasShown();
+      if (!shown) {
+        if (this.animId) { cancelAnimationFrame(this.animId); this.animId = null; }
+        return;
+      }
+      if (this._reduceMotion) {
+        if (this.animId) { cancelAnimationFrame(this.animId); this.animId = null; }
+        this.renderFrame();
+        return;
+      }
+      if (!this.animId) this.startLoop();
+    },
+
+    _applyNow() {
+      this._shownCache = null;
+      if (this.displayFx() === "off" || !this._isCanvasShown()) {
+        this.stopLoop();
+        return;
+      }
+      this.resumeIfNeeded();
+    },
+
     init() {
       if (this._zenInitDone) return;
       this._zenInitDone = true;
-      this.canvas = document.getElementById("zenLivingCanvas"); if (this.canvas && this.canvas.parentElement !== document.body) document.body.appendChild(this.canvas);
+      this.canvas = document.getElementById("zenLivingCanvas"); const zenHost = document.getElementById("editor") || document.body; if (this.canvas && this.canvas.parentElement !== zenHost) zenHost.appendChild(this.canvas);
       if (!this.canvas) return;
       this.ctx = this.canvas.getContext("2d");
-      this.resize();
+      this._detectEnv();
+      this.resize(true);
       window.addEventListener("mousemove", (e) => this.trackMouse(e), { passive: true });
-      window.addEventListener("resize", () => this.resize());
+      let resizeTimer = 0;
+      const scheduleResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { this._detectEnv(); this.resize(); }, 120); };
+      window.addEventListener("resize", scheduleResize);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", scheduleResize);
+        window.visualViewport.addEventListener("scroll", scheduleResize);
+      }
+      const rmq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+      if (rmq && rmq.addEventListener) rmq.addEventListener("change", () => this.resumeIfNeeded());
+      // P112 - any input (paste, IME, dictation) counts as typing time.
+      if (!this._inputHooked) {
+        this._inputHooked = true;
+        document.addEventListener("input", () => { window.__paperussLastKeystrokeAt = performance.now(); }, { passive: true, capture: true });
+      }
+      // P113 - a thumb drag on a long note counts as busy time, like scroll.
+      if (!this._touchHooked) {
+        this._touchHooked = true;
+        const markTouch = () => { const t = performance.now(); window.__paperussLastTouchAt = t; window.__paperussLastScrollAt = t; };
+        window.addEventListener("touchstart", markTouch, { passive: true, capture: true });
+        window.addEventListener("touchmove", markTouch, { passive: true, capture: true });
+      }
+      this._ensureWatcher();
       this.setEffect(this.effect, true);
+      this._applyNow();
     },
 
-    resize() {
+    resize(initial) {
       if (!this.canvas) return;
-      this.canvas.width = window.innerWidth;
-      this.canvas.height = window.innerHeight;
-      this.createParticles();
+      // P113 - the phone URL bar and keyboard shrink the visible height.
+      const vv = window.visualViewport;
+      const w = Math.max(1, window.innerWidth), h = Math.max(1, Math.round((vv && vv.height) || window.innerHeight));
+      // P112 - cap the backing store near 3.2 megapixels (1.8 in low power)
+      // so large or dense screens cannot make each frame expensive.
+      const pixelBudget = this.lowPower ? 1800000 : 3200000;
+      const dpr = Math.max(0.5, Math.min(this.maxDpr(), Math.sqrt(pixelBudget / (w * h))));
+      const oldW = this._vw || 0, oldH = this._vh || 0;
+      this.dpr = dpr;
+      this._vw = w;
+      this._vh = h;
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+      this.lightDesk = this._isLightDesk();
+      if (!initial && oldW > 0 && oldH > 0 && this.particles.length && this.displayFx() !== "off") {
+        const sx = w / oldW, sy = h / oldH;
+        this.particles.forEach(p => {
+          if (typeof p.x === "number") p.x *= sx;
+          if (typeof p.y === "number") p.y *= sy;
+        });
+      } else {
+        this.createParticles();
+      }
+      if (!initial) this._applyNow();
     },
 
     setEffect(fx, silent) {
       if (!this.canvas) this.init();
+      if (!PAPERUSS_CANVAS_FX[fx] && fx !== "off") fx = "off";
       this.effect = fx;
       localStorage.setItem("paperuss_zen_canvas_fx", fx);
+      this.lightDesk = this._isLightDesk();
       this.createParticles();
       this.updateUI();
-      if (!silent && typeof toast === "function") toast(`Living Backdrop: ${fx.toUpperCase()}`);
-      if (fx !== "off") this.startLoop();
-      else if (fx === "off") this.stopLoop();
+      if (!silent && typeof toast === "function") toast(`Living Backdrop: ${this.displayFx().toUpperCase()}`);
+      this._applyNow();
+    },
+
+    setIntensity(level) {
+      if (level !== "light" && level !== "normal" && level !== "rich") level = "normal";
+      this.intensity = level;
+      localStorage.setItem("paperuss_zen_canvas_intensity", level);
+      this.lightDesk = this._isLightDesk();
+      this.createParticles();
+      this.updateUI();
+      this._applyNow();
+      if (typeof toast === "function") toast(`Backdrop Intensity: ${level.toUpperCase()}`);
+    },
+
+    setAutoSeason(on) {
+      this.autoSeason = !!on;
+      localStorage.setItem("paperuss_zen_canvas_auto", this.autoSeason ? "true" : "false");
+      this.lightDesk = this._isLightDesk();
+      this.createParticles();
+      this.updateUI();
+      this._applyNow();
+      if (typeof toast === "function") toast(`Auto Season: ${this.autoSeason ? "ON" : "OFF"}`);
     },
 
     createParticles() {
       if (!this.canvas) return;
       this.particles = [];
-      const w = this.canvas.width;
-      const h = this.canvas.height;
+      const dpr = this.dpr || 1;
+      const w = this.canvas.width / dpr;
+      const h = this.canvas.height / dpr;
+      this.lightDesk = this._isLightDesk();
 
-      const activeFx = this.effect !== "off" ? this.effect : paperussZenAtmosphere.theme;
+      const activeFx = this.currentFx();
 
       if (activeFx === "sakura" || activeFx === "leaves") {
         for (let i = 0; i < 30; i++) {
@@ -19363,20 +19587,38 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           });
         }
       } else if (activeFx === "cyberpunk" || activeFx === "stars") {
-        for (let i = 0; i < 65; i++) {
-          this.particles.push({
-            x: Math.random() * w,
-            y: Math.random() * h,
-            size: 0.8 + Math.random() * 1.8,
-            alpha: Math.random(),
-            pulse: 0.01 + Math.random() * 0.025,
-            color: activeFx === "cyberpunk" ? (Math.random() < 0.5 ? "#06b6d4" : "#ec4899") : "#ffffff"
-          });
+        const starCount = activeFx === "stars" ? 140 : 65;
+        for (let i = 0; i < starCount; i++) {
+          if (activeFx === "stars") {
+            const bright = i < 14;
+            this.particles.push({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              bright,
+              size: bright ? 1.6 + Math.random() * 1.4 : 0.5 + Math.random() * 1.4,
+              alpha: 0.35 + Math.random() * 0.65,
+              pulse: (bright ? 0.006 + Math.random() * 0.012 : 0.012 + Math.random() * 0.03) * (Math.random() < 0.5 ? -1 : 1),
+              speedX: (Math.random() - 0.5) * 0.06,
+              speedY: (Math.random() - 0.5) * 0.04,
+              color: this.lightDesk ? (Math.random() < 0.7 ? "30, 41, 59" : (Math.random() < 0.5 ? "37, 99, 235" : "180, 83, 9")) : (Math.random() < 0.7 ? "255, 255, 255" : (Math.random() < 0.5 ? "191, 219, 254" : "254, 240, 199"))
+            });
+          } else {
+            this.particles.push({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              size: 0.8 + Math.random() * 1.8,
+              alpha: Math.random(),
+              pulse: 0.01 + Math.random() * 0.025,
+              color: Math.random() < 0.5 ? "#06b6d4" : "#ec4899"
+            });
+          }
         }
       } else if (activeFx === "hearth") {
         for (let i = 0; i < 40; i++) {
+          const side = i % 2 ? "right" : "left";
           this.particles.push({
-            x: (w * 0.5) + (Math.random() * w * 0.6 - w * 0.3),
+            side,
+            x: side === "left" ? Math.random() * w * 0.22 : (w * 0.78) + Math.random() * (w * 0.22),
             y: h + Math.random() * 40,
             size: 1.5 + Math.random() * 3,
             speedY: -(0.8 + Math.random() * 1.5),
@@ -19419,22 +19661,145 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
             opacity: 0.15 + Math.random() * 0.3
           });
         }
+      } else if (activeFx === "christmas") {
+        const light = this.lightDesk;
+        const flakeColors = light ? ["100, 116, 139", "125, 211, 252", "245, 158, 11"] : ["255, 255, 255", "224, 242, 254", "254, 240, 199"];
+        for (let i = 0; i < 60; i++) {
+          const star = i < 14;
+          const near = !star && i < 24;
+          const starColors = light ? ["180, 83, 9", "225, 29, 72", "37, 99, 235"] : ["251, 191, 36", "248, 113, 113", "191, 219, 254"];
+          this.particles.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            star,
+            near,
+            size: star ? 1.6 + Math.random() * 2 : (near ? 3.2 + Math.random() * 2.6 : 1.4 + Math.random() * 2.2),
+            speedY: star ? 0 : (near ? 1.1 + Math.random() * 1.3 : 0.5 + Math.random() * 1.1),
+            swing: 8 + Math.random() * 20,
+            angle: Math.random() * Math.PI * 2,
+            alpha: star ? 0.4 + Math.random() * 0.4 : (near ? 0.12 + Math.random() * 0.16 : 0.4 + Math.random() * 0.45),
+            pulse: (Math.random() < 0.5 ? -1 : 1) * (0.012 + Math.random() * 0.014),
+            color: star ? starColors[i % starColors.length] : flakeColors[i % flakeColors.length]
+          });
+        }
+      } else if (activeFx === "newyear") {
+        const colors = this.lightDesk ? ["217, 119, 6", "71, 85, 105", "225, 29, 72", "37, 99, 235", "219, 39, 119"] : ["251, 191, 36", "255, 255, 255", "248, 113, 113", "96, 165, 250", "244, 114, 182"];
+        for (let i = 0; i < 48; i++) {
+          const confetti = i < 24;
+          const firework = !confetti && i < 34;
+          this.particles.push({
+            x: firework ? w * (0.1 + Math.random() * 0.8) : Math.random() * w,
+            y: firework ? h * (0.12 + Math.random() * 0.42) : Math.random() * h,
+            confetti,
+            firework,
+            size: confetti ? 2 + Math.random() * 2.5 : 1.4 + Math.random() * 2.2,
+            speedY: confetti ? 0.8 + Math.random() * 1.4 : (firework ? 0 : 0.4 + Math.random() * 0.9),
+            speedX: confetti ? (Math.random() * 0.8 - 0.4) : (firework ? 0 : Math.random() * 1.6 - 0.8),
+            angle: Math.random() * Math.PI * 2,
+            rot: Math.random() * 0.08 - 0.04,
+            alpha: 0.4 + Math.random() * 0.5,
+            decay: confetti ? 0 : 0.006 + Math.random() * 0.008,
+            life: firework ? Math.random() : 1,
+            bursts: 12 + Math.floor(Math.random() * 8),
+            color: colors[i % colors.length]
+          });
+        }
+      } else if (activeFx === "birthday") {
+        const colors = ["244, 114, 182", "96, 165, 250", "251, 191, 36", "52, 211, 153", "167, 139, 250"];
+        for (let i = 0; i < 44; i++) {
+          const balloon = i < 8;
+          const side = i % 2 ? "right" : "left";
+          this.particles.push({
+            balloon,
+            side,
+            x: side === "left" ? w * 0.04 + Math.random() * w * 0.18 : w * 0.78 + Math.random() * w * 0.18,
+            y: Math.random() * h,
+            size: balloon ? 14 + Math.random() * 9 : 2 + Math.random() * 2.5,
+            speedY: balloon ? -(0.35 + Math.random() * 0.35) : 0.9 + Math.random() * 1.5,
+            speedX: Math.random() * 0.6 - 0.3,
+            angle: Math.random() * Math.PI * 2,
+            rot: Math.random() * 0.09 - 0.045,
+            alpha: balloon ? 0.55 + Math.random() * 0.25 : 0.5 + Math.random() * 0.4,
+            color: colors[i % colors.length]
+          });
+        }
+      } else if (activeFx === "valentines") {
+        const colors = ["244, 63, 94", "236, 72, 153", "251, 113, 133", "225, 29, 72"];
+        for (let i = 0; i < 34; i++) {
+          this.particles.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            size: 9 + Math.random() * 15,
+            speedY: -(0.35 + Math.random() * 0.65),
+            swing: 10 + Math.random() * 22,
+            angle: Math.random() * Math.PI * 2,
+            alpha: 0.28 + Math.random() * 0.4,
+            color: colors[i % colors.length]
+          });
+        }
+      } else if (activeFx === "holiday") {
+        const colors = this.lightDesk ? ["217, 119, 6", "202, 138, 4", "180, 83, 9"] : ["245, 158, 11", "253, 224, 71", "255, 255, 255"];
+        for (let i = 0; i < 42; i++) {
+          const snow = i < 16;
+          this.particles.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            snow,
+            size: snow ? 1.4 + Math.random() * 2 : 8 + Math.random() * 16,
+            speedY: snow ? 0.5 + Math.random() * 0.9 : Math.random() * 0.3 - 0.15,
+            speedX: snow ? 0 : Math.random() * 0.3 - 0.15,
+            swing: 8 + Math.random() * 16,
+            angle: Math.random() * Math.PI * 2,
+            alpha: snow ? 0.25 + Math.random() * 0.3 : 0.08 + Math.random() * 0.16,
+            pulse: (Math.random() < 0.5 ? -1 : 1) * (0.004 + Math.random() * 0.008),
+            color: colors[i % colors.length]
+          });
+        }
       }
+      const level = this.intensity === "light" ? 0.55 : this.intensity === "rich" ? 1.5 : 1;
+      const factor = level * (this.lowPower ? 0.5 : 1);
+      const baseCount = this.particles.length;
+      if (baseCount && factor < 1) {
+        this.particles.length = Math.max(4, Math.round(baseCount * factor));
+      } else if (baseCount && factor > 1) {
+        const target = Math.round(baseCount * factor);
+        while (this.particles.length < target) {
+          const src = this.particles[Math.floor(Math.random() * baseCount)];
+          const copy = Object.assign({}, src);
+          if (typeof copy.x === "number") copy.x = Math.random() * w;
+          if (typeof copy.y === "number") copy.y = Math.random() * h;
+          this.particles.push(copy);
+        }
+      }
+      this._alphaScale = this.intensity === "light" ? 0.72 : 1;
     },
 
     startLoop() {
       if (this.animId) cancelAnimationFrame(this.animId);
+      this.animId = null;
+      if (this._reduceMotion || this.displayFx() === "off" || !this._isCanvasShown()) return;
+      this._ensureWatcher();
       let lastFrameTime = 0;
       const loop = (time) => {
-        if (this.effect === "off") return;
-        if (!document.hidden) {
-        const nowPerf = performance.now();
-        const isBusy = (nowPerf - (window.__paperussLastKeystrokeAt || 0)) < 260 || (nowPerf - (window.__paperussLastScrollAt || 0)) < 160;
-        const minInterval = isBusy ? 85 : 32;
+        if (this.displayFx() === "off" || this._reduceMotion) { this.animId = null; return; }
+        if (document.hidden || !this._isCanvasShown()) { this.animId = null; return; }
+        // P113 - the phone keyboard covers the lower screen; freeze the backdrop.
+        if (document.body && document.body.classList.contains("virtual-keyboard-open")) { this.animId = requestAnimationFrame(loop); return; }
+        const nowPerf = performance.now();
+        const typing = (nowPerf - (window.__paperussLastKeystrokeAt || 0)) < 420;
+        const isBusy = typing || (nowPerf - (window.__paperussLastScrollAt || 0)) < 180;
+        const cap = this.lowPower ? 50 : 33;
+        // P112 - slow the backdrop while typing or scrolling, and back off
+        // when a frame is expensive, so the editor stays responsive.
+        const costInterval = Math.min(250, Math.round((this._frameCost || 0) * 2.5));
+        const activeInterval = typing ? 240 : (isBusy ? 150 : cap);
+        const minInterval = Math.max(activeInterval, costInterval);
         if (time - lastFrameTime >= minInterval) {
           lastFrameTime = time;
+          const frameStart = performance.now();
           this.renderFrame();
-        }
+          const frameCost = performance.now() - frameStart;
+          this._frameCost = (this._frameCost || frameCost) * 0.8 + frameCost * 0.2;
         }
         this.animId = requestAnimationFrame(loop);
       };
@@ -19444,17 +19809,26 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     stopLoop() {
       if (this.animId) cancelAnimationFrame(this.animId);
       this.animId = null;
-      if (this.ctx && this.canvas) this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      if (this.ctx && this.canvas) {
+        this.ctx.save();
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.restore();
+      }
     },
 
     renderFrame() {
       if (!this.ctx || !this.canvas) return;
       const ctx = this.ctx;
-      const w = this.canvas.width;
-      const h = this.canvas.height;
-      ctx.clearRect(0, 0, w, h);
+      const dpr = this.dpr || 1;
+      const w = this.canvas.width / dpr;
+      const h = this.canvas.height / dpr;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = this._alphaScale || 1;
 
-      const activeFx = this.effect !== "off" ? this.effect : paperussZenAtmosphere.theme;
+      const activeFx = this.currentFx();
 
       if (activeFx === "sakura" || activeFx === "leaves") {
         this.particles.forEach(p => {
@@ -19477,19 +19851,81 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           }
         });
       } else if (activeFx === "cyberpunk" || activeFx === "stars") {
+        if (activeFx === "stars") {
+          const skyKey = "stars:" + w + "x" + h + ":" + (this.lightDesk ? "light" : "dark");
+          if (!this._gradCache) this._gradCache = {};
+          if (this._gradCache.skyKey !== skyKey) {
+            const sky = ctx.createLinearGradient(0, 0, w, h);
+            if (this.lightDesk) {
+              sky.addColorStop(0, "rgba(30, 58, 138, 0.035)");
+              sky.addColorStop(0.5, "rgba(76, 29, 149, 0.02)");
+              sky.addColorStop(1, "rgba(15, 23, 42, 0.03)");
+            } else {
+              sky.addColorStop(0, "rgba(30, 58, 138, 0.10)");
+              sky.addColorStop(0.5, "rgba(76, 29, 149, 0.06)");
+              sky.addColorStop(1, "rgba(15, 23, 42, 0.08)");
+            }
+            this._gradCache.sky = sky;
+            this._gradCache.skyKey = skyKey;
+          }
+          ctx.fillStyle = this._gradCache.sky;
+          ctx.fillRect(0, 0, w, h);
+        }
         this.particles.forEach(p => {
-          p.alpha += p.pulse;
-          if (p.alpha > 1 || p.alpha < 0.1) p.pulse *= -1;
-          ctx.fillStyle = p.color ? `${p.color}${Math.round(Math.max(0.1, Math.min(0.9, p.alpha))*255).toString(16).padStart(2,'0')}` : `rgba(255, 255, 255, ${p.alpha})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
+          if (activeFx === "stars") {
+            p.alpha += p.pulse;
+            if (p.alpha > 1) { p.alpha = 1; p.pulse *= -1; }
+            if (p.alpha < 0.08) { p.alpha = 0.08; p.pulse *= -1; }
+            p.x += p.speedX;
+            p.y += p.speedY;
+            if (p.x < -2) p.x = w + 2; else if (p.x > w + 2) p.x = -2;
+            if (p.y < -2) p.y = h + 2; else if (p.y > h + 2) p.y = -2;
+            if (p.bright) {
+              ctx.fillStyle = `rgba(${p.color}, ${p.alpha * 0.22})`;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size * 3.2, 0, Math.PI * 2);
+              ctx.fill();
+              const arm = p.size * (3.5 + p.alpha * 3);
+              ctx.strokeStyle = `rgba(${p.color}, ${p.alpha * 0.7})`;
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              ctx.moveTo(p.x - arm, p.y);
+              ctx.lineTo(p.x + arm, p.y);
+              ctx.moveTo(p.x, p.y - arm);
+              ctx.lineTo(p.x, p.y + arm);
+              ctx.stroke();
+            }
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            p.alpha += p.pulse;
+            if (p.alpha > 1 || p.alpha < 0.1) p.pulse *= -1;
+            ctx.fillStyle = `${p.color}${Math.round(Math.max(0.1, Math.min(0.9, p.alpha))*255).toString(16).padStart(2,'0')}`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
         });
       } else if (activeFx === "hearth") {
-        const grad = ctx.createRadialGradient(w/2, h, h*0.2, w/2, h, h*0.85);
-        grad.addColorStop(0, "rgba(245, 158, 11, 0.12)");
-        grad.addColorStop(1, "transparent");
-        ctx.fillStyle = grad;
+        const glowKey = "hearth:" + w + "x" + h + ":" + (this.lightDesk ? "light" : "dark");
+        if (!this._gradCache) this._gradCache = {};
+        if (this._gradCache.glowKey !== glowKey) {
+          const glowA = this.lightDesk ? 0.18 : 0.12;
+          const makeGlow = (cx) => {
+            const grad = ctx.createRadialGradient(cx, h, h * 0.2, cx, h, h * 0.55);
+            grad.addColorStop(0, `rgba(245, 158, 11, ${glowA})`);
+            grad.addColorStop(1, "transparent");
+            return grad;
+          };
+          this._gradCache.glowLeft = makeGlow(w * 0.1);
+          this._gradCache.glowRight = makeGlow(w * 0.9);
+          this._gradCache.glowKey = glowKey;
+        }
+        ctx.fillStyle = this._gradCache.glowLeft;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = this._gradCache.glowRight;
         ctx.fillRect(0, 0, w, h);
 
         this.particles.forEach(p => {
@@ -19498,7 +19934,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           p.alpha -= p.decay;
           if (p.alpha <= 0 || p.y < 0) {
             p.y = h + 10;
-            p.x = (w * 0.5) + (Math.random() * w * 0.6 - w * 0.3);
+            p.x = p.side === "left" ? Math.random() * w * 0.22 : (w * 0.78) + Math.random() * (w * 0.22);
             p.alpha = 0.2 + Math.random() * 0.6;
           }
           ctx.fillStyle = `rgba(251, 191, 36, ${Math.max(0, p.alpha)})`;
@@ -19530,7 +19966,7 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           ctx.fill();
         });
       } else if (activeFx === "rain" || activeFx === "redwood") {
-        ctx.strokeStyle = activeFx === "redwood" ? "rgba(134, 239, 172, 0.3)" : "rgba(148, 163, 184, 0.4)";
+        ctx.strokeStyle = this.lightDesk ? (activeFx === "redwood" ? "rgba(22, 163, 74, 0.42)" : "rgba(71, 85, 105, 0.42)") : (activeFx === "redwood" ? "rgba(134, 239, 172, 0.3)" : "rgba(148, 163, 184, 0.4)");
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         this.particles.forEach(p => {
@@ -19548,14 +19984,223 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
           }
         });
         ctx.stroke();
+      } else if (activeFx === "christmas") {
+        this.particles.forEach(p => {
+          if (p.star) {
+            p.alpha += p.pulse;
+            if (p.alpha > 0.85 || p.alpha < 0.2) p.pulse *= -1;
+            const glow = Math.max(0.08, p.alpha);
+            const arm = p.size * 3.4;
+            ctx.strokeStyle = `rgba(${p.color}, ${glow})`;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(p.x - arm, p.y);
+            ctx.lineTo(p.x + arm, p.y);
+            ctx.moveTo(p.x, p.y - arm);
+            ctx.lineTo(p.x, p.y + arm);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(${this.lightDesk ? p.color : "255, 255, 255"}, ${glow})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            p.y += p.speedY;
+            p.angle += p.near ? 0.02 : 0.012;
+            const cdx = p.x - this.mouseX, cdy = p.y - this.mouseY;
+            const cdist = Math.sqrt(cdx * cdx + cdy * cdy);
+            if (cdist < 70 && cdist > 0) { p.x += (cdx / cdist) * 2.2; p.y += (cdy / cdist) * 1.1; }
+            if (p.y > h + 10) p.y = -10;
+            const x = p.x + Math.sin(p.angle) * p.swing;
+            if (p.near) {
+              ctx.fillStyle = `rgba(${p.color}, ${p.alpha * 0.5})`;
+              ctx.beginPath();
+              ctx.arc(x, p.y, p.size * 2.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      } else if (activeFx === "newyear") {
+        const nyColors = this.lightDesk ? ["217, 119, 6", "71, 85, 105", "225, 29, 72", "37, 99, 235", "219, 39, 119"] : ["251, 191, 36", "255, 255, 255", "248, 113, 113", "96, 165, 250", "244, 114, 182"];
+        this.particles.forEach(p => {
+          if (p.confetti) {
+            p.y += p.speedY;
+            p.x += p.speedX + Math.sin(p.y * 0.02) * 0.3;
+            p.angle += p.rot;
+            const pdx = p.x - this.mouseX, pdy = p.y - this.mouseY;
+            const pdist = Math.sqrt(pdx * pdx + pdy * pdy);
+            if (pdist < 70 && pdist > 0) { p.x += (pdx / pdist) * 2.2; p.y += (pdy / pdist) * 1.2; }
+            if (p.y > h + 10) { p.y = -10; p.x = Math.random() * w; }
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+            ctx.restore();
+          } else if (p.firework) {
+            p.life -= 0.011;
+            p.angle += 0.012;
+            if (p.life <= 0) {
+              p.x = w * (0.1 + Math.random() * 0.8);
+              p.y = h * (0.12 + Math.random() * 0.42);
+              p.life = 1;
+              p.bursts = 12 + Math.floor(Math.random() * 8);
+              p.color = nyColors[Math.floor(Math.random() * nyColors.length)];
+            }
+            const age = 1 - p.life;
+            const r = Math.max(1, age * h * 0.1);
+            const fade = p.life * p.life;
+            ctx.strokeStyle = `rgba(${p.color}, ${fade * 0.95})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            for (let k = 0; k < p.bursts; k++) {
+              const a = p.angle + (k / p.bursts) * Math.PI * 2;
+              const len = r * (0.72 + 0.28 * Math.sin(k * 2.7 + age * 6));
+              ctx.moveTo(p.x + Math.cos(a) * len * 0.4, p.y + Math.sin(a) * len * 0.4);
+              ctx.lineTo(p.x + Math.cos(a) * len, p.y + Math.sin(a) * len);
+            }
+            ctx.stroke();
+            ctx.fillStyle = `rgba(255, 255, 255, ${fade * 0.85})`;
+            for (let k = 0; k < p.bursts; k++) {
+              const a = p.angle + (k / p.bursts) * Math.PI * 2;
+              const len = r * (0.72 + 0.28 * Math.sin(k * 2.7 + age * 6));
+              ctx.beginPath();
+              ctx.arc(p.x + Math.cos(a) * len, p.y + Math.sin(a) * len, 1.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = `rgba(${p.color}, ${fade * 0.35})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4 + age * 10, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            p.x += p.speedX;
+            p.y += p.speedY;
+            p.alpha -= p.decay;
+            if (p.alpha <= 0.05 || p.y < -10) {
+              p.x = Math.random() * w;
+              p.y = h * (0.35 + Math.random() * 0.55);
+              p.alpha = 0.5 + Math.random() * 0.4;
+            }
+            ctx.fillStyle = `rgba(${p.color}, ${Math.max(0, p.alpha)})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      } else if (activeFx === "birthday") {
+        this.particles.forEach(p => {
+          if (p.balloon) {
+            p.y += p.speedY;
+            p.angle += 0.012;
+            if (p.y < -p.size * 3) { p.y = h + p.size * 3; p.x = p.side === "left" ? w * 0.04 + Math.random() * w * 0.18 : w * 0.78 + Math.random() * w * 0.18; }
+            const bx = p.x + Math.sin(p.angle) * 8;
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.ellipse(bx, p.y, p.size * 0.8, p.size, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = `rgba(255, 255, 255, ${p.alpha * 0.45})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(bx, p.y + p.size);
+            ctx.quadraticCurveTo(bx + 5, p.y + p.size + 12, bx - 2, p.y + p.size + 24);
+            ctx.stroke();
+          } else {
+            p.y += p.speedY;
+            p.x += p.speedX + Math.sin(p.y * 0.025) * 0.4;
+            p.angle += p.rot;
+            const bdx = p.x - this.mouseX, bdy = p.y - this.mouseY;
+            const bdist = Math.sqrt(bdx * bdx + bdy * bdy);
+            if (bdist < 70 && bdist > 0) { p.x += (bdx / bdist) * 2.2; p.y += (bdy / bdist) * 1.2; }
+            if (p.y > h + 10) { p.y = -10; p.x = Math.random() * w; }
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+            ctx.restore();
+          }
+        });
+      } else if (activeFx === "valentines") {
+        this.particles.forEach(p => {
+          p.y += p.speedY;
+          p.angle += 0.016;
+          if (p.y < -p.size * 2) { p.y = h + p.size * 2; p.x = Math.random() * w; }
+          const x = p.x + Math.sin(p.angle) * p.swing;
+          const s = p.size;
+          ctx.save();
+          ctx.translate(x, p.y);
+          ctx.rotate(Math.sin(p.angle) * 0.18);
+          ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+          ctx.beginPath();
+          ctx.moveTo(0, s * 0.35);
+          ctx.bezierCurveTo(s * 0.9, -s * 0.35, s * 0.55, -s * 1.1, 0, -s * 0.45);
+          ctx.bezierCurveTo(-s * 0.55, -s * 1.1, -s * 0.9, -s * 0.35, 0, s * 0.35);
+          ctx.fill();
+          ctx.restore();
+        });
+      } else if (activeFx === "holiday") {
+        this.holidayWaveT = (this.holidayWaveT || 0) + 0.006;
+        for (let wi = 0; wi < 4; wi++) {
+          const baseY = h * (0.16 + wi * 0.22);
+          const amp = 10 + wi * 5;
+          const waveAlpha = (0.09 + wi * 0.02) * (this.lightDesk ? 1.3 : 1);
+          ctx.strokeStyle = `rgba(${wi % 2 ? "245, 158, 11" : (this.lightDesk ? "120, 113, 108" : "255, 255, 255")}, ${waveAlpha})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 20) {
+            const y = baseY + Math.sin(x * 0.006 + this.holidayWaveT + wi * 1.3) * amp + Math.sin(x * 0.013 - this.holidayWaveT * 1.6) * amp * 0.4;
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        this.particles.forEach(p => {
+          if (p.snow) {
+            p.y += p.speedY;
+            p.angle += 0.01;
+            const sdx = p.x - this.mouseX, sdy = p.y - this.mouseY;
+            const sdist = Math.sqrt(sdx * sdx + sdy * sdy);
+            if (sdist < 70 && sdist > 0) { p.x += (sdx / sdist) * 2.2; p.y += (sdy / sdist) * 1.1; }
+            if (p.y > h + 6) p.y = -6;
+            const x = p.x + Math.sin(p.angle) * p.swing;
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            p.x += p.speedX;
+            p.y += p.speedY;
+            p.alpha += p.pulse;
+            if (p.alpha > 0.26 || p.alpha < 0.07) p.pulse *= -1;
+            if (p.y < -30) p.y = h + 30;
+            if (p.y > h + 30) p.y = -30;
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = `rgba(${p.color}, ${p.alpha * 0.45})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
       }
     },
 
     updateUI() {
+      const shown = this.displayFx();
       const lbl = document.getElementById("zenCanvasLabel");
-      if (lbl) lbl.textContent = this.effect.toUpperCase();
+      if (lbl) lbl.textContent = (this.autoSeason && this.seasonalEffect() ? shown + " (AUTO)" : shown).toUpperCase();
       document.querySelectorAll("[data-zen-canvas]").forEach(b => {
-        b.classList.toggle("active", b.dataset.zenCanvas === this.effect);
+        b.classList.toggle("active", b.dataset.zenCanvas === shown);
+      });
+      document.querySelectorAll("[data-zen-canvas-intensity]").forEach(b => {
+        b.classList.toggle("active", b.dataset.zenCanvasIntensity === this.intensity);
+      });
+      document.querySelectorAll("[data-zen-canvas-auto]").forEach(b => {
+        b.classList.toggle("active", (b.dataset.zenCanvasAuto === "on") === !!this.autoSeason);
       });
     }
   };
@@ -21345,7 +21990,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const header = document.getElementById("appHeader");
     if (editor) editor.classList.add("mobile-show");
     if (noteList) noteList.classList.add("mobile-hide");
-    if (header) header.classList.add("mobile-editor-visible");
+    if (header) header.classList.add("mobile-editor-visible");
+    try { if (window.paperussZenCanvas && typeof window.paperussZenCanvas._applyNow === "function") window.paperussZenCanvas._applyNow(); } catch (_) {}
     requestAnimationFrame(()=>{try{if(window._paperussPhoneView&&window._paperussPhoneView.resync)window._paperussPhoneView.resync()}catch(_){}});
     requestAnimationFrame(()=>{try{if(typeof applyDocumentZoom==="function")applyDocumentZoom({pdf:false})}catch(_){}});
   }
@@ -21355,7 +22001,8 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
     const header = document.getElementById("appHeader");
     if (editor) editor.classList.remove("mobile-show");
     if (noteList) noteList.classList.remove("mobile-hide");
-    if (header) header.classList.remove("mobile-editor-visible");
+    if (header) header.classList.remove("mobile-editor-visible");
+    try { if (window.paperussZenCanvas && typeof window.paperussZenCanvas._applyNow === "function") window.paperussZenCanvas._applyNow(); } catch (_) {}
     if (window.innerWidth <= 640) requestAnimationFrame(()=>{const card=document.querySelector("#notesContainer .note-card.active"); if(card&&card.scrollIntoView) card.scrollIntoView({block:"nearest"})});
   }
 
@@ -29965,6 +30612,25 @@ ${bodyText}
         const close = () => root.replaceChildren();
         root.querySelectorAll("[data-close]").forEach((b) => (b.onclick = close));
         root.querySelector("#paperussZenControlsOverlay")?.addEventListener("click", (ev) => { if (ev.target.id === "paperussZenControlsOverlay") close(); });
+        // P111 - anchor Zen Controls modal to the footer Zen button that opened it.
+        const anchorZenOverlay = () => {
+          const overlay = root.querySelector("#paperussZenControlsOverlay");
+          const trigger = document.getElementById("footerZenBtn");
+          if (!overlay || !trigger || window.innerWidth <= 640) return;
+          const r = trigger.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1) return;
+          overlay.style.setProperty("--zen-anchor-align", "flex-end");
+          overlay.style.setProperty("--zen-anchor-top", "16px");
+          overlay.style.setProperty("--zen-anchor-right", Math.max(8, Math.round(window.innerWidth - r.right)) + "px");
+          overlay.style.setProperty("--zen-anchor-bottom", Math.max(8, Math.round(window.innerHeight - r.top + 8)) + "px");
+        };
+        anchorZenOverlay();
+        if (!window._paperussZenAnchorWired) {
+          window._paperussZenAnchorWired = true;
+          window.addEventListener("resize", () => {
+            if (document.getElementById("paperussZenControlsOverlay")) anchorZenOverlay();
+          });
+        }
         const curZenTheme = document.body.dataset.zenTheme || document.documentElement.dataset.zenTheme || localStorage.getItem("paperuss_zen_theme") || "default";
         root.querySelectorAll("[data-zen-theme-pick]").forEach((btn) => {
           if (btn.dataset.zenThemePick === curZenTheme) btn.classList.add("btn-primary");
