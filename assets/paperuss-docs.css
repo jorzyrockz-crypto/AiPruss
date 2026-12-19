@@ -49803,3 +49803,11 @@ html[data-workspace-canvas-theme] body.paperuss-zen-mode[data-zen-theme] #app #e
   }
 }
 /* END P113 */
+
+/* P115 - HOME MUSIC PILL SIDE PADDING
+   The art tile and the close button keep clear space from the pill edges. */
+html[data-theme] body #apWorkspaceDashboard.ap-dashboard .ap-dash-music-card {
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+}
+/* END P115 */
