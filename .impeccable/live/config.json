@@ -1,0 +1,8 @@
+{
+  "files": [
+    "PapeRuss-v60.1.0-tablet-edition.html"
+  ],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}

@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-21T20:30:00.000Z",
+  "title": "Design System: AiPruss",
+  "extensions": {
+    "colorMeta": {
+      "moss": {
+        "role": "primary",
+        "displayName": "Moss",
+        "canonical": "#517153",
+        "tonalRamp": ["#16261B", "#223D2B", "#2F553C", "#3D6F4E", "#517153", "#748F77", "#9FB09F", "#D2DCD2"]
+      },
+      "moss-deep": {
+        "role": "primary",
+        "displayName": "Moss Deep",
+        "canonical": "#385340",
+        "tonalRamp": ["#122018", "#1B3225", "#254634", "#305C43", "#385340", "#5C7A63", "#8FA592", "#CBD8CC"]
+      },
+      "evergreen": {
+        "role": "primary",
+        "displayName": "Evergreen",
+        "canonical": "#2D6A4F",
+        "tonalRamp": ["#0E2419", "#163A29", "#1E5239", "#266749", "#2D6A4F", "#4E8A70", "#7FAE98", "#C4DBCF"]
+      },
+      "evergreen-deep": {
+        "role": "primary",
+        "displayName": "Evergreen Deep",
+        "canonical": "#1B4332",
+        "tonalRamp": ["#0A1B11", "#112C1D", "#183D28", "#1F5035", "#2A6246", "#4D8469", "#86AF9B", "#C7DCD0"]
+      },
+      "sage": {
+        "role": "primary",
+        "displayName": "Sage",
+        "canonical": "#5AA86C",
+        "tonalRamp": ["#17301F", "#234A30", "#326745", "#43885A", "#5AA86C", "#7DBF8C", "#A9D6B3", "#D8EEDD"]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Chalk",
+        "canonical": "#F8FAFC",
+        "tonalRamp": ["#1F242B", "#3A414C", "#5A6372", "#8791A0", "#B7C0CC", "#D9DFE7", "#EEF1F5", "#F8FAFC"]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#23262A", "#44484D", "#6B7076", "#9A9FA5", "#C4C8CC", "#E3E5E7", "#F5F5F5", "#FFFFFF"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0F172A",
+        "tonalRamp": ["#070C16", "#0B1322", "#0F172A", "#1E293B", "#3B4A64", "#718096", "#B4BECE", "#E6EAF1"]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#475569",
+        "tonalRamp": ["#141C26", "#222E3E", "#334155", "#475569", "#64748B", "#94A3B8", "#C3CDD9", "#E8EDF3"]
+      },
+      "slate-muted": {
+        "role": "neutral",
+        "displayName": "Slate Muted",
+        "canonical": "#64748B",
+        "tonalRamp": ["#1B232E", "#2D3847", "#475569", "#64748B", "#8190A3", "#A7B3C2", "#CDD5DF", "#EEF1F5"]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#F1F5F9",
+        "tonalRamp": ["#23282E", "#414852", "#626B77", "#8D95A0", "#B8BFC8", "#D8DDE3", "#EAEEF2", "#F1F5F9"]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#E2E8F0",
+        "tonalRamp": ["#24282D", "#43484F", "#666C76", "#9097A1", "#B8BFC8", "#D3D8DF", "#E2E8F0", "#F1F4F7"]
+      },
+      "deep-redwood": {
+        "role": "neutral",
+        "displayName": "Deep Redwood",
+        "canonical": "#0A110D",
+        "tonalRamp": ["#060B08", "#08110C", "#0A110D", "#0F1A13", "#18271D", "#2F4236", "#6B7B70", "#C6CEC8"]
+      },
+      "night-surface": {
+        "role": "neutral",
+        "displayName": "Night Surface",
+        "canonical": "#111C16",
+        "tonalRamp": ["#080D0A", "#0B1310", "#0E1713", "#111C16", "#1A2A21", "#33463A", "#7A8C80", "#CBD5CD"]
+      },
+      "night-text": {
+        "role": "neutral",
+        "displayName": "Night Text",
+        "canonical": "#F0F4F1",
+        "tonalRamp": ["#2A302C", "#4A524D", "#6E7771", "#9AA29C", "#C4CAC5", "#E4E8E5", "#F0F4F1", "#F8FAF8"]
+      },
+      "night-muted": {
+        "role": "neutral",
+        "displayName": "Night Muted",
+        "canonical": "#A3B5AA",
+        "tonalRamp": ["#1F2622", "#3B4640", "#5B6861", "#7C8E88", "#A3B5AA", "#BFCDC5", "#DCE5DF", "#F0F4F1"]
+      },
+      "night-border": {
+        "role": "neutral",
+        "displayName": "Night Border",
+        "canonical": "#23352B",
+        "tonalRamp": ["#0B120E", "#121C16", "#1A2920", "#23352B", "#334C3D", "#4F6A58", "#8AA090", "#D0DBD3"]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger",
+        "canonical": "#DC2626",
+        "tonalRamp": ["#2E0B0B", "#551616", "#7E2020", "#A82B2B", "#DC2626", "#E86363", "#F2A3A3", "#FADCDC"]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Amber",
+        "canonical": "#D97706",
+        "tonalRamp": ["#2E1D04", "#573707", "#83530A", "#B8730D", "#D97706", "#E89B3F", "#F3C486", "#FBE8CE"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Home greeting only." },
+      "headline": { "displayName": "Headline", "purpose": "Home section headings and update card title." },
+      "masthead": { "displayName": "Masthead", "purpose": "Header wordmark and document title." },
+      "title": { "displayName": "Title", "purpose": "Quick action titles and row titles." },
+      "body": { "displayName": "Body", "purpose": "Home intro and guide copy." },
+      "label": { "displayName": "Label", "purpose": "Buttons, row metadata, card actions and timestamps." }
+    },
+    "shadows": [
+      { "name": "paper-sheet-light", "value": "0 1px 3px rgba(35, 47, 36, 0.05), 0 12px 32px rgba(35, 47, 36, 0.09), 0 0 0 1px var(--border)", "purpose": "Document sheets in the light theme." },
+      { "name": "paper-sheet-dark", "value": "0 2px 6px rgba(0, 0, 0, 0.45), 0 16px 40px rgba(0, 0, 0, 0.60), 0 0 0 1px var(--border)", "purpose": "Document sheets in the dark theme." },
+      { "name": "music-pill", "value": "0 8px 24px color-mix(in srgb, var(--dash-ink) 12%, transparent)", "purpose": "The fixed Home music pill." },
+      { "name": "floating-light", "value": "0 18px 48px rgba(41, 68, 53, 0.15), 0 2px 10px rgba(41, 68, 53, 0.07)", "purpose": "Menus, popovers and panels in the light theme." },
+      { "name": "floating-dark", "value": "0 18px 48px rgba(0, 0, 0, 0.58), 0 2px 10px rgba(0, 0, 0, 0.28)", "purpose": "The same floating surfaces in the dark theme." },
+      { "name": "dialog", "value": "0 20px 48px rgba(0, 0, 0, 0.5)", "purpose": "Modal dialogs." },
+      { "name": "toast", "value": "0 12px 32px rgba(0, 0, 0, 0.45)", "purpose": "Toast messages." }
+    ],
+    "motion": [
+      { "name": "ease-out-editorial", "value": "cubic-bezier(.22, 1, .36, 1)", "purpose": "Editorial buttons and inputs in 0.18s." },
+      { "name": "ease-rise-legacy", "value": "cubic-bezier(.2, .75, .25, 1)", "purpose": "Legacy dashboard entrance animations." },
+      { "name": "ease-header", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Header transform transition in 0.22s." },
+      { "name": "pop", "value": "pop 0.15s ease", "purpose": "Dialog enter animation." },
+      { "name": "slide-up", "value": "slideUp 0.2s ease", "purpose": "Toast enter animation." },
+      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "Removes animation and transitions on Home and in 26 other blocks." }
+    ],
+    "breakpoints": [
+      { "name": "compact", "value": "390px" },
+      { "name": "pill-prev-hidden", "value": "430px" },
+      { "name": "phone", "value": "640px" },
+      { "name": "dashboard", "value": "760px" },
+      { "name": "tablet", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one ink-on-paper action per surface, used on Home and in the editor header.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Continue to workspace <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 9px 15px; border: 1px solid #0F172A; border-radius: 9px; background: #0F172A; color: #FFFFFF; font: 600 13px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; letter-spacing: .01em; cursor: pointer; transition: opacity .18s cubic-bezier(.22, 1, .36, 1), transform .18s cubic-bezier(.22, 1, .36, 1); } .ds-btn-primary:hover { opacity: .86; } .ds-btn-primary:active { transform: translateY(.5px); } .ds-btn-primary:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: 3px; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary action with a mist fill and hairline border.",
+      "html": "<button class=\"ds-btn-quiet\" type=\"button\">Save draft</button>",
+      "css": ".ds-btn-quiet { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border: 1px solid #E2E8F0; border-radius: 9px; background: #F1F5F9; color: #0F172A; font: 600 13px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; transition: background-color .18s cubic-bezier(.22, 1, .36, 1), border-color .18s cubic-bezier(.22, 1, .36, 1); } .ds-btn-quiet:hover { background: #E8EDF3; border-color: #64748B; } .ds-btn-quiet:active { transform: translateY(.5px); } .ds-btn-quiet:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: 3px; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Quiet header search with a leading icon and an accent focus ring.",
+      "html": "<label class=\"ds-search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-3.5-3.5\"/></svg><input class=\"ds-search-input\" type=\"search\" placeholder=\"Search notes, leaves, tags\"></label>",
+      "css": ".ds-search { position: relative; display: flex; align-items: center; width: 100%; max-width: 300px; } .ds-search svg { position: absolute; left: 12px; color: #64748B; pointer-events: none; } .ds-search-input { width: 100%; height: 36px; padding: 6px 12px 6px 36px; border: 1px solid transparent; border-radius: 9px; background: #F1F5F9; color: #0F172A; font: 400 13px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; outline: none; transition: background-color .18s cubic-bezier(.22, 1, .36, 1), border-color .18s cubic-bezier(.22, 1, .36, 1), box-shadow .18s cubic-bezier(.22, 1, .36, 1); } .ds-search-input::placeholder { color: #64748B; } .ds-search-input:hover { border-color: rgba(15, 23, 42, .15); } .ds-search-input:focus { background: #FFFFFF; border-color: rgba(15, 23, 42, .15); box-shadow: 0 0 0 3px rgba(45, 106, 79, .16); }"
+    },
+    {
+      "name": "Quick Action",
+      "kind": "button",
+      "refersTo": "quick-action",
+      "description": "One cell of the Home quick action strip: icon tile, title and sub-line.",
+      "html": "<button class=\"ds-quick-action\" type=\"button\"><span class=\"ds-quick-icon\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg></span><span><strong>New note</strong><small>Start with a blank page</small></span></button>",
+      "css": ".ds-quick-action { display: flex; align-items: center; gap: 12px; min-height: 78px; width: 100%; padding: 14px 16px; border: 1px solid rgba(15, 23, 42, .16); border-radius: 14px; background: #FFFFFF; color: #0F172A; text-align: left; cursor: pointer; transition: background-color .18s cubic-bezier(.22, 1, .36, 1); } .ds-quick-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 9px; background: rgba(81, 113, 83, .09); color: #517153; } .ds-quick-action strong { display: block; font: 600 15px/1.3 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-quick-action small { display: block; margin-top: 2px; color: #475569; font: 400 13px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-quick-action:hover { background: rgba(15, 23, 42, .05); } .ds-quick-action:active { background: rgba(15, 23, 42, .09); } .ds-quick-action:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: 3px; }"
+    },
+    {
+      "name": "Home Music Pill",
+      "kind": "custom",
+      "refersTo": "home-music-pill",
+      "description": "The fixed, lifted Home player with 16px side padding, an art tile, an ink play circle and a close button.",
+      "html": "<div class=\"ds-music-pill\"><span class=\"ds-music-art\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/></svg></span><strong class=\"ds-music-title\">A little room to focus</strong><button class=\"ds-music-play\" type=\"button\" aria-label=\"Play\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M8 5v14l11-7z\"/></svg></button><button class=\"ds-music-close\" type=\"button\" aria-label=\"Hide player\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button></div>",
+      "css": ".ds-music-pill { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: min(560px, 100%); padding: 20px 16px 16px; border: 1px solid rgba(15, 23, 42, .16); border-radius: 12px; background: #FFFFFF; color: #0F172A; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); } .ds-music-art { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: rgba(81, 113, 83, .09); color: #517153; } .ds-music-title { overflow: hidden; color: #0F172A; font: 600 13px/1.3 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-overflow: ellipsis; white-space: nowrap; } .ds-music-play { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: #0F172A; color: #FFFFFF; cursor: pointer; transition: transform .18s, opacity .18s; } .ds-music-play:hover { transform: scale(1.06); opacity: .9; } .ds-music-play:active { transform: scale(.97); } .ds-music-close { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: #64748B; cursor: pointer; } .ds-music-close:hover { background: #F1F5F9; color: #0F172A; } .ds-music-play:focus-visible, .ds-music-close:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Dialog",
+      "kind": "card",
+      "refersTo": "dialog",
+      "description": "Floating confirmation box with a 16px radius, 24px padding and soft drop shadow.",
+      "html": "<div class=\"ds-dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ds-dialog-title\"><h3 id=\"ds-dialog-title\">Rename this leaf?</h3><p>The new name shows in the outline and the print header.</p><div class=\"ds-dialog-actions\"><button class=\"ds-dialog-cancel\" type=\"button\">Cancel</button><button class=\"ds-dialog-confirm\" type=\"button\">Rename</button></div></div>",
+      "css": ".ds-dialog { width: min(380px, 100%); padding: 24px; border: 1px solid #E2E8F0; border-radius: 16px; background: #FFFFFF; color: #0F172A; box-shadow: 0 20px 48px rgba(0, 0, 0, .5); } .ds-dialog h3 { margin: 0 0 8px; font: 600 16px/1.3 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; letter-spacing: -.2px; } .ds-dialog p { margin: 0 0 20px; color: #475569; font: 400 13.5px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; } .ds-dialog-cancel, .ds-dialog-confirm { min-height: 40px; padding: 9px 15px; border-radius: 9px; font: 600 13px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; } .ds-dialog-cancel { border: 1px solid #E2E8F0; background: #F1F5F9; color: #0F172A; } .ds-dialog-cancel:hover { background: #E8EDF3; } .ds-dialog-confirm { border: 1px solid #0F172A; background: #0F172A; color: #FFFFFF; } .ds-dialog-confirm:hover { opacity: .86; } .ds-dialog button:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: 3px; }"
+    },
+    {
+      "name": "Phone Tab Bar",
+      "kind": "nav",
+      "description": "Fixed 56px bottom bar with four equal icon tabs and compact labels; active tab uses Moss.",
+      "html": "<nav class=\"ds-tab-bar\" aria-label=\"Primary\"><button class=\"is-active\" type=\"button\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/></svg><span>Notes</span></button><button type=\"button\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 11l3 3 8-8\"/><path d=\"M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9\"/></svg><span>Tasks</span></button><button type=\"button\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-3.5-3.5\"/></svg><span>Search</span></button><button type=\"button\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span>More</span></button></nav>",
+      "css": ".ds-tab-bar { display: flex; height: 56px; border-top: 1px solid #E2E8F0; background: #FFFFFF; } .ds-tab-bar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 0 2px; border: 0; background: transparent; color: #64748B; font: 620 10.5px/1.2 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; } .ds-tab-bar button.is-active { color: #517153; } .ds-tab-bar button:hover { background: rgba(15, 23, 42, .04); } .ds-tab-bar button:active { background: rgba(15, 23, 42, .08); } .ds-tab-bar button:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: -3px; }"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "description": "Bottom-center confirmation with an accent action link.",
+      "html": "<div class=\"ds-toast\" role=\"status\"><span>Note saved.</span><button type=\"button\">View</button></div>",
+      "css": ".ds-toast { display: flex; align-items: center; gap: 12px; min-width: 240px; padding: 10px 16px; border: 1px solid #E2E8F0; border-radius: 10px; background: #FFFFFF; color: #0F172A; font: 500 13px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); } .ds-toast button { margin-left: auto; border: 0; background: transparent; color: #517153; font: 600 13px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; } .ds-toast button:hover { text-decoration: underline; } .ds-toast button:focus-visible { outline: 3px solid rgba(92, 133, 91, .55); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Evergreen Study",
+    "overview": "The Evergreen Study is a quiet room for writing: paper on the desk, ink for text and primary actions, and a single evergreen accent that marks what can be used. The interface keeps the calm of a printed page while it stays a working web app on tablet, phone and desktop.\n\nHome and the editor are two sheets on the same desk. Home states the day in a large Georgia serif greeting, sets four quick actions into one connected strip, and divides every section with a hairline instead of a card box. The editor repeats the same paper, ink and type: a serif wordmark, a serif document title, Inter controls and one ink primary action.\n\nThe confirmed voice is calm, literary and disciplined: plain, short sentences and no sales language. Confirmed visual rejections are loud gradients, glass cards and neon accents. Motion stays quiet: editorial controls ease in 0.18s with `cubic-bezier(.22, 1, .36, 1)`, dialogs pop in 0.15s, toasts slide up in 0.2s, and reduced-motion rules remove animation and transitions.",
+    "keyCharacteristics": [
+      "Paper, ink and hairline structure with no card shadows on Home or editor sections.",
+      "Georgia serif for names and headings; Inter for controls, body and data.",
+      "Two UI text sizes on editorial surfaces: 15px and 13px.",
+      "One evergreen or moss accent for interaction, active icons and focus rings.",
+      "Ink-on-paper primary actions; the only lifted surface on Home is the fixed music pill."
+    ],
+    "rules": [
+      { "name": "The Ink-on-Paper Rule", "body": "Primary actions in Home and the editor use ink on paper (`--fg` background with `--ed-sheet` or `--dash-paper` text), not an accent fill.", "section": "colors" },
+      { "name": "The One Accent Rule", "body": "Moss or evergreen appears on interaction only: links, active icons, focus rings and icon tiles tinted about 9–10 percent. Pages stay paper, not green.", "section": "colors" },
+      { "name": "The Two-Voice Rule", "body": "Georgia speaks names and section titles; Inter speaks controls, body and data. Do not set buttons, inputs or metadata in serif, and do not set section headings in Inter.", "section": "typography" },
+      { "name": "The 15/13 Rule", "body": "Editorial Home and editor UI text uses only 15px and 13px beside the serif headings. Do not add a new 12px or 14px text size there.", "section": "typography" },
+      { "name": "The Lifted Pill Rule", "body": "Only floating things cast a shadow: the fixed music pill, dialogs, menus, toasts and the paper sheet. Home and editor section blocks stay flat; a card box with a drop shadow is off-system.", "section": "elevation" },
+      { "name": "The Hairline-First Rule", "body": "Sections, rows and toolbars separate with one 1px line. Do not wrap a Home section in a bordered card.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do set Home and editor headings, wordmark and document title in Georgia; set controls, body and metadata in Inter.",
+      "Do use ink (#0F172A) on paper for primary actions in Home and the editor.",
+      "Do keep editorial Home and editor UI text on 15px and 13px.",
+      "Do use 1px hairlines (`color-mix(in srgb, var(--fg) 16%, transparent)`) to separate sections and rows.",
+      "Do use Moss (#517153), Evergreen (#2D6A4F) or Sage (#5AA86C) for links, active icons, focus rings and 9–10% tinted icon tiles.",
+      "Do keep the Home music pill at 16px left and right padding and 40–44px touch controls on coarse pointers.",
+      "Do respect `data-theme=\"light\"`, `data-theme=\"dark\"` and `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't add drop shadows or border boxes to Home and editor section blocks; only floating surfaces lift.",
+      "Don't fill primary buttons in editorial surfaces with accent green; use ink on paper.",
+      "Don't add gradients, glass blur cards or neon accents to editorial chrome.",
+      "Don't bring back uppercase eyebrows, badge chips or a banner card on Home.",
+      "Don't use serif for buttons or inputs, or Inter for section headings.",
+      "Don't use pure black text; use Ink (#0F172A) on light and Night Text (#F0F4F1) on dark."
+    ]
+  }
+}
