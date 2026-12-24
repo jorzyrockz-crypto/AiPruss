@@ -5,8 +5,11 @@
    - Forwards /freeai-api/* to https://www.freeai.com/api/* and adds the
      FreeAI token server-side. The browser calls the same origin, so FreeAI's
      missing CORS header does not block it.
-   - Token order: Authorization header from the page, FREEAI_API_KEY env var,
-     then assets/dev-keys.local.js (ignored by git).
+   - Forwards /cloudflare-api/* to https://api.cloudflare.com/client/v4/* for
+     Workers AI image generation. Cloudflare API also has no browser CORS.
+   - Token order: Authorization header from the page, provider env var
+     (FREEAI_API_KEY or CLOUDFLARE_API_TOKEN), then assets/dev-keys.local.js
+     (ignored by git).
    - Never logs tokens, prompts or response bodies.
 
    Usage: node scripts/serve-local.js [--port 8100] */
@@ -21,6 +24,8 @@ const root = path.resolve(__dirname, "..");
 const ENTRY = "PapeRuss-v60.1.0-tablet-edition.html";
 const FREEAI_PREFIX = "/freeai-api/";
 const FREEAI_UPSTREAM = "https://www.freeai.com/api/";
+const CLOUDFLARE_PREFIX = "/cloudflare-api/";
+const CLOUDFLARE_UPSTREAM = "https://api.cloudflare.com/client/v4/";
 const LOCAL_KEY_FILE = path.join(root, "assets", "dev-keys.local.js");
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MIME = {
@@ -43,20 +48,29 @@ const MIME = {
   ".md": "text/plain; charset=utf-8",
 };
 
-function extractFreeAiToken(text) {
-  const m = /freeai\s*:\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')/.exec(String(text || ""));
+function extractProviderToken(text, provider) {
+  const escaped = String(provider || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = new RegExp(escaped + "\\s*:\\s*(?:\"((?:\\\\.|[^\"\\\\])*)\"|'((?:\\\\.|[^'\\\\])*)')").exec(String(text || ""));
   if (!m) return "";
   const raw = m[1] !== undefined ? m[1] : (m[2] || "");
   return raw.replace(/\\(['"\\])/g, "$1").trim();
 }
 
-function readLocalToken(file = LOCAL_KEY_FILE) {
-  try { return extractFreeAiToken(fs.readFileSync(file, "utf8")); } catch { return ""; }
+function extractFreeAiToken(text) { return extractProviderToken(text, "freeai"); }
+function extractCloudflareToken(text) { return extractProviderToken(text, "cloudflare"); }
+
+function readLocalProviderToken(provider, file = LOCAL_KEY_FILE) {
+  try { return extractProviderToken(fs.readFileSync(file, "utf8"), provider); } catch { return ""; }
 }
+
+function readLocalToken(file = LOCAL_KEY_FILE) { return readLocalProviderToken("freeai", file); }
+function readLocalCloudflareToken(file = LOCAL_KEY_FILE) { return readLocalProviderToken("cloudflare", file); }
 
 function createServer(options = {}) {
   const upstreamBase = options.upstream || process.env.PAPERUSS_FREEAI_UPSTREAM || FREEAI_UPSTREAM;
   const envToken = options.token !== undefined ? String(options.token || "") : String(process.env.FREEAI_API_KEY || "");
+  const cloudflareUpstreamBase = options.cloudflareUpstream || process.env.PAPERUSS_CLOUDFLARE_UPSTREAM || CLOUDFLARE_UPSTREAM;
+  const envCloudflareToken = options.cloudflareToken !== undefined ? String(options.cloudflareToken || "") : String(process.env.CLOUDFLARE_API_TOKEN || "");
   const log = options.log || (() => {});
 
   function tokenForRequest(req) {
@@ -67,7 +81,15 @@ function createServer(options = {}) {
     return readLocalToken();
   }
 
-  function handleProxy(req, res, pathname) {
+  function cloudflareTokenForRequest(req) {
+    const header = String(req.headers.authorization || "").trim();
+    const match = /^Bearer\s+(\S.*)$/i.exec(header);
+    if (match) return match[1].trim();
+    if (envCloudflareToken.trim()) return envCloudflareToken.trim();
+    return readLocalCloudflareToken();
+  }
+
+  function handleProxy(req, res, pathname, { prefix = FREEAI_PREFIX, upstreamBase: targetBase = upstreamBase, tokenForRequest: pickToken = tokenForRequest, label = "FreeAI" } = {}) {
     if (req.method === "OPTIONS") {
       res.writeHead(204, { "Cache-Control": "no-store" });
       res.end();
@@ -75,17 +97,17 @@ function createServer(options = {}) {
     }
     if (req.method !== "POST" && req.method !== "GET") {
       res.writeHead(405, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ error: { message: "Method not allowed on the local FreeAI proxy." } }));
+      res.end(JSON.stringify({ error: { message: `Method not allowed on the local ${label} proxy.` } }));
       return;
     }
     let target;
     try {
-      const rest = pathname.slice(FREEAI_PREFIX.length).replace(/^\/+/, "");
-      target = new URL(upstreamBase.replace(/\/+$/, "") + "/" + rest + (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""));
+      const rest = pathname.slice(prefix.length).replace(/^\/+/, "");
+      target = new URL(targetBase.replace(/\/+$/, "") + "/" + rest + (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""));
       if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("protocol");
     } catch {
       res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ error: { message: "Bad FreeAI proxy path." } }));
+      res.end(JSON.stringify({ error: { message: `Bad ${label} proxy path.` } }));
       return;
     }
 
@@ -106,7 +128,7 @@ function createServer(options = {}) {
         headers["Content-Length"] = body.length;
       }
       if (req.headers.accept) headers.Accept = req.headers.accept;
-      const token = tokenForRequest(req);
+      const token = pickToken(req);
       if (token) headers.Authorization = "Bearer " + token;
       const transport = target.protocol === "https:" ? https : http;
       let clientDisconnected = false;
@@ -147,7 +169,7 @@ function createServer(options = {}) {
         log(`${req.method} ${pathname} -> upstream request error ${error.code || error.message}`);
         if (res.headersSent) { try { res.end(); } catch (_) {} return; }
         res.writeHead(502, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        res.end(JSON.stringify({ error: { message: "Local FreeAI proxy could not reach " + target.host + " (" + (error.code || error.message) + "). Check your network connection." } }));
+        res.end(JSON.stringify({ error: { message: `Local ${label} proxy could not reach ${target.host} (${error.code || error.message}). Check your network connection.` } }));
       });
       res.on("close", () => {
         if (res.writableEnded) return;
@@ -202,6 +224,10 @@ function createServer(options = {}) {
       res.writeHead(400); res.end("Bad request"); return;
     }
     if (pathname.startsWith(FREEAI_PREFIX)) { handleProxy(req, res, pathname); return; }
+    if (pathname.startsWith(CLOUDFLARE_PREFIX)) {
+      handleProxy(req, res, pathname, { prefix: CLOUDFLARE_PREFIX, upstreamBase: cloudflareUpstreamBase, tokenForRequest: cloudflareTokenForRequest, label: "Cloudflare" });
+      return;
+    }
     serveStatic(req, res, pathname);
   });
 }
@@ -222,6 +248,9 @@ function main() {
     console.log(`AiPruss local server: http://127.0.0.1:${port}/${ENTRY}`);
     console.log(`FreeAI proxy: http://127.0.0.1:${port}/freeai-api/v1/* -> ${FREEAI_UPSTREAM}`);
     console.log(`FreeAI token at startup: ${tokenSource}. A pasted AI-settings token or FREEAI_API_KEY takes priority.`);
+    const cfTokenSource = process.env.CLOUDFLARE_API_TOKEN ? "env CLOUDFLARE_API_TOKEN" : (readLocalCloudflareToken() ? "assets/dev-keys.local.js" : "none");
+    console.log(`Cloudflare proxy: http://127.0.0.1:${port}/cloudflare-api/* -> ${CLOUDFLARE_UPSTREAM}`);
+    console.log(`Cloudflare token at startup: ${cfTokenSource}. A pasted settings token or CLOUDFLARE_API_TOKEN takes priority.`);
   });
   const stop = () => server.close(() => process.exit(0));
   process.on("SIGINT", stop);
@@ -230,4 +259,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { extractFreeAiToken, readLocalToken, createServer, FREEAI_PREFIX, FREEAI_UPSTREAM };
+module.exports = { extractFreeAiToken, readLocalToken, extractCloudflareToken, readLocalCloudflareToken, createServer, FREEAI_PREFIX, FREEAI_UPSTREAM, CLOUDFLARE_PREFIX, CLOUDFLARE_UPSTREAM };

@@ -23399,9 +23399,19 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // One honest changelog for the whole app, shown once per release through the
   // same notification center the update notices use. No second UI surface: the
   // bell badge, the panel, and the toast all speak for it.
-  const PAPERUSS_APP_VERSION = "60.4.0";
+  const PAPERUSS_APP_VERSION = "60.5.0";
   const PAPERUSS_SEEN_VERSION_KEY = "paperuss:whatsnew-seen-version";
   const PAPERUSS_CHANGELOG = [
+    {
+      version: "60.5.0",
+      date: "2026-12-24",
+      headline: "Cloudflare Workers AI image generation and a steadier compact image card",
+      items: [
+        "ButterflAI now generates images with Cloudflare Workers AI when it is configured, before falling back to Gemini or a vector clip.",
+        "The compact image card keeps its 200 px preview stage and no longer collapses in the chat.",
+        "The local server proxies Cloudflare requests so browser CORS does not block them."
+      ]
+    },
     {
       version: "60.4.0",
       date: "2026-12-13",

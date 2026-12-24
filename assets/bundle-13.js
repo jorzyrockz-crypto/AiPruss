@@ -3286,11 +3286,9 @@
   const FREEAI_FAST_MODEL="cheaperinference/beam-contributor";
   const FREEAI_FALLBACK_MODEL="auto/chat:free";
   const PROVIDER_PRESETS = {
-    groq: {label:"Groq", endpoint:"https://api.groq.com/openai/v1/chat/completions", model:"openai/gpt-oss-120b", key:"required"},
-    gemini: {label:"Google Gemini", endpoint:"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", model:"gemini-2.5-flash", key:"required"},
+    gemini: {label:"Google Gemini", endpoint:"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", model:"gemini-3.5-flash-lite", key:"required"},
     openrouter: {label:"OpenRouter", endpoint:"https://openrouter.ai/api/v1/chat/completions", model:"openrouter/free", key:"required"},
     freeai: {label:"FreeAI", endpoint:"https://www.freeai.com/api/v1/chat/completions", model:FREEAI_FAST_MODEL, key:"required"},
-    ovhcloud: {label:"OVHcloud", endpoint:"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model:"Olala-v1.0-mini-7A1B", key:"none"},
     requesty: {label:"Requesty", endpoint:"https://router.requesty.ai/v1/chat/completions", model:"google/gemma-4-31b-it", key:"required"},
     cohere: {label:"Cohere", endpoint:"https://api.cohere.ai/compatibility/v1/chat/completions", model:"command-a-03-2025", key:"required"},
     compatible: {label:"Local / compatible", endpoint:"", model:"llama3.2", key:"optional"},
@@ -3300,18 +3298,57 @@
     none: {label:"Off", endpoint:"", model:"", key:"none"}
   };
   const PROVIDER_MODELS={freeai:[FREEAI_FAST_MODEL,FREEAI_FALLBACK_MODEL,"auto/coding:free","auto/reasoning:free"]};
+  const THINKING_LEVELS=["default","low","medium","high"];
+  const GEMINI_THINKING_BUDGET={low:1024,medium:8192,high:24576};
+  const MODEL_RATINGS={
+    gemini:{"gemini-3.5-flash-lite":{thinking:"medium",strengths:["long context","writing","summaries"]}},
+    openrouter:{"openrouter/free":{thinking:"medium",strengths:["general chat","writing","drafting"]}},
+    freeai:{
+      "cheaperinference/beam-contributor":{thinking:"low",strengths:["quick rewrites","short answers"]},
+      "auto/chat:free":{thinking:"medium",strengths:["general chat","summaries","writing"]},
+      "auto/coding:free":{thinking:"high",strengths:["coding","structured output"]},
+      "auto/reasoning:free":{thinking:"high",strengths:["reasoning","planning","analysis"]}
+    },
+    requesty:{"google/gemma-4-31b-it":{thinking:"medium",strengths:["writing","summaries","general tasks"]}},
+    cohere:{"command-a-03-2025":{thinking:"medium",strengths:["business writing","summaries","analysis"]}},
+    compatible:{"llama3.2":{thinking:"low",strengths:["local chat","quick edits"]}}
+  };
+  function modelRating(provider,model){
+    const ratings=MODEL_RATINGS[provider]||{};
+    return ratings[String(model||"").trim()]||null;
+  }
+  function modelRatingCaption(rating){
+    return rating?`${rating.thinking[0].toUpperCase()+rating.thinking.slice(1)} thinking`:"Unrated";
+  }
+  function modelRatingSummary(provider,model){
+    const rating=modelRating(provider,model);
+    return rating?`Preset rating: ${modelRatingCaption(rating)} · Strengths: ${rating.strengths.join(", ")}.`:"No preset rating for this model.";
+  }
+  function normalizeThinkingLevel(value){
+    const level=String(value||"").trim().toLowerCase();
+    return THINKING_LEVELS.includes(level)?level:"default";
+  }
+  function providerThinkingFields(provider,level){
+    level=normalizeThinkingLevel(level);
+    if(level==="default")return {};
+    if(provider==="openrouter")return {reasoning:{effort:level}};
+    if(provider==="freeai")return {reasoning:{enabled:true}};
+    if(provider==="gemini")return {generationConfig:{thinkingConfig:{thinkingBudget:GEMINI_THINKING_BUDGET[level]}}};
+    return {};
+  }
+  function modelRatingOptionLabel(provider,model){
+    return `${model} · ${modelRatingCaption(modelRating(provider,model))}`;
+  }
   // These existing keys are intentionally included by the project owner. They
   // are public in the application source and are only sent to their own hosts.
   const BUNDLED_PROVIDER_KEYS={
     cohere: "4GXEnBYRPtPfHjrauPm2QkTQaehJ3rr0nDWtpQvd",
     requesty: "rqsty-sk-di+MRnuESx2NAkLBdtDB/SBzMnMEMBXNSCpy0W/1ORF8KW6z8TtaNvFXJ7DmI0LXOccHc7NxrrvNNrijlAbN6Y5hMSGoCIeuYXrpOlHnRwk=",
-    groq: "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",
     openrouter: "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",
-    gemini: "AIzaSyCUlrvowOVv88mFuaHXGKUEyHBnA_FB9z8",
   };
-  const BUNDLED_PROVIDER_HOSTS={groq:"api.groq.com",openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com",requesty:"router.requesty.ai",cohere:"api.cohere.ai",freeai:"www.freeai.com"};
-  const PROVIDER_ENDPOINT_OWNERS={"api.groq.com":"groq","openrouter.ai":"openrouter","generativelanguage.googleapis.com":"gemini",
-    "router.requesty.ai":"requesty","api.cohere.ai":"cohere","www.freeai.com":"freeai","freeai.com":"freeai","oai.endpoints.kepler.ai.cloud.ovh.net":"ovhcloud"};
+  const BUNDLED_PROVIDER_HOSTS={openrouter:"openrouter.ai",gemini:"generativelanguage.googleapis.com",requesty:"router.requesty.ai",cohere:"api.cohere.ai",freeai:"www.freeai.com"};
+  const PROVIDER_ENDPOINT_OWNERS={"openrouter.ai":"openrouter","generativelanguage.googleapis.com":"gemini",
+    "router.requesty.ai":"requesty","api.cohere.ai":"cohere","www.freeai.com":"freeai","freeai.com":"freeai"};
   function providerOfEndpoint(endpoint){try{return PROVIDER_ENDPOINT_OWNERS[new URL(endpoint).hostname]||""}catch{return ""}}
   function devProviderKey(provider){try{const dev=typeof window!=="undefined"&&window.PAPERUSS_DEV_PROVIDER_KEYS;const value=dev&&typeof dev[provider]==="string"?dev[provider].trim():"";return value}catch{return ""}}
   function bundledProviderKey(settings){
@@ -3331,16 +3368,15 @@
     const value=typeof saved.apiKey==="string"?saved.apiKey.trim():"";
     const bundled=Object.keys(BUNDLED_PROVIDER_KEYS).find(id=>BUNDLED_PROVIDER_KEYS[id]===value);
     if(bundled)return bundled;
-    if(value.startsWith("gsk_"))return "groq";
     if(value.startsWith("sk-or-v1-"))return "openrouter";
     if(value.startsWith("AIzaSy"))return "gemini";
     const endpointOwner=providerOfEndpoint(saved.endpoint);
     if(endpointOwner&&endpointOwner!==saved.provider)return "";
     return isKeyProvider(saved.provider)?saved.provider:"";
   }
-  const FAILOVER_PROVIDER_ORDER = ["groq","gemini","openrouter","freeai","requesty","cohere","compatible","bridge"];
+  const FAILOVER_PROVIDER_ORDER = ["gemini","openrouter","freeai","requesty","cohere","compatible","bridge"];
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
-  const defaults={provider:"groq",endpoint:PROVIDER_PRESETS.groq.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.groq.model,providerConfigs:{},fallbackProviders:[],includeMemory:true,allowFreeFallback:false,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:""};
+  const defaults={provider:"requesty",endpoint:PROVIDER_PRESETS.requesty.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.requesty.model,thinkingLevel:"default",providerConfigs:{},fallbackProviders:[],includeMemory:true,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:"",cloudflareAccountId:""};
   let legacyAiEndpointReset=false;
   const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
@@ -4241,7 +4277,7 @@
     try{
       const value=JSON.parse(sessionStorage.getItem(AI_SESSION_KEYS)||"{}");
       if(!value||typeof value!=="object"||Array.isArray(value))return {};
-      return Object.fromEntries(Object.entries(value).filter(([key,token])=>PROVIDER_PRESETS[key]&&PROVIDER_PRESETS[key].key!=="none"&&typeof token==="string"&&token));
+      return Object.fromEntries(Object.entries(value).filter(([key,token])=>(((PROVIDER_PRESETS[key]&&PROVIDER_PRESETS[key].key!=="none")||key==="cloudflare")&&typeof token==="string"&&token)));
     }catch{return {}}
   }
   function saveSessionTokens(tokens){
@@ -4258,7 +4294,7 @@
         const owner=legacyProviderForKey(saved);
         if(owner&&saved.legacyApiKeyProvider!==owner){saved.legacyApiKeyProvider=owner;migrate=true}
       }
-      if(!saved.provider||saved.provider==="inferera"||saved.endpoint?.includes("inferera.com")){
+      if(!saved.provider||saved.provider==="inferera"||saved.provider==="ovhcloud"||saved.provider==="groq"||saved.endpoint?.includes("inferera.com")){
         saved.provider=defaults.provider;
         saved.endpoint=defaults.endpoint;
         saved.model=defaults.model;
@@ -4273,7 +4309,7 @@
       // endpoint. Fix that legacy ambiguity before accepting any new key.
       if(!saved.providerConfigs&&preset){
         const owner=providerOfEndpoint(saved.endpoint);
-        if(owner&&owner!==saved.provider&&["groq","gemini","openrouter","ovhcloud","requesty","cohere"].includes(saved.provider)){
+        if(owner&&owner!==saved.provider&&["gemini","openrouter","requesty","cohere"].includes(saved.provider)){
           saved.endpoint=preset.endpoint;saved.model=preset.model;legacyAiEndpointReset=true;migrate=true;
         }else if(saved.provider==="gemini"&&saved.endpoint==="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"){
           // That was the old UI default even though it always used native Gemini.
@@ -4296,13 +4332,19 @@
         if(configs.freeai&&configs.freeai.model===FREEAI_FALLBACK_MODEL)configs.freeai.model=FREEAI_FAST_MODEL;
         saved.freeAiFastDefaultMigrated=true;migrate=true;
       }
+      const legacyGeminiModel="gemini-2.5-flash", currentGeminiModel="gemini-3.5-flash-lite";
+      if(saved.provider==="gemini"&&saved.model===legacyGeminiModel){saved.model=currentGeminiModel;migrate=true;}
+      if(saved.provider==="gemini"&&typeof saved.endpoint==="string"&&saved.endpoint.includes(`/models/${legacyGeminiModel}:`)){saved.endpoint=saved.endpoint.replace(`/models/${legacyGeminiModel}:`,`/models/${currentGeminiModel}:`);migrate=true;}
+      if(configs.gemini&&configs.gemini.model===legacyGeminiModel){configs.gemini.model=currentGeminiModel;migrate=true;}
+      if(configs.gemini&&typeof configs.gemini.endpoint==="string"&&configs.gemini.endpoint.includes(`/models/${legacyGeminiModel}:`)){configs.gemini.endpoint=configs.gemini.endpoint.replace(`/models/${legacyGeminiModel}:`,`/models/${currentGeminiModel}:`);migrate=true;}
+      if("allowFreeFallback" in saved){delete saved.allowFreeFallback;migrate=true;}
       saved.providerConfigs=configs;
       if(migrate)try{localStorage.setItem(STORE,JSON.stringify(saved))}catch{}
-      return {...defaults,...saved,includeMemory:saved.includeMemory!==false,allowFreeFallback:saved.allowFreeFallback===true,fallbackProviders:Array.isArray(saved.fallbackProviders)?[...new Set(saved.fallbackProviders.filter(id=>["groq","gemini","openrouter","freeai","requesty","cohere","compatible","bridge"].includes(id)))]:[],providerConfigs:configs};
+      return {...defaults,...saved,thinkingLevel:normalizeThinkingLevel(saved.thinkingLevel),includeMemory:saved.includeMemory!==false,fallbackProviders:Array.isArray(saved.fallbackProviders)?[...new Set(saved.fallbackProviders.filter(id=>["gemini","openrouter","freeai","requesty","cohere","compatible","bridge"].includes(id)))]:[],providerConfigs:configs};
     }catch{return {...defaults,providerConfigs:{}}}
   }
   function saveSettings(next){
-    state.settings={...defaults,...next};
+    state.settings={...defaults,...next,thinkingLevel:normalizeThinkingLevel(next.thinkingLevel)};
     state.sessionToken=resolveProviderToken(state.settings,state.sessionTokens[state.settings.provider]);
     try{localStorage.setItem(STORE,JSON.stringify(state.settings))}catch{}
     updateStatus();ensureSettingsSection();
@@ -4947,7 +4989,7 @@
       "  * 📅 Phased Milestone Roadmap & Task Breakdown (emitting :::task{...}::: and :::event{...}:::)\n" +
       "  * 🍃 Multi-Skill Materialization: Append master bundle :::workflow{...}::: and :::leaf{...}::: cards for 1-click Leaf Note creation!\n" +
       "When the user asks to build a complete project plan, lesson plan, sprint roadmap, or launch workflow (or uses /workflow): leave each task's dueDate empty when the source gives no date; never invent a date. Output the individual cards AND ALSO append the master 1-click bundle tag: :::workflow{\"project\": {\"name\": \"Project Name\", \"step\": \"Initial Step\", \"progress\": 0}, \"tasks\": [{\"title\": \"Task 1\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high\"}], \"event\": {\"title\": \"Planning Event\", \"start\": \"YYYY-MM-DDTHH:mm\"}, \"leaf\": {\"title\": \"Plan Template\", \"content\": \"Template HTML content\"\}}:::. " +
-      "When the user asks you to generate, draw, or create an image, sticker, badge, illustration, photo, or artwork (or uses /sticker, /image, /transparent): for stickers (/sticker), format the prompt as 'die-cut sticker of [subject], cute vector illustration, crisp white sticker border, vibrant colors, isolated on solid white background', describe it and ALWAYS output the interactive image card tag at the end: :::image{\"prompt\": \"Detailed prompt of the sticker or graphic\"}:::. " +
+      "When the user asks for an image, sticker, illustration, photo or artwork (or uses /sticker, /image, /transparent), emit one standalone :::image{\"prompt\":\"<short, plain description>\"}::: card. Keep the prompt simple: subject, colors and background only. Do not add technical or boilerplate phrases. For /sticker, use a die-cut sticker with a white border on a solid white background. " +
       "When the user asks for a flowchart, architecture diagram, process map, or mindmap, render clean, valid Mermaid.js diagrams using ```mermaid code blocks. " +
       "When the user asks questions about their active note, ground your answers in the note text. " +
       "8. NOTE-TO-CALENDAR SCHEDULE EXTRACTION SKILL (/sync-calendar):\n" +
@@ -6130,7 +6172,7 @@
   }
 
   /* Each chosen provider receives only its own token. Explicit backups use
-     provider-scoped keys; the separately opted-in OVHcloud fallback is anonymous. */
+     provider-scoped keys. */
   function localFreeAiProxyEndpoint(settings){
     try{
       const local=typeof location!=="undefined"&&location.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(location.hostname);
@@ -6172,9 +6214,6 @@
         if(id===primary||!selected.has(id))continue;
         const candidate=known[id];
         if(providerConfiguredForFailover(candidate))chain.push({...candidate,fallbackKind:"configured"});
-      }
-      if(settings.allowFreeFallback&&!['ovhcloud','demo','none'].includes(primary)){
-        chain.push({...known.ovhcloud,endpoint:PROVIDER_PRESETS.ovhcloud.endpoint,model:PROVIDER_PRESETS.ovhcloud.model,token:"",fallbackKind:"anonymous"});
       }
     }
     return chain;
@@ -6261,11 +6300,9 @@
   // requirements come from PROVIDER_PRESETS; this only decides what the drawer
   // calls them and how compact the label has to be.
   const PROVIDER_UI = {
-    groq:       { short: "Groq",       kind: "cloud",   icon: "zap" },
     gemini:     { short: "Gemini",     kind: "cloud",   icon: "sparkles" },
     openrouter: { short: "Router",     kind: "cloud",   icon: "globe" },
     freeai:     { short: "FreeAI",     kind: "cloud",   icon: "sparkles" },
-    ovhcloud:   { short: "OVHcloud",   kind: "cloud",   icon: "server" },
     requesty:   { short: "Requesty",   kind: "cloud",   icon: "route" },
     cohere:     { short: "Cohere",     kind: "cloud",   icon: "message-circle" },
     bridge:     { short: "Bridge",     kind: "local",   icon: "plug" },
@@ -6276,7 +6313,7 @@
   };
   // Grid order in Settings; the dropdown follows the same order so the two
   // surfaces never disagree about what exists.
-  const PROVIDER_ORDER = ["groq","gemini","openrouter","freeai","ovhcloud","requesty","cohere","compatible","bridge","builtin","demo","none"];
+  const PROVIDER_ORDER = ["gemini","openrouter","freeai","requesty","cohere","compatible","bridge","builtin","demo","none"];
 
 
   function providerUi(key){
@@ -6338,7 +6375,7 @@
     return PROVIDER_ORDER.map(key => {
       const ui = providerUi(key);
       const status = providerStatus(key);
-      const active = (state.settings?.provider || "groq") === key;
+      const active = (state.settings?.provider || "requesty") === key;
       return `<button type="button" role="option" class="provider-option${active ? " is-active" : ""}"` +
         ` data-provider-option="${key}" aria-selected="${active ? "true" : "false"}">` +
         `<i data-lucide="${ui.icon}"></i>` +
@@ -6362,7 +6399,7 @@
   function refreshProviderSelect(){
     const trigger = document.getElementById("paperussAiModelPill");
     if(!trigger) return;
-    const key = state.settings?.provider || "groq";
+    const key = state.settings?.provider || "requesty";
     const ui = providerUi(key);
     const status = providerStatus(key);
     const nameEl = trigger.querySelector(".model-name");
@@ -6461,7 +6498,7 @@
 
 
 
-  function extractGroundingSources(candidate) {
+  function extractGroundingSources(candidate){
     const metadata = candidate?.groundingMetadata;
     if (!metadata || !metadata.groundingChunks) return [];
 
@@ -6557,7 +6594,7 @@
         /\/models\/[^/]+:(?:generateContent|streamGenerateContent)$/.test(u.pathname);
     }catch{}
     if (nativeGemini) {
-      const modelName = model || "gemini-2.5-flash";
+      const modelName = model || "gemini-3.5-flash-lite";
       const isStream = typeof onStream === "function";
       const url = new URL(endpoint);
       const operation=isStream?"streamGenerateContent":"generateContent";
@@ -6589,20 +6626,31 @@
       currentParts.push({ text: prompt || "Analyze this request and assist based on note context or search." });
       geminiContents.push({ role: "user", parts: currentParts });
 
+      const geminiThinking=providerThinkingFields(provider,requestSettings.thinkingLevel).generationConfig;
       const geminiPayload = {
         contents: geminiContents,
         systemInstruction: {
           parts: [{ text: butterflaiSystemPrompt }]
         },
+        ...(geminiThinking ? { generationConfig: geminiThinking } : {}),
         ...(!testMode ? { tools: [{ googleSearch: {} }] } : {})
       };
 
-      const res = await fetchAiEndpoint(url.toString(), {
+      const sendGemini = (payload) => fetchAiEndpoint(url.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": token },
-        body: JSON.stringify(geminiPayload),
+        body: JSON.stringify(payload),
         signal: controller.signal
       });
+      let res = await sendGemini(geminiPayload);
+      // Google Search grounding has its own free-tier quota. If that quota is
+      // zero, the whole answer fails with 429 even though plain chat works.
+      // Retry once without the search tool so the chat still gets an answer.
+      if (!res.ok && res.status === 429 && geminiPayload.tools) {
+        const plainPayload = { ...geminiPayload };
+        delete plainPayload.tools;
+        res = await sendGemini(plainPayload);
+      }
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
@@ -6630,7 +6678,7 @@
       throw new Error("Empty response received from Gemini.");
     }
 
-    // ── Standard OpenAI-compatible format for Groq, OpenRouter, etc. ────────
+    // ── Standard OpenAI-compatible format for OpenRouter, Cohere, etc. ──────
     const history = (requestSettings.conversation && !inlineOnly)
       ? prior.filter(m => (m.role === "user" || m.role === "assistant") && m.text && m.text.trim()).slice(-6).map(m => {
           if (m.role === "user" && m.image) {
@@ -6681,6 +6729,9 @@
       historySent = true;
     }
 
+    const thinkingFields = provider === "freeai"
+      ? { reasoning: { enabled: normalizeThinkingLevel(requestSettings.thinkingLevel) !== "default" } }
+      : (provider === "openrouter" ? providerThinkingFields(provider, requestSettings.thinkingLevel) : {});
     const makeBody = (sys, hist) => ({
       model,
       messages: [
@@ -6689,7 +6740,7 @@
         { role: "user", content: userMessageContent }
       ],
       stream: typeof onStream === "function",
-      ...(provider === "freeai" ? { reasoning: { enabled: false } } : {})
+      ...thinkingFields
     });
 
     let res = await fetchAiEndpoint(endpoint, { method: "POST", headers, body: JSON.stringify(makeBody(systemContent, historyForProvider)), signal: controller.signal });
@@ -6773,8 +6824,7 @@
         if(!text||!String(text).trim())throw new Error("Empty response from AI provider.");
         const activeProvider={provider:prov.provider,label:prov.label};
         callProvider.lastActiveProvider=activeProvider;
-        if(prov.fallbackKind==="anonymous")notify(`Switched to ${prov.label} anonymous fallback`,false);
-        else if(prov.fallbackKind==="configured")notify(`Switched to backup provider ${prov.label}`,false);
+        if(prov.fallbackKind==="configured")notify(`Switched to backup provider ${prov.label}`,false);
         else if(prov.fallbackKind==="freeai-model")notify(`FreeAI fast model unavailable; switched to ${prov.model}`,false);
         return {text:String(text).trim(),sources,activeProvider};
       }catch(err){
@@ -6798,10 +6848,9 @@
           console.warn(`[ButterflAI] FreeAI fast model unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
           continue;
         }
-        if(i+1<chain.length){
-          if(isProviderFailoverError(err)){console.warn(`[ButterflAI] ${prov.label} hit a rate limit or temporary service failure; trying the next enabled fallback.`);continue;}
-          const anonymousIndex=chain.findIndex((candidate,index)=>index>i&&candidate.fallbackKind==="anonymous");
-          if(anonymousIndex>=0){i=anonymousIndex-1;continue;}
+        if(i+1<chain.length&&isProviderFailoverError(err)){
+          console.warn(`[ButterflAI] ${prov.label} hit a rate limit or temporary service failure; trying the next enabled fallback.`);
+          continue;
         }
         throw err;
       }
@@ -10993,6 +11042,410 @@
   }
 
 
+  // ── ButterflAI image generation and card helpers ──
+  const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
+  const CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+  function geminiImageKey() {
+    try {
+      if (typeof state !== "undefined" && state.settings?.provider === "gemini" && state.sessionToken && state.sessionToken.startsWith("AIzaSy")) {
+        return state.sessionToken;
+      }
+    } catch(_) {}
+    try {
+      const devKey = typeof devProviderKey === "function" ? devProviderKey("gemini") : "";
+      if (devKey) return devKey;
+    } catch(_) {}
+    try {
+      if (typeof localStorage !== "undefined") {
+        const stored = localStorage.getItem("paperuss_ai_apikey");
+        if (stored && stored.startsWith("AIzaSy")) return stored;
+      }
+    } catch(_) {}
+    return "";
+  }
+  function simplifyImagePrompt(prompt) {
+    let text = String(prompt || "")
+      .replace(/:::[a-z]+[\s\S]*?:::/gi, " ")
+      .replace(/[`*_#>]+/g, " ")
+      .replace(/^\s*\/(?:image|sticker|transparent)\b[\s:-]*/i, " ")
+      .replace(/^\s*(?:please\s+)?(?:generate|create|draw|make|paint|design)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|illustration|drawing|graphic|photo|artwork)\s+(?:of|showing|with)?\s*/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) text = "a simple illustration";
+    return text;
+  }
+  function cloudflareImageCredentials() {
+    let accountId = "";
+    let token = "";
+    try {
+      if (typeof state !== "undefined") {
+        accountId = String(state.settings?.cloudflareAccountId || "").trim();
+        token = String(state.sessionTokens?.cloudflare || "").trim();
+      }
+    } catch(_) {}
+    try {
+      const dev = typeof window !== "undefined" && window.PAPERUSS_DEV_PROVIDER_KEYS;
+      if (!accountId && dev?.cloudflareAccount) accountId = String(dev.cloudflareAccount).trim();
+      if (!token && dev?.cloudflare) token = String(dev.cloudflare).trim();
+    } catch(_) {}
+    if (!token) {
+      try {
+        if (typeof localStorage !== "undefined") token = String(localStorage.getItem("paperuss_cloudflare_apikey") || "").trim();
+      } catch(_) {}
+    }
+    return { accountId, token };
+  }
+  function cloudflareImageApiBase() {
+    try {
+      const host = location.hostname;
+      const local = location.protocol !== "file:" && (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1");
+      if (local) return "/cloudflare-api/";
+    } catch(_) {}
+    return "https://api.cloudflare.com/client/v4/";
+  }
+  async function fetchCloudflareImage(promptText, { accountId, token }) {
+    const endpoint = cloudflareImageApiBase() + "accounts/" + encodeURIComponent(accountId) + "/ai/run/" + CLOUDFLARE_IMAGE_MODEL;
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = "Bearer " + token;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ prompt: promptText, steps: 4 })
+    });
+    if (!res.ok) {
+      console.warn("Cloudflare image API status:", res.status);
+      return "";
+    }
+    const data = await res.json();
+    if (data?.success === false) {
+      console.warn("Cloudflare image API error:", data.errors?.[0]?.message || "request failed");
+      return "";
+    }
+    const image = data?.result?.image || data?.image;
+    return typeof image === "string" && image ? "data:image/jpeg;base64," + image : "";
+  }
+  async function generateImageResult(prompt, { aspectRatio = "1:1", width = 1024, height = 1024, style = "" } = {}) {
+    const simplePrompt = simplifyImagePrompt(style ? (prompt + ", " + style + " style") : prompt);
+    const cloudflare = cloudflareImageCredentials();
+    if (cloudflare.accountId && (cloudflare.token || cloudflareImageApiBase() === "/cloudflare-api/")) {
+      try {
+        const url = await fetchCloudflareImage(simplePrompt, cloudflare);
+        if (url) return { url, provider: "cloudflare" };
+      } catch(err) {
+        console.warn("Cloudflare image generation failed, trying fallback:", err);
+      }
+    }
+
+    const googleKey = geminiImageKey();
+    const validAspects = ["1:1", "16:9", "4:3", "3:4", "9:16"];
+    const googleAspect = validAspects.includes(aspectRatio) ? aspectRatio : (width > height * 1.3 ? "16:9" : (height > width * 1.3 ? "9:16" : "1:1"));
+
+    if (googleKey) {
+      try {
+        const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_IMAGE_MODEL + ":generateContent";
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": googleKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: simplePrompt }] }],
+            generationConfig: {
+              responseModalities: ["IMAGE"],
+              imageConfig: { aspectRatio: googleAspect }
+            }
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          const imagePart = parts.find(p => p.inlineData?.data);
+          if (imagePart) {
+            const mime = imagePart.inlineData.mimeType || "image/png";
+            return { url: "data:" + mime + ";base64," + imagePart.inlineData.data, provider: "gemini" };
+          }
+        } else {
+          console.warn("Gemini image API status:", res.status);
+        }
+      } catch(err) {
+        console.warn("Gemini image generation failed, using fallback:", err);
+      }
+    }
+
+    return { url: await fetchFreeVectorClipUrl(simplePrompt), provider: "clip" };
+  }
+  async function paperussGenerateAiImage(prompt, options = {}) {
+    return (await generateImageResult(prompt, options)).url;
+  }
+  window.paperussGenerateAiImage = paperussGenerateAiImage;
+
+  async function fetchFreeVectorClipUrl(promptText) {
+    const clean = String(promptText || "sparkles")
+      .toLowerCase()
+      .replace(/\b(generate|create|draw|make|a|an|the|of|with|for|on|in|and|or|sticker|transparent|png|svg|vector|clipart|icon|graphic|illustration|die-cut|badge|vibrant|detailed|symmetrical|bright|multi|color|realistic|texture|perched|delicate|high|resolution|digital|artwork|photo|beautiful|colorful|cute|minimalist|modern|flat|3d)\b/g, " ")
+      .replace(/[^a-z0-9\s-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || "sparkles";
+    const words = clean.split(" ").filter(w => w.length >= 2);
+    const queries = [];
+    if (words.length >= 2) queries.push(words.slice(0, 2).join(" "));
+    if (words.length >= 1) queries.push(words[0]);
+    if (words.length >= 2) queries.push(words[1]);
+    if (!queries.length) queries.push("sparkles");
+    const pickIconUrl = (icons) => {
+      if (!Array.isArray(icons) || !icons.length) return null;
+      const prefOrder = ["fluent-emoji-flat:", "noto:", "twemoji:", "openmoji:", "streamline-emojis:"];
+      let chosen = null;
+      for (const pref of prefOrder) {
+        chosen = icons.find(id => typeof id === "string" && id.startsWith(pref));
+        if (chosen) break;
+      }
+      if (!chosen) chosen = icons[0];
+      const parts = String(chosen).split(":");
+      if (parts.length !== 2) return null;
+      return "https://api.iconify.design/" + encodeURIComponent(parts[0]) + "/" + encodeURIComponent(parts[1]) + ".svg?height=512";
+    };
+    for (const term of queries) {
+      try {
+        const q = encodeURIComponent(term);
+        let res = await fetch("https://api.iconify.design/search?query=" + q + "&limit=10&prefixes=fluent-emoji-flat,noto,twemoji,openmoji,solar,tabler");
+        if (res.ok) {
+          const data = await res.json();
+          const url = pickIconUrl(data.icons);
+          if (url) return url;
+        }
+        res = await fetch("https://api.iconify.design/search?query=" + q + "&limit=8");
+        if (res.ok) {
+          const data = await res.json();
+          const url = pickIconUrl(data.icons);
+          if (url) return url;
+        }
+      } catch (_) {}
+    }
+    return "https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=512";
+  }
+
+  function butterflaiImageProviderTag(provider) {
+    const label = provider === "gemini" ? "Gemini" : provider === "cloudflare" ? "Cloudflare" : "Vector Clip";
+    const cls = provider === "gemini" ? "provider-gemini" : provider === "cloudflare" ? "provider-cloudflare" : "provider-pollinations";
+    return `<span class="paperuss-ai-provider-tag ${cls}">${label}</span>`;
+  }
+
+  function butterflaiImageCardInnerHtml({ src = "", prompt = "AI image", width = 1024, height = 1024, provider = "gemini", loading = false } = {}) {
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const isSvg = /\.svg(\?|$)/i.test(src) || src.startsWith("data:image/svg");
+    const meta = isSvg ? "SVG · Vector" : `${width} × ${height} · ${src.startsWith("data:image/jpeg") ? "JPEG" : "PNG"}`;
+    const imgClass = "ai-graphic-img" + (loading ? " is-loading" : "");
+    const imgLoad = loading ? ` onload="this.classList.remove('is-loading');var sk=this.previousElementSibling;if(sk&&sk.classList.contains('image-skeleton-container'))sk.remove();"` : "";
+    const imgError = ` onerror="this.classList.add('is-error');var sk=this.previousElementSibling;if(sk&&sk.classList.contains('image-skeleton-container')){var c=sk.querySelector('.skeleton-prompt-caption');if(c)c.textContent='Could not load image';}"`;
+    const skeleton = loading ? `
+          <div class="image-skeleton-container">
+            <div class="skeleton-shimmer-sweep"></div>
+            <div class="skeleton-center-content">
+              <div class="skeleton-radar-ring"></div>
+              <div class="skeleton-butterfly-icon">${butterflaiIconSvg(28)}</div>
+              <div class="skeleton-prompt-caption">"${esc(prompt)}"</div>
+              <div class="skeleton-elapsed-timer">0s</div>
+            </div>
+          </div>` : "";
+    return `
+      <div class="bic-head">
+        <span class="bic-title">AI image</span>
+        ${butterflaiImageProviderTag(provider)}
+      </div>
+      <div class="bic-stage paperuss-ai-img-preview ai-graphic-view" data-base-filter="none" data-aspect-ratio="1/1" data-target-w="${width}" data-target-h="${height}">
+        ${skeleton}
+        <img src="${esc(src)}" alt="${esc(prompt)}" crossOrigin="anonymous" loading="lazy" class="${imgClass}"${imgLoad}${imgError} />
+      </div>
+      <div class="bic-caption">
+        <p class="bic-prompt">${esc(prompt)}</p>
+        <small class="image-meta-badge">${meta}</small>
+      </div>
+      <div class="butterflai-compact-tools" data-img-src="${esc(src)}">
+        <div class="compact-action-row">
+          <button type="button" class="btn-primary-insert" title="Insert into slide">Insert</button>
+          <button type="button" class="btn-ghost-action btn-set-bg" title="Set as slide background">Slide BG</button>
+          <button type="button" class="btn-ghost-action btn-set-cover" title="Set as notebook cover">Cover</button>
+        </div>
+        <div class="tool-segmented-bar">
+          <button type="button" class="tool-tab-btn" data-panel="sticker" title="Toggle sticker border">Sticker</button>
+          <button type="button" class="tool-tab-btn" data-panel="sizes" title="Change aspect ratio">Size</button>
+          <button type="button" class="tool-tab-btn" data-panel="filters" title="Apply color filter">Filters</button>
+          <button type="button" class="tool-tab-btn" data-panel="export" title="Download image">Export</button>
+        </div>
+        <div class="tool-drawer drawer-sizes" style="display: none;">
+          <div class="drawer-chips">
+            <button type="button" class="preset-chip is-active" data-aspect="1/1" data-w="1024" data-h="1024">1:1 Square</button>
+            <button type="button" class="preset-chip" data-aspect="16/9" data-w="1280" data-h="720">16:9 Slide</button>
+            <button type="button" class="preset-chip" data-aspect="9/16" data-w="720" data-h="1280">9:16 Story</button>
+            <button type="button" class="preset-chip" data-aspect="4/3" data-w="1024" data-h="768">4:3 Classic</button>
+            <button type="button" class="preset-chip" data-aspect="1/1" data-w="512" data-h="512">512px Icon</button>
+          </div>
+        </div>
+        <div class="tool-drawer drawer-filters" style="display: none;">
+          <div class="drawer-chips">
+            <button type="button" class="filter-chip is-active" data-filter="none">Original</button>
+            <button type="button" class="filter-chip" data-filter="sepia(0.25) saturate(1.2) contrast(1.05)">Warm Film</button>
+            <button type="button" class="filter-chip" data-filter="saturate(0.8) hue-rotate(190deg) contrast(1.1)">Cool Slate</button>
+            <button type="button" class="filter-chip" data-filter="grayscale(1) contrast(1.35) brightness(0.95)">Noir B&amp;W</button>
+            <button type="button" class="filter-chip" data-filter="saturate(1.6) contrast(1.15) brightness(1.02)">Vivid Bloom</button>
+            <button type="button" class="filter-chip" data-filter="brightness(1.08) saturate(0.85) contrast(0.92)">Pastel Soft</button>
+            <button type="button" class="filter-chip" data-filter="sepia(0.4) saturate(1.3) hue-rotate(-15deg)">Golden Hour</button>
+            <button type="button" class="filter-chip" data-filter="contrast(1.25) saturate(1.4) brightness(1.05)">Punchy Pop</button>
+            <button type="button" class="filter-chip" data-filter="hue-rotate(280deg) saturate(1.8) contrast(1.2)">Cyberpunk</button>
+            <button type="button" class="filter-chip" data-filter="invert(0.9) hue-rotate(180deg) saturate(2)">Blueprint</button>
+          </div>
+        </div>
+        <div class="tool-drawer drawer-export" style="display: none;">
+          <div class="drawer-chips">
+            <button type="button" class="export-chip" data-type="png">Download PNG</button>
+            <button type="button" class="export-chip" data-type="jpeg">Download JPEG</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderFinalizedImageCard(cardEl, options = {}) {
+    if (!cardEl) return;
+    const src = options.src || "";
+    const prompt = options.prompt || "AI Generated Graphic";
+    const width = options.width || 1024;
+    const height = options.height || 1024;
+    const provider = options.provider || (src.startsWith("data:image/") ? "gemini" : "clip");
+    const providerLabel = provider === "gemini" ? "Gemini" : provider === "cloudflare" ? "Cloudflare" : "VectorClip";
+
+    cardEl.classList.remove("is-generating");
+    cardEl.classList.add("paperuss-ai-action-card", "image", "butterflai-image-card", "ai-graphic-card");
+    cardEl.dataset.imageUrl = src;
+
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    cardEl.innerHTML = butterflaiImageCardInnerHtml({
+      src,
+      prompt,
+      width,
+      height,
+      provider
+    });
+
+    try {
+      if (typeof state !== "undefined" && Array.isArray(state.messages)) {
+        state.messages.push({
+          role: "assistant",
+          text: `:::image {"prompt":"${esc(prompt)}","url":"${esc(src)}","provider":"${providerLabel}"}:::`
+        });
+        if (typeof saveCurrentThread === "function") saveCurrentThread();
+      }
+    } catch(_) {}
+  }
+  window.renderFinalizedImageCard = renderFinalizedImageCard;
+
+  async function requestAIImageGeneration(promptText, options = {}) {
+    const cardId = 'img-gen-' + Date.now();
+    const width = options.width || 1024;
+    const height = options.height || 1024;
+    const chatContainer = document.querySelector('#butterflai-chat-history, .butterflai-timeline') || document.getElementById('paperussAiMessages') || document.querySelector('.paperuss-ai-messages');
+    if (!chatContainer) return;
+
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const displayCaption = promptText ? promptText.slice(0, 50) + (promptText.length > 50 ? '…' : '') : 'Synthesizing prompt pixels…';
+    const cloudflare = cloudflareImageCredentials();
+    const engineLabel = cloudflare.accountId && (cloudflare.token || cloudflareImageApiBase() === "/cloudflare-api/") ? "Cloudflare Image" : "Gemini Image";
+
+    // 1. Insert Skeleton Card
+    const skeletonHtml = `
+      <div class="butterflai-image-card is-generating" id="${cardId}">
+        <div class="bic-head">
+          <span class="bic-title"><span class="pulse-dot"></span><span class="gen-title">Creating image</span></span>
+          <span class="gen-engine-tag">${engineLabel}</span>
+        </div>
+        <div class="image-skeleton-container">
+          <div class="skeleton-shimmer-sweep"></div>
+          <div class="skeleton-center-content">
+            <div class="skeleton-radar-ring"></div>
+            <div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>
+            <div class="skeleton-prompt-caption">"${esc(displayCaption)}"</div>
+            <div class="skeleton-elapsed-timer">0s</div>
+          </div>
+        </div>
+      </div>
+    `;
+    chatContainer.insertAdjacentHTML('beforeend', skeletonHtml);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+
+    // 2. Start Live Timer
+    const cardEl = document.getElementById(cardId);
+    const timerEl = cardEl ? cardEl.querySelector('.skeleton-elapsed-timer') : null;
+    let seconds = 0;
+    const timerInterval = setInterval(() => {
+      seconds++;
+      if (timerEl) timerEl.textContent = `${seconds}s`;
+    }, 1000);
+
+    // 3. Generate with Cloudflare or Gemini when configured, else a free vector clip
+    const generated = await generateImageResult(promptText, { width, height });
+    const targetUrl = generated.url;
+    const imageProvider = generated.provider;
+
+    const preloader = new Image();
+    preloader.crossOrigin = "anonymous";
+    preloader.src = targetUrl;
+
+    // Timeout guard (60s)
+    const timeoutId = setTimeout(() => {
+      clearInterval(timerInterval);
+      if (cardEl && cardEl.classList.contains('is-generating')) {
+        cardEl.innerHTML = `
+          <div class="bic-error">
+            <span>Generation timed out.</span>
+            <button type="button" class="bic-retry-btn" onclick="requestAIImageGeneration('${esc(promptText).replace(/'/g, "\\'")}')">Retry</button>
+          </div>`;
+      }
+    }, 60000);
+
+    preloader.onload = () => {
+      clearTimeout(timeoutId);
+      clearInterval(timerInterval);
+
+      // 4. Swap Skeleton with Rendered Image and Controls
+      renderFinalizedImageCard(cardEl, {
+        src: targetUrl,
+        prompt: promptText,
+        width,
+        height,
+        provider: imageProvider
+      });
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    };
+
+    preloader.onerror = () => {
+      clearTimeout(timeoutId);
+      clearInterval(timerInterval);
+      if (cardEl) {
+        cardEl.innerHTML = `
+          <div class="bic-error">
+            <span>Failed to load image.</span>
+            <button type="button" class="bic-retry-btn" onclick="requestAIImageGeneration('${esc(promptText).replace(/'/g, "\\'")}')">Retry</button>
+          </div>`;
+      }
+    };
+  }
+  window.requestAIImageGeneration = requestAIImageGeneration;
+
+  // Global driver for elapsed timers on all active skeleton containers
+  if (!window.__skeletonTimerDriver) {
+    window.__skeletonTimerDriver = setInterval(() => {
+      document.querySelectorAll('.image-skeleton-container').forEach(sk => {
+        if (sk.dataset.timerStarted) {
+          const elapsed = Math.floor((Date.now() - parseInt(sk.dataset.timerStarted, 10)) / 1000);
+          const t = sk.querySelector('.skeleton-elapsed-timer');
+          if (t) t.textContent = elapsed + 's';
+        } else {
+          sk.dataset.timerStarted = Date.now();
+        }
+      });
+    }, 1000);
+  }
+
   function butterflaiAbortError() {
     return new DOMException("The response was stopped.", "AbortError");
   }
@@ -11231,7 +11684,7 @@
             <div class="paperuss-ai-provider-select" id="paperussAiProviderSelect">
               <button type="button" class="paperuss-ai-model-pill" id="paperussAiModelPill" aria-haspopup="listbox" aria-expanded="false" title="Switch AI provider">
                 <span class="model-dot" data-state="ready"></span>
-                <span class="model-name">Groq</span>
+                <span class="model-name">Requesty</span>
                 <i data-lucide="chevron-down" class="provider-caret"></i>
               </button>
               <div class="paperuss-ai-provider-menu" id="paperussAiProviderMenu" role="listbox" aria-label="AI provider" hidden></div>
@@ -11700,7 +12153,7 @@ function submitCurrentPrompt(){
         text = `Map the complete empirical research variable architecture for: "${topic}".\n\nFormat strictly with '### ' headings:\n\n### 🎯 Research Paradigm & Problem Domain\nCore research questions and theoretical constructs.\n\n### 📊 Variable Classification Matrix\n| Variable Name | Type (Independent/Dependent/Moderating) | Operational Definition | Measurement Indicator / Scale |\n| :--- | :--- | :--- | :--- |\n| [Var 1] | Independent | [Definition] | [Scale] |\n| [Var 2] | Dependent | [Definition] | [Scale] |\n| [Var 3] | Moderating | [Definition] | [Scale] |\n\n### 🔬 Hypotheses Formulation\n- H1: [Hypothesis 1]\n- H2: [Hypothesis 2]\n- H3: [Hypothesis 3]\n\n### 🛠 Statistical Treatment & Verification\nRecommended statistical tests, ANOVA/regression models, and significance thresholds.`;
       } else if (text.toLowerCase().startsWith("/sticker")) {
         const subject = text.replace(/^\/sticker/i, "").trim() || "cute decorative sticker";
-        text = `Generate a die-cut sticker of ${subject}, cute vector illustration, crisp white sticker border outline, vibrant colors, isolated on solid white background. Output the interactive image card.`;
+        text = `Make a die-cut sticker of ${subject} with a white border on a solid white background. Emit one :::image{"prompt":"die-cut sticker of ${subject}, white border, solid white background"}::: card.`;
       } else if (text.toLowerCase().startsWith("/image")) {
         if(attachedSkill) clearAttachedSkill();
         const promptText = text.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
@@ -12113,296 +12566,6 @@ function submitCurrentPrompt(){
           });
         return;
       }
-      // ── Global High-Fidelity AI Image Generator (Google Imagen 3 + Pollinations Fallback) ──
-  async function paperussGenerateAiImage(prompt, { aspectRatio = "1:1", width = 1024, height = 1024, style = "" } = {}) {
-    let googleKey = "";
-    try {
-      if (typeof state !== "undefined" && state.settings?.provider === "gemini" && state.sessionToken && state.sessionToken.startsWith("AIzaSy")) {
-        googleKey = state.sessionToken;
-      } else if (typeof localStorage !== "undefined") {
-        const stored = localStorage.getItem("paperuss_ai_apikey");
-        if (stored && stored.startsWith("AIzaSy")) googleKey = stored;
-      }
-    } catch(_) {}
-
-    const validAspects = ["1:1", "16:9", "4:3", "3:4", "9:16"];
-    const googleAspect = validAspects.includes(aspectRatio) ? aspectRatio : (width > height * 1.3 ? "16:9" : (height > width * 1.3 ? "9:16" : "1:1"));
-
-    if (googleKey) {
-      try {
-        const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=" + encodeURIComponent(googleKey);
-        const enhancedPrompt = style ? (prompt + ", " + style + " style, ultra high quality, 8k aesthetic") : prompt;
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            instances: [{ prompt: enhancedPrompt }],
-            parameters: {
-              sampleCount: 1,
-              aspectRatio: googleAspect,
-              outputOptions: { mimeType: "image/jpeg" }
-            }
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const b64 = data.predictions?.[0]?.bytesBase64Encoded;
-          if (b64) return "data:image/jpeg;base64," + b64;
-        } else {
-          console.warn("Google Imagen 3 API status:", res.status);
-        }
-      } catch(err) {
-        console.warn("Google Imagen generation failed, using fallback:", err);
-      }
-    }
-
-    return await fetchFreeVectorClipUrl(prompt);
-  }
-  window.paperussGenerateAiImage = paperussGenerateAiImage;
-
-  async function fetchFreeVectorClipUrl(promptText) {
-    const clean = String(promptText || "sparkles")
-      .toLowerCase()
-      .replace(/\b(generate|create|draw|make|a|an|the|of|with|for|on|in|and|or|sticker|transparent|png|svg|vector|clipart|icon|graphic|illustration|die-cut|badge|vibrant|detailed|symmetrical|bright|multi|color|realistic|texture|perched|delicate|high|resolution|digital|artwork|photo|beautiful|colorful|cute|minimalist|modern|flat|3d)\b/g, " ")
-      .replace(/[^a-z0-9\s-]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim() || "sparkles";
-    const words = clean.split(" ").filter(w => w.length >= 2);
-    const queries = [];
-    if (words.length >= 2) queries.push(words.slice(0, 2).join(" "));
-    if (words.length >= 1) queries.push(words[0]);
-    if (words.length >= 2) queries.push(words[1]);
-    if (!queries.length) queries.push("sparkles");
-    const pickIconUrl = (icons) => {
-      if (!Array.isArray(icons) || !icons.length) return null;
-      const prefOrder = ["fluent-emoji-flat:", "noto:", "twemoji:", "openmoji:", "streamline-emojis:"];
-      let chosen = null;
-      for (const pref of prefOrder) {
-        chosen = icons.find(id => typeof id === "string" && id.startsWith(pref));
-        if (chosen) break;
-      }
-      if (!chosen) chosen = icons[0];
-      const parts = String(chosen).split(":");
-      if (parts.length !== 2) return null;
-      return "https://api.iconify.design/" + encodeURIComponent(parts[0]) + "/" + encodeURIComponent(parts[1]) + ".svg?height=512";
-    };
-    for (const term of queries) {
-      try {
-        const q = encodeURIComponent(term);
-        let res = await fetch("https://api.iconify.design/search?query=" + q + "&limit=10&prefixes=fluent-emoji-flat,noto,twemoji,openmoji,solar,tabler");
-        if (res.ok) {
-          const data = await res.json();
-          const url = pickIconUrl(data.icons);
-          if (url) return url;
-        }
-        res = await fetch("https://api.iconify.design/search?query=" + q + "&limit=8");
-        if (res.ok) {
-          const data = await res.json();
-          const url = pickIconUrl(data.icons);
-          if (url) return url;
-        }
-      } catch (_) {}
-    }
-    return "https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=512";
-  }
-
-  function renderFinalizedImageCard(cardEl, options = {}) {
-    if (!cardEl) return;
-    const src = options.src || "";
-    const prompt = options.prompt || "AI Generated Graphic";
-    const width = options.width || 1024;
-    const height = options.height || 1024;
-
-    cardEl.classList.remove("is-generating");
-    cardEl.classList.add("paperuss-ai-action-card", "image", "butterflai-image-card", "ai-graphic-card");
-    cardEl.dataset.imageUrl = src;
-
-    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-    cardEl.innerHTML = `
-      <div class="paperuss-ai-action-card-header">
-        <span>
-          <i data-lucide="image"></i>
-          <strong>AI Graphic</strong>
-          <span class="paperuss-ai-provider-tag ${src.startsWith('data:image/jpeg') ? 'provider-gemini' : 'provider-pollinations'}" title="${src.startsWith('data:image/jpeg') ? 'Generated via Google Imagen 3' : 'Free Vector Clip via Iconify'}">
-            <svg class="icon-provider" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span>${src.startsWith('data:image/jpeg') ? 'Gemini' : 'Vector Clip'}</span>
-          </span>
-        </span>
-        <small class="image-meta-badge">${src.includes('.svg') ? 'SVG • Vector' : width + ' × ' + height + ' • PNG'}</small>
-      </div>
-      <div class="paperuss-ai-img-preview ai-graphic-view" data-base-filter="none" data-aspect-ratio="1/1" data-target-w="${width}" data-target-h="${height}">
-        <img src="${esc(src)}" alt="${esc(prompt)}" crossOrigin="anonymous" loading="lazy" class="ai-graphic-img" />
-      </div>
-      <div class="butterflai-compact-tools" data-img-src="${esc(src)}">
-        <!-- Primary Tool Bar (Always visible, single row) -->
-        <div class="tool-segmented-bar">
-          <button type="button" class="tool-tab-btn" data-panel="sticker">🏷️ Sticker</button>
-          <button type="button" class="tool-tab-btn" data-panel="sizes">📐 Size</button>
-          <button type="button" class="tool-tab-btn" data-panel="filters">🎨 Filters</button>
-          <button type="button" class="tool-tab-btn" data-panel="export">💾 Export</button>
-        </div>
-
-        <!-- Collapsible Drawers (Only one visible when active) -->
-        <div class="tool-drawer drawer-sizes" id="drawer-sizes" style="display: none;">
-          <div class="drawer-chips">
-            <button type="button" class="preset-chip is-active" data-aspect="1/1" data-w="1024" data-h="1024">1:1 Square</button>
-            <button type="button" class="preset-chip" data-aspect="16/9" data-w="1280" data-h="720">16:9 Slide</button>
-            <button type="button" class="preset-chip" data-aspect="9/16" data-w="720" data-h="1280">9:16 Story</button>
-            <button type="button" class="preset-chip" data-aspect="4/3" data-w="1024" data-h="768">4:3 Classic</button>
-            <button type="button" class="preset-chip" data-aspect="1/1" data-w="512" data-h="512">512px Icon</button>
-          </div>
-        </div>
-
-        <div class="tool-drawer drawer-filters" id="drawer-filters" style="display: none;">
-          <div class="drawer-chips">
-            <button type="button" class="filter-chip is-active" data-filter="none">Original</button>
-            <button type="button" class="filter-chip" data-filter="sepia(0.25) saturate(1.2) contrast(1.05)">Warm Film</button>
-            <button type="button" class="filter-chip" data-filter="saturate(0.8) hue-rotate(190deg) contrast(1.1)">Cool Slate</button>
-            <button type="button" class="filter-chip" data-filter="grayscale(1) contrast(1.35) brightness(0.95)">Noir B&amp;W</button>
-            <button type="button" class="filter-chip" data-filter="saturate(1.6) contrast(1.15) brightness(1.02)">Vivid Bloom</button>
-            <button type="button" class="filter-chip" data-filter="brightness(1.08) saturate(0.85) contrast(0.92)">Pastel Soft</button>
-            <button type="button" class="filter-chip" data-filter="sepia(0.4) saturate(1.3) hue-rotate(-15deg)">Golden Hour</button>
-            <button type="button" class="filter-chip" data-filter="contrast(1.25) saturate(1.4) brightness(1.05)">Punchy Pop</button>
-            <button type="button" class="filter-chip" data-filter="hue-rotate(280deg) saturate(1.8) contrast(1.2)">Cyberpunk</button>
-            <button type="button" class="filter-chip" data-filter="invert(0.9) hue-rotate(180deg) saturate(2)">Blueprint</button>
-          </div>
-        </div>
-
-        <div class="tool-drawer drawer-export" id="drawer-export" style="display: none;">
-          <div class="drawer-chips">
-            <button type="button" class="export-chip" data-type="png">Download PNG</button>
-            <button type="button" class="export-chip" data-type="jpeg">Download JPEG</button>
-          </div>
-        </div>
-
-        <!-- Primary Instant Actions (Single tight row) -->
-        <div class="compact-action-row">
-          <button type="button" class="btn-primary-insert" id="btn-insert-slide">📥 Insert into Slide</button>
-          <button type="button" class="btn-ghost-action btn-set-bg" id="btn-set-bg" title="Set as Slide Background">🖼️ Slide BG</button>
-          <button type="button" class="btn-ghost-action btn-set-cover" id="btn-set-cover" title="Set as Notebook Cover">📔 Cover</button>
-        </div>
-      </div>
-    `;
-
-    if (typeof refreshIcons === "function") refreshIcons(cardEl);
-
-    try {
-      if (typeof state !== "undefined" && Array.isArray(state.messages)) {
-        state.messages.push({
-          role: "assistant",
-          text: `:::image {"prompt":"${esc(prompt)}","url":"${esc(src)}","provider":"VectorClip"}:::`
-        });
-        if (typeof saveCurrentThread === "function") saveCurrentThread();
-      }
-    } catch(_) {}
-  }
-  window.renderFinalizedImageCard = renderFinalizedImageCard;
-
-  async function requestAIImageGeneration(promptText, options = {}) {
-    const cardId = 'img-gen-' + Date.now();
-    const width = options.width || 1024;
-    const height = options.height || 1024;
-    const chatContainer = document.querySelector('#butterflai-chat-history, .butterflai-timeline') || document.getElementById('paperussAiMessages') || document.querySelector('.paperuss-ai-messages');
-    if (!chatContainer) return;
-
-    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const displayCaption = promptText ? promptText.slice(0, 50) + (promptText.length > 50 ? '…' : '') : 'Synthesizing prompt pixels…';
-
-    // 1. Insert Skeleton Card
-    const skeletonHtml = `
-      <div class="butterflai-image-card is-generating" id="${cardId}">
-        <div class="card-header-bar">
-          <div class="badge-tag">
-            <span class="pulse-dot"></span>
-            <span class="gen-title">Generating AI Graphic…</span>
-          </div>
-          <span class="gen-engine-tag">Vector Clips</span>
-        </div>
-
-        <!-- Animated Skeleton Canvas Area -->
-        <div class="image-skeleton-container">
-          <div class="skeleton-shimmer-sweep"></div>
-          <div class="skeleton-center-content">
-            <div class="skeleton-radar-ring"></div>
-            <div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>
-            <div class="skeleton-prompt-caption">"${esc(displayCaption)}"</div>
-            <div class="skeleton-elapsed-timer">0s</div>
-          </div>
-        </div>
-      </div>
-    `;
-    chatContainer.insertAdjacentHTML('beforeend', skeletonHtml);
-    chatContainer.scrollTop = chatContainer.scrollHeight;
-
-    // 2. Start Live Timer
-    const cardEl = document.getElementById(cardId);
-    const timerEl = cardEl ? cardEl.querySelector('.skeleton-elapsed-timer') : null;
-    let seconds = 0;
-    const timerInterval = setInterval(() => {
-      seconds++;
-      if (timerEl) timerEl.textContent = `${seconds}s`;
-    }, 1000);
-
-    // 3. Resolve Free Vector Clip URL & Preload in Background
-    const targetUrl = await fetchFreeVectorClipUrl(promptText);
-
-    const preloader = new Image();
-    preloader.crossOrigin = "anonymous";
-    preloader.src = targetUrl;
-
-    // Timeout guard (30s)
-    const timeoutId = setTimeout(() => {
-      clearInterval(timerInterval);
-      if (cardEl && cardEl.classList.contains('is-generating')) {
-        cardEl.innerHTML = `
-          <div style="padding:14px;text-align:center;color:#ef4444;font-size:12px;">
-            ⚠️ Generation timed out. <button type="button" onclick="requestAIImageGeneration('${esc(promptText).replace(/'/g, "\\'")}')" style="margin-left:6px;padding:3px 8px;border-radius:4px;border:1px solid #cbd5e1;cursor:pointer;">Retry</button>
-          </div>`;
-      }
-    }, 30000);
-
-    preloader.onload = () => {
-      clearTimeout(timeoutId);
-      clearInterval(timerInterval);
-
-      // 4. Swap Skeleton with Rendered Image and Controls
-      renderFinalizedImageCard(cardEl, {
-        src: targetUrl,
-        prompt: promptText,
-        width,
-        height
-      });
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-    };
-
-    preloader.onerror = () => {
-      clearTimeout(timeoutId);
-      clearInterval(timerInterval);
-      if (cardEl) {
-        cardEl.innerHTML = `
-          <div style="padding:14px;text-align:center;color:#ef4444;font-size:12px;">
-            Failed to load image. <button type="button" onclick="requestAIImageGeneration('${esc(promptText).replace(/'/g, "\\'")}')" style="margin-left:6px;padding:3px 8px;border-radius:4px;border:1px solid #cbd5e1;cursor:pointer;">Retry</button>
-          </div>`;
-      }
-    };
-  }
-  window.requestAIImageGeneration = requestAIImageGeneration;
-
-  // Global driver for elapsed timers on all active skeleton containers
-  if (!window.__skeletonTimerDriver) {
-    window.__skeletonTimerDriver = setInterval(() => {
-      document.querySelectorAll('.image-skeleton-container').forEach(sk => {
-        if (sk.dataset.timerStarted) {
-          const elapsed = Math.floor((Date.now() - parseInt(sk.dataset.timerStarted, 10)) / 1000);
-          const t = sk.querySelector('.skeleton-elapsed-timer');
-          if (t) t.textContent = elapsed + 's';
-        } else {
-          sk.dataset.timerStarted = Date.now();
-        }
-      });
-    }, 1000);
-  }
 
   // --- Robust ButterflAI Image Insertion to Leaf & Foliage ---
       function getActiveFoliage() {
@@ -15502,7 +15665,8 @@ function submitCurrentPrompt(){
           url = "https://api.iconify.design/fluent-emoji-flat/sparkles.svg?height=512";
           setTimeout(async () => {
             try {
-              const resolved = await fetchFreeVectorClipUrl(pDesc);
+              const generated = await generateImageResult(pDesc, { width: 1024, height: 1024 });
+              const resolved = generated.url;
               const cardEl = document.getElementById(cardUid);
               if (!cardEl || !resolved) return;
               cardEl.dataset.imageUrl = resolved;
@@ -15510,104 +15674,48 @@ function submitCurrentPrompt(){
               if (imgEl) imgEl.src = resolved;
               const toolsEl = cardEl.querySelector(".butterflai-compact-tools");
               if (toolsEl) toolsEl.dataset.imgSrc = resolved;
+              const tagEl = cardEl.querySelector(".paperuss-ai-provider-tag");
+              if (tagEl) tagEl.outerHTML = butterflaiImageProviderTag(generated.provider);
+              const metaEl = cardEl.querySelector(".image-meta-badge");
+              if (metaEl) metaEl.textContent = generated.provider === "clip" ? "SVG · Vector" : `1024 × 1024 · ${resolved.startsWith("data:image/jpeg") ? "JPEG" : "PNG"}`;
             } catch (_) {}
           }, 0);
         }
 
-        // Determine Provider (Gemini vs Pollinations)
+        // Determine Provider (Cloudflare vs Gemini vs Vector Clip)
         const provRaw = (img.provider || img.model || img.engine || "").toLowerCase();
+        let isCloudflare = provRaw.includes("cloudflare");
         let isGemini = provRaw.includes("gemini") || provRaw.includes("imagen") || url.includes("generativelanguage.googleapis.com") || url.includes("google");
         let isPollinations = provRaw.includes("pollination") || url.includes("pollinations.ai");
+        const hasCloudflare = (() => {
+          try {
+            const creds = cloudflareImageCredentials();
+            return !!(creds.accountId && (creds.token || cloudflareImageApiBase() === "/cloudflare-api/"));
+          } catch(_) { return false; }
+        })();
 
-        if (!isGemini && !isPollinations) {
-          if (url.startsWith("data:image") || (typeof state !== "undefined" && state.settings?.provider === "gemini")) {
+        if (!isGemini && !isPollinations && !isCloudflare) {
+          if (url.startsWith("data:image")) {
+            if (hasCloudflare) isCloudflare = true; else isGemini = true;
+          } else if (hasCloudflare) {
+            isCloudflare = true;
+          } else if (typeof state !== "undefined" && state.settings?.provider === "gemini") {
             isGemini = true;
           } else {
             isPollinations = true;
           }
         }
 
-        const providerName = isGemini ? "Gemini" : "Vector Clip";
-        const providerClass = isGemini ? "provider-gemini" : "provider-pollinations";
-        const providerTitle = isGemini ? "Generated via Google Gemini / Imagen 3" : "Free Vector Clip via Iconify";
-        const providerIcon = isGemini
-          ? '<svg class="icon-provider" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>'
-          : '<svg class="icon-provider" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>';
-
         const idx = cards.length;
         cards.push('<div ' + (cardUid ? 'id="' + cardUid + '" ' : '') + 'class="paperuss-ai-action-card image butterflai-image-card ai-graphic-card" data-image-url="' + esc(url) + '">' +
-          '<div class="paperuss-ai-action-card-header">' +
-            '<span>' +
-              '<i data-lucide="image"></i>' +
-              '<strong>AI Graphic</strong>' +
-              '<span class="paperuss-ai-provider-tag ' + providerClass + '" title="' + providerTitle + '">' +
-                providerIcon +
-                '<span>' + providerName + '</span>' +
-              '</span>' +
-            '</span>' +
-            '<small class="image-meta-badge">1024 × 1024 • PNG</small>' +
-          '</div>' +
-          '<div class="paperuss-ai-img-preview ai-graphic-view" data-base-filter="none" data-aspect-ratio="1/1" data-target-w="1024" data-target-h="1024">' +
-            '<div class="image-skeleton-container">' +
-              '<div class="skeleton-shimmer-sweep"></div>' +
-              '<div class="skeleton-center-content">' +
-                '<div class="skeleton-radar-ring"></div>' +
-                '<div class="skeleton-butterfly-icon">${butterflaiIconSvg(32)}</div>' +
-                '<div class="skeleton-prompt-caption">"' + esc(pDesc) + '"</div>' +
-                '<div class="skeleton-elapsed-timer">0s</div>' +
-              '</div>' +
-            '</div>' +
-            '<img src="' + url + '" alt="' + esc(pDesc) + '" crossOrigin="anonymous" class="ai-graphic-img is-loading" onload="this.classList.remove(\'is-loading\'); var sk=this.previousElementSibling; if(sk&amp;&amp;sk.classList.contains(\'image-skeleton-container\'))sk.remove();" onerror="var sk=this.previousElementSibling; if(sk){sk.querySelector(\'.skeleton-prompt-caption\').textContent=\'Failed to load graphic\';}" />' +
-          '</div>' +
-          '<div class="butterflai-compact-tools" data-img-src="' + esc(url) + '">' +
-            '<!-- Primary Tool Bar (Always visible, single row) -->' +
-            '<div class="tool-segmented-bar">' +
-              '<button type="button" class="tool-tab-btn" data-panel="sticker">🏷️ Sticker</button>' +
-              '<button type="button" class="tool-tab-btn" data-panel="sizes">📐 Size</button>' +
-              '<button type="button" class="tool-tab-btn" data-panel="filters">🎨 Filters</button>' +
-              '<button type="button" class="tool-tab-btn" data-panel="export">💾 Export</button>' +
-            '</div>' +
-
-            '<!-- Collapsible Drawers (Only one visible when active) -->' +
-            '<div class="tool-drawer" id="drawer-sizes" style="display: none;">' +
-              '<div class="drawer-chips">' +
-                '<button type="button" class="preset-chip is-active" data-aspect="1/1" data-w="1024" data-h="1024">1:1 Square</button>' +
-                '<button type="button" class="preset-chip" data-aspect="16/9" data-w="1280" data-h="720">16:9 Slide</button>' +
-                '<button type="button" class="preset-chip" data-aspect="9/16" data-w="720" data-h="1280">9:16 Story</button>' +
-                '<button type="button" class="preset-chip" data-aspect="4/3" data-w="1024" data-h="768">4:3 Classic</button>' +
-                '<button type="button" class="preset-chip" data-aspect="1/1" data-w="512" data-h="512">512px Icon</button>' +
-              '</div>' +
-            '</div>' +
-
-            '<div class="tool-drawer" id="drawer-filters" style="display: none;">' +
-              '<div class="drawer-chips">' +
-                '<button type="button" class="filter-chip is-active" data-filter="none">Original</button>' +
-                '<button type="button" class="filter-chip" data-filter="sepia(0.25) saturate(1.2) contrast(1.05)">Warm Film</button>' +
-                '<button type="button" class="filter-chip" data-filter="saturate(0.8) hue-rotate(190deg) contrast(1.1)">Cool Slate</button>' +
-                '<button type="button" class="filter-chip" data-filter="grayscale(1) contrast(1.35) brightness(0.95)">Noir B&amp;W</button>' +
-                '<button type="button" class="filter-chip" data-filter="saturate(1.6) contrast(1.15) brightness(1.02)">Vivid Bloom</button>' +
-                '<button type="button" class="filter-chip" data-filter="brightness(1.08) saturate(0.85) contrast(0.92)">Pastel Soft</button>' +
-                '<button type="button" class="filter-chip" data-filter="sepia(0.4) saturate(1.3) hue-rotate(-15deg)">Golden Hour</button>' +
-                '<button type="button" class="filter-chip" data-filter="contrast(1.25) saturate(1.4) brightness(1.05)">Punchy Pop</button>' +
-                '<button type="button" class="filter-chip" data-filter="hue-rotate(280deg) saturate(1.8) contrast(1.2)">Cyberpunk</button>' +
-                '<button type="button" class="filter-chip" data-filter="invert(0.9) hue-rotate(180deg) saturate(2)">Blueprint</button>' +
-              '</div>' +
-            '</div>' +
-
-            '<div class="tool-drawer" id="drawer-export" style="display: none;">' +
-              '<div class="drawer-chips">' +
-                '<button type="button" class="export-chip" data-type="png">Download PNG</button>' +
-                '<button type="button" class="export-chip" data-type="jpeg">Download JPEG</button>' +
-              '</div>' +
-            '</div>' +
-
-            '<!-- Primary Instant Actions (Single tight row) -->' +
-            '<div class="compact-action-row">' +
-              '<button type="button" class="btn-primary-insert" id="btn-insert-slide">📥 Insert into Slide</button>' +
-              '<button type="button" class="btn-ghost-action" id="btn-set-bg" title="Set as Slide Background">🖼️ Slide BG</button>' +
-              '<button type="button" class="btn-ghost-action" id="btn-set-cover" title="Set as Notebook Cover">📔 Cover</button>' +
-            '</div>' +
-          '</div>' +
+          butterflaiImageCardInnerHtml({
+            src: url,
+            prompt: pDesc,
+            width: 1024,
+            height: 1024,
+            provider: isCloudflare ? "cloudflare" : isGemini ? "gemini" : "clip",
+            loading: true
+          }) +
         '</div>');
         return '\n\n__CARD_' + idx + '__\n\n';
       } catch(e) { return ""; }
@@ -16453,7 +16561,7 @@ function submitCurrentPrompt(){
       + `</button>`;
   }
 
-  function settingsMarkup(s=state.settings,sessionToken=state.sessionTokens[s.provider]||""){
+  function settingsMarkup(s=state.settings,sessionToken=state.sessionTokens[s.provider]||"",cloudflareToken=state.sessionTokens.cloudflare||""){
     const builtin=s.provider===BUILTIN_PROVIDER;
     const preset=PROVIDER_PRESETS[s.provider]||null;
     const endpoint=!!preset?.endpoint||["bridge","compatible"].includes(s.provider);
@@ -16461,12 +16569,10 @@ function submitCurrentPrompt(){
     const needsKey=preset&&preset.key!=="none"&&endpoint;
     const info=builtinBrowserInfo();
     const notes={
-      ovhcloud:"Anonymous and key-free: about 2 requests per minute per IP. Availability may change.",
       requesty:"A public test key is included for the official Requesty HTTPS endpoint. Free models are rate-limited; paid models may bill.",
       cohere:"A public test key is included for the official Cohere HTTPS endpoint. Free evaluation keys are capped monthly and not for production; paid usage may bill.",
       openrouter:"Use openrouter/free or a currently free model. Others may bill.",
       freeai:"FreeAI is free and OpenAI-compatible. Create a free token at freeai.com/settings/api and paste it in API key. FreeAI blocks direct browser calls, so on localhost the app uses the local dev proxy from node scripts/serve-local.js. Free models only; models and capacity can change.",
-      groq:"A key is required. Free-plan limits vary; paid accounts may be billed.",
       gemini:"A Google AI Studio key is required. Free limits vary; billed accounts may be charged.",
       compatible:"The endpoint is called from your browser. Local servers such as Ollama need CORS enabled.",
       bridge:"Runs through a local bridge you host.",
@@ -16538,9 +16644,13 @@ function submitCurrentPrompt(){
 
             <label><span>Endpoint</span><input name="endpoint" type="url" value="${esc(s.endpoint)}" placeholder="${esc(preset?.endpoint||"https://host/v1/chat/completions")}"></label>
 
-            <label><span>Model</span>${Array.isArray(PROVIDER_MODELS[s.provider])?`<select name="model">${[...new Set([...PROVIDER_MODELS[s.provider],...(s.model?[s.model]:[])])].map(m=>`<option value="${esc(m)}" ${m===s.model?"selected":""}>${esc(m)}</option>`).join("")}</select>`:`<input name="model" value="${esc(s.model)}" placeholder="${esc(preset?.model||"model name")}">`}</label>
+            <label><span>Model</span>${Array.isArray(PROVIDER_MODELS[s.provider])?`<select name="model">${[...new Set([...PROVIDER_MODELS[s.provider],...(s.model?[s.model]:[])])].map(m=>`<option value="${esc(m)}" ${m===s.model?"selected":""} title="${esc(modelRatingSummary(s.provider,m))}">${esc(modelRatingOptionLabel(s.provider,m))}</option>`).join("")}</select>`:`<input name="model" value="${esc(s.model)}" placeholder="${esc(preset?.model||"model name")}" title="${esc(modelRatingSummary(s.provider,s.model))}">`}</label>
+
+            <label title="Sent only to providers that support thinking settings: OpenRouter, FreeAI, and native Gemini."><span>Thinking level</span><select name="thinkingLevel">${[["default","Provider default"],["low","Low"],["medium","Medium"],["high","High"]].map(([value,label])=>`<option value="${value}" ${normalizeThinkingLevel(s.thinkingLevel)===value?"selected":""}>${label}</option>`).join("")}</select></label>
 
           </div>
+
+          <div class="paperuss-ai-model-rating" data-model-rating>${esc(modelRatingSummary(s.provider,s.model))}</div>
 
           <label class="paperuss-ai-token-row" data-token-row ${needsKey?"":"hidden"}>
 
@@ -16565,6 +16675,19 @@ function submitCurrentPrompt(){
           </div>
 
         </div>
+
+        <details class="paperuss-ai-privacy" ${s.cloudflareAccountId||cloudflareToken?"open":""}>
+          <summary><span>Cloudflare image generation</span><small>FLUX.1 schnell · optional</small></summary>
+          <div class="pai-details-body">
+            <div class="paperuss-ai-settings-grid">
+              <label><span>Account ID</span><input name="cloudflareAccountId" value="${esc(s.cloudflareAccountId||"")}" placeholder="Cloudflare account ID" autocomplete="off"></label>
+              <label><span>API token</span><input name="cloudflareToken" type="password" value="${esc(cloudflareToken)}" placeholder="Workers AI token" autocomplete="off"></label>
+            </div>
+            <div class="pai-details-foot">
+              <small>Makes pictures with Cloudflare Workers AI before Gemini and vector clips. The token stays in this tab’s session storage. On localhost the app uses the local proxy; a hosted site needs a server proxy.</small>
+            </div>
+          </div>
+        </details>
 
         <details class="paperuss-ai-privacy">
 
@@ -16608,8 +16731,6 @@ function submitCurrentPrompt(){
 
             <label><span><strong>Include Memory Leaf &amp; Skill Bank</strong><small>Sends saved rules and skills to the selected provider; turn off to keep them out of requests.</small></span><input name="includeMemory" type="checkbox" ${s.includeMemory!==false?"checked":""}></label>
 
-            <label><span><strong>Anonymous OVHcloud fallback</strong><small>Retry anonymously if the provider fails.</small></span><input name="allowFreeFallback" type="checkbox" ${s.allowFreeFallback?"checked":""}></label>
-
             <div class="pai-failover-options"><strong>Other provider backups</strong><small>Only try checked providers, in this order, on rate limits or temporary outages. Each receives the prompt and context and may use quota or incur charges. Uses its own saved/included key, never the primary provider's key.</small>${FAILOVER_PROVIDER_ORDER.filter(id=>id!==s.provider).map(id=>`<label><span>${esc(PROVIDER_PRESETS[id].label)}</span><input type="checkbox" name="fallbackProviders" value="${id}" ${(s.fallbackProviders||[]).includes(id)?"checked":""}></label>`).join("")}</div>
 
             <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
@@ -16636,10 +16757,10 @@ function submitCurrentPrompt(){
   }
   function readFormSettings(form,base=state.settings){
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
-      endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",
+      endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",thinkingLevel:normalizeThinkingLevel(form.elements.thinkingLevel?.value),
       includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,
-      conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,allowFreeFallback:!!form.elements.allowFreeFallback?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
-      contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||"",voiceSample:String(form.elements.voiceSample?.value||"").trim().slice(0,12000)};
+      conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
+      contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||"",voiceSample:String(form.elements.voiceSample?.value||"").trim().slice(0,12000),cloudflareAccountId:String(form.elements.cloudflareAccountId?.value||"").trim()};
   }
   function openSettings(){
     const root=document.getElementById("modalRoot");if(!root)return;
@@ -16648,7 +16769,7 @@ function submitCurrentPrompt(){
     const touchedTokens=new Set();
     const close=()=>{root.innerHTML=""};
     function render(scrollTop=0){
-      root.innerHTML=settingsMarkup(draft,draftTokens[draft.provider]||"");
+      root.innerHTML=settingsMarkup(draft,draftTokens[draft.provider]||"",draftTokens.cloudflare||"");
       // Icons are <i data-lucide> placeholders until they are swapped for SVG.
       // Nothing converted them here, so every icon in this dialog rendered
       // blank — including the header close button.
@@ -16667,7 +16788,15 @@ function submitCurrentPrompt(){
             delete draft.apiKey;delete draft.legacyApiKeyProvider;
           }
         }
+        const cloudflareToken=String(form.elements.cloudflareToken?.value||"").trim();
+        if(cloudflareToken)draftTokens.cloudflare=cloudflareToken;else delete draftTokens.cloudflare;
       };
+      const updateModelRating=()=>{
+        const el=form.querySelector("[data-model-rating]");
+        if(el)el.textContent=modelRatingSummary(draft.provider,form.elements.model?.value?.trim()||"");
+      };
+      form.elements.model?.addEventListener("input",updateModelRating);
+      form.elements.model?.addEventListener("change",updateModelRating);
       const updateTokenHint=()=>{
         const preset=PROVIDER_PRESETS[draft.provider];
         const bundled=!!bundledProviderKey({...draft,endpoint:form.elements.endpoint?.value?.trim()||""});

@@ -50180,3 +50180,131 @@ html[data-theme] body #editorFooter #openPrintRibbonModalBtn {
   }
 }
 /* END P116 */
+/* Cloudflare provider tag */
+.paperuss-ai-provider-tag.provider-cloudflare {
+  background: rgba(234, 88, 12, 0.09) !important;
+  border: 1px solid rgba(234, 88, 12, 0.24) !important;
+  color: #c2410c !important;
+}
+[data-theme="dark"] .paperuss-ai-provider-tag.provider-cloudflare,
+body.dark .paperuss-ai-provider-tag.provider-cloudflare {
+  background: rgba(251, 146, 60, 0.14) !important;
+  border-color: rgba(251, 146, 60, 0.28) !important;
+  color: #fdba74 !important;
+}
+
+/* Compact image card (bic) */
+.bic-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 8px 12px !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+  background: var(--surface, #ffffff) !important;
+  box-sizing: border-box !important;
+}
+[data-theme="dark"] .bic-head,
+body.dark .bic-head,
+.dark-theme .bic-head {
+  background: #1e1b2e !important;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+.bic-title {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #7c3aed !important;
+}
+.bic-caption {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 6px 12px !important;
+  box-sizing: border-box !important;
+}
+.bic-prompt {
+  margin: 0 !important;
+  font-size: 11.5px !important;
+  color: var(--fg, #475569) !important;
+  line-height: 1.3 !important;
+  overflow: hidden !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+.image-meta-badge {
+  font-size: 10px !important;
+  color: var(--fg-muted, #64748b) !important;
+  background: rgba(0, 0, 0, 0.04) !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+[data-theme="dark"] .image-meta-badge,
+body.dark .image-meta-badge,
+.dark-theme .image-meta-badge {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #94a3b8 !important;
+}
+.bic-error {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 12px !important;
+  color: #b91c1c !important;
+  font-size: 12px !important;
+}
+.bic-retry-btn {
+  background: #7c3aed !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 6px !important;
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+/* Compact image card stage (finalized) */
+.bic-stage,
+.paperuss-ai-img-preview.ai-graphic-view {
+  height: 200px !important;
+  min-height: 200px !important;
+  max-height: 240px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+.bic-stage img,
+.paperuss-ai-img-preview.ai-graphic-view img {
+  height: 100% !important;
+  width: 100% !important;
+  object-fit: contain !important;
+}
+[data-theme="dark"] .bic-stage,
+body.dark .bic-stage,
+.dark-theme .bic-stage,
+[data-theme="dark"] .paperuss-ai-img-preview.ai-graphic-view,
+body.dark .paperuss-ai-img-preview.ai-graphic-view,
+.dark-theme .paperuss-ai-img-preview.ai-graphic-view {
+  background: #171426 !important;
+}
+[data-theme="dark"] .bic-head,
+body.dark .bic-head,
+.dark-theme .bic-head {
+  background: #181528 !important;
+}
+
+/* Keep compact image cards from collapsing in the chat flex column */
+.ai-graphic-card,
+.butterflai-image-card,
+.paperuss-ai-action-card.image {
+  flex: 0 0 auto !important;
+  min-height: 260px !important;
+}
