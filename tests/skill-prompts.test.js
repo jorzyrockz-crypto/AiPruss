@@ -232,12 +232,13 @@ test("action_items keeps HIGH and LOW only where the note states that priority",
   const end = bundle.indexOf("  function shortText(", start);
   assert.ok(start > 0 && end > start, "action item priority helpers must exist");
   const helpers = new Function(bundle.slice(start, end) + "; return { normalizeActionItemPriorities, actionItemPriorityViolations }; ")();
-  const source = "Priya must confirm the venue by Wednesday. The newsletter draft is urgent and must go out tomorrow. Order printed banners for the customer summit. The old post has low priority.";
+  const source = "Priya must confirm the venue by Wednesday. The newsletter draft is urgent and must go out tomorrow. Order printed banners for the customer summit. The old post has low priority. The weekly digest has low priority.";
   const input = [
     ':::task{"title":"Priya confirms venue","dueDate":"2026-12-23","priority":"high"}:::',
-    ':::task{"title":"Newsletter draft goes out","dueDate":"2026-12-24","priority":"high"}:::',
+    ':::task{"title":"Newsletter draft goes out","dueDate":"2026-12-24","priority":"normal"}:::',
     ':::task{"title":"Order printed banners","priority":"low"}:::',
-    ':::task{"title":"Old post","priority":"low"}:::',
+    ':::task{"title":"Old post","priority":"normal"}:::',
+    ':::task{"title":"Weekly digest","priority":"low"}:::',
     ':::task{"title":"Meeting notes","priority":"HIGH"}:::',
     ':::task{"title":"Design review","dueDate":"2026-12-28"}:::'
   ].join("\n");
@@ -245,9 +246,10 @@ test("action_items keeps HIGH and LOW only where the note states that priority",
   const cards = [...out.matchAll(/:::task(\{[\s\S]*?\})\s*:::/g)].map(m => JSON.parse(m[1]));
   const byTitle = Object.fromEntries(cards.map(c => [c.title, c.priority]));
   assert.equal(byTitle["Priya confirms venue"], "normal", "a deadline does not make a task high");
-  assert.equal(byTitle["Newsletter draft goes out"], "high", "an urgent item stays high");
+  assert.equal(byTitle["Newsletter draft goes out"], "high", "an urgent item is promoted from normal to high");
   assert.equal(byTitle["Order printed banners"], "normal", "a low guess without a stated priority becomes normal");
-  assert.equal(byTitle["Old post"], "low", "an item stated low priority stays low");
+  assert.equal(byTitle["Old post"], "low", "a missed low priority is promoted");
+  assert.equal(byTitle["Weekly digest"], "low", "an item stated low priority stays low");
   assert.equal(byTitle["Meeting notes"], "normal", "an uppercase guess without a stated priority becomes normal");
   assert.equal(byTitle["Design review"], "normal", "a card with no priority gets normal");
   const splitOut = helpers.normalizeActionItemPriorities(
@@ -360,6 +362,80 @@ test("action_items retries once when a weak model returns no task cards", () => 
   assert.ok(bundle.includes('Return only task cards. Write one :::task'), "a zero-card answer triggers a cards-only retry");
   assert.ok(bundle.includes('if ((cardsText.match(/:::task\\s*\\{/gi) || []).length) text = cardsText;'), "the retry is kept only when it produces cards");
   assert.ok(bundle.includes('Set every priority to \\"normal\\".'), "the cards-only retry forces normal priority");
+});
+
+test("briefing and workflow cards keep priority only with source wording", () => {
+  const start = bundle.indexOf("  function actionItemsSourceText(");
+  const end = bundle.indexOf("  function shortText(", start);
+  assert.ok(start > 0 && end > start, "priority helpers must exist");
+  const helpers = new Function(bundle.slice(start, end) + "; return { normalizeActionItemPriorities, normalizeWorkflowTaskPriorities }; ")();
+  const source = "The budget report to finance is urgent, high priority. Send vendor report to legal by Friday. Review copy with legal. Archive old invoices with low priority.";
+  const briefing = [
+    ':::task{"title":"Budget report to finance","priority":"normal"}:::',
+    ':::task{"title":"Send vendor report to legal","priority":"high"}:::',
+    ':::task{"title":"Archive old invoices","priority":"low"}:::'
+  ].join("\n");
+  const briefingOut = helpers.normalizeActionItemPriorities(briefing, { leafText: source });
+  const briefingCards = [...briefingOut.matchAll(/:::task(\{[\s\S]*?\})\s*:::/g)].map(m => JSON.parse(m[1]));
+  const briefingByTitle = Object.fromEntries(briefingCards.map(c => [c.title, c.priority]));
+  assert.equal(briefingByTitle["Budget report to finance"], "high", "briefing promotes the urgent item");
+  assert.equal(briefingByTitle["Send vendor report to legal"], "normal", "briefing demotes a guessed HIGH");
+  assert.equal(briefingByTitle["Archive old invoices"], "low", "briefing keeps a stated LOW");
+  const workflowCard = ':::workflow' + JSON.stringify({
+    project: { name: "Autumn launch", step: "Draft copy", progress: 0 },
+    tasks: [
+      { title: "Review copy with legal", priority: "high" },
+      { title: "Budget report to finance", priority: "normal" },
+      { title: "Archive old invoices", priority: "low" },
+      { title: "Book studio review", priority: "low" }
+    ],
+    event: null,
+    leaf: null
+  }) + ':::';
+  const normalizedWorkflow = helpers.normalizeWorkflowTaskPriorities(workflowCard, { leafText: source });
+  const workflowJson = JSON.parse(normalizedWorkflow.match(/:::workflow(\{[\s\S]*?\})\s*:::/)[1]);
+  const workflowByTitle = Object.fromEntries(workflowJson.tasks.map(t => [t.title, t.priority]));
+  assert.equal(workflowByTitle["Review copy with legal"], "normal", "workflow bundle demotes a guessed HIGH");
+  assert.equal(workflowByTitle["Budget report to finance"], "high", "workflow bundle promotes the urgent item");
+  assert.equal(workflowByTitle["Archive old invoices"], "low", "workflow bundle keeps a stated LOW");
+  assert.equal(workflowByTitle["Book studio review"], "normal", "workflow bundle demotes a guessed LOW");
+  assert.ok(bundle.includes('if (actionId === "briefing" || workflowOutput) {'), "briefing and workflow run the priority guard");
+  assert.ok(bundle.includes("text = normalizeWorkflowTaskPriorities(text, ctx);"), "workflow bundle tasks run the priority guard");
+});
+
+test("workflow tasks keep only due dates from the source clause", () => {
+  const start = bundle.indexOf("  function actionItemsSourceText(");
+  const end = bundle.indexOf("  function shortText(", start);
+  assert.ok(start > 0 && end > start, "workflow due-date helpers must exist");
+  const helpers = new Function(bundle.slice(start, end) + "; return { normalizeWorkflowTaskDueDates }; ")();
+  const source = "On 15 November 2026 at 10:00 we hold the launch review with Anna in Room 4B. The budget report to finance is urgent, high priority. Send vendor report to legal by Friday. Review copy with legal. Book studio review for March 3 at 10:00 with Anna. Archive old invoices with low priority. Draft the newsletter intro.";
+  const taskCard = ':::task{"title":"Review copy with legal","dueDate":"2026-12-28","priority":"normal"}:::';
+  const workflowCard = ':::workflow' + JSON.stringify({
+    project: { name: "Autumn launch", step: "Draft copy", progress: 0 },
+    tasks: [
+      { title: "Budget report to finance", dueDate: "2026-12-25", priority: "high" },
+      { title: "Send vendor report to legal", dueDate: "2026-12-25", priority: "normal" },
+      { title: "Book studio review with Anna", dueDate: "2027-03-02", priority: "normal" },
+      { title: "Send launch email", dueDate: "2026-12-25", priority: "normal" },
+      { title: "Archive old invoices", dueDate: "2027-01-05", priority: "low" },
+      { title: "Draft the newsletter intro", dueDate: "2026-12-28", priority: "normal" }
+    ],
+    event: null,
+    leaf: null
+  }) + ':::';
+  const out = helpers.normalizeWorkflowTaskDueDates(taskCard + "\n" + workflowCard, { leafText: source }, "2026-12-24");
+  const card = JSON.parse(out.match(/:::task(\{[\s\S]*?\})\s*:::/)[1]);
+  assert.equal(card.dueDate, "", "an undated task card loses the guessed due date");
+  const bundleJson = JSON.parse(out.match(/:::workflow(\{[\s\S]*?\})\s*:::/)[1]);
+  const byTitle = Object.fromEntries(bundleJson.tasks.map(t => [t.title, t.dueDate]));
+  assert.equal(byTitle["Budget report to finance"], "", "a priority-only task stays undated");
+  assert.equal(byTitle["Send vendor report to legal"], "2026-12-25", "a relative Friday date resolves against today");
+  assert.equal(byTitle["Book studio review with Anna"], "2027-03-03", "a month and day resolve to the next matching date");
+  assert.equal(byTitle["Send launch email"], "", "a shared word with a dated clause does not give a date");
+  assert.equal(byTitle["Archive old invoices"], "", "a low-priority task with no date stays undated");
+  assert.equal(byTitle["Draft the newsletter intro"], "", "an undated task gets no guessed date");
+  assert.ok(bundle.includes("text = normalizeWorkflowTaskDueDates(text, ctx);"), "workflow output must run the due-date guard");
+  assert.ok(bundle.includes("Leave each task's dueDate empty when the source gives no date"), "the workflow prompt must forbid invented dates");
 });
 
 test("the everyday rewrite skills keep the language and the facts", () => {

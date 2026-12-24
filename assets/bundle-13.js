@@ -4946,7 +4946,7 @@
       "  * 🛡️ Edge Cases, Guardrails & Quality Controls\n" +
       "  * 📅 Phased Milestone Roadmap & Task Breakdown (emitting :::task{...}::: and :::event{...}:::)\n" +
       "  * 🍃 Multi-Skill Materialization: Append master bundle :::workflow{...}::: and :::leaf{...}::: cards for 1-click Leaf Note creation!\n" +
-      "When the user asks to build a complete project plan, lesson plan, sprint roadmap, or launch workflow (or uses /workflow): output the individual cards AND ALSO append the master 1-click bundle tag: :::workflow{\"project\": {\"name\": \"Project Name\", \"step\": \"Initial Step\", \"progress\": 0}, \"tasks\": [{\"title\": \"Task 1\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high\"}], \"event\": {\"title\": \"Planning Event\", \"start\": \"YYYY-MM-DDTHH:mm\"}, \"leaf\": {\"title\": \"Plan Template\", \"content\": \"Template HTML content\"\}}:::. " +
+      "When the user asks to build a complete project plan, lesson plan, sprint roadmap, or launch workflow (or uses /workflow): leave each task's dueDate empty when the source gives no date; never invent a date. Output the individual cards AND ALSO append the master 1-click bundle tag: :::workflow{\"project\": {\"name\": \"Project Name\", \"step\": \"Initial Step\", \"progress\": 0}, \"tasks\": [{\"title\": \"Task 1\", \"dueDate\": \"YYYY-MM-DD\", \"priority\": \"high\"}], \"event\": {\"title\": \"Planning Event\", \"start\": \"YYYY-MM-DDTHH:mm\"}, \"leaf\": {\"title\": \"Plan Template\", \"content\": \"Template HTML content\"\}}:::. " +
       "When the user asks you to generate, draw, or create an image, sticker, badge, illustration, photo, or artwork (or uses /sticker, /image, /transparent): for stickers (/sticker), format the prompt as 'die-cut sticker of [subject], cute vector illustration, crisp white sticker border, vibrant colors, isolated on solid white background', describe it and ALWAYS output the interactive image card tag at the end: :::image{\"prompt\": \"Detailed prompt of the sticker or graphic\"}:::. " +
       "When the user asks for a flowchart, architecture diagram, process map, or mindmap, render clean, valid Mermaid.js diagrams using ```mermaid code blocks. " +
       "When the user asks questions about their active note, ground your answers in the note text. " +
@@ -5257,7 +5257,7 @@
     }
     return out;
   }
-  function actionItemPriorityAllowed(title, priority, source){
+  function actionItemTitleMatch(title){
     const clean=value=>String(value||"").toLowerCase().replace(/[^a-z0-9\s]/g," ");
     const stop=new Set(["the","and","for","with","from","that","this","will","must","should","need","needs","before","after","into","about","over","under","your","our","their","his","her","its","are","was","were","has","have","had","not","but","you","they","them","then","than","when","what","which","who","how","all","any","can","may","one","two","three"]);
     const stem=word=>word.length>4?word.replace(/(?:ies|es|s|ed|ing)$/,""):word;
@@ -5265,8 +5265,14 @@
     const tokens=rawWords.map(stem);
     const generic=new Set(["send","sends","finish","finishes","review","reviews","order","orders","archive","archives","confirm","confirms","finalize","finalizes","prepare","prepares","update","updates","schedule","schedules","check","checks","call","calls","pay","pays","submit","submits","complete","completes","create","creates","open","opens","read","reads","write","writes","plan","plans","organize","organizes","clean","cleans","fix","fixes","make","makes","get","gets","set","sets","start","starts","continue","continues","follow","follows","contact","contacts","email","emails","share","shares","add","adds","remove","removes","delete","deletes","buy","buys","file","files","book","books","go","goes","going","out","tomorrow","today","tonight","week","day","days","task","tasks","item","items","todo","todos","thing","things"].flatMap(w=>[w,stem(w)]));
     const specific=tokens.filter(token=>!generic.has(token));
-    const required=specific.length?specific:tokens;
-    const clauses=String(source||"").split(/(?<=[.!?;])\s+|\n+|;\s*|,\s*|\s+(?:and|then|while|but|plus)\s+/i).map(s=>s.trim()).filter(Boolean);
+    return {clean,stem,tokens,required:specific.length?specific:tokens};
+  }
+  function actionItemClauses(source){
+    return String(source||"").split(/(?<=[.!?;])\s+|\n+|;\s*|,\s*|\s+(?:and|then|while|but|plus)\s+/i).map(s=>s.trim()).filter(Boolean);
+  }
+  function actionItemPriorityAllowed(title, priority, source){
+    const {clean,stem,required}=actionItemTitleMatch(title);
+    const clauses=actionItemClauses(source);
     if(!required.length||!clauses.length)return false;
     const explicit=priority==="low"?/\b(?:low|lowest)\s+priority\b|\bpriority(?:\s+level)?\s*[:=]\s*low\b/i:/\b(?:high|highest|top)\s+priority\b|\bpriority(?:\s+level)?\s*[:=]\s*high\b/i;
     const urgent=/\burgent(?:ly)?\b/i;
@@ -5291,19 +5297,95 @@
       return false;
     });
   }
+  // Use HIGH or LOW only when the source names the item and states that
+  // priority, including when the model missed it; demote every other claim.
+  function normalizeTaskPriority(title, source){
+    if(actionItemPriorityAllowed(title,"high",source))return "high";
+    if(actionItemPriorityAllowed(title,"low",source))return "low";
+    return "normal";
+  }
   function normalizeActionItemPriorities(text, context){
-    const raw=String(text||"");
-    if(!raw)return raw;
     const source=actionItemsSourceText(context);
-    return raw.replace(/:::task(\{[\s\S]*?\})\s*:::/gi,(match,jsonStr)=>{
+    return String(text||"").replace(/:::task(\{[\s\S]*?\})\s*:::/gi,(match,jsonStr)=>{
       let data;
       try{ data=JSON.parse(jsonStr); }catch(_){ return match; }
       if(!data||typeof data!=="object"||Array.isArray(data))return match;
-      const requested=String(data.priority||"normal").trim().toLowerCase();
-      const priority=requested==="high"?"high":requested==="low"?"low":"normal";
-      data.priority=(priority==="high"||priority==="low")&&actionItemPriorityAllowed(data.title,priority,source)?priority:"normal";
+      data.priority=normalizeTaskPriority(data.title,source);
       return ":::task"+JSON.stringify(data)+":::";
     });
+  }
+  // The workflow bundle repeats the task cards inside one :::workflow{...}:::
+  // JSON object. Apply the same source-clause priority test to each task there.
+  function normalizeWorkflowTaskPriorities(text, context){
+    const source=actionItemsSourceText(context);
+    return String(text||"").replace(/:::workflow\s*(\{[\s\S]*?\})\s*:::/gi,(match,jsonStr)=>{
+      let wf;
+      try{ wf=JSON.parse(jsonStr); }catch(_){ return match; }
+      if(!wf||typeof wf!=="object"||Array.isArray(wf)||!Array.isArray(wf.tasks))return match;
+      wf.tasks=wf.tasks.map(task=>{
+        if(!task||typeof task!=="object")return task;
+        task.priority=normalizeTaskPriority(task.title,source);
+        return task;
+      });
+      return ":::workflow"+JSON.stringify(wf)+":::";
+    });
+  }
+  function sourceDateFromClause(clause, todayIso){
+    const text=String(clause||"");
+    const pad=n=>String(n).padStart(2,"0");
+    const iso=text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    if(iso)return iso[0];
+    const now=new Date();
+    const base=String(todayIso||`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`);
+    const baseYear=Number(base.slice(0,4));
+    const months={january:1,jan:1,february:2,feb:2,march:3,mar:3,april:4,apr:4,may:5,june:6,jun:6,july:7,jul:7,august:8,aug:8,september:9,sept:9,sep:9,october:10,oct:10,november:11,nov:11,december:12,dec:12};
+    const monthName="(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)";
+    const valid=(y,m,d)=>{if(!y||!m||!d)return "";const dt=new Date(y,m-1,d);if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d)return "";return `${y}-${pad(m)}-${pad(d)}`;};
+    let m=text.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+"+monthName+"\\b(?:,?\\s+(\\d{4}))?","i"));
+    let day=null,mon=null,year=null,hasYear=false;
+    if(m){day=+m[1];mon=months[String(m[2]).toLowerCase()];year=m[3]?+m[3]:baseYear;hasYear=!!m[3];}
+    if(!mon){m=text.match(new RegExp("\\b"+monthName+"\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b","i"));if(m){mon=months[String(m[1]).toLowerCase()];day=+m[2];year=m[3]?+m[3]:baseYear;hasYear=!!m[3];}}
+    if(mon&&day){let date=valid(year,mon,day);if(!date)return "";if(!hasYear&&date<base)date=valid(year+1,mon,day)||date;return date;}
+    if(/\btoday\b/i.test(text))return base;
+    if(/\btomorrow\b/i.test(text)){const d=new Date(base+"T12:00:00");if(isNaN(d.getTime()))return "";d.setDate(d.getDate()+1);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+    const wd=text.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i);
+    if(wd){const names=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];const d=new Date(base+"T12:00:00");if(isNaN(d.getTime()))return "";d.setDate(d.getDate()+(names.indexOf(wd[1].toLowerCase())-d.getDay()+7)%7);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+    return "";
+  }
+  function sourceDateForTask(title, source, todayIso){
+    const info=actionItemTitleMatch(title);
+    if(!info.required.length)return "";
+    for(const clause of actionItemClauses(source)){
+      const words=new Set(info.clean(clause).split(/\s+/).filter(Boolean).map(info.stem));
+      if(!info.required.every(token=>words.has(token)))continue;
+      if(info.tokens.filter(token=>words.has(token)).length<Math.min(2,info.tokens.length))continue;
+      const date=sourceDateFromClause(clause,todayIso);
+      if(date)return date;
+    }
+    return "";
+  }
+  function normalizeWorkflowTaskDueDates(text, context, todayIso){
+    const source=actionItemsSourceText(context);
+    const dueFor=title=>sourceDateForTask(title,source,todayIso);
+    return String(text||"")
+      .replace(/:::task(\{[\s\S]*?\})\s*:::/gi,(match,jsonStr)=>{
+        let data;
+        try{ data=JSON.parse(jsonStr); }catch(_){ return match; }
+        if(!data||typeof data!=="object"||Array.isArray(data))return match;
+        data.dueDate=dueFor(data.title);
+        return ":::task"+JSON.stringify(data)+":::";
+      })
+      .replace(/:::workflow\s*(\{[\s\S]*?\})\s*:::/gi,(match,jsonStr)=>{
+        let wf;
+        try{ wf=JSON.parse(jsonStr); }catch(_){ return match; }
+        if(!wf||typeof wf!=="object"||Array.isArray(wf)||!Array.isArray(wf.tasks))return match;
+        wf.tasks=wf.tasks.map(task=>{
+          if(!task||typeof task!=="object")return task;
+          task.dueDate=dueFor(task.title);
+          return task;
+        });
+        return ":::workflow"+JSON.stringify(wf)+":::";
+      });
   }
   function actionItemPriorityViolations(text, context){
     const out=[],source=actionItemsSourceText(context);
@@ -6673,6 +6755,10 @@
     const historyHasImages=requestSettings.conversation&&!args.inlineOnly&&history.some(m=>m?.image);
     const chain=buildProviderChain(requestSettings,token,{singleOnly:!!args.testMode,image:args.image||historyHasImages});
     if(!chain.length)throw new Error("ButterflAI is off. Choose a provider in AI settings.");
+    // FreeAI (and other providers) can send HTTP 200 with headers and then
+    // close the stream before any content arrives. Nothing was shown to the
+    // user, so retry the same provider once instead of failing the skill.
+    let emptyResponseRetried=false;
     for(let i=0;i<chain.length;i++){
       if(args.retrySignal?.aborted)throw butterflaiAbortError();
       const prov=chain[i];
@@ -6701,6 +6787,12 @@
           safe.name=err.name||"Error";err=safe;
         }
         if(streamed)throw err;
+        if(!emptyResponseRetried&&err?.message==="Empty response from AI provider."){
+          emptyResponseRetried=true;
+          console.warn(`[ButterflAI] ${prov.label} returned an empty response; retrying once.`);
+          i--; // Retry the same provider once.
+          continue;
+        }
         if(prov.provider==="freeai"&&isFreeAiBeamModel(prov.model)&&isFreeAiModelUnavailable(err)){
           chain.splice(i+1,0,{...prov,model:FREEAI_FALLBACK_MODEL,fallbackKind:"freeai-model"});
           console.warn(`[ButterflAI] FreeAI fast model unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
@@ -7655,6 +7747,16 @@
           } catch (_) {}
         }
         text = normalizeActionItemPriorities(text, ctx);
+      }
+      // Workflow plans carry :::task cards and repeat them inside the bundle.
+      const workflowOutput = /:::workflow\s*\{/i.test(text) ||
+        (actionId === "ask" && /\/workflow\b|complete interconnected project workflow/i.test(String(customPrompt || "")));
+      if (actionId === "briefing" || workflowOutput) {
+        text = normalizeActionItemPriorities(text, ctx);
+      }
+      if (workflowOutput) {
+        text = normalizeWorkflowTaskPriorities(text, ctx);
+        text = normalizeWorkflowTaskDueDates(text, ctx);
       }
       if (actionId === "summarize") {
         text = summarizeCleanText(text);
@@ -14578,7 +14680,7 @@ function submitCurrentPrompt(){
         {cmd:"/tasks",desc:"Extract action items & todos",icon:"check-square",action:"action_items",placeholder:""},
         {cmd:"/schedule",desc:"Review schedule & organize today",icon:"calendar-check",action:"schedule_plan",placeholder:""},
         {cmd:"/sync-calendar",desc:"📅 Extract schedules from active note (or '/sync-calendar all' for all notes)",icon:"calendar-plus",action:"extract_schedules",placeholder:""},
-        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: [project]. Emit the :::project, :::task, :::event and :::leaf cards, then one :::workflow{...}::: bundle card so the whole plan can be built in one click.",placeholder:"Project to launch"},
+        {cmd:"/workflow",desc:"🚀 1-Click Launch complete project, tasks & calendar",icon:"rocket",prompt:"Create a complete interconnected project workflow for: [project]. Emit the :::project, :::task, :::event and :::leaf cards, then one :::workflow{...}::: bundle card so the whole plan can be built in one click. Leave each task's dueDate empty when the source gives no date. Never invent a date.",placeholder:"Project to launch"},
         {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sticker",prompt:"Generate a die-cut sticker of: ",placeholder:"Sticker subject"},
         {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: ",placeholder:"Image subject"},
         {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: ",placeholder:"Image subject"},

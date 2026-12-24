@@ -423,6 +423,37 @@ test("FreeAI streams replies from the user's endpoint", async () => {
   assert.deepEqual(h.calls[0].body.reasoning, { enabled: false });
 });
 
+test("an empty FreeAI stream on HTTP 200 retries once and keeps the reply", async () => {
+  // Live case: the proxy logged 200, then the upstream aborted before any content.
+  const emptyWire = 'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\ndata: [DONE]\n\n';
+  const goodWire = 'data: {"choices":[{"delta":{"content":"Workflow ready"}}]}\n\ndata: [DONE]\n\n';
+  const h = harness({ fetch: async (_url, _opts, n) => eventResponse(n === 1 ? emptyWire : goodWire) });
+  const seen = [];
+  const result = await h.callProvider({
+    actionId: "ask", prompt: "/workflow launch", context: { leafText: "example" }, mode: "text",
+    onStream: x => seen.push(x),
+    requestSettings: { ...h.state.settings, ...h.presets.freeai, provider: "freeai" },
+    requestToken: "freeai-user-token",
+  });
+  assert.equal(result.text, "Workflow ready");
+  assert.deepEqual(Array.from(seen), ["Workflow ready"], "only the retry streams text");
+  assert.equal(h.calls.length, 2, "the empty 200 attempt is retried once");
+  assert.deepEqual(h.calls.map(call => call.body.model), [FREEAI_DEFAULT_MODEL, FREEAI_DEFAULT_MODEL]);
+  assert.deepEqual(h.calls.map(call => call.body.stream), [true, true]);
+});
+
+test("an empty FreeAI response is retried once only", async () => {
+  const emptyWire = 'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\ndata: [DONE]\n\n';
+  const h = harness({ fetch: async () => eventResponse(emptyWire) });
+  await assert.rejects(h.callProvider({
+    actionId: "ask", prompt: "/workflow launch", context: { leafText: "example" }, mode: "text",
+    onStream: () => {},
+    requestSettings: { ...h.state.settings, ...h.presets.freeai, provider: "freeai" },
+    requestToken: "freeai-user-token",
+  }), /Empty response from AI provider/);
+  assert.equal(h.calls.length, 2, "no more than one empty-response retry");
+});
+
 test("a started FreeAI backup stream is not retried with the fallback model", async () => {
   const wire = 'data: {"choices":[{"delta":{"content":"Partial "}}]}\n\n' +
     'data: {"error":{"message":"stream broke"}}\n\n';
