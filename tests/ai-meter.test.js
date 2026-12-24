@@ -283,6 +283,26 @@ test("ButterflAI provenance is counted exactly and never double-counted", () => 
   assert.equal(res.aiHeuristicWords, 0, "tracked words must not be counted a second time by the heuristic");
 });
 
+test("Humanize all queues ButterflAI provenance passages even when style evidence is empty", () => {
+  const text = "The vendor laughed at me when I asked about the price.";
+  const res = meter.analyze(`<p><span data-ai-origin="butterflai">${text}</span></p>`);
+  assert.equal(res.aiTrackedWords, 11);
+  assert.equal(res.evidence.length, 0, "tracked-only text has no style evidence");
+  assert.deepEqual(Array.from(res.trackedPassages, (p) => p.text), [text], "the meter must expose tracked passages");
+  const editor = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-10.js"), "utf8");
+  const start = editor.indexOf("    function meterHumanizeQueue(res) {");
+  const end = editor.indexOf("    // Show what made a block look machine-written.", start);
+  assert.ok(start > 0 && end > start, "could not locate meterHumanizeQueue");
+  const queueFor = new Function(editor.slice(start, end) + "\nreturn meterHumanizeQueue;")();
+  assert.deepEqual(Array.from(queueFor(res)), [text], "a tracked-only passage must reach the Humanize all queue");
+  assert.deepEqual(
+    Array.from(queueFor({ trackedPassages: ["Tracked only."], evidence: [{ text: "Tracked only." }, { text: "Styled passage." }] })),
+    ["Tracked only.", "Styled passage."],
+    "tracked passages come first, then style evidence, without duplicates"
+  );
+  assert.match(editor, /const queue = meterHumanizeQueue\(res\);/);
+});
+
 test("humanized text is excluded from the estimate", () => {
   const html = `<p><span data-ai-humanized="1">In today's fast-paced landscape, it is important to note that we must leverage comprehensive solutions.</span></p>`;
   assert.equal(meter.analyze(html).combinedPct, 0, "a passage the user humanized is no longer an estimate");

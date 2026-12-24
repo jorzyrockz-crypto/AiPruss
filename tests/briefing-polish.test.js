@@ -7,8 +7,8 @@ const vm = require("node:vm");
 const bundle = fs.readFileSync(path.join(__dirname, "..", "assets", "bundle-13.js"), "utf8");
 
 function loadPolish() {
-  const start = bundle.indexOf("  function polishBriefingMarkdown(md){");
-  assert.ok(start > 0, "the briefing tidy pass must exist");
+  const start = bundle.indexOf("  function normalizeAiCardSyntax(raw){");
+  assert.ok(start > 0, "the card normalizer must sit before the briefing tidy pass");
   const end = bundle.indexOf("  function demoResponse", start);
   assert.ok(end > start, "the tidy pass must end before the demo responder");
   const source = bundle.slice(start, end);
@@ -96,6 +96,51 @@ test("an empty calendar gets an orientation that names the first priority", () =
   const polish = loadPolish();
   const out = polish(MESSY);
   assert.match(out, /^> Calendar is clear today — the day goes to \*\*Prioritize Features\*\*\.$/m);
+});
+
+test("an empty open loop never says nothing is overdue when a priority is overdue", () => {
+  const polish = loadPolish();
+  const out = polish([
+    "**Morning briefing · December 23**",
+    "> Next up is **Studio review** at 10:00.",
+    "#### 🎯 Top three priorities",
+    "1. **Renew analytics subscription decision** — overdue since **Dec 22**",
+    ':::task{"title":"Renew analytics subscription decision","dueDate":"2026-12-22","priority":"normal"}:::',
+    "#### ✅ Open loop",
+    "Nothing overdue — the queue is clear.",
+  ].join("\n"));
+  assert.match(out, /overdue since \*\*Dec 22\*\*/, "the overdue priority reason stays");
+  assert.doesNotMatch(out, /Nothing overdue/, "the tidy pass must not deny the overdue priority");
+  assert.match(out, /No other overdue items — the overdue item is in the priorities above\./, "the open loop points to the overdue priority");
+});
+
+test("an empty open loop never says nothing is overdue when another section is overdue", () => {
+  const polish = loadPolish();
+  const out = polish([
+    "**Morning briefing · December 23**",
+    "> One overdue decision needs attention today.",
+    "#### 🎯 Top three priorities",
+    "1. **Review studio bookings** — due today",
+    "#### ✅ Open loop",
+    "- [ ] Review studio bookings — due today",
+  ].join("\n"));
+  assert.doesNotMatch(out, /Nothing overdue/, "the tidy pass must not deny the overdue line above");
+  assert.match(out, /No other overdue items — the overdue item is already named in this briefing\./, "the open loop points to the overdue item without contradicting it");
+});
+
+test("an open-loop overdue item that duplicates a priority does not become nothing overdue", () => {
+  const polish = loadPolish();
+  const out = polish([
+    "**Morning briefing · December 23**",
+    "#### 🎯 Top three priorities",
+    "1. **Renew analytics subscription decision** — due soon",
+    "#### ✅ Open loop",
+    "- [ ] Renew analytics subscription decision — overdue since Dec 22",
+  ].join("\n"));
+  assert.doesNotMatch(out, /Nothing overdue/, "the filtered overdue line still counts as overdue");
+  assert.doesNotMatch(out, /already named in this briefing/, "the open loop does not claim an overdue item is named elsewhere when the priority line does not show it");
+  const loop = out.split("#### ✅ Open loop")[1];
+  assert.match(loop, /- \[ \] Renew analytics subscription decision — overdue since Dec 22/, "the overdue line stays in the open loop so the section is not a contradiction");
 });
 
 test("a healthy briefing passes through unchanged", () => {

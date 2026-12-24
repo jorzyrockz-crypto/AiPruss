@@ -1,0 +1,7 @@
+/* Copy this file to assets/dev-keys.local.js and paste your own token.
+   assets/dev-keys.local.js is ignored by git and loads only on localhost
+   or a local file, so the published app never gets this key.
+   A dev key is still sent only to the provider's official HTTPS endpoint. */
+window.PAPERUSS_DEV_PROVIDER_KEYS = {
+  freeai: ""
+};

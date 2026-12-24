@@ -183,14 +183,17 @@ test("only exact public GET shell URLs are intercepted; no private or dynamic tr
   await h.dispatch("install");
   const before = h.network.length;
   const entry = new URL(manifest.start_url, "https://example.test/app/").href;
+  const shellBundle = shell.find(asset => /bundle-10\.js/.test(asset));
+  assert.ok(shellBundle, "shell must include the versioned bundle");
+  const shellBundleUrl = new URL(shellBundle, "https://example.test/app/").href;
   assert.ok(await h.request(new Request(entry)), "entry must be served from the shell");
   assert.equal(h.network.length, before);
   for (const request of [
     new Request(entry + "?private=1"),
     new Request("https://example.test/app/api/documents?token=private"),
-    new Request("https://example.test/app/assets/bundle-10.js?v=6235&private=1"),
-    new Request("https://example.test/app/assets/bundle-10.js?v=6235", { headers: { authorization: "Bearer secret" } }),
-    new Request("https://example.test/app/assets/bundle-10.js?v=6235", { headers: { range: "bytes=0-10" } }),
+    new Request(shellBundleUrl + "&private=1"),
+    new Request(shellBundleUrl, { headers: { authorization: "Bearer secret" } }),
+    new Request(shellBundleUrl, { headers: { range: "bytes=0-10" } }),
     new Request(entry, { method: "POST", body: "private" }),
     new Request("https://external.test/app/PapeRuss-v60.1.0-tablet-edition.html"),
   ]) assert.equal(await h.request(request), null, request.url);

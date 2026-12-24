@@ -29931,6 +29931,19 @@ ${bodyText}
       }
       return `${res.totalWords} words in Leaf · no AI provenance or AI-style evidence found`;
     }
+    function meterHumanizeQueue(res) {
+      const queue = [];
+      const seen = new Set();
+      const add = (text) => {
+        const clean = String(text || "").trim();
+        if (!clean || seen.has(clean)) return;
+        seen.add(clean);
+        queue.push(clean);
+      };
+      (Array.isArray(res?.trackedPassages) ? res.trackedPassages : []).forEach((item) => add(typeof item === "string" ? item : item?.text));
+      (Array.isArray(res?.evidence) ? res.evidence : []).forEach((item) => add(item?.text));
+      return queue;
+    }
     // Show what made a block look machine-written. The plagiarism tab lists its
     // matches; the meter showed only a number, which is an accusation the reader
     // could not inspect or dispute.
@@ -30103,9 +30116,7 @@ ${bodyText}
         const humAllBtn = root.querySelector("#aiMeterHumanizeAllBtn");
         if (humAllBtn) {
           humAllBtn.onclick = () => {
-            const queue = (Array.isArray(res.evidence) ? res.evidence : [])
-              .map((e) => String(e.text || "").trim())
-              .filter(Boolean);
+            const queue = meterHumanizeQueue(res);
             if (!queue.length) {
               toast("Nothing flagged to humanize", null, { tone: "info" });
               return;

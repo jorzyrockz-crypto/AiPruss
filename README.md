@@ -55,6 +55,7 @@ Choose a provider in **ButterflAI → AI Settings & Models**, then Test and Save
 | Groq | An API key. The included public key may be rate-limited or unavailable. |
 | Google Gemini | An API key. The native endpoint keeps Google Search grounding. |
 | OpenRouter | An API key. The included public key may be exhausted. |
+| FreeAI | Your own FreeAI token from freeai.com/settings/api. The token is not included. Free models only. |
 | OVHcloud | No key. Anonymous access, about 2 requests per minute. |
 | Requesty | An API key. The included public key uses free models (200 requests/day at the time of writing). |
 | Cohere | An API key. Free evaluation keys allow 1,000 calls per month. |
@@ -64,6 +65,8 @@ Choose a provider in **ButterflAI → AI Settings & Models**, then Test and Save
 | Demo | Nothing. Never calls a model. |
 
 **Keys ship with the app for development.** The Groq, OpenRouter, Gemini, Requesty and Cohere keys are in the source on purpose. They are public. Anyone can copy them and spend the owner's quota. Do not treat them as private. A personal key in the current tab overrides them.
+For local development, you can load your own FreeAI token from a git-ignored file: copy `assets/dev-keys.local.js.example` to `assets/dev-keys.local.js`. Details: [docs/ai-providers.md](docs/ai-providers.md#local-development-keys).
+FreeAI blocks direct browser calls (CORS). For local development, run `node scripts/serve-local.js`; it serves the app and proxies FreeAI calls. Details: [docs/ai-providers.md](docs/ai-providers.md#local-development-keys).
 
 Limits, privacy, failover behaviour and CORS notes: [docs/ai-providers.md](docs/ai-providers.md). The security review is in [docs/butterflai-assessment.md](docs/butterflai-assessment.md).
 

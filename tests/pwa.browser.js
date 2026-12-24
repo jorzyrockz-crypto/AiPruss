@@ -17,6 +17,10 @@ const { shellAssets } = require("../scripts/update-pwa-cache.js");
 
 const root = path.resolve(__dirname, "..");
 const entry = "PapeRuss-v60.1.0-tablet-edition.html";
+const entrySource = fs.readFileSync(path.join(root, entry), "utf8");
+const bundleMatch = entrySource.match(/<script src="(assets\/bundle-10\.js\?v=\d+)"><\/script>/);
+assert.ok(bundleMatch, "entry HTML must load the versioned bundle script");
+const bundleSrc = bundleMatch[1];
 const workerSource = fs.readFileSync(path.join(root, "paperuss-sw.js"), "utf8");
 const baseRevision = workerSource.match(/const SHELL_REVISION = "([^"]+)";/)[1];
 const executablePath = process.env.PAPERUSS_CHROMIUM_EXECUTABLE || undefined;
@@ -71,7 +75,7 @@ function createServer() {
     if (relative === entry && mount === "/nested/app/" && state.injectEarlyPrompt &&
         req.headers["sec-fetch-dest"] === "document") {
       const html = fs.readFileSync(file, "utf8");
-      const bundle = '<script src="assets/bundle-10.js?v=6235"></script>';
+      const bundle = `<script src="${bundleSrc}"></script>`;
       assert.ok(html.includes(bundle));
       const earlyScript = `<script>
         window.__earlyPromptCalls = 0;
@@ -97,6 +101,18 @@ async function boot(page, url, control = true) {
   await page.waitForFunction(() => window._paperussBootRecovery?.status?.().finished && window._paperussSurfaceBridges,
     null, { timeout: 60000 });
   if (control) await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 60000 });
+  if (await page.evaluate(() => !!document.querySelector("#apWorkspaceDashboard.is-open"))) {
+    await page.evaluate(() => window._paperussWorkspaceDashboard?.close?.());
+    await page.waitForFunction(() => !document.querySelector("#apWorkspaceDashboard.is-open"), null, { timeout: 15000 });
+  }
+}
+
+async function clickProfileMenu(page) {
+  if (await page.evaluate(() => !!document.querySelector("#apWorkspaceDashboard.is-open"))) {
+    await page.evaluate(() => window._paperussWorkspaceDashboard?.close?.());
+    await page.waitForFunction(() => !document.querySelector("#apWorkspaceDashboard.is-open"), null, { timeout: 15000 });
+  }
+  await page.locator("#profileAvatarBtn").click();
 }
 
 async function cachedEntries(page, name) {
@@ -191,7 +207,7 @@ async function main() {
       window.dispatchEvent(event);
       return event.defaultPrevented;
     }), true);
-    await rootPage.locator("#profileAvatarBtn").click();
+    await clickProfileMenu(rootPage);
     await rootPage.locator("#menuInstallBtn").click();
     await rootPage.waitForFunction(() => window.__installPromptCalls === 1);
     await rootPage.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
@@ -227,21 +243,21 @@ async function main() {
 
     // Every request below must reach the server or external route, even though
     // the page is controlled. Only exact, uncredentialed shell URLs are cached.
-    const networkOnly = await page.evaluate(async () => {
+    const networkOnly = await page.evaluate(async (bundleSrc) => {
       const results = [];
       for (const [url, options] of [
         ["./api/private?token=test-secret", {}],
         ["./api/private?token=test-secret", {}],
         ["./api/private", { method: "POST", body: "private body" }],
         ["./PapeRuss-v60.1.0-tablet-edition.html?private=1", {}],
-        ["./assets/bundle-10.js?v=6235&private=1", {}],
-        ["./assets/bundle-10.js?v=6235", { headers: { authorization: "Bearer test-secret" } }],
-        ["./assets/bundle-10.js?v=6235", { headers: { range: "bytes=0-10" } }],
+        ["./" + bundleSrc + "&private=1", {}],
+        ["./" + bundleSrc, { headers: { authorization: "Bearer test-secret" } }],
+        ["./" + bundleSrc, { headers: { range: "bytes=0-10" } }],
         ["https://outside.invalid/api", {}],
         ["https://outside.invalid/api", {}],
       ]) results.push(await (await fetch(url, options)).text());
       return results;
-    });
+    }, bundleSrc);
     assert.deepEqual(networkOnly.slice(0, 7), Array.from({ length: 7 }, (_, i) => `network-only-${i + 1}`));
     assert.deepEqual(networkOnly.slice(7), ["external-1", "external-2"]);
     assert.equal(externalCalls, 2);
@@ -290,7 +306,7 @@ async function main() {
     assert.equal(await triggerUpdate(page), "installed");
     await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration(location.href))?.waiting?.state === "installed",
       null, { timeout: 30000 });
-    await page.locator("#profileAvatarBtn").click();
+    await clickProfileMenu(page);
     await page.locator("#menuPwaUpdateBtn").waitFor({ state: "visible", timeout: 15000 });
     await page.locator("#menuPwaUpdateBtn").click();
     assert.match(await page.locator("#toast-container").innerText(), /close all AiPruss tabs and reopen/i);
@@ -317,7 +333,7 @@ async function main() {
     // Reset must not unregister other workers or delete CacheStorage, and its
     // subsequent reload must still be possible without network access.
     await context.setOffline(true);
-    await updated.locator("#profileAvatarBtn").click();
+    await clickProfileMenu(updated);
     await updated.locator("#menuSettingsBtn").click();
     await updated.locator("#setResetAll").waitFor({ state: "visible", timeout: 30000 });
     await updated.locator("#setResetAll").click();
@@ -360,7 +376,7 @@ async function main() {
     const earlyPage = await early.newPage();
     await boot(earlyPage, `${origin}/nested/app/${entry}`);
     assert.equal(await earlyPage.evaluate(() => window.__earlyPromptPrevented), true);
-    await earlyPage.locator("#profileAvatarBtn").click();
+    await clickProfileMenu(earlyPage);
     await earlyPage.locator("#menuInstallBtn").click();
     await earlyPage.waitForFunction(() => window.__earlyPromptCalls === 1);
     await early.close();
@@ -395,7 +411,7 @@ async function main() {
     await ios.addInitScript(() => window.addEventListener("beforeinstallprompt", event => event.stopImmediatePropagation(), true));
     const iosPage = await ios.newPage();
     await boot(iosPage, `${origin}/nested/app/${entry}`);
-    await iosPage.locator("#profileAvatarBtn").click();
+    await clickProfileMenu(iosPage);
     await iosPage.locator("#menuInstallBtn").click();
     assert.match(await iosPage.locator("#toast-container").innerText(), /Safari.*Share.*Add to Home Screen/i);
     await ios.close();
@@ -413,7 +429,7 @@ async function main() {
     await fileContext.route(/^https:\/\//, route => route.abort());
     const filePage = await fileContext.newPage();
     await boot(filePage, pathToFileURL(path.join(root, entry)).href, false);
-    await filePage.locator("#profileAvatarBtn").click();
+    await clickProfileMenu(filePage);
     await filePage.locator("#menuInstallBtn").click();
     assert.match(await filePage.locator("#toast-container").innerText(), /HTTPS.*localhost/i);
     assert.equal(await filePage.evaluate(() => !!navigator.serviceWorker?.controller), false);
