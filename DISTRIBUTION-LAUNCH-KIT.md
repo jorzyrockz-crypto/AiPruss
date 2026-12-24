@@ -46,7 +46,7 @@ at post time; do not promise future pricing.
 | Print-ready output, no Pandoc | composed page geometry, pagination, page furniture, paper presets (incl. Thesis margins), Print/Save-as-PDF | Browser print pipeline; exotic journal templates are not a goal |
 | Word round-trip | DOCX export; annotated `.docx` imports back; advisor comments return as review threads; in-app demo command ("Word Round-Trip Demo") | Comments/threads live behind the experimental Veins toggle — say "experimental" when describing the comments half |
 | Publishing without a subscription | Grove sites: static HTML export, Live Blog, blog publisher, one-time self-hosted setup | Obsidian Publish costs $16/mo; AiPruss publishing is free and self-hosted — hosting is on you |
-| Grounded AI assist (opt-in) | ButterflAI: your API key or included public test quotas (OVHcloud anonymous default ≈2 req/min/IP) | Sends text to the chosen provider; not offline; position as verification-style assist, not a chatbot (scan §4) |
+| Grounded AI assist (opt-in) | ButterflAI: your API key or included public test quotas | Sends text to the chosen provider; not offline; position as verification-style assist, not a chatbot (scan §4) |
 | Honest updates | "Update available" + opt-in **"Reload now"** (no more closing every tab) | README refreshed to match (PR #24, merged) |
 
 ---

@@ -545,11 +545,11 @@ test("FreeAI can be a backup provider and uses only its own token", async () => 
 });
 
 test("FreeAI stays in saved fallback preferences and its model selector is wired", () => {
-  const h = harness({ saved: { provider: "groq", fallbackProviders: ["freeai", "none", "freeai", "unknown"] } });
+  const h = harness({ saved: { provider: "requesty", fallbackProviders: ["freeai", "none", "freeai", "unknown"] } });
   assert.deepEqual(Array.from(h.state.settings.fallbackProviders), ["freeai"]);
   assert.match(bundle, /freeai:"FreeAI is free and OpenAI-compatible\. Create a free token at freeai\.com\/settings\/api/);
   assert.ok(bundle.includes('Array.isArray(PROVIDER_MODELS[s.provider])?`<select name="model">'), "FreeAI must render a model selector");
-  assert.ok(bundle.includes('.map(m=>`<option value="${esc(m)}" ${m===s.model?"selected":""}>${esc(m)}</option>`)'), "model options must mark the saved model as selected");
+  assert.ok(bundle.includes('.map(m=>`<option value="${esc(m)}" ${m===s.model?"selected":""} title="${esc(modelRatingSummary(s.provider,m))}">${esc(modelRatingOptionLabel(s.provider,m))}</option>`)'), "model options must mark the saved model as selected and show its rating");
 });
 
 test("a local dev key works for FreeAI only on the official HTTPS endpoint", async () => {
@@ -577,8 +577,8 @@ test("a local dev key works for FreeAI only on the official HTTPS endpoint", asy
 
 test("a FreeAI dev key never becomes another provider's key", async () => {
   const h = harness({ devKeys: { freeai: "dev-freeai-token" } });
-  await request(h, "groq", "");
-  assertCredential(h.calls[0].options.headers.Authorization, `Bearer ${h.bundled.groq}`);
+  await request(h, "requesty", "");
+  assertCredential(h.calls[0].options.headers.Authorization, `Bearer ${h.bundled.requesty}`);
   const local = harness({ devKeys: { freeai: "dev-freeai-token" } });
   await local.callProvider({
     actionId: "ask", prompt: "Hello", context: {}, mode: "text",

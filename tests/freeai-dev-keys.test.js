@@ -10,7 +10,7 @@ test("the local dev key file is ignored by git and only a keyless example is tra
   const ignore = read(".gitignore").split(/\r?\n/);
   assert.ok(ignore.includes("assets/dev-keys.local.js"), ".gitignore must list the local key file");
   const example = read("assets/dev-keys.local.js.example");
-  assert.match(example, /window\.PAPERUSS_DEV_PROVIDER_KEYS\s*=\s*\{\s*freeai:\s*""\s*\};/);
+  assert.match(example, /window\.PAPERUSS_DEV_PROVIDER_KEYS\s*=\s*\{[\s\S]*freeai:\s*""[\s\S]*\};/);
   assert.doesNotMatch(example, /freeai:\s*"[^"]+"/, "the example must not contain a token");
 });
 

@@ -20,7 +20,7 @@ One workspace where notes, Leaves, Foliage slides, citations and print/PDF share
 
 ## Operating Context
 
-The app runs as a static site or an installed PWA in a browser on tablet, phone or desktop, with touch, stylus and keyboard support. Data lives in IndexedDB and local/session storage. `.pruss` files move or archive all data. AI runs through a provider or local endpoint the user picks: Groq, Google Gemini, OpenRouter, FreeAI, OVHcloud, Requesty, Cohere, Local / compatible, Bridge, Browser built-in, or Demo. Tests run with Node's built-in test runner.
+The app runs as a static site or an installed PWA in a browser on tablet, phone or desktop, with touch, stylus and keyboard support. Data lives in IndexedDB and local/session storage. `.pruss` files move or archive all data. AI runs through a provider or local endpoint the user picks: Google Gemini, OpenRouter, FreeAI, Requesty, Cohere, Local / compatible, Bridge, Browser built-in, or Demo. Tests run with Node's built-in test runner.
 
 ## Capabilities and Constraints
 

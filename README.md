@@ -52,11 +52,10 @@ Choose a provider in **ButterflAI → AI Settings & Models**, then Test and Save
 
 | Provider | What it needs |
 |---|---|
-| Groq | An API key. The included public key may be rate-limited or unavailable. |
-| Google Gemini | An API key. The native endpoint keeps Google Search grounding. |
+| Google Gemini | An API key. The native endpoint keeps Google Search grounding. The same key makes pictures with `gemini-3.1-flash-image`, but pictures need a paid-tier project (about $0.067 per 1K picture); the Free tier has no image quota and falls back to a vector clip. Setup: [Gemini pictures](docs/ai-providers.md#gemini-pictures). |
+| Cloudflare Workers AI | A Cloudflare account ID and a Workers AI API token. Makes pictures with `@cf/black-forest-labs/flux-1-schnell` before Gemini and vector clips. Free: 10,000 neurons/day (about 170 images at 1024×1024 and 4 steps); extra use needs Workers Paid. Setup: [Cloudflare pictures](docs/ai-providers.md#cloudflare-pictures). |
 | OpenRouter | An API key. The included public key may be exhausted. |
 | FreeAI | Your own FreeAI token from freeai.com/settings/api. The token is not included. Free models only. |
-| OVHcloud | No key. Anonymous access, about 2 requests per minute. |
 | Requesty | An API key. The included public key uses free models (200 requests/day at the time of writing). |
 | Cohere | An API key. Free evaluation keys allow 1,000 calls per month. |
 | Local / compatible | Your own OpenAI-compatible endpoint, such as Ollama. Key optional. |
@@ -64,9 +63,9 @@ Choose a provider in **ButterflAI → AI Settings & Models**, then Test and Save
 | Browser built-in | A supported browser model. No key. |
 | Demo | Nothing. Never calls a model. |
 
-**Keys ship with the app for development.** The Groq, OpenRouter, Gemini, Requesty and Cohere keys are in the source on purpose. They are public. Anyone can copy them and spend the owner's quota. Do not treat them as private. A personal key in the current tab overrides them.
-For local development, you can load your own FreeAI token from a git-ignored file: copy `assets/dev-keys.local.js.example` to `assets/dev-keys.local.js`. Details: [docs/ai-providers.md](docs/ai-providers.md#local-development-keys).
-FreeAI blocks direct browser calls (CORS). For local development, run `node scripts/serve-local.js`; it serves the app and proxies FreeAI calls. Details: [docs/ai-providers.md](docs/ai-providers.md#local-development-keys).
+**Keys ship with the app for development.** The OpenRouter, Requesty and Cohere keys are in the source on purpose. They are public. Anyone can copy them and spend the owner's quota. Do not treat them as private. A personal key in the current tab overrides them.
+For local development, you can load your own FreeAI or Cloudflare token from a git-ignored file: copy `assets/dev-keys.local.js.example` to `assets/dev-keys.local.js`. Details: [docs/ai-providers.md](docs/ai-providers.md#local-development-keys).
+FreeAI and Cloudflare block direct browser calls (CORS). For local development, run `node scripts/serve-local.js`; it serves the app and proxies both calls. Details: [docs/ai-providers.md](docs/ai-providers.md#local-development-keys).
 
 Limits, privacy, failover behaviour and CORS notes: [docs/ai-providers.md](docs/ai-providers.md). The security review is in [docs/butterflai-assessment.md](docs/butterflai-assessment.md).
 

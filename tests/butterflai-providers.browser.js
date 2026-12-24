@@ -31,12 +31,12 @@ async function main() {
   await context.addInitScript(() => {
     if (sessionStorage.getItem("provider-test-initialized")) return;
     localStorage.setItem("paperuss.ai.settings.v1", JSON.stringify({
-      provider: "groq", endpoint: "https://api.groq.com/openai/v1/chat/completions",
+      provider: "requesty", endpoint: "https://router.requesty.ai/v1/chat/completions",
       model: "legacy-model", apiKey: "old-example-key", includeNotes: false,
     }));
     sessionStorage.setItem("provider-test-initialized", "yes");
   });
-  await page.route(/^https:\/\/(router\.requesty\.ai|api\.cohere\.ai|oai\.endpoints\.kepler\.ai\.cloud\.ovh\.net|api\.groq\.com|openrouter\.ai|generativelanguage\.googleapis\.com)\//, async route => {
+  await page.route(/^https:\/\/(router\.requesty\.ai|api\.cohere\.ai|openrouter\.ai|generativelanguage\.googleapis\.com)\//, async route => {
     const req = route.request();
     const headers = {
       "access-control-allow-origin": "*",
@@ -53,7 +53,7 @@ async function main() {
       return route.fulfill({ status: 429, headers, contentType: "application/json", body: '{"error":"test rate limit"}' });
     }
     if (body.stream) {
-      const text = req.url().includes("ovh.net") ? "Anonymous fallback answer" : "Streamed provider answer";
+      const text = "Streamed provider answer";
       try { return await route.fulfill({ status: 200, headers, contentType: "text/event-stream", body: `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n` }); }
       catch (_) { return; } // The user may have stopped a held request.
 
@@ -88,14 +88,14 @@ async function main() {
     await page.goto(url, { waitUntil: "load" });
     await page.waitForFunction(() => window._paperussAI && window._paperussSurfaceBridges);
     await page.waitForTimeout(1000);
-    assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "groq");
+    assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "requesty");
     assert.ok((await page.evaluate(() => localStorage.getItem("paperuss.ai.settings.v1"))).includes("old-example-key"), "legacy key missing from storage (value withheld)");
 
     await openSettings();
-    for (const id of ["ovhcloud", "requesty", "cohere"]) assert.equal(await page.locator(`[data-provider="${id}"]`).isVisible(), true);
+    for (const id of ["requesty", "cohere"]) assert.equal(await page.locator(`[data-provider="${id}"]`).isVisible(), true);
     assert.match(await page.locator("[data-provider-note]").innerText(), /keys you paste stay.*session storage/i);
     assertCredential(await field("token").inputValue(), "old-example-key");
-    assertStatus(await testConnection(), /OK \(Groq\)/);
+    assertStatus(await testConnection(), /OK \(Requesty\)/);
     assertCredential(calls.at(-1).headers.authorization, "Bearer old-example-key");
     // Cancel must not erase the preserved key.
     await field("token").fill("");
@@ -110,31 +110,27 @@ async function main() {
     await openSettings();
     assertCredential(await field("token").inputValue(), "");
     assert.match(await page.locator("[data-provider-note]").innerText(), /included key/i);
-    assertStatus(await testConnection(), /OK \(Groq\)/);
-    const groqAuth = calls.at(-1).headers.authorization;
-    assert.ok(groqAuth && groqAuth.startsWith("Bearer ") && groqAuth !== "Bearer old-example-key", "Groq included key missing");
+    assertStatus(await testConnection(), /OK \(Requesty\)/);
+    const requestyAuth = calls.at(-1).headers.authorization;
+    assert.ok(requestyAuth && requestyAuth.startsWith("Bearer ") && requestyAuth !== "Bearer old-example-key", "Requesty included key missing");
     await field("endpoint").fill("https://untrusted.example/v1/chat/completions");
     const beforeUntrusted = calls.length;
     assertStatus(await testConnection(), /API key/);
     assert.equal(calls.length, beforeUntrusted, "included key must not be sent to a different host");
-    await field("endpoint").fill("https://api.groq.com/openai/v1/chat/completions");
+    await field("endpoint").fill("https://router.requesty.ai/v1/chat/completions");
     await choose("gemini");
+    await field("token").fill("gemini-test-key");
     assertStatus(await testConnection(), /OK \(Google Gemini\)/);
-    const googleKey = calls.at(-1).headers["x-goog-api-key"];
-    assert.ok(googleKey && googleKey.length > 20, "Gemini included key missing");
+    assertCredential(calls.at(-1).headers["x-goog-api-key"], "gemini-test-key");
     await choose("openrouter");
     assertStatus(await testConnection(), /OK \(OpenRouter\)/);
     const routerAuth = calls.at(-1).headers.authorization;
-    assert.ok(routerAuth && routerAuth.startsWith("Bearer ") && routerAuth !== groqAuth, "provider keys must remain separate");
+    assert.ok(routerAuth && routerAuth.startsWith("Bearer ") && routerAuth !== requestyAuth, "provider keys must remain separate");
     await cancel();
 
     await openSettings();
-    await choose("ovhcloud");
-    assert.match(await field("endpoint").inputValue(), /oai\.endpoints\.kepler\.ai\.cloud\.ovh\.net/);
-    assert.equal(await field("model").inputValue(), "Olala-v1.0-mini-7A1B");
-    assert.equal(await field("token").isVisible(), false);
-    assert.equal(await field("allowFreeFallback").isChecked(), false);
-    assert.match(await page.locator("[data-provider-note]").innerText(), /2 requests per minute/i);
+    assert.equal(await page.locator('[data-provider="ovhcloud"]').count(), 0, "OVHcloud must stay removed");
+    assert.equal(await page.locator('[data-provider="groq"]').count(), 0, "Groq must stay removed");
     await choose("compatible");
     assert.equal(await field("endpoint").isVisible(), true);
     assert.equal(await field("endpoint").inputValue(), "");
@@ -148,7 +144,7 @@ async function main() {
     assertCredential(await field("token").inputValue(), "discard-requesty-key");
     assert.equal(await field("model").inputValue(), "discard-model");
     await cancel();
-    assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "groq");
+    assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "requesty");
     const cancelledTokens = await page.evaluate(() => JSON.parse(sessionStorage.getItem("paperuss.ai.sessionKeys.v1") || "{}"));
     assertCredential(cancelledTokens.requesty, undefined);
     assertCredential(cancelledTokens.cohere, undefined);
@@ -224,34 +220,14 @@ async function main() {
     assert.equal(calls.at(-1).body.stream, true);
     assert.match(await page.locator("#paperussAiModelPill").textContent(), /Requesty/);
 
-    // The optional fallback never makes a settings Test appear to pass.
+    // A failed connection test does not pass and does not switch providers.
     failRequesty = true;
     await openSettings();
-    await page.locator(".paperuss-ai-privacy > summary", { hasText: "Advanced & Privacy" }).click();
-    await field("allowFreeFallback").check();
     const beforeTest = calls.length;
     assertStatus(await testConnection(), /Could not connect.*429/);
     assert.equal(calls.length, beforeTest + 1);
     assert.match(calls.at(-1).url, /router\.requesty\.ai/);
-    await save();
-    const beforeChat = calls.length;
-    await page.evaluate(() => window._paperussAI.run("A second generic prompt"));
-    await page.waitForFunction(() => !window._paperussAI.state.busy);
-    assert.equal(calls.length, beforeChat + 2);
-    assertCredential(calls[beforeChat].headers.authorization, "Bearer requesty-test-key");
-    assert.match(calls[beforeChat + 1].url, /oai\.endpoints\.kepler\.ai\.cloud\.ovh\.net/);
-    assertCredential(calls[beforeChat + 1].headers.authorization, undefined);
-    assert.equal(calls[beforeChat + 1].body.model, "Olala-v1.0-mini-7A1B");
-    assert.match(await page.locator("#paperussAiMessages").textContent(), /Anonymous fallback answer/);
-    assert.equal(await page.locator(".paperuss-ai-msg.assistant .paperuss-ai-provider-badge").last().textContent(), "via OVHcloud");
-
-    await openSettings();
-    await choose("ovhcloud");
-    assert.equal(await field("token").isVisible(), false);
-    assertStatus(await testConnection(), /OK \(OVHcloud\)/);
-    assertCredential(calls.at(-1).headers.authorization, undefined);
-    await save();
-    assert.equal(await page.evaluate(() => window._paperussAI.state.provider), "ovhcloud");
+    await cancel();
 
     // Clearing one key does not clear or substitute another provider's key.
     await openSettings();
@@ -283,8 +259,6 @@ async function main() {
     assert.equal(geometry.columns, 2);
     assert.ok(geometry.overflow <= 1, `settings overflow by ${geometry.overflow}px`);
     assert.ok(geometry.gap >= 0, "provider buttons overlap");
-    await choose("ovhcloud");
-    assert.equal(await field("token").isVisible(), false);
     await cancel();
 
     // An ambiguous legacy key is kept, not guessed or lost, and can be

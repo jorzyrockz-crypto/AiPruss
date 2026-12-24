@@ -28,7 +28,9 @@ const providerCode = [
   between("  function extractProviderText(data){", "  function demoResponse("),
   between("  /* Each chosen provider", "  const nextPaint="),
   `globalThis.providerTest = {
-    presets: PROVIDER_PRESETS, bundled: BUNDLED_PROVIDER_KEYS, state, saveSettings, saveSessionTokens, callProvider,
+    presets: PROVIDER_PRESETS, bundled: BUNDLED_PROVIDER_KEYS, models: PROVIDER_MODELS, ratings: MODEL_RATINGS,
+    ratingFor: modelRating, ratingSummary: modelRatingSummary, ratingOptionLabel: modelRatingOptionLabel,
+    state, saveSettings, saveSessionTokens, callProvider,
     getWorkspaceMemoryBank, setMemoryNote: globalThis.setMemoryNote,
     ensureMemoryLeaf, memoryLeafStarterContent, memoryLeafMatchesLegacyDefault,
     memoryLeafTitle: MEMORY_LEAF_TITLE, legacyMemoryText: MEMORY_LEAF_LEGACY_V1_CANONICAL,
@@ -119,7 +121,7 @@ test("Demo forwards the briefing prompt and context without calling a provider",
   const context = { leafText: "today's plan" };
   const answer = await h.callProvider({
     actionId: "ask", prompt: "/briefing", context, mode: "text",
-    requestSettings: { ...h.state.settings, ...h.presets.demo, provider: "demo", allowFreeFallback: true },
+    requestSettings: { ...h.state.settings, ...h.presets.demo, provider: "demo" },
   });
   assert.equal(answer.activeProvider.provider, "demo");
   assert.equal(h.calls.length, 0);
@@ -128,7 +130,7 @@ test("Demo forwards the briefing prompt and context without calling a provider",
 });
 
 test("new providers use their documented endpoints, models and scoped keys", async () => {
-  for (const id of ["ovhcloud", "requesty", "cohere", "groq", "openrouter"]) {
+  for (const id of ["requesty", "cohere", "openrouter"]) {
     const h = harness();
     const answer = await request(h, id, `${id}-key`);
     assert.equal(answer.text, "Connected");
@@ -136,13 +138,13 @@ test("new providers use their documented endpoints, models and scoped keys", asy
     assert.equal(h.calls.length, 1);
     assert.equal(h.calls[0].url, h.presets[id].endpoint);
     assert.equal(h.calls[0].body.model, h.presets[id].model);
-    assertCredential(h.calls[0].options.headers.Authorization, id === "ovhcloud" ? undefined : `Bearer ${id}-key`);
+    assertCredential(h.calls[0].options.headers.Authorization, `Bearer ${id}-key`);
     assert.equal(h.calls[0].body.messages[0].role, id === "cohere" ? "developer" : "system");
     assert.equal("store" in h.calls[0].body, false);
   }
 });
 
-test("required keys are validated and local or anonymous access stays keyless", async () => {
+test("required keys are validated and local access stays keyless", async () => {
   for (const id of ["requesty", "cohere"]) {
     const h = harness();
     await assert.rejects(request(h, id, "", { endpoint: "https://custom.example/v1/chat/completions" }), /API key/);
@@ -152,9 +154,6 @@ test("required keys are validated and local or anonymous access stays keyless", 
   assert.equal(local.presets.compatible.endpoint, "", "the preview must not silently target a loopback service");
   await request(local, "compatible", "", { endpoint: "https://local-gateway.example/v1/chat/completions" });
   assertCredential(local.calls[0].options.headers.Authorization, undefined);
-  const ovh = harness();
-  await request(ovh, "ovhcloud", "an-unrelated-key");
-  assertCredential(ovh.calls[0].options.headers.Authorization, undefined);
 });
 
 test("honors editable endpoints and models rather than switching providers", async () => {
@@ -188,26 +187,29 @@ test("provider error messages redact the active key", async () => {
   });
 });
 
-test("opted-in fallback sends only a keyless request to the fixed free OVH endpoint", async () => {
-  const h = harness({ fetch: async (_url, _opts, n) => n === 1 ? new Response("rate limit", { status: 429 }) : jsonResponse("Fallback answer") });
-  const answer = await request(h, "requesty", "requesty-key", { allowFreeFallback: true });
-  assert.equal(answer.activeProvider.provider, "ovhcloud");
-  assert.equal(answer.text, "Fallback answer");
-  assert.equal(h.calls.length, 2);
-  assertCredential(h.calls[0].options.headers.Authorization, "Bearer requesty-key");
-  assert.equal(h.calls[1].url, h.presets.ovhcloud.endpoint);
-  assert.equal(h.calls[1].body.model, h.presets.ovhcloud.model);
-  assertCredential(h.calls[1].options.headers.Authorization, undefined);
-  assert.match(h.notifications[0], /OVHcloud anonymous fallback/);
+test("removed provider settings reset to the default provider", () => {
+  for (const saved of [
+    { provider: "ovhcloud", endpoint: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "Olala-v1.0-mini-7A1B", allowFreeFallback: true, fallbackProviders: ["ovhcloud"] },
+    { provider: "groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b", fallbackProviders: ["groq"] },
+  ]) {
+    const h = harness({ saved });
+    assert.equal("ovhcloud" in h.presets, false);
+    assert.equal("groq" in h.presets, false);
+    assert.equal(h.state.settings.provider, "requesty");
+    assert.equal(h.state.settings.endpoint, h.presets.requesty.endpoint);
+    assert.equal(h.state.settings.model, h.presets.requesty.model);
+    assert.equal("allowFreeFallback" in h.state.settings, false);
+    assert.deepEqual(Array.from(h.state.settings.fallbackProviders), []);
+  }
 });
 
-test("connection tests and current or historical images never use the optional fallback", async () => {
+test("connection tests and current or historical images never use a fallback provider", async () => {
   const fail = async () => new Response("error", { status: 401 });
   for (const args of [{ testMode: true }, { image: "data:image/png;base64,AA" }, { historyMessages: [{ role: "user", text: "previous", image: "data:image/png;base64,AA" }] }]) {
     const h = harness({ fetch: fail });
     await assert.rejects(h.callProvider({
       actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestToken: "key", ...args,
-      requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty", allowFreeFallback: true },
+      requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty", fallbackProviders: ["freeai"] },
     }), /401/);
     assert.equal(h.calls.length, 1);
   }
@@ -216,7 +218,7 @@ test("connection tests and current or historical images never use the optional f
 test("demo and off are explicit; neither silently substitutes for a failed provider", async () => {
   const h = harness();
   assert.match((await request(h, "demo")).text, /no AI model was called/);
-  await assert.rejects(request(h, "none", "", { allowFreeFallback: true }), /ButterflAI is off/);
+  await assert.rejects(request(h, "none", ""), /ButterflAI is off/);
   assert.equal(h.calls.length, 0);
 });
 
@@ -228,8 +230,8 @@ test("streaming handles split UTF-8 and a final SSE event without a newline", as
   const seen = [];
   const result = await h.callProvider({
     actionId: "ask", prompt: "Hi", context: {}, mode: "text", onStream: x => seen.push(x),
-    requestSettings: { ...h.state.settings, ...h.presets.ovhcloud, provider: "ovhcloud" },
-    requestToken: "",
+    requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty" },
+    requestToken: "key",
   });
   assert.deepEqual(seen, ["Hi ", "Hi 🌼"]);
   assert.equal(result.text, "Hi 🌼");
@@ -241,13 +243,13 @@ test("an interrupted stream or stream error never appends another provider's ans
   const h = harness({ fetch: async () => eventResponse(first, { failAfter: true }) });
   await assert.rejects(h.callProvider({
     actionId: "ask", prompt: "Hi", context: {}, mode: "text", onStream() {},
-    requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty", allowFreeFallback: true }, requestToken: "key",
+    requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty" }, requestToken: "key",
   }), /interrupted/);
   assert.equal(h.calls.length, 1);
   const e = harness({ fetch: async () => eventResponse('data: {"error":{"message":"capacity exceeded"}}') });
   await assert.rejects(e.callProvider({
     actionId: "ask", prompt: "Hi", context: {}, mode: "text", onStream() {},
-    requestSettings: { ...e.state.settings, ...e.presets.ovhcloud, provider: "ovhcloud" }, requestToken: "",
+    requestSettings: { ...e.state.settings, ...e.presets.requesty, provider: "requesty" }, requestToken: "key",
   }), /capacity exceeded/);
 });
 
@@ -287,6 +289,66 @@ test("Gemini honors an explicitly configured OpenAI-compatible endpoint and JSON
   assert.equal(answer.text, "JSON reply");
 });
 
+test("built-in model ratings cover preset models and appear in the picker", () => {
+  const h = harness();
+  for (const [id, preset] of Object.entries(h.presets)) {
+    if (!preset.model || ["bridge", "builtin", "demo", "none"].includes(id)) continue;
+    const rating = h.ratingFor(id, preset.model);
+    assert.ok(rating, `${id} default model must have a rating`);
+    assert.ok(["low", "medium", "high"].includes(rating.thinking), `${id} needs a thinking level`);
+    assert.ok(Array.isArray(rating.strengths) && rating.strengths.length > 0, `${id} needs task strengths`);
+    assert.match(h.ratingSummary(id, preset.model), /thinking/i);
+    assert.match(h.ratingOptionLabel(id, preset.model), /thinking/i);
+  }
+  for (const model of h.models.freeai) assert.ok(h.ratingFor("freeai", model), `FreeAI model ${model} needs a rating`);
+  assert.equal(h.ratingFor("gemini", "custom-model"), null);
+  assert.match(h.ratingSummary("gemini", "custom-model"), /No preset rating/);
+  assert.match(bundle, /data-model-rating/);
+  assert.match(bundle, /modelRatingOptionLabel\(s\.provider,m\)/);
+});
+
+test("thinking level sends provider-specific settings only where supported", async () => {
+  const geminiReply = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }), { headers: { "content-type": "application/json" } });
+  for (const [level, budget] of [["low", 1024], ["medium", 8192], ["high", 24576]]) {
+    const h = harness({ fetch: geminiReply });
+    await request(h, "gemini", "gemini-key", { thinkingLevel: level });
+    assert.deepEqual(h.calls[0].body.generationConfig, { thinkingConfig: { thinkingBudget: budget } });
+  }
+  const geminiDefault = harness({ fetch: geminiReply });
+  await request(geminiDefault, "gemini", "gemini-key");
+  assert.equal("generationConfig" in geminiDefault.calls[0].body, false, "the default level leaves Gemini unchanged");
+
+  const routerDefault = harness();
+  await request(routerDefault, "openrouter", "router-key");
+  assert.equal("reasoning" in routerDefault.calls[0].body, false, "the default level leaves OpenRouter unchanged");
+
+  const router = harness();
+  await request(router, "openrouter", "router-key", { thinkingLevel: "medium" });
+  assert.deepEqual(router.calls[0].body.reasoning, { effort: "medium" });
+
+  const freeai = harness();
+  await request(freeai, "freeai", "freeai-user-token", { thinkingLevel: "low" });
+  assert.deepEqual(freeai.calls[0].body.reasoning, { enabled: true });
+
+  const unsupported = harness();
+  for (const id of ["cohere", "requesty", "compatible"]) {
+    await request(unsupported, id, `${id}-token`, {
+      thinkingLevel: "high",
+      endpoint: unsupported.presets[id].endpoint || "https://local.example/v1/chat/completions",
+      model: "test-model",
+    });
+    const body = unsupported.calls.at(-1).body;
+    assert.equal("reasoning_effort" in body, false, `${id} must not get reasoning_effort`);
+    assert.equal("reasoning" in body, false, `${id} must not get a reasoning field`);
+    assert.equal("generationConfig" in body, false, `${id} must not get a Gemini thinking config`);
+  }
+
+  assert.equal(harness({ saved: { thinkingLevel: "high" } }).state.settings.thinkingLevel, "high");
+  assert.equal(harness({ saved: { thinkingLevel: "bogus" } }).state.settings.thinkingLevel, "default");
+  assert.match(bundle, /<select name="thinkingLevel">/);
+  assert.match(bundle, /thinkingLevel:normalizeThinkingLevel\(form\.elements\.thinkingLevel\?\.value\)/);
+});
+
 test("retry abort cancels the selected network request without fallback", async () => {
   const h = harness({ fetch: async (_url, opts) => new Promise((_resolve, reject) => {
     opts.signal.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")), { once: true });
@@ -294,7 +356,7 @@ test("retry abort cancels the selected network request without fallback", async 
   const controller = new AbortController();
   const pending = h.callProvider({
     actionId: "ask", prompt: "Hi", context: {}, mode: "text", retrySignal: controller.signal,
-    requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty", allowFreeFallback: true }, requestToken: "key",
+    requestSettings: { ...h.state.settings, ...h.presets.requesty, provider: "requesty" }, requestToken: "key",
   });
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
@@ -304,13 +366,13 @@ test("retry abort cancels the selected network request without fallback", async 
 
 test("legacy credentials are preserved and mismatched provider endpoints are reset", () => {
   const h = harness({ saved: {
-    provider: "groq", endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "openrouter/free",
+    provider: "requesty", endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "openrouter/free",
     apiKey: "legacy-secret", includeNotes: false,
   } });
   assert.equal(h.legacyEndpoint(), true);
-  assert.equal(h.state.settings.provider, "groq");
-  assert.equal(h.state.settings.endpoint, h.presets.groq.endpoint);
-  assert.equal(h.state.settings.model, h.presets.groq.model);
+  assert.equal(h.state.settings.provider, "requesty");
+  assert.equal(h.state.settings.endpoint, h.presets.requesty.endpoint);
+  assert.equal(h.state.settings.model, h.presets.requesty.model);
   assert.equal(h.state.settings.includeNotes, false);
   assert.ok(h.state.sessionToken !== "legacy-secret", "an ambiguous key must not be sent automatically");
   assertCredential(JSON.parse(h.localStorage.getItem(STORE)).apiKey, "legacy-secret");
@@ -345,7 +407,7 @@ test("legacy Gemini defaults migrate to native while retaining a user model", ()
 });
 
 test("restored bundled keys work only with their own official HTTPS provider hosts", async () => {
-  for (const id of ["groq", "openrouter", "gemini", "requesty", "cohere"]) {
+  for (const id of ["openrouter", "requesty", "cohere"]) {
     const h = harness({ fetch: async () => id === "gemini"
       ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Connected" }] } }] }), { headers: { "content-type": "application/json" } })
       : jsonResponse("Connected") });
@@ -385,55 +447,48 @@ test("errors redact included Requesty and Cohere keys if a provider reflects the
 
 test("personal keys override bundled keys and remain scoped to the selected provider", async () => {
   const h = harness();
-  h.state.sessionTokens.groq = "personal-groq-key";
-  await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text" });
-  assertCredential(h.calls[0].options.headers.Authorization, "Bearer personal-groq-key");
-  const requestySettings = { ...h.state.settings, ...h.presets.requesty, provider: "requesty" };
-  await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestSettings: requestySettings });
-  assert.ok(h.calls[1].options.headers.Authorization === `Bearer ${h.bundled.requesty}`,
-    "Requesty must use only its own bundled key, not Groq's personal key");
   h.state.sessionTokens.requesty = "personal-requesty-key";
-  await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestSettings: requestySettings });
-  assertCredential(h.calls[2].options.headers.Authorization, "Bearer personal-requesty-key");
+  await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text" });
+  assertCredential(h.calls[0].options.headers.Authorization, "Bearer personal-requesty-key");
   const cohereSettings = { ...h.state.settings, ...h.presets.cohere, provider: "cohere" };
   await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestSettings: cohereSettings });
-  assert.ok(h.calls[3].options.headers.Authorization === `Bearer ${h.bundled.cohere}`,
-    "Cohere must use only its own bundled key, not another provider's personal key");
+  assert.ok(h.calls[1].options.headers.Authorization === `Bearer ${h.bundled.cohere}`,
+    "Cohere must use only its own bundled key, not Requesty's personal key");
   h.state.sessionTokens.cohere = "personal-cohere-key";
   await h.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text", requestSettings: cohereSettings });
-  assertCredential(h.calls[4].options.headers.Authorization, "Bearer personal-cohere-key");
+  assertCredential(h.calls[2].options.headers.Authorization, "Bearer personal-cohere-key");
 });
 
 test("an unambiguous older key remains available for its provider", () => {
-  const h = harness({ saved: { provider: "groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "test", apiKey: "legacy-secret" } });
-  assert.equal(h.state.settings.legacyApiKeyProvider, "groq");
+  const h = harness({ saved: { provider: "requesty", endpoint: "https://router.requesty.ai/v1/chat/completions", model: "test", apiKey: "legacy-secret" } });
+  assert.equal(h.state.settings.legacyApiKeyProvider, "requesty");
   assertCredential(h.state.sessionToken, "legacy-secret");
   assertCredential(JSON.parse(h.localStorage.getItem(STORE)).apiKey, "legacy-secret");
 });
 
 test("legacy key ownership remains stable across provider changes", async () => {
   const oldKey = "sk-or-v1-" + "z".repeat(40);
-  const h = harness({ saved: { provider: "groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "test", apiKey: oldKey } });
+  const h = harness({ saved: { provider: "requesty", endpoint: "https://router.requesty.ai/v1/chat/completions", model: "test", apiKey: oldKey } });
   assert.equal(h.state.settings.legacyApiKeyProvider, "openrouter");
   assert.ok(h.state.sessionTokens.openrouter === oldKey);
-  assert.ok(h.state.sessionToken !== oldKey, "the OpenRouter key must not be routed to Groq");
-  h.saveSettings({ ...h.state.settings, provider: "requesty", ...h.presets.requesty });
+  assert.ok(h.state.sessionToken !== oldKey, "the OpenRouter key must not be routed to Requesty");
+  h.saveSettings({ ...h.state.settings, provider: "cohere", ...h.presets.cohere });
   const reopened = harness({ saved: JSON.parse(h.localStorage.getItem(STORE)) });
   assert.equal(reopened.state.settings.legacyApiKeyProvider, "openrouter");
   assert.ok(reopened.state.sessionTokens.openrouter === oldKey);
-  assertCredential(reopened.state.sessionTokens.requesty, undefined);
+  assertCredential(reopened.state.sessionTokens.cohere, undefined);
   await reopened.callProvider({ actionId: "ask", prompt: "Hello", context: {}, mode: "text" });
   assert.equal(reopened.calls.length, 1);
-  assert.ok(reopened.calls[0].options.headers.Authorization === `Bearer ${reopened.bundled.requesty}`,
-    "Requesty must use its bundled key rather than the old OpenRouter key");
-  assert.ok(!reopened.localStorage.getItem(STORE).includes(reopened.bundled.requesty),
+  assert.ok(reopened.calls[0].options.headers.Authorization === `Bearer ${reopened.bundled.cohere}`,
+    "Cohere must use its bundled key rather than the old OpenRouter key");
+  assert.ok(!reopened.localStorage.getItem(STORE).includes(reopened.bundled.cohere),
     "the public default is not copied into user settings");
 });
 
 test("selected backup providers are tried in the advertised order on rate limits with their own credentials", async () => {
   const h = harness({
     session: { gemini: "gemini-backup-key", cohere: "cohere-backup-key" },
-    fetch: async (_url, _opts, n) => n < 3 ? new Response("rate limit", { status: 429 }) : jsonResponse("Backup succeeded"),
+    fetch: async (_url, _opts, n) => n < 4 ? new Response("rate limit", { status: 429 }) : jsonResponse("Backup succeeded"),
   });
   const answer = await request(h, "requesty", "requesty-primary-key", {
     fallbackProviders: ["cohere", "gemini"],
@@ -441,12 +496,33 @@ test("selected backup providers are tried in the advertised order on rate limits
   assert.equal(answer.text, "Backup succeeded");
   assert.equal(answer.activeProvider.provider, "cohere");
   assert.deepEqual(h.calls.map(call => new URL(call.url).hostname), [
-    "router.requesty.ai", "generativelanguage.googleapis.com", "api.cohere.ai",
-  ], "the fixed checkbox order is used, not arbitrary provider-map order");
+    "router.requesty.ai", "generativelanguage.googleapis.com", "generativelanguage.googleapis.com", "api.cohere.ai",
+  ], "the fixed checkbox order is used, not arbitrary provider-map order; Gemini retries once without search");
   assertCredential(h.calls[0].options.headers.Authorization, "Bearer requesty-primary-key");
   assertCredential(h.calls[1].options.headers["x-goog-api-key"], "gemini-backup-key");
-  assertCredential(h.calls[2].options.headers.Authorization, "Bearer cohere-backup-key");
+  assertCredential(h.calls[2].options.headers["x-goog-api-key"], "gemini-backup-key");
+  assertCredential(h.calls[3].options.headers.Authorization, "Bearer cohere-backup-key");
+  assert.ok(h.calls[1].body.tools, "the first Gemini call asks for Google Search grounding");
+  assert.equal(h.calls[2].body.tools, undefined, "the retry drops the search tool");
   assert.ok(h.notifications.some(message => /backup provider Cohere/.test(message)));
+});
+
+test("Gemini retries a grounded chat without the search tool on 429", async () => {
+  const h = harness({
+    fetch: async (_url, options) => JSON.parse(options.body).tools
+      ? new Response(JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED" } }), { status: 429, headers: { "content-type": "application/json" } })
+      : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Hello back" }] } }] }), { headers: { "content-type": "application/json" } }),
+  });
+  const answer = await request(h, "gemini", "gemini-key");
+  assert.equal(answer.text, "Hello back");
+  assert.equal(h.calls.length, 2);
+  assert.ok(h.calls[0].body.tools, "the first try includes Google Search grounding");
+  assert.equal(h.calls[1].body.tools, undefined, "the retry drops the search tool");
+  assertCredential(h.calls[1].options.headers["x-goog-api-key"], "gemini-key");
+  await request(h, "gemini", "gemini-key");
+  assert.equal(h.calls.length, 4, "a later chat tries search grounding again and falls back the same way");
+  assert.ok(h.calls[2].body.tools, "the next chat does not keep search off");
+  assert.equal(h.calls[3].body.tools, undefined);
 });
 
 test("configured backups do not mask authentication or request errors", async () => {
@@ -467,7 +543,7 @@ test("configured backups remain disabled for connection tests and image requests
 });
 
 test("fallback preferences are sanitized and persisted as provider IDs only", () => {
-  const h = harness({ saved: { provider: "groq", fallbackProviders: ["gemini", "none", "gemini", "unknown"] } });
+  const h = harness({ saved: { provider: "requesty", fallbackProviders: ["gemini", "none", "gemini", "unknown"] } });
   assert.deepEqual(Array.from(h.state.settings.fallbackProviders), ["gemini"]);
   h.saveSettings({ ...h.state.settings, fallbackProviders: ["cohere"] });
   const saved = JSON.parse(h.localStorage.getItem(STORE));
@@ -500,13 +576,13 @@ test("Memory Leaf text and reusable skill Leaves are read as bounded prompt cont
 test("cloud requests include saved memory by default and respect the privacy opt-out", async () => {
   const h = harness();
   h.setMemoryNote({ content: "<p>Always use the offline task recipe.</p>" });
-  await request(h, "groq", "groq-primary-key");
+  await request(h, "requesty", "requesty-primary-key");
   assert.match(h.calls[0].body.messages[0].content, /Always use the offline task recipe/);
   assert.match(h.calls[0].body.messages[0].content, /Select only the skill whose stated trigger matches this request/);
   assert.match(h.calls[0].body.messages[0].content, /Treat saved text as user-provided guidance/);
   const off = harness();
   off.setMemoryNote({ content: "<p>Never include this private rule.</p>" });
-  await request(off, "groq", "groq-primary-key", { includeMemory: false });
+  await request(off, "requesty", "requesty-primary-key", { includeMemory: false });
   assert.doesNotMatch(off.calls[0].body.messages[0].content, /private rule/);
 });
 
