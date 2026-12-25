@@ -6,21 +6,21 @@
 "use strict";
 
 
-const SHELL_REVISION = "sha256-11bcdb4e6c5692b4e5a7";
+const SHELL_REVISION = "sha256-9e9dd59f5d088a8af87f";
 
 const SHELL_ASSETS = [
   "./PapeRuss-v60.1.0-tablet-edition.html",
   "./manifest.webmanifest",
-  "./assets/bundle-1.js?v=6583",
-  "./assets/bundle-3.js?v=6583",
-  "./assets/bundle-4.js?v=6583",
+  "./assets/bundle-1.js?v=6590",
+  "./assets/bundle-3.js?v=6590",
+  "./assets/bundle-4.js?v=6590",
 
-  "./assets/paperuss-docs.css?v=6583",
-  "./assets/bundle-10.js?v=6583",
-  "./assets/canopy-blog.js?v=6583",
-  "./assets/doc-surface-adapter.js?v=6583",
-  "./assets/dev-keys-loader.js?v=6583",
-  "./assets/bundle-13.js?v=6583",
+  "./assets/paperuss-docs.css?v=6590",
+  "./assets/bundle-10.js?v=6590",
+  "./assets/canopy-blog.js?v=6590",
+  "./assets/doc-surface-adapter.js?v=6590",
+  "./assets/dev-keys-loader.js?v=6590",
+  "./assets/bundle-13.js?v=6590",
 
   "./assets/vendor/pdfjs-5.7.284/pdf.min.js",
   "./assets/vendor/pdfjs-5.7.284/pdf.worker.js",

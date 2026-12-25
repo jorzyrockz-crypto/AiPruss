@@ -51797,3 +51797,284 @@ body.img-moving *{cursor:grabbing!important;user-select:none!important;-webkit-u
 /* PapeRuss — drag images across Leaf pages */
 body.img-moving .print-page-card.img-drag-source{overflow:visible!important;z-index:60}
 body.img-moving .print-page-card.img-drag-source .page-content-slot{overflow:visible!important}
+/* PapeRuss — companion 3.2: no bubbles, living motion
+   The butterfly floats on its own. The glass orb, its border and the round
+   bubble dots are gone. Everything below moves with transform, translate and
+   opacity only. This block is last, so it wins over the older orb, emotion
+   and phone blocks above. */
+#paperussButterflaiCompanion .butterflai-flight-body,
+#paperussButterflaiCompanion:hover .butterflai-flight-body,
+#paperussButterflaiCompanion:not(:hover) .butterflai-flight-body,
+#paperussButterflaiCompanion:not(:hover) .butterflai-flight-body.emotion-peaceful,
+#paperussButterflaiCompanion:not(:hover) .butterflai-flight-body.emotion-twilight,
+body.paperuss-zen-mode #paperussButterflaiCompanion .butterflai-flight-body,
+body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body,
+.paperuss-ai-drawer.streaming ~ #paperussButterflaiCompanion .butterflai-flight-body {
+  position: relative !important;
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  perspective: none !important;
+  transform-style: flat !important;
+  transition: none !important;
+  isolation: isolate;
+  animation: bfIdleAlive 6.8s cubic-bezier(0.37, 0, 0.63, 1) infinite !important;
+  will-change: transform;
+}
+#paperussButterflaiCompanion .butterflai-flight-body svg.butterflai-icon {
+  width: min(calc(var(--bf-companion-size) * 0.72), 92%) !important;
+  height: min(calc(var(--bf-companion-size) * 0.72), 92%) !important;
+  overflow: visible !important;
+  filter: none !important;
+}
+/* Soft shadow on the ground under the butterfly. */
+#paperussButterflaiCompanion .butterflai-flight-body::before {
+  content: "" !important;
+  position: absolute !important;
+  left: 50% !important;
+  bottom: -3px !important;
+  width: 74% !important;
+  height: 12px !important;
+  margin-left: -37% !important;
+  border-radius: 50% !important;
+  background: radial-gradient(closest-side, rgba(59, 29, 120, 0.32) 0%, rgba(59, 29, 120, 0) 100%) !important;
+  opacity: 0.85 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+  animation: bfGroundShadow 6.8s cubic-bezier(0.37, 0, 0.63, 1) infinite !important;
+  will-change: transform, opacity;
+}
+/* Soft glow, shown only while ButterflAI streams or celebrates. */
+#paperussButterflaiCompanion .butterflai-flight-body::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: -14% !important;
+  border-radius: 50% !important;
+  background: radial-gradient(closest-side, rgba(var(--bf-accent-rgb), 0.42) 0%, rgba(236, 72, 153, 0.22) 46%, rgba(var(--bf-accent-rgb), 0) 74%) !important;
+  opacity: 0 !important;
+  transform: scale(0.7) !important;
+  z-index: -2 !important;
+  pointer-events: none !important;
+  will-change: transform, opacity;
+}
+/* Wings fold toward the body, slower when resting. */
+#paperussButterflaiCompanion .b-wing-left,
+#paperussButterflaiCompanion .b-wing-right {
+  transform-box: fill-box !important;
+  animation: bfWingFlap 2.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+  transition: none !important;
+  will-change: transform;
+}
+#paperussButterflaiCompanion .b-wing-left { transform-origin: 100% 50% !important; }
+#paperussButterflaiCompanion .b-wing-right { transform-origin: 0% 50% !important; animation-delay: -0.04s !important; }
+/* Old emotion boxes are gone. */
+#paperussButterflaiCompanion .butterflai-flight-body:is(.emotion-peaceful, .emotion-focus, .emotion-thinking, .emotion-inspired, .emotion-victory, .emotion-twilight, .emotion-flow) {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#paperussButterflaiCompanion .butterflai-flight-body.emotion-focus {
+  animation: bfFocusBreath 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite !important;
+}
+#paperussButterflaiCompanion .butterflai-flight-body.emotion-thinking,
+body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body,
+.paperuss-ai-drawer.streaming ~ #paperussButterflaiCompanion .butterflai-flight-body {
+  animation: bfThinkFlutter 1.3s cubic-bezier(0.37, 0, 0.63, 1) infinite !important;
+}
+#paperussButterflaiCompanion .butterflai-flight-body.emotion-inspired {
+  animation: bfInspiredFloat 1.7s cubic-bezier(0.37, 0, 0.63, 1) infinite !important;
+}
+#paperussButterflaiCompanion .butterflai-flight-body.emotion-victory {
+  animation: bfVictoryJoy 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) 2 !important;
+}
+/* Idle rest: a long calm pause in the float and slower wings. */
+#paperussButterflaiCompanion.bf-resting .butterflai-flight-body,
+#paperussButterflaiCompanion.bf-resting .butterflai-flight-body.emotion-peaceful,
+#paperussButterflaiCompanion.bf-resting .butterflai-flight-body.emotion-twilight {
+  animation: bfRestBreath 9s cubic-bezier(0.37, 0, 0.63, 1) infinite !important;
+}
+#paperussButterflaiCompanion.bf-resting .butterflai-flight-body::before {
+  animation-duration: 9s !important;
+}
+#paperussButterflaiCompanion.bf-resting .b-wing-left,
+#paperussButterflaiCompanion.bf-resting .b-wing-right {
+  animation-duration: 4.4s !important;
+}
+#paperussButterflaiCompanion:hover .butterflai-flight-body {
+  animation: bfHoverAlive 2.4s cubic-bezier(0.34, 1.4, 0.64, 1) infinite !important;
+}
+#paperussButterflaiCompanion:hover .b-wing-left,
+#paperussButterflaiCompanion:hover .b-wing-right {
+  animation-duration: 1.5s !important;
+}
+#paperussButterflaiCompanion.drag-over .butterflai-flight-body {
+  animation: bfDragHover 0.8s ease-in-out infinite alternate !important;
+}
+#paperussButterflaiCompanion.drag-over .butterflai-flight-body::after {
+  animation: bfAuraBreath 0.8s ease-in-out infinite !important;
+}
+/* Aura while ButterflAI writes, and a short bloom when it answers. */
+body.paperuss-ai-streaming #paperussButterflaiCompanion .butterflai-flight-body::after,
+.paperuss-ai-drawer.streaming ~ #paperussButterflaiCompanion .butterflai-flight-body::after {
+  animation: bfAuraBreath 1.6s ease-in-out infinite !important;
+}
+#paperussButterflaiCompanion.bf-celebrate .butterflai-flight-body::after {
+  animation: bfAuraBloom 1.25s cubic-bezier(0.22, 0.61, 0.36, 1) 1 !important;
+}
+/* Two small four-point sparkles on the butterfly, never round bubbles. */
+#paperussButterflaiCompanion::before,
+#paperussButterflaiCompanion::after {
+  content: "" !important;
+  position: absolute !important;
+  width: 14px !important;
+  height: 14px !important;
+  background: linear-gradient(135deg, #ffffff 0%, #f5d0fe 48%, #c084fc 100%) !important;
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0% 50%, 40% 40%) !important;
+  opacity: 0 !important;
+  transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg) !important;
+  pointer-events: none !important;
+  z-index: 1 !important;
+  will-change: transform, opacity;
+}
+#paperussButterflaiCompanion::before { top: -2px !important; right: 6px !important; }
+#paperussButterflaiCompanion::after { bottom: 10px !important; left: -4px !important; width: 10px !important; height: 10px !important; }
+#paperussButterflaiCompanion.bf-celebrate::before {
+  animation: bfStarTwinkle 1.1s cubic-bezier(0.22, 0.61, 0.36, 1) 1 !important;
+}
+#paperussButterflaiCompanion.bf-celebrate::after {
+  animation: bfStarTwinkleSmall 1.1s cubic-bezier(0.22, 0.61, 0.36, 1) 0.15s 1 !important;
+}
+@keyframes bfIdleAlive {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  22%      { transform: translate3d(0, -4px, 0) scale(1.01); }
+  36%      { transform: translate3d(0, -5.5px, 0) scale(1.022); }
+  58%      { transform: translate3d(0, -2px, 0) scale(0.996); }
+  78%      { transform: translate3d(0, -4.5px, 0) scale(1.014); }
+}
+@keyframes bfRestBreath {
+  0%, 16%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  44%           { transform: translate3d(0, -3.5px, 0) scale(1.012); }
+  58%           { transform: translate3d(0, -1.5px, 0) scale(1.002); }
+  78%           { transform: translate3d(0, -4px, 0) scale(1.018); }
+}
+@keyframes bfWingFlap {
+  0%, 100% { transform: scaleX(1) rotate(0deg); }
+  18%      { transform: scaleX(0.86) rotate(-2deg); }
+  34%      { transform: scaleX(0.62) rotate(-4deg); }
+  50%      { transform: scaleX(0.88) rotate(-1deg); }
+  66%      { transform: scaleX(1.02) rotate(1deg); }
+  82%      { transform: scaleX(0.94) rotate(0deg); }
+}
+@keyframes bfGroundShadow {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
+  36%      { transform: translate3d(0, 2px, 0) scale(0.82); opacity: 0.6; }
+  58%      { transform: translate3d(0, 0.5px, 0) scale(0.95); opacity: 0.78; }
+  78%      { transform: translate3d(0, 1.5px, 0) scale(0.86); opacity: 0.64; }
+}
+@keyframes bfHoverAlive {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.04) rotate(-1deg); }
+  50%      { transform: translate3d(0, -4px, 0) scale(1.07) rotate(1.5deg); }
+}
+@keyframes bfDragHover {
+  0%   { transform: scale(1.08); }
+  100% { transform: scale(1.16); }
+}
+@keyframes bfFocusBreath {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50%      { transform: translate3d(0, -2px, 0) scale(1.018); }
+}
+@keyframes bfThinkFlutter {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-2deg) scale(1.01); }
+  50%      { transform: translate3d(0, -3px, 0) rotate(2deg) scale(1.035); }
+}
+@keyframes bfInspiredFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.02) rotate(-2deg); }
+  50%      { transform: translate3d(0, -5px, 0) scale(1.05) rotate(2deg); }
+}
+@keyframes bfVictoryJoy {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50%      { transform: translate3d(0, -9px, 0) scale(1.12) rotate(4deg); }
+}
+@keyframes bfAuraBreath {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50%      { opacity: 0.75; transform: scale(1.06); }
+}
+@keyframes bfAuraBloom {
+  0%   { opacity: 0; transform: scale(0.55); }
+  22%  { opacity: 0.95; transform: scale(1.02); }
+  55%  { opacity: 0.6; transform: scale(1.12); }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+@keyframes bfStarTwinkle {
+  0%   { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.3) rotate(0deg); }
+  30%  { opacity: 1; transform: translate3d(2px, -6px, 0) scale(1.05) rotate(25deg); }
+  65%  { opacity: 0.8; transform: translate3d(5px, -11px, 0) scale(0.8) rotate(50deg); }
+  100% { opacity: 0; transform: translate3d(8px, -16px, 0) scale(0.25) rotate(80deg); }
+}
+@keyframes bfStarTwinkleSmall {
+  0%   { opacity: 0; transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg); }
+  35%  { opacity: 0.95; transform: translate3d(-4px, -5px, 0) scale(1) rotate(-20deg); }
+  100% { opacity: 0; transform: translate3d(-9px, -12px, 0) scale(0.3) rotate(-55deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #paperussButterflaiCompanion .butterflai-flight-body,
+  #paperussButterflaiCompanion .butterflai-flight-body::before,
+  #paperussButterflaiCompanion .butterflai-flight-body::after,
+  #paperussButterflaiCompanion .b-wing-left,
+  #paperussButterflaiCompanion .b-wing-right,
+  #paperussButterflaiCompanion .b-face-eyes,
+  #paperussButterflaiCompanion::before,
+  #paperussButterflaiCompanion::after {
+    animation: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+  #paperussButterflaiCompanion .butterflai-flight-body::after,
+  #paperussButterflaiCompanion::before,
+  #paperussButterflaiCompanion::after {
+    opacity: 0 !important;
+  }
+}
+
+/* QA fix: single-line Widgets label and toast clearance above footer */
+#paperussWidgetsFab .nav-label {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#paperussWidgetsFab #countWidgets {
+  flex: none !important;
+}
+body:not(.virtual-keyboard-open) #toast-container {
+  bottom: calc(var(--footer-height, 48px) + env(safe-area-inset-bottom, 0px) + 18px) !important;
+}
+
+/* Normalized image interaction: broken-line (dashed) selection frame & drag cursors */
+.page-content-slot img[data-media-id],
+.leaf-figure img {
+  cursor: pointer;
+  border-radius: 6px;
+  transition: outline-color 120ms ease;
+}
+.page-content-slot img[data-media-id]:hover,
+.leaf-figure img:hover {
+  outline: 1.5px dashed color-mix(in srgb, var(--bf-accent, #2d6a4f) 50%, transparent);
+  outline-offset: 3px;
+}
+.page-content-slot img[data-media-id].img-selected,
+.page-content-slot img[data-media-id].selected,
+.leaf-figure.is-selected img,
+img[data-media-id][aria-selected="true"] {
+  outline: 1.5px dashed var(--bf-accent, #2d6a4f) !important;
+  outline-offset: 3px !important;
+  cursor: grab !important;
+}
+body.img-moving img[data-media-id].img-selected,
+.page-content-slot img[data-media-id].img-selected:active {
+  cursor: grabbing !important;
+}

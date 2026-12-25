@@ -1064,6 +1064,11 @@
     const badge = comp.querySelector(".butterflai-pulse-badge");
     const hubList = comp.querySelector(".butterflai-hub-list");
     const activeItems = getWorkspaceNotifications();
+    const notifiedBefore = updateCompanionNotifications._count;
+    if (typeof notifiedBefore === "number" && activeItems.length > notifiedBefore) {
+      try { window.ButterflaiCompanion?.celebrate?.(); } catch (_) {}
+    }
+    updateCompanionNotifications._count = activeItems.length;
 
     if (badge) {
       if (activeItems.length > 0) {
@@ -8551,6 +8556,7 @@
           detail: { actionId: String(actionId || ""), ok: !actionFailed },
         }));
       } catch (_) {}
+      if (!isInline && !actionFailed) { try { window.ButterflaiCompanion?.celebrate?.(); } catch (_) {} }
       cleanupInlineStreamListeners();
       if (state._activeRunToken === runToken) { state.busy = false; state.abort = null; }
       if (!isInline) {
@@ -8561,6 +8567,7 @@
   }
 
   function addMessage(role, text, result = null, image = null, attachments = [], sources = []) {
+    if (role === "assistant") { try { window.ButterflaiCompanion?.celebrate?.(); } catch (_) {} }
     state.messages.push({ role, text: String(text || ""), result, image, attachments, sources: sources || [], ts: Date.now(), id: "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6) });
     if (state.messages.length > MAX_HISTORY) state.messages.splice(0, state.messages.length - MAX_HISTORY);
     renderMessages();
@@ -10278,18 +10285,8 @@
   }
 
   function spawnCompanionSparkles(x, y) {
-    
-    for (let i = 0; i < 5; i++) {
-      const sp = document.createElement("div");
-      sp.className = "butterflai-sparkle";
-      sp.setAttribute("aria-hidden", "true");
-      sp.style.left = (x + (Math.random() * 24 - 12)) + "px";
-      sp.style.top = (y + (Math.random() * 24 - 12)) + "px";
-      sp.style.setProperty("--dx", (Math.random() * 40 - 20) + "px");
-      sp.style.setProperty("--dy", (Math.random() * -36 - 10) + "px");
-      document.body.appendChild(sp);
-      setTimeout(() => sp.remove(), 800);
-    }
+    // The bubble dots are gone. Answer with a soft glow instead.
+    try { CompanionMotion.celebrate({ soft: true }); } catch (_) {}
   }
 
   // ========================================================================
@@ -10695,8 +10692,176 @@
       return applyCompanionSize();
     },
     setSpeech(on) { return CompanionVoice.setEnabled(on !== false); },
+    celebrate(opts) { return CompanionMotion.celebrate(opts); },
   };
 
+  // ---------------------------------------------------------------------
+  // COMPANION 3.2: living motion.
+  // Gentle drift toward the pointer or the active input, a rest pause when
+  // the user is idle, and a soft glow when ButterflAI answers or new
+  // content arrives. Only translate, transform and opacity change.
+  // ---------------------------------------------------------------------
+  const CompanionMotion = (() => {
+    const IDLE_AFTER_MS = 6000;
+    const POINTER_FRESH_MS = 1400;
+    let comp = null;
+    let raf = 0, rafAt = 0, lastT = 0, curX = 0, curY = 0;
+    let baseCx = 0, baseCy = 0, baseAt = 0;
+    let pointerX = -1, pointerY = -1, pointerAt = 0;
+    let lastInteract = 0, resting = false;
+    let lastCelebrateAt = 0, celebrateTimer = 0;
+    let bound = false;
+    const now = () => (window.performance?.now?.() ?? Date.now());
+    function reduced() {
+      try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+      catch (_) { return false; }
+    }
+    function driftMax() {
+      try {
+        const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+        return (coarse || (window.innerWidth || 1024) <= 640) ? 5 : 9;
+      } catch (_) { return 8; }
+    }
+    function refreshBase() {
+      if (!comp) return;
+      const r = comp.getBoundingClientRect();
+      baseCx = r.left + r.width / 2 - curX;
+      baseCy = r.top + r.height / 2 - curY;
+      baseAt = now();
+    }
+    function activeInput() {
+      const el = document.activeElement;
+      if (!el || el === document.body || !comp || comp.contains(el)) return null;
+      const tag = el.tagName;
+      if (!(tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable === true)) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return null;
+      return { x: r.left + Math.min(r.width, 280) / 2, y: r.top + Math.min(r.height, 120) / 2 };
+    }
+    function driftTarget() {
+      const t = now();
+      if (pointerAt && t - pointerAt < POINTER_FRESH_MS) {
+        return { x: pointerX, y: pointerY, gain: 1 };
+      }
+      const input = activeInput();
+      if (input) return { x: input.x, y: input.y, gain: 0.65 };
+      return null;
+    }
+    function wake() {
+      lastInteract = now();
+      if (resting && comp) {
+        resting = false;
+        comp.classList.remove("bf-resting");
+      }
+      kick();
+    }
+    function step(t) {
+      raf = 0;
+      if (!comp || !comp.isConnected) return;
+      const dt = Math.min(64, Math.max(8, t - (lastT || t)));
+      lastT = t;
+      const idle = !lastInteract || now() - lastInteract > IDLE_AFTER_MS;
+      if (idle !== resting) {
+        resting = idle;
+        comp.classList.toggle("bf-resting", idle);
+      }
+      const dragging = comp.classList.contains("dragging");
+      const flying = comp.classList.contains("is-flying") || comp.classList.contains("is-returning");
+      let tx = 0, ty = 0;
+      if (!idle && !dragging && !flying && !reduced()) {
+        const pt = driftTarget();
+        if (pt) {
+          if (now() - baseAt > 400) refreshBase();
+          const dx = pt.x - baseCx, dy = pt.y - baseCy;
+          const dist = Math.hypot(dx, dy) || 1;
+          // A far pointer pulls a little more. The pull fades near the
+          // butterfly so it never fights the cursor.
+          const reach = Math.max(0, Math.min(1, (dist - 40) / 220));
+          const amp = driftMax() * pt.gain * reach;
+          tx = (dx / dist) * amp;
+          ty = (dy / dist) * amp;
+        }
+      }
+      const k = 1 - Math.pow(0.0015, dt / 1000);
+      curX += (tx - curX) * k;
+      curY += (ty - curY) * k;
+      if (Math.abs(tx - curX) < 0.05) curX = tx;
+      if (Math.abs(ty - curY) < 0.05) curY = ty;
+      comp.style.translate = (Math.abs(curX) < 0.05 && Math.abs(curY) < 0.05)
+        ? ""
+        : curX.toFixed(2) + "px " + curY.toFixed(2) + "px";
+      const moving = Math.abs(tx) > 0.05 || Math.abs(ty) > 0.05 || Math.abs(curX) > 0.05 || Math.abs(curY) > 0.05;
+      const pointerHot = pointerAt && (now() - pointerAt < POINTER_FRESH_MS + 120);
+      const active = now() - lastInteract < IDLE_AFTER_MS + 120;
+      if (moving || pointerHot || active) schedule();
+      else lastT = 0;
+    }
+    function schedule() {
+      rafAt = now();
+      raf = requestAnimationFrame(step);
+    }
+    function kick() {
+      // A frame can stay pending while the tab is hidden. After a pause,
+      // replace that pending request so the motion wakes up again.
+      if (raf && now() - rafAt < 1200) return;
+      if (raf) { try { cancelAnimationFrame(raf); } catch (_) {} raf = 0; }
+      schedule();
+    }
+    function onPointer(e) {
+      if (!comp) return;
+      if (e.pointerType === "touch") { wake(); return; }
+      pointerX = e.clientX; pointerY = e.clientY; pointerAt = now();
+      wake();
+    }
+    function attach(el) {
+      comp = el;
+      lastInteract = now();
+      refreshBase();
+      if (bound) return;
+      bound = true;
+      document.addEventListener("pointermove", onPointer, { passive: true, capture: true });
+      document.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "touch") { pointerX = e.clientX; pointerY = e.clientY; pointerAt = now(); }
+        refreshBase();
+        wake();
+      }, { passive: true, capture: true });
+      document.addEventListener("keydown", wake, { passive: true, capture: true });
+      document.addEventListener("input", wake, { passive: true, capture: true });
+      document.addEventListener("focusin", wake, { passive: true, capture: true });
+      window.addEventListener("resize", () => { refreshBase(); kick(); }, { passive: true });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (raf) { try { cancelAnimationFrame(raf); } catch (_) {} raf = 0; }
+        } else wake();
+      });
+      kick();
+    }
+    function celebrate(opts) {
+      if (!comp || reduced()) return false;
+      const t = now();
+      if (t - lastCelebrateAt < 700) return false;
+      lastCelebrateAt = t;
+      comp.classList.remove("bf-celebrate");
+      void comp.offsetWidth;
+      comp.classList.add("bf-celebrate");
+      if (celebrateTimer) clearTimeout(celebrateTimer);
+      celebrateTimer = setTimeout(() => {
+        celebrateTimer = 0;
+        if (comp) comp.classList.remove("bf-celebrate");
+      }, opts && opts.soft ? 950 : 1350);
+      return true;
+    }
+    return {
+      attach,
+      celebrate,
+      wake,
+      kick,
+      refreshBase,
+      get resting() { return resting; },
+      get offset() { return { x: curX, y: curY }; },
+    };
+  })();
+  window.butterflaiCompanionMotion = CompanionMotion;
   function ensureCompanion(){
     applyCompanionSize();
     let comp=document.getElementById("paperussButterflaiCompanion");
@@ -10781,12 +10946,12 @@
     }
 
     try { ButterflaiFlight.attach(); } catch(_) {}
+    try { CompanionMotion.attach(comp); } catch(_) {}
 
     // Micro-Petting & Playful Flutter on Hover
     const flightBody = comp.querySelector(".butterflai-flight-body");
     if (flightBody) {
-      flightBody.addEventListener("mouseenter", (e) => {
-        spawnCompanionSparkles(e.clientX, e.clientY);
+      flightBody.addEventListener("mouseenter", () => {
         ButterflaiEmotion.set("inspired", 2500);
       });
     }
@@ -12814,7 +12979,7 @@ function submitCurrentPrompt(){
       } else if (text.toLowerCase().startsWith("/sticker")) {
         const subject = text.replace(/^\/sticker/i, "").trim() || "cute decorative sticker";
         text = `Make a die-cut sticker of ${subject} with a white border on a solid white background. Emit one :::image{"prompt":"die-cut sticker of ${subject}, white border, solid white background"}::: card.`;
-      } else if (/^\/assets(?:\s|$)/i.test(text)) {
+      } else if (attachedSkill?.cmd === "/assets" || /^\/assets(?:\s|$)/i.test(text)) {
         if(attachedSkill) clearAttachedSkill();
         const query = text.replace(/^\/assets/i, "").trim();
         p.value = "";
