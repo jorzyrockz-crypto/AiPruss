@@ -40081,10 +40081,18 @@ function v46TasksOpen() { v46Tasks.open(null); }
       const slots = Array.from(container.querySelectorAll(".page-content-slot"));
       const sourceSlot = img.closest(".page-content-slot");
       if (!slots.length || !sourceSlot) return false;
+      const _irPre = img.getBoundingClientRect();
+      const _cxPre = _irPre.left + _irPre.width / 2, _cyPre = _irPre.top + _irPre.height / 2;
       let target = null;
       for (const s of slots) {
         const r = s.getBoundingClientRect();
         if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) { target = s; break; }
+      }
+      if (!target) {
+        for (const s of slots) {
+          const r = s.getBoundingClientRect();
+          if (_cxPre >= r.left && _cxPre <= r.right && _cyPre >= r.top && _cyPre <= r.bottom) { target = s; break; }
+        }
       }
       if (!target) {
         let best = null, bestDist = Infinity;
@@ -40130,18 +40138,31 @@ function v46TasksOpen() { v46Tasks.open(null); }
       paperussVisualTransform(img);
       applyReflow(img);
       const nr = img.getBoundingClientRect(), scale = imgDragScale(img) || 1;
-      const nx = Math.round((dropCx - (nr.left + nr.width / 2)) / scale);
-      const ny = Math.round((dropCy - (nr.top + nr.height / 2)) / scale);
+      const tr = target.getBoundingClientRect();
+      const rawNx = Math.round((dropCx - (nr.left + nr.width / 2)) / scale);
+      const rawNy = Math.round((dropCy - (nr.top + nr.height / 2)) / scale);
+      const minNx = Math.round((tr.left - nr.left) / scale);
+      const maxNx = Math.round((tr.right - nr.right) / scale);
+      const minNy = Math.round((tr.top - nr.top) / scale);
+      const maxNy = Math.round((tr.bottom - nr.bottom) / scale);
+      const nx = Number.isFinite(rawNx) ? Math.max(Math.min(minNx, maxNx), Math.min(Math.max(minNx, maxNx), rawNx)) : 0;
+      const ny = Number.isFinite(rawNy) ? Math.max(Math.min(minNy, maxNy), Math.min(Math.max(minNy, maxNy), rawNy)) : 0;
       if (isFlowDrop) {
         img.setAttribute("data-img-wrap", d.origWrap);
         img.setAttribute("data-img-x", "0");
         img.setAttribute("data-img-y", "0");
         paperussVisualTransform(img);
         applyReflow(img);
-      } else {
-        img.setAttribute("data-img-x", String(nx));
-      img.setAttribute("data-img-y", String(ny));
-      paperussVisualTransform(img);
+            } else {
+        if (d.origWrap) img.setAttribute("data-img-wrap", d.origWrap);
+        if (d.origWrap === "behind-text" || d.origWrap === "in-front") {
+          img.style.top = "0px";
+          img.style.left = "0px";
+        }
+        img.setAttribute("data-img-x", String(nx));
+        img.setAttribute("data-img-y", String(ny));
+        paperussVisualTransform(img);
+        applyReflow(img);
       }
       return true;
     }
@@ -40161,7 +40182,13 @@ function v46TasksOpen() { v46Tasks.open(null); }
       if (Number.isFinite(cx) && Number.isFinite(cy)) imgDragApply(d, cx, cy);
       else if (d.pending) imgDragApply(d, d.pending.clientX, d.pending.clientY);
       if (!d.moved) return;
-      if (!cancelled && Number.isFinite(cx) && Number.isFinite(cy)) imgDragDropOnLeafPage(d, cx, cy);
+      if (!cancelled && Number.isFinite(cx) && Number.isFinite(cy)) {
+        imgDragDropOnLeafPage(d, cx, cy);
+        if (d.origWrap && (d.origWrap === "behind-text" || d.origWrap === "in-front") && d.img.getAttribute("data-img-wrap") !== d.origWrap) {
+          d.img.setAttribute("data-img-wrap", d.origWrap);
+          applyReflow(d.img);
+        }
+      }
       if (!cancelled) armImgDragClickGuard();
       imageState.suppressSheet = true;
       try {

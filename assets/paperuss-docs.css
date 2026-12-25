@@ -52077,3 +52077,121 @@ body.img-moving img[data-media-id].img-selected,
 .page-content-slot img[data-media-id].img-selected:active {
   cursor: grabbing !important;
 }
+
+/* Fix behind-text and in-front image positioning in Leaf pages */
+.page-content-slot,
+.note-editor {
+  position: relative;
+  isolation: isolate;
+}
+.page-content-slot > :not(img[data-img-wrap="behind-text"]):not(img[data-img-wrap="in-front"]),
+.note-editor > :not(img[data-img-wrap="behind-text"]):not(img[data-img-wrap="in-front"]) {
+  position: relative;
+  z-index: 1;
+}
+.note-editor img[data-img-wrap="behind-text"],
+.page-content-slot img[data-img-wrap="behind-text"] {
+  position: absolute !important;
+  z-index: 0 !important;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+.note-editor img[data-img-wrap="in-front"],
+.page-content-slot img[data-img-wrap="in-front"] {
+  position: absolute !important;
+  z-index: 20 !important;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+
+/* PapeRuss — companion 3.3: spritesheet layer
+   assets/butterflai-companion-sheet.webp is an 8 x 5 grid of square
+   frames: row 0 idle, row 1 hover, row 2 drag, row 3 celebrate,
+   row 4 rest (static). Frames run at 12 fps. The sprite shows only
+   after the sheet loads (comp.bf-sprite-on); until then the drawn
+   butterfly stays on screen. */
+#paperussButterflaiCompanion .bf-sprite {
+  display: none;
+  position: relative;
+  width: min(var(--bf-companion-size), 100%);
+  height: min(var(--bf-companion-size), 100%);
+  margin: 0 auto;
+  flex: none;
+  background-image: url("butterflai-companion-sheet.webp");
+  background-repeat: no-repeat;
+  background-size: 800% 500%;
+  background-position: 0% 0%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#paperussButterflaiCompanion.bf-sprite-on .bf-sprite {
+  display: block;
+  animation: bfSpriteIdle 0.6667s steps(1, end) infinite;
+  will-change: background-position;
+}
+#paperussButterflaiCompanion.bf-sprite-on .butterflai-flight-body > svg.butterflai-icon {
+  display: none !important;
+}
+#paperussButterflaiCompanion.bf-sprite-on.bf-resting .bf-sprite {
+  animation: none;
+  background-position: 0% 100%;
+}
+#paperussButterflaiCompanion.bf-sprite-on:hover .bf-sprite {
+  animation: bfSpriteHover 0.6667s steps(1, end) infinite;
+}
+#paperussButterflaiCompanion.bf-sprite-on.dragging .bf-sprite,
+#paperussButterflaiCompanion.bf-sprite-on.drag-over .bf-sprite {
+  animation: bfSpriteDrag 0.6667s steps(1, end) infinite;
+}
+#paperussButterflaiCompanion.bf-sprite-on.bf-celebrate .bf-sprite,
+#paperussButterflaiCompanion.bf-sprite-on .butterflai-flight-body.emotion-victory .bf-sprite {
+  animation: bfSpriteCelebrate 0.6667s steps(1, end) infinite;
+}
+@keyframes bfSpriteIdle {
+  0%     { background-position: 0% 0%; }
+  12.5%  { background-position: 14.2857% 0%; }
+  25%    { background-position: 28.5714% 0%; }
+  37.5%  { background-position: 42.8571% 0%; }
+  50%    { background-position: 57.1429% 0%; }
+  62.5%  { background-position: 71.4286% 0%; }
+  75%    { background-position: 85.7143% 0%; }
+  87.5%  { background-position: 100% 0%; }
+}
+@keyframes bfSpriteHover {
+  0%     { background-position: 0% 25%; }
+  12.5%  { background-position: 14.2857% 25%; }
+  25%    { background-position: 28.5714% 25%; }
+  37.5%  { background-position: 42.8571% 25%; }
+  50%    { background-position: 57.1429% 25%; }
+  62.5%  { background-position: 71.4286% 25%; }
+  75%    { background-position: 85.7143% 25%; }
+  87.5%  { background-position: 100% 25%; }
+}
+@keyframes bfSpriteDrag {
+  0%     { background-position: 0% 50%; }
+  12.5%  { background-position: 14.2857% 50%; }
+  25%    { background-position: 28.5714% 50%; }
+  37.5%  { background-position: 42.8571% 50%; }
+  50%    { background-position: 57.1429% 50%; }
+  62.5%  { background-position: 71.4286% 50%; }
+  75%    { background-position: 85.7143% 50%; }
+  87.5%  { background-position: 100% 50%; }
+}
+@keyframes bfSpriteCelebrate {
+  0%     { background-position: 0% 75%; }
+  12.5%  { background-position: 14.2857% 75%; }
+  25%    { background-position: 28.5714% 75%; }
+  37.5%  { background-position: 42.8571% 75%; }
+  50%    { background-position: 57.1429% 75%; }
+  62.5%  { background-position: 71.4286% 75%; }
+  75%    { background-position: 85.7143% 75%; }
+  87.5%  { background-position: 100% 75%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #paperussButterflaiCompanion.bf-sprite-on .bf-sprite {
+    animation: none !important;
+    background-position: 0% 100% !important;
+    will-change: auto !important;
+  }
+}

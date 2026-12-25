@@ -6,21 +6,21 @@
 "use strict";
 
 
-const SHELL_REVISION = "sha256-88cf4bf342bc50d49a7b";
+const SHELL_REVISION = "sha256-479145f410f1f561159f";
 
 const SHELL_ASSETS = [
   "./PapeRuss-v60.1.0-tablet-edition.html",
   "./manifest.webmanifest",
-  "./assets/bundle-1.js?v=6590",
-  "./assets/bundle-3.js?v=6590",
-  "./assets/bundle-4.js?v=6590",
+  "./assets/bundle-1.js?v=6594",
+  "./assets/bundle-3.js?v=6594",
+  "./assets/bundle-4.js?v=6594",
 
-  "./assets/paperuss-docs.css?v=6590",
-  "./assets/bundle-10.js?v=6590",
-  "./assets/canopy-blog.js?v=6590",
-  "./assets/doc-surface-adapter.js?v=6590",
-  "./assets/dev-keys-loader.js?v=6590",
-  "./assets/bundle-13.js?v=6590",
+  "./assets/paperuss-docs.css?v=6594",
+  "./assets/bundle-10.js?v=6594",
+  "./assets/canopy-blog.js?v=6594",
+  "./assets/doc-surface-adapter.js?v=6594",
+  "./assets/dev-keys-loader.js?v=6594",
+  "./assets/bundle-13.js?v=6594",
 
   "./assets/vendor/pdfjs-5.7.284/pdf.min.js",
   "./assets/vendor/pdfjs-5.7.284/pdf.worker.js",
@@ -28,7 +28,8 @@ const SHELL_ASSETS = [
   "./assets/icons/paperuss-192.png",
   "./assets/icons/paperuss-512.png",
   "./assets/icons/paperuss-maskable-512.png",
-  "./assets/icons/paperuss-apple-touch.png"
+  "./assets/icons/paperuss-apple-touch.png",
+  "./assets/butterflai-companion-sheet.webp"
 ];
 
 // The script lives at the deployment root, regardless of the entry-file scope.
@@ -47,6 +48,7 @@ function shellContentTypeIsValid(url, response) {
   if (path.endsWith(".css")) return type === "text/css";
   if (path.endsWith(".webmanifest")) return ["application/manifest+json", "application/json", "text/json"].includes(type);
   if (path.endsWith(".png")) return type === "image/png";
+  if (path.endsWith(".webp")) return type === "image/webp";
   return false;
 }
 
