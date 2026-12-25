@@ -23399,9 +23399,22 @@ const canvasToggleEl = document.getElementById("setWorkspaceCanvasThemed");
   // One honest changelog for the whole app, shown once per release through the
   // same notification center the update notices use. No second UI surface: the
   // bell badge, the panel, and the toast all speak for it.
-  const PAPERUSS_APP_VERSION = "60.5.0";
+  const PAPERUSS_APP_VERSION = "60.6.0";
   const PAPERUSS_SEEN_VERSION_KEY = "paperuss:whatsnew-seen-version";
   const PAPERUSS_CHANGELOG = [
+    {
+      version: "60.6.0",
+      date: "2026-12-25",
+      headline: "Smart Model Harness, Quick Composer, Workspace Widgets, and encrypted Key Vault",
+      items: [
+        "Added a Quick Composer card on Workspace Home to draft notes, complete them inline with ButterflAI, and save or append straight to a Leaf.",
+        "Added the Smart Model Harness (auto-routing for vision, code planning, coding, research, Foliage, and general chat with 429/401 cooldowns and Gemini 40k default context).",
+        "Added /deep-research and /image-prompt to the slash palette, one-click /thesis: next-stage buttons, and context-aware follow-up actions.",
+        "Added a dedicated Workspace Widgets page (above Settings) with live preview, Float windows, code editor, and Ask ButterflAI to edit.",
+        "Added an encrypted Key Vault (PBKDF2 + AES-GCM-256) wired into Load Dev Keys, plus .vault.json export/import.",
+        "Refined the AI Settings modal, Evergreen Study Thinking UI (panel + inline parity with live timer), Leaf delete buttons, Page Setup toggle/alignment, and tablet virtual-keyboard chrome stability."
+      ]
+    },
     {
       version: "60.5.0",
       date: "2026-12-24",
@@ -78854,9 +78867,14 @@ function bootstrap(){installLazyGate()}
         { icon: "printer", title: "Print and PDF", text: "Print View sets size, margins and headers. Then print or export a PDF." }
       ],
       [
-        { icon: "presentation", title: "Present in Foliage", text: "Foliage turns a note into slides. Swipe or use the arrow keys to move." },
+        { icon: "presentation", title: "Present in Foliage", text: "Foliage turns a note into slides, or use AI Enhance with ButterflAI for crisp outlines." },
         { icon: "calendar-check", title: "Plan your work", text: "Tasks and Calendar keep your dates. Open tasks show on this home." },
         { icon: "help-circle", title: "Stay safe offline", text: "Notes stay in this browser. Install the app to work offline and take backups." }
+      ],
+      [
+        { icon: "pen-tool", title: "Quick Composer", text: "Start a note right on Home, let ButterflAI complete it, and save or attach straight to a Leaf." },
+        { icon: "layout-grid", title: "Workspace Widgets", text: "Save HTML/CSS/JS widgets from ButterflAI, edit their code, or float them over your workspace." },
+        { icon: "shield", title: "Smart Harness & Vault", text: "Auto-routes coding, research, vision, and Foliage across providers with an encrypted Key Vault." }
       ]
     ];
     const guideMarkup = () => GUIDE_PAGES.map((page) => `<div class="ap-dash-guide-page">${page.map((item) => `<article class="ap-dash-guide-item"><span class="ap-dash-guide-icon"><i data-lucide="${item.icon}"></i></span><strong>${safe(item.title)}</strong><p>${safe(item.text)}</p></article>`).join("")}</div>`).join("");
@@ -79752,7 +79770,7 @@ const noteBtn=e.target.closest("[data-dash-note]");if(noteBtn){e.preventDefault(
   // The app's own launcher (☰ ▸ settings in the footer) still points at the old
   // modal function; keep the name, change what it does.
   function openPrintRibbonModal() {
-    return showPrintSetupToolbar("legacy-call");
+    return togglePrintSetupToolbar();
   }
 
   function syncPrintSetupLauncher() {
@@ -80756,4 +80774,297 @@ var hide = !phone || docOpen ||
   window.addEventListener("scroll", onScroll, { passive: true, capture: true });
   document.addEventListener("click", function () { lastTarget = null; lastTop = 0; setHidden(false); }, true);
   window.addEventListener("resize", function () { lastTarget = null; setHidden(false); }, { passive: true });
+})();
+
+// Direct delete button on each .leaf-row inside parent Notes (when Note has 2+ Leaves)
+(function wireLeafRowDeleteButtons() {
+  function attach() {
+    const app = window._paperussCanopyApp;
+    if (!app || typeof app.deleteLeaf !== "function") return;
+    document.querySelectorAll(".leaf-row[data-note-id][data-leaf-id]").forEach(row => {
+      const noteId = row.dataset.noteId;
+      const leafId = row.dataset.leafId;
+      const note = typeof app.getNote === "function" ? app.getNote(noteId) : (app.getNotes?.() || []).find(n => n.id === noteId);
+      const leafCount = Array.isArray(note?.leaves) ? note.leaves.length : 0;
+      const existing = row.querySelector(".leaf-row-delete-btn");
+      if (leafCount <= 1) {
+        if (existing) existing.remove();
+        return;
+      }
+      if (existing) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "leaf-row-delete-btn";
+      btn.title = "Delete Leaf";
+      btn.setAttribute("aria-label", "Delete Leaf");
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+      btn.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        app.deleteLeaf(noteId, leafId);
+      });
+      row.appendChild(btn);
+    });
+  }
+  let t = null;
+  const obs = new MutationObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(attach, 180);
+  });
+      const start = () => {
+        const target = document.getElementById("sidebar") || document.getElementById("app") || document.body;
+        obs.observe(target, { childList: true, subtree: true });
+        attach();
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+      else start();
+    })();
+
+// Workspace Home Quick Composer — write, complete with ButterflAI, save/attach to Note
+(function wireHomeQuickComposer() {
+  let savedDraftTitle = "";
+  let savedDraftBody = "";
+  let savedUndoBody = null;
+  let activeMode = "continue";
+
+  function textToHtml(text) {
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return String(text || "").trim().split(/\n{2,}/).map(p => "<p>" + esc(p).replace(/\n/g, "<br>") + "</p>").join("");
+  }
+
+  function mount() {
+    const main = document.querySelector(".ap-dash-main");
+    if (!main || main.querySelector(".ap-dash-composer")) return;
+    const anchor = main.querySelector(".ap-dash-quick");
+    if (!anchor) return;
+
+    const card = document.createElement("section");
+    card.className = "ap-dash-card ap-dash-composer";
+    card.setAttribute("aria-label", "Quick note composer");
+
+    const head = document.createElement("div");
+    head.className = "ap-dash-composer-head";
+    const eyebrow = document.createElement("div");
+    eyebrow.className = "ap-dash-composer-eyebrow";
+    eyebrow.textContent = "Quick Composer";
+    const titleInp = document.createElement("input");
+    titleInp.type = "text";
+    titleInp.className = "ap-dash-composer-title";
+    titleInp.placeholder = "Start a quick note…";
+    titleInp.value = savedDraftTitle;
+    titleInp.addEventListener("input", () => { savedDraftTitle = titleInp.value; });
+
+    const modes = document.createElement("div");
+    modes.className = "ap-dash-composer-modes";
+    [
+      { id: "continue", label: "Continue" },
+      { id: "polish", label: "Polish" },
+      { id: "outline", label: "Outline" },
+      { id: "summary", label: "Bullets" }
+    ].forEach(m => {
+      const mb = document.createElement("button");
+      mb.type = "button";
+      mb.className = "ap-dash-composer-mode" + (activeMode === m.id ? " is-active" : "");
+      mb.textContent = m.label;
+      mb.addEventListener("click", () => {
+        activeMode = m.id;
+        modes.querySelectorAll("button").forEach(x => x.classList.remove("is-active"));
+        mb.classList.add("is-active");
+      });
+      modes.appendChild(mb);
+    });
+    head.appendChild(titleInp);
+    head.appendChild(modes);
+
+    const bodyInp = document.createElement("textarea");
+    bodyInp.className = "ap-dash-composer-body";
+    bodyInp.placeholder = "Write a thought, fragment, or topic — then let ButterflAI complete it and save it straight to a Note.";
+    bodyInp.value = savedDraftBody;
+    bodyInp.addEventListener("input", () => {
+      savedDraftBody = bodyInp.value;
+      bodyInp.style.height = "auto";
+      bodyInp.style.height = Math.min(240, Math.max(84, bodyInp.scrollHeight)) + "px";
+    });
+
+    const foot = document.createElement("div");
+    foot.className = "ap-dash-composer-foot";
+    const left = document.createElement("div");
+    left.className = "ap-dash-composer-left";
+    const right = document.createElement("div");
+    right.className = "ap-dash-composer-right";
+
+    const aiBtn = document.createElement("button");
+    aiBtn.type = "button";
+    aiBtn.className = "ap-dash-composer-ai";
+    aiBtn.textContent = "Complete with ButterflAI";
+
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "ap-dash-composer-sec";
+    undoBtn.textContent = "Undo AI";
+    undoBtn.hidden = savedUndoBody === null;
+
+    const statusEl = document.createElement("span");
+    statusEl.className = "ap-dash-composer-status";
+
+    undoBtn.addEventListener("click", () => {
+      if (savedUndoBody === null) return;
+      bodyInp.value = savedUndoBody;
+      savedDraftBody = savedUndoBody;
+      savedUndoBody = null;
+      undoBtn.hidden = true;
+      statusEl.textContent = "Restored original draft.";
+    });
+
+    let activeAbort = null;
+    aiBtn.addEventListener("click", async () => {
+      if (activeAbort) {
+        activeAbort.abort();
+        activeAbort = null;
+        aiBtn.textContent = "Complete with ButterflAI";
+        statusEl.textContent = "Stopped.";
+        return;
+      }
+      if (!titleInp.value.trim() && !bodyInp.value.trim()) {
+        statusEl.textContent = "Type a title or a few words first.";
+        bodyInp.focus();
+        return;
+      }
+      if (typeof window._paperussQuickCompose !== "function") {
+        statusEl.textContent = "ButterflAI is still loading…";
+        return;
+      }
+      savedUndoBody = bodyInp.value;
+      const t0 = Date.now();
+      const ctrl = new AbortController();
+      activeAbort = ctrl;
+      aiBtn.textContent = "Stop";
+      statusEl.textContent = "Thinking… 0.0s";
+      const tick = setInterval(() => {
+        statusEl.textContent = "Thinking… " + ((Date.now() - t0) / 1000).toFixed(1) + "s";
+      }, 250);
+      try {
+        const res = await window._paperussQuickCompose({
+          title: titleInp.value,
+          text: bodyInp.value,
+          mode: activeMode,
+          signal: ctrl.signal,
+          onStream: (chunk) => {
+            if (chunk) {
+              bodyInp.value = chunk;
+              savedDraftBody = chunk;
+              bodyInp.style.height = "auto";
+              bodyInp.style.height = Math.min(240, Math.max(84, bodyInp.scrollHeight)) + "px";
+            }
+          }
+        });
+        if (res?.text) {
+          bodyInp.value = res.text;
+          savedDraftBody = res.text;
+          bodyInp.style.height = "auto";
+          bodyInp.style.height = Math.min(240, Math.max(84, bodyInp.scrollHeight)) + "px";
+        }
+        undoBtn.hidden = false;
+        statusEl.textContent = res?.activeProvider?.label ? "Completed via " + res.activeProvider.label : "Completed.";
+      } catch (err) {
+        if (err?.name !== "AbortError") {
+          statusEl.textContent = err?.message || "Could not complete draft.";
+        }
+      } finally {
+        clearInterval(tick);
+        activeAbort = null;
+        aiBtn.textContent = "Complete with ButterflAI";
+      }
+    });
+
+    const app = window._paperussCanopyApp;
+    const activeNote = app?.getActiveNote?.();
+    if (activeNote) {
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "ap-dash-composer-sec";
+      addBtn.textContent = "Add to open note";
+      addBtn.addEventListener("click", () => {
+        const text = bodyInp.value.trim();
+        if (!text) { statusEl.textContent = "Nothing to add yet."; return; }
+        const note = app.getActiveNote();
+        const leaf = note ? app.getActiveLeaf(note) : null;
+        if (!note || !leaf) { statusEl.textContent = "Open a Note first."; return; }
+        const html = textToHtml(text);
+        leaf.documentModel = leaf.documentModel || {};
+        leaf.documentModel.bodyHtml = (leaf.documentModel.bodyHtml || "") + html;
+        note.updatedAt = Date.now();
+        app.persist?.();
+        app.renderAll?.();
+        savedDraftTitle = ""; savedDraftBody = ""; savedUndoBody = null;
+        titleInp.value = ""; bodyInp.value = ""; undoBtn.hidden = true;
+        statusEl.textContent = "Added to “" + (note.title || "Untitled") + "”.";
+        if (typeof toast === "function") toast("Added quick note to active Leaf");
+      });
+      right.appendChild(addBtn);
+    }
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "ap-dash-composer-save";
+    saveBtn.textContent = "Save as new note";
+    saveBtn.addEventListener("click", () => {
+      const text = bodyInp.value.trim();
+      const title = titleInp.value.trim() || (text.split(/\n/)[0] || "Quick Note").slice(0, 60);
+      if (!text && !titleInp.value.trim()) { statusEl.textContent = "Write something first."; return; }
+      const html = textToHtml(text || title);
+      let created = false;
+      if (window._paperussAiApp && typeof window._paperussAiApp.createResponseNote === "function") {
+        try {
+          window._paperussAiApp.createResponseNote(title, html);
+          created = true;
+        } catch (_) {}
+      }
+      if (!created && typeof newNote === "function") {
+        newNote();
+        const n = app?.getActiveNote?.();
+        const l = n ? app.getActiveLeaf(n) : null;
+        if (n) n.title = title;
+        if (l) { l.title = title; l.documentModel = l.documentModel || {}; l.documentModel.bodyHtml = html; }
+        app?.persist?.();
+        app?.renderAll?.();
+        created = true;
+      }
+      if (created) {
+        savedDraftTitle = ""; savedDraftBody = ""; savedUndoBody = null;
+        titleInp.value = ""; bodyInp.value = ""; undoBtn.hidden = true;
+        const closeBtn = document.querySelector("[data-dash-action='workspace'], [data-dash-action='close']");
+        if (closeBtn) closeBtn.click();
+        if (typeof toast === "function") toast("Saved new note: " + title);
+      } else {
+        statusEl.textContent = "Could not create note right now.";
+      }
+    });
+
+    left.appendChild(aiBtn);
+    left.appendChild(undoBtn);
+    left.appendChild(statusEl);
+    right.appendChild(saveBtn);
+    foot.appendChild(left);
+    foot.appendChild(right);
+
+    card.appendChild(eyebrow);
+    card.appendChild(head);
+    card.appendChild(bodyInp);
+    card.appendChild(foot);
+    anchor.insertAdjacentElement("afterend", card);
+  }
+
+  let t = null;
+  const obs = new MutationObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(mount, 120);
+  });
+  const start = () => {
+    const root = document.getElementById("paperussHomePanel") || document.body;
+    obs.observe(root, { childList: true, subtree: true });
+    mount();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

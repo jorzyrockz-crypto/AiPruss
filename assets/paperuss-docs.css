@@ -50609,8 +50609,9 @@ body.dark .bic-head,
   -webkit-overflow-scrolling: touch !important;
 }
 
-/* ButterflAI Thinking UI — Evergreen Study */
-#paperussAiMessages .butterflai-thinking-indicator {
+/* ButterflAI Thinking UI — Evergreen Study (Panel + Inline parity) */
+#paperussAiMessages .butterflai-thinking-indicator,
+.paperuss-ai-inline-loading {
   display: flex !important;
   align-items: center !important;
   gap: 10px !important;
@@ -50619,25 +50620,33 @@ body.dark .bic-head,
   border: 1px solid var(--paperuss-ai-line, var(--hairline, #e2e8f0)) !important;
   background: var(--surface-subtle, #f8fafc) !important;
   color: var(--fg, #0f172a) !important;
+  contain: layout style;
 }
 
-#paperussAiMessages .butterflai-thinking-indicator .bf-thinking-mascot {
+#paperussAiMessages .butterflai-thinking-indicator .bf-thinking-mascot,
+.paperuss-ai-inline-loading .bf-thinking-mascot {
   color: var(--bf-accent, #2d6a4f) !important;
   flex: none !important;
 }
 
-#paperussAiMessages .butterflai-thinking-indicator .thinking-content {
+#paperussAiMessages .butterflai-thinking-indicator .thinking-content,
+.paperuss-ai-inline-loading .approval-label {
   flex: 1 1 auto !important;
   min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
 }
 
-#paperussAiMessages .butterflai-thinking-indicator .thinking-label {
+#paperussAiMessages .butterflai-thinking-indicator .thinking-label,
+.paperuss-ai-inline-loading .inline-loading-text {
   font-size: 12.5px !important;
   font-weight: 500 !important;
   color: var(--fg, #0f172a) !important;
 }
 
-#paperussAiMessages .butterflai-thinking-indicator .paperuss-ai-think-timer {
+#paperussAiMessages .butterflai-thinking-indicator .paperuss-ai-think-timer,
+.paperuss-ai-inline-loading .paperuss-ai-think-timer {
   margin-left: auto !important;
   font-size: 11.5px !important;
   font-variant-numeric: tabular-nums !important;
@@ -50645,7 +50654,8 @@ body.dark .bic-head,
   flex: none !important;
 }
 
-#paperussAiMessages .butterflai-thinking-indicator .paperuss-ai-think-stop {
+#paperussAiMessages .butterflai-thinking-indicator .paperuss-ai-think-stop,
+.paperuss-ai-inline-loading .paperuss-ai-think-stop {
   border: 1px solid var(--paperuss-ai-line, #cbd5e1) !important;
   background: var(--surface, #ffffff) !important;
   color: var(--fg, #0f172a) !important;
@@ -50655,12 +50665,269 @@ body.dark .bic-head,
   font-weight: 500 !important;
   cursor: pointer !important;
   flex: none !important;
+  touch-action: manipulation;
 }
 
 /* Sidebar Widgets nav-btn: match native nav-btn in expanded & collapsed rail */
+#sidebar.rail-collapsed #paperussWidgetsFab {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 10px !important;
+  justify-content: center !important;
+  align-items: center !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+}
+
+#sidebar.rail-collapsed #paperussWidgetsFab svg,
+#sidebar.rail-collapsed #paperussWidgetsFab i {
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+  flex: none !important;
+}
+
 #sidebar.rail-collapsed #paperussWidgetsFab .nav-label,
 #sidebar.rail-collapsed #paperussWidgetsFab #countWidgets {
   display: none !important;
+}
+
+/* Keep ButterflAI living companion clear of the bottom status bar & keyboard */
+#paperussButterflaiCompanion {
+  bottom: calc(var(--footer-height, 48px) + env(safe-area-inset-bottom, 0px) + 12px) !important;
+  right: max(16px, env(safe-area-inset-right, 0px)) !important;
+  z-index: 44 !important;
+}
+
+body.virtual-keyboard-open #paperussButterflaiCompanion {
+  bottom: calc(var(--tablet-kb-offset, 0px) + 16px) !important;
+}
+
+/* Fix #openPrintRibbonModalBtn alignment in #editorFooter */
+#editorFooter #openPrintRibbonModalBtn {
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  vertical-align: middle !important;
+  flex: 0 0 auto !important;
+}
+
+#editorFooter #openPrintRibbonModalBtn svg,
+#editorFooter #openPrintRibbonModalBtn i {
+  margin: 0 !important;
+  display: block !important;
+  flex: none !important;
+}
+
+/* Direct delete button on .leaf-row inside parent Notes */
+.leaf-row .leaf-row-delete-btn {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+  touch-action: manipulation;
+}
+
+.leaf-row:hover .leaf-row-delete-btn,
+.leaf-row:focus-within .leaf-row-delete-btn,
+body.paperuss-tablet-mode .leaf-row .leaf-row-delete-btn {
+  opacity: 0.72;
+}
+
+.leaf-row .leaf-row-delete-btn:hover {
+  opacity: 1 !important;
+  color: #dc2626 !important;
+  background: rgba(220, 38, 38, 0.08) !important;
+}
+
+/* Workspace Home Quick Composer — Evergreen Study */
+.ap-dash-composer {
+  display: grid !important;
+  gap: 12px !important;
+  padding: 20px 22px !important;
+  margin-top: 16px !important;
+  margin-bottom: 18px !important;
+  border-radius: 16px !important;
+  border: 1.5px solid color-mix(in srgb, var(--bf-accent, #2d6a4f) 28%, #cbd5e1) !important;
+  border-top: 3px solid var(--bf-accent, #2d6a4f) !important;
+  background: var(--surface, #ffffff) !important;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.07) !important;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ap-dash-composer-eyebrow {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--bf-accent, #2d6a4f) !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
+}
+
+.ap-dash-composer:focus-within {
+  border-color: var(--bf-accent, #2d6a4f);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bf-accent, #2d6a4f) 12%, transparent);
+}
+
+.ap-dash-composer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ap-dash-composer-title {
+  flex: 1 1 200px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--fg, #0f172a);
+  outline: none;
+}
+
+.ap-dash-composer-title::placeholder {
+  color: var(--fg-muted, #94a3b8);
+}
+
+.ap-dash-composer-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ap-dash-composer-mode {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--paperuss-ai-line, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--fg-muted, #475569);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.ap-dash-composer-mode.is-active {
+  border-color: var(--bf-accent, #2d6a4f);
+  background: color-mix(in srgb, var(--bf-accent, #2d6a4f) 10%, transparent);
+  color: var(--bf-accent, #2d6a4f);
+  font-weight: 600;
+}
+
+.ap-dash-composer-body {
+  width: 100%;
+  min-height: 92px;
+  max-height: 240px;
+  border: 1px solid var(--paperuss-ai-line, #e2e8f0) !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  background: var(--surface-subtle, #f8fafc) !important;
+  resize: vertical;
+  font-family: Inter, "Segoe UI Variable Text", system-ui, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--fg, #0f172a);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.ap-dash-composer-body::placeholder {
+  color: var(--fg-muted, #94a3b8);
+}
+
+.ap-dash-composer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--paperuss-ai-line, #e2e8f0);
+}
+
+.ap-dash-composer-left,
+.ap-dash-composer-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ap-dash-composer-ai {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--bf-accent, #2d6a4f) 38%, transparent);
+  background: color-mix(in srgb, var(--bf-accent, #2d6a4f) 8%, var(--surface, #ffffff));
+  color: var(--bf-accent, #2d6a4f);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ap-dash-composer-save {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ink, #0f172a);
+  background: var(--ink, #0f172a);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ap-dash-composer-sec {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--paperuss-ai-line, #cbd5e1);
+  background: var(--surface, #ffffff);
+  color: var(--fg, #0f172a);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ap-dash-composer-status {
+  font-size: 12px;
+  color: var(--fg-muted, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .ap-dash-composer,
+.dark-theme .ap-dash-composer {
+  background: var(--night-surface, #111c16);
+  border-color: var(--night-border, #23352b);
+}
+
+[data-theme="dark"] .ap-dash-composer-title,
+[data-theme="dark"] .ap-dash-composer-body,
+.dark-theme .ap-dash-composer-title,
+.dark-theme .ap-dash-composer-body {
+  color: var(--night-text, #f0f4f1);
 }
 
 /* ButterflAI skill follow-up action buttons — Evergreen Study */

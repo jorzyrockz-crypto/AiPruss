@@ -16215,6 +16215,7 @@ function submitCurrentPrompt(){
     if(typeof window.paperussAutoClosePanels==="function")window.paperussAutoClosePanels("aiDrawer");
     d.removeAttribute("inert");
     d.setAttribute("aria-hidden", "false");
+    window._paperussOpenAiDrawer = openDrawer;
     d.classList.add("open");
     document.body.classList.add("paperuss-ai-open");
     paperussButterflaiSyncSheetClearance();
@@ -19156,16 +19157,26 @@ function submitCurrentPrompt(){
         aiBtn.className = "btn btn-sm";
         aiBtn.textContent = "Ask ButterflAI to edit";
         aiBtn.addEventListener("click", () => {
-          const input = document.getElementById("paperussAiPrompt");
-          if (input) {
-            input.value = "Edit this HTML widget (" + (titleInp.value || "Widget") + ") to:\n\n```html\n" + codeInp.value + "\n```";
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-            overlay.remove();
-            panel.hidden = true;
-            const drawer = document.getElementById("paperussAiDrawer");
-            if (drawer && drawer.hasAttribute("hidden")) drawer.removeAttribute("hidden");
-            input.focus();
+          const widgetName = (titleInp.value || "Widget").trim();
+          const widgetCode = codeInp.value;
+          const prefix = "Edit this HTML widget (" + widgetName + ") to: ";
+          const fullPrompt = prefix + "\n\n```html\n" + widgetCode + "\n```";
+          overlay.remove();
+          panel.hidden = true;
+          if (typeof window._paperussOpenAiDrawer === "function") {
+            window._paperussOpenAiDrawer();
+          } else {
+            const trigger = document.getElementById("paperussAiHeaderBtn") || document.getElementById("paperussAiToggleBtn") || document.querySelector("#paperussButterflaiCompanion .butterflai-companion-pill");
+            if (trigger) trigger.click();
           }
+          requestAnimationFrame(() => {
+            const input = document.getElementById("paperussAiPrompt");
+            if (!input) return;
+            input.value = fullPrompt;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.focus();
+            try { input.setSelectionRange(prefix.length, prefix.length); } catch (_) {}
+          });
         });
         const rightBtns = document.createElement("div");
         rightBtns.style.cssText = "display:flex;gap:8px;";
@@ -19297,7 +19308,7 @@ function submitCurrentPrompt(){
   let startTs = 0;
   let timerId = null;
   function getEl() {
-    return document.querySelector("#paperussAiMessages .butterflai-thinking-indicator, #paperussAiMessages .paperuss-ai-msg.thinking .butterflai-thinking-indicator");
+    return document.querySelector("#paperussAiMessages .butterflai-thinking-indicator, #paperussAiMessages .paperuss-ai-msg.thinking .butterflai-thinking-indicator, .paperuss-ai-inline-loading");
   }
   function tick() {
     const el = getEl();
@@ -19328,21 +19339,25 @@ function submitCurrentPrompt(){
       }
     }
   }
+  let thinkObsTimer = null;
   const obs = new MutationObserver(() => {
-    const active = getEl();
-    if (active && !timerId) {
-      startTs = Date.now();
-      tick();
-      timerId = setInterval(tick, 250);
-    } else if (!active && timerId) {
-      clearInterval(timerId);
-      timerId = null;
-      startTs = 0;
-    }
+    clearTimeout(thinkObsTimer);
+    thinkObsTimer = setTimeout(() => {
+      const active = getEl();
+      if (active && !timerId) {
+        startTs = Date.now();
+        tick();
+        timerId = setInterval(tick, 250);
+      } else if (!active && timerId) {
+        clearInterval(timerId);
+        timerId = null;
+        startTs = 0;
+      }
+    }, 80);
   });
   const init = () => {
-    const msgs = document.getElementById("paperussAiMessages") || document.getElementById("paperussAiDrawer") || document.body;
-    obs.observe(msgs, { childList: true, subtree: true });
+    const root = document.getElementById("app") || document.body;
+    obs.observe(root, { childList: true, subtree: true });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
@@ -19701,6 +19716,34 @@ function submitCurrentPrompt(){
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+// Bridge for Workspace Home Quick Composer — reuses callProvider() & Smart Model Harness
+window._paperussQuickCompose = async function paperussQuickCompose({ title = "", text = "", mode = "continue", onStream = null, signal = null } = {}) {
+  const cleanTitle = String(title || "").trim();
+  const cleanText = String(text || "").trim();
+  const instructions = {
+    continue: "Continue and complete the user's draft naturally in the same tone and voice. Return the full completed draft (keep the original opening intact and seamlessly continue it) as clean plain text.",
+    polish: "Polish the user's draft for clarity, flow, and readability while keeping their meaning and voice. Return only the polished text.",
+    outline: "Turn the user's note draft into a clear, well-structured outline with short headings and bullet points.",
+    summary: "Summarize and sharpen the user's note draft into 4-6 concise, actionable bullet points."
+  };
+  const guide = instructions[mode] || instructions.continue;
+  const prompt = (cleanTitle ? "Title: " + cleanTitle + "\n\n" : "") +
+    (cleanText ? "Draft:\n" + cleanText : "Write a helpful starting note for this title.") +
+    "\n\nTask: " + guide;
+  if (typeof callProvider !== "function") {
+    throw new Error("ButterflAI is not ready yet.");
+  }
+  return callProvider({
+    actionId: "ask",
+    prompt,
+    context: { title: cleanTitle || "Quick Note", source: "home-quick-composer" },
+    mode: "text",
+    inlineOnly: true,
+    onStream: typeof onStream === "function" ? onStream : undefined,
+    retrySignal: signal || undefined
+  });
+};
 
 // Top-level context-aware follow-up action buttons for every ButterflAI skill
 (function wireSkillFollowUpButtons() {
