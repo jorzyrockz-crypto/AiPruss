@@ -51787,3 +51787,13 @@ body.img-resizing .note-editor img,
 body.img-resizing .page-content-slot img{transition:none!important}
 body.img-resizing img[data-media-id]{will-change:width}
 .note-editor img[data-img-wrap="free"],.page-content-slot img[data-img-wrap="free"]{will-change:transform;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+
+/* PapeRuss — easier image moving on touch screens */
+.img-sheet-backdrop.show{pointer-events:none!important}
+.note-editor img[data-media-id].img-selected,
+.page-content-slot img[data-media-id].img-selected{touch-action:none;cursor:grab;-webkit-user-drag:none}
+body.img-moving,
+body.img-moving *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+/* PapeRuss — drag images across Leaf pages */
+body.img-moving .print-page-card.img-drag-source{overflow:visible!important;z-index:60}
+body.img-moving .print-page-card.img-drag-source .page-content-slot{overflow:visible!important}

@@ -8679,7 +8679,7 @@
     if (dev === "phone") {
       tb?.classList.remove("show");
       handles.forEach((h) => h.classList.remove("show"));
-      openImageSheet();
+      if (!imageState.suppressSheet) openImageSheet();
       return;
     }
     const img = imageState.selectedImg;
@@ -28748,6 +28748,7 @@ ${bodyText}
     let longPressTimer = null;
     let lastClickedImg = null;
     const onImageAreaClick = (e) => {
+      if (window.__paperussImgDragClickGuard) { window.__paperussImgDragClickGuard = false; clearTimeout(window.__paperussImgDragClickTimer); e.preventDefault(); e.stopPropagation(); return; }
       if (e.target.closest("#imgToolbar") || e.target.closest(".itb-dropdown-panel") || e.target.closest(".img-handle") || e.target.closest("#imgBatchBar") || e.target.closest("#imgSheet") || e.target.closest("#imgResizeBadge") || e.target.closest(".modal-overlay") || e.target.closest("#imgFullscreen")) {
         return;
       }
@@ -28822,16 +28823,16 @@ ${bodyText}
     );
     if (scrollContainer) {
       scrollContainer.addEventListener("scroll", () => {
-        if (imageState.selectedImg) syncImageChrome();
+        if (imageState.selectedImg && deviceClass() !== "phone") syncImageChrome();
         reposBadges();
       }, { passive: true });
     }
     window.addEventListener("scroll", () => {
-      if (imageState.selectedImg) syncImageChrome();
+      if (imageState.selectedImg && deviceClass() !== "phone") syncImageChrome();
       reposBadges();
     }, { passive: true });
     window.addEventListener("resize", () => {
-      if (imageState.selectedImg) syncImageChrome();
+      if (imageState.selectedImg && deviceClass() !== "phone") syncImageChrome();
       reposBadges();
     });
     const toggleImgDropdown = (dropdownId, triggerBtn) => {
@@ -39857,12 +39858,301 @@ function v46TasksOpen() { v46Tasks.open(null); }
     document.getElementById("imgMoreDropdown")?.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!imageState.selectedImg)return;if(b.id==="imgTbDuplicate"){e.preventDefault();duplicateVisualObject(imageState.selectedImg)}else if(b.id==="imgTbBringForward"){e.preventDefault();adjustVisualObjectLayer(imageState.selectedImg,1)}else if(b.id==="imgTbSendBackward"){e.preventDefault();adjustVisualObjectLayer(imageState.selectedImg,-1)}else if(b.id==="imgTbFlipH"){e.preventDefault();flipVisualObject(imageState.selectedImg,"h")}else if(b.id==="imgTbFlipV"){e.preventDefault();flipVisualObject(imageState.selectedImg,"v")}else if(b.id==="imgTbLock"){e.preventDefault();toggleVisualObjectLock(imageState.selectedImg)}else return;document.getElementById("imgMoreDropdown")?.classList.remove("show")});
     sheet?.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!imageState.selectedImg)return;if(b.dataset.imgalign)setVisualObjectPosition(imageState.selectedImg,b.dataset.imgalign);else if(b.dataset.imgopacity)setVisualObjectOpacity(imageState.selectedImg,b.dataset.imgopacity);else if(b.id==="imgSheetDuplicate")duplicateVisualObject(imageState.selectedImg);else if(b.id==="imgSheetBringForward")adjustVisualObjectLayer(imageState.selectedImg,1);else if(b.id==="imgSheetSendBackward")adjustVisualObjectLayer(imageState.selectedImg,-1);else if(b.id==="imgSheetFlipH")flipVisualObject(imageState.selectedImg,"h");else if(b.id==="imgSheetFlipV")flipVisualObject(imageState.selectedImg,"v");else if(b.id==="imgSheetLock")toggleVisualObjectLock(imageState.selectedImg);else return;e.preventDefault();requestAnimationFrame(syncImageChrome)});
     document.addEventListener("click",e=>{if(e.target.closest(".itb-dropdown-panel .itb-drop-opt")){queueMicrotask(()=>{if(!document.querySelector(".itb-dropdown-panel.show"))clearItbDropTriggers()});return}if(!e.target.closest("#imgToolbar,.itb-dropdown-panel")){document.querySelectorAll(".itb-dropdown-panel.show").forEach(el=>el.classList.remove("show"));clearItbDropTriggers()}});
-    let drag=null;
-    document.addEventListener("pointerdown",e=>{const img=e.target.closest("img[data-media-id]");if(!img||img!==imageState.selectedImg||img.getAttribute("data-img-wrap")!=="free"||img.getAttribute("data-img-locked")==="1"||e.button!==0)return;if(e.target.closest(".page-furniture-section"))return;e.preventDefault();e.stopPropagation();dismissImageSoftKeyboard();const parent=img.closest(".page-content-slot,.note-editor")||img.parentElement,pr=parent?.getBoundingClientRect(),ir=img.getBoundingClientRect();drag={img,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:parseFloat(img.getAttribute("data-img-x")||"0")||0,y:parseFloat(img.getAttribute("data-img-y")||"0")||0,parentRect:pr,startRect:ir,raf:0,pending:null};img.setPointerCapture?.(e.pointerId)},true);
-    document.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.pointerId)return;if(e.cancelable)e.preventDefault();drag.pending={clientX:e.clientX,clientY:e.clientY};if(drag.raf)return;drag.raf=requestAnimationFrame(()=>{drag.raf=0;const p=drag&&drag.pending;if(!drag||!p)return;let dx=p.clientX-drag.startX,dy=p.clientY-drag.startY;const g=ensureVisualAlignGuides(),pr=drag.parentRect,baseCx=drag.startRect.left+drag.startRect.width/2-drag.x,baseCy=drag.startRect.top+drag.startRect.height/2-drag.y;if(pr){const pcx=pr.left+pr.width/2,pcy=pr.top+pr.height/2;if(Math.abs((baseCx+drag.x+dx)-pcx)<8){dx=pcx-(baseCx+drag.x);g.v.style.left=`${Math.round(pcx)}px`;g.v.style.top=`${Math.round(pr.top)}px`;g.v.style.height=`${Math.round(pr.height)}px`;g.v.classList.add("show")}else g.v.classList.remove("show");if(Math.abs((baseCy+drag.y+dy)-pcy)<8){dy=pcy-(baseCy+drag.y);g.h.style.left=`${Math.round(pr.left)}px`;g.h.style.top=`${Math.round(pcy)}px`;g.h.style.width=`${Math.round(pr.width)}px`;g.h.classList.add("show")}else g.h.classList.remove("show")}
-      const nx=Math.round(drag.x+dx),ny=Math.round(drag.y+dy);drag.img.setAttribute("data-img-x",String(nx));drag.img.setAttribute("data-img-y",String(ny));paperussVisualTransform(drag.img);const rr=drag.startRect;if(deviceClass()!=="phone")positionImageChromeFast({left:rr.left+nx-drag.x,top:rr.top+ny-drag.y,right:rr.left+nx-drag.x+rr.width,bottom:rr.top+ny-drag.y+rr.height,width:rr.width,height:rr.height})});
-    },{passive:false});
-    const end=e=>{if(!drag||e.pointerId!==drag.pointerId)return;if(drag.raf){cancelAnimationFrame(drag.raf);drag.raf=0}if(drag.pending){const dx=drag.pending.clientX-drag.startX,dy=drag.pending.clientY-drag.startY;drag.img.setAttribute("data-img-x",String(Math.round(drag.x+dx)));drag.img.setAttribute("data-img-y",String(Math.round(drag.y+dy)));paperussVisualTransform(drag.img)}drag.img.releasePointerCapture?.(e.pointerId);drag=null;hideVisualAlignGuides();window._handleBodyInput?.();syncImageChrome()};document.addEventListener("pointerup",end);document.addEventListener("pointercancel",end);
+    let drag=null, pendingDrag=null;
+    function armImgDragClickGuard(){window.__paperussImgDragClickGuard=true;clearTimeout(window.__paperussImgDragClickTimer);window.__paperussImgDragClickTimer=setTimeout(()=>{window.__paperussImgDragClickGuard=false},350)}
+    function imgDragScale(el){
+      const surface=el?.closest?.(".page-content-slot,.note-editor,#noteBody");
+      if(!surface)return 1;
+      const offW=surface.offsetWidth||0,rectW=surface.getBoundingClientRect().width||0;
+      return offW>0&&rectW>0?Math.max(0.1,rectW/offW):1;
+    }
+    function imgDragScroll(){
+      const sc=document.getElementById("editorScrollContainer");
+      return { top:(sc?.scrollTop||0)+(window.scrollY||0), left:(sc?.scrollLeft||0)+(window.scrollX||0) };
+    }
+    function imgDragCard(img){
+      return img?.closest?.("#pagesContainer .print-page-card")||null;
+    }
+    function beginImgDrag(img, pointerId, clientX, clientY){
+      if(!img||!img.isConnected)return;
+      document.body.classList.add("img-moving");
+      const parent=img.closest(".page-content-slot,.note-editor,#noteBody")||img.parentElement;
+      const pr=parent?.getBoundingClientRect(),ir=img.getBoundingClientRect();
+      drag={
+        img,
+        pointerId,
+        startX: clientX,
+        startY: clientY,
+        x: parseFloat(img.getAttribute("data-img-x")||"0")||0,
+        y: parseFloat(img.getAttribute("data-img-y")||"0")||0,
+        slot: parent,
+        parentRect: pr,
+        startRect: ir,
+        scale: imgDragScale(img),
+        startScroll: imgDragScroll(),
+        dragCard: imgDragCard(img),
+        raf: 0,
+        pending: null,
+        dirty: false,
+        moved: false
+      };
+      drag.dragCard?.classList.add("img-drag-source");
+      try{img.setPointerCapture?.(pointerId)}catch(_){}
+    }
+    document.addEventListener("dragstart", e => { if (e.target.closest?.("img[data-media-id]") && !e.target.closest(".page-furniture-section")) e.preventDefault(); }, true);
+    document.addEventListener("pointerdown", e => {
+      const sheetEl = document.getElementById("imgSheet");
+      const sheetOpen = sheetEl?.classList.contains("show");
+      const bodyImg = e.target.closest("img[data-media-id]");
+      if (sheetOpen && !e.target.closest("#imgSheet")) {
+        const isSelImg = !!(bodyImg && bodyImg === imageState.selectedImg && !bodyImg.closest(".page-furniture-section"));
+        closeImageSheet();
+        if (isSelImg) {
+          armImgDragClickGuard();
+        } else {
+          clearImageSelection(true);
+          e.preventDefault();
+          e.stopPropagation();
+          const swallowClick = ev => { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); window.removeEventListener("click", swallowClick, true); };
+          window.addEventListener("click", swallowClick, true);
+          setTimeout(() => window.removeEventListener("click", swallowClick, true), 400);
+          return;
+        }
+      }
+      if (!bodyImg || bodyImg.closest(".page-furniture-section")) return;
+      if (!bodyImg.closest("#noteBody,.note-editor,.page-content-slot")) return;
+      if (e.target.closest("#imgToolbar,.itb-dropdown-panel,#imgBatchBar,.modal-overlay,#imgFullscreen,.img-handle")) return;
+      if (bodyImg.getAttribute("data-img-locked") === "1") return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const isSelected = bodyImg === imageState.selectedImg;
+      const isFree = bodyImg.getAttribute("data-img-wrap") === "free";
+      if (!isSelected && !isFree) {
+        if (imageState.imgSelectMode || imageState.selectedImgs.size) return;
+        if (e.pointerType === "touch") return;
+        pendingDrag = { img: bodyImg, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY };
+        return;
+      }
+      if (!isSelected && (imageState.imgSelectMode || imageState.selectedImgs.size)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dismissImageSoftKeyboard();
+      beginImgDrag(bodyImg, e.pointerId, e.clientX, e.clientY);
+    }, true);
+    function imgDragPosition(d, clientX, clientY){
+      const sc = imgDragScroll();
+      const scrollDx = sc.left - d.startScroll.left, scrollDy = sc.top - d.startScroll.top;
+      const scale = d.scale || 1;
+      let dx = (clientX - d.startX + scrollDx) / scale;
+      let dy = (clientY - d.startY + scrollDy) / scale;
+      const g = ensureVisualAlignGuides(), pr = d.parentRect;
+      if (pr && pr.width) {
+        const relBaseX = (d.startRect.left + d.startRect.width / 2 - pr.left - pr.width / 2) / scale - d.x;
+        const relBaseY = (d.startRect.top + d.startRect.height / 2 - pr.top - pr.height / 2) / scale - d.y;
+        const thresh = 8 / scale;
+        const cur = d.slot?.isConnected ? d.slot.getBoundingClientRect() : pr;
+        if (Math.abs(relBaseX + d.x + dx) < thresh) {
+          dx = -(relBaseX + d.x);
+          g.v.style.left = `${Math.round(cur.left + cur.width / 2)}px`;
+          g.v.style.top = `${Math.round(cur.top)}px`;
+          g.v.style.height = `${Math.round(cur.height)}px`;
+          g.v.classList.add("show");
+        } else g.v.classList.remove("show");
+        if (Math.abs(relBaseY + d.y + dy) < thresh) {
+          dy = -(relBaseY + d.y);
+          g.h.style.left = `${Math.round(cur.left)}px`;
+          g.h.style.top = `${Math.round(cur.top + cur.height / 2)}px`;
+          g.h.style.width = `${Math.round(cur.width)}px`;
+          g.h.classList.add("show");
+        } else g.h.classList.remove("show");
+      }
+      return { nx: Math.round(d.x + dx), ny: Math.round(d.y + dy), dx, dy, scrollDx, scrollDy, scale };
+    }
+    function imgDragApply(d, clientX, clientY){
+      const img = d.img;
+      if (!d.moved) {
+        if (Math.hypot(clientX - d.startX, clientY - d.startY) < 6) return false;
+        if (!img.isConnected) {
+          drag = null;
+          document.body.classList.remove("img-moving");
+          d.dragCard?.classList.remove("img-drag-source");
+          return false;
+        }
+        d.moved = true;
+        if (imageState.selectedImg !== img) {
+          clearMultiSelection();
+          clearImageSelection(true);
+          imageState.selectedImg = img;
+          img.classList.add("img-selected");
+        }
+        closeImageSheet();
+        if (img.getAttribute("data-img-wrap") !== "free") {
+          img.setAttribute("data-img-wrap", "free");
+          if (!img.hasAttribute("data-img-x")) img.setAttribute("data-img-x", "0");
+          if (!img.hasAttribute("data-img-y")) img.setAttribute("data-img-y", "0");
+          applyReflow(img);
+          d.x = parseFloat(img.getAttribute("data-img-x") || "0") || 0;
+          d.y = parseFloat(img.getAttribute("data-img-y") || "0") || 0;
+          d.slot = img.closest(".page-content-slot,.note-editor,#noteBody") || img.parentElement;
+          d.parentRect = d.slot?.getBoundingClientRect();
+          d.dragCard?.classList.remove("img-drag-source");
+          d.dragCard = imgDragCard(img);
+          d.dragCard?.classList.add("img-drag-source");
+          d.scale = imgDragScale(img);
+          d.startRect = img.getBoundingClientRect();
+          d.startX = clientX;
+          d.startY = clientY;
+          d.startScroll = imgDragScroll();
+        }
+      }
+      const pos = imgDragPosition(d, clientX, clientY);
+      img.setAttribute("data-img-x", String(pos.nx));
+      img.setAttribute("data-img-y", String(pos.ny));
+      paperussVisualTransform(img);
+      if (deviceClass() !== "phone") {
+        const rr = d.startRect, sx = pos.scrollDx, sy = pos.scrollDy, sc = pos.scale;
+        const left = rr.left + (pos.nx - d.x) * sc - sx, top = rr.top + (pos.ny - d.y) * sc - sy;
+        positionImageChromeFast({ left, top, right: left + rr.width, bottom: top + rr.height, width: rr.width, height: rr.height });
+      }
+      return true;
+    }
+    function imgDragAutoScroll(d){
+      if (!d.pending) return false;
+      const sc = document.getElementById("editorScrollContainer");
+      const useSc = sc && sc.scrollHeight > sc.clientHeight + 2;
+      const rect = useSc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const edge = 64, y = d.pending.clientY;
+      let dir = 0, speed = 0;
+      if (y < rect.top + edge) { dir = -1; speed = Math.min(1, (rect.top + edge - y) / edge); }
+      else if (y > rect.bottom - edge) { dir = 1; speed = Math.min(1, (y - (rect.bottom - edge)) / edge); }
+      if (!dir) return false;
+      const step = Math.max(2, Math.round(18 * speed));
+      if (useSc) {
+        const before = sc.scrollTop;
+        sc.scrollTop += dir * step;
+        return sc.scrollTop !== before;
+      }
+      const before = window.scrollY;
+      window.scrollBy(0, dir * step);
+      return window.scrollY !== before;
+    }
+    function imgDragStep(d){
+      d.raf = 0;
+      if (drag !== d) return;
+      const scrolled = imgDragAutoScroll(d);
+      if ((d.dirty || scrolled) && d.pending) {
+        d.dirty = false;
+        imgDragApply(d, d.pending.clientX, d.pending.clientY);
+      }
+      if (drag === d) d.raf = requestAnimationFrame(() => imgDragStep(d));
+    }
+    document.addEventListener("pointermove", e => {
+      if (pendingDrag && e.pointerId === pendingDrag.pointerId && !drag) {
+        if (Math.hypot(e.clientX - pendingDrag.startX, e.clientY - pendingDrag.startY) < 6) return;
+        const pd = pendingDrag;
+        pendingDrag = null;
+        if (!pd.img.isConnected) return;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        dismissImageSoftKeyboard();
+        beginImgDrag(pd.img, pd.pointerId, pd.startX, pd.startY);
+        if (!drag) return;
+      }
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      if (e.cancelable) e.preventDefault();
+      drag.pending = { clientX: e.clientX, clientY: e.clientY };
+      drag.dirty = true;
+      if (!drag.raf) drag.raf = requestAnimationFrame(() => imgDragStep(drag));
+    }, { passive: false });
+    function imgDragDropOnLeafPage(d, clientX, clientY){
+      const img = d.img;
+      if (!img?.closest?.("#pagesContainer")) return false;
+      const container = document.getElementById("pagesContainer");
+      if (!container) return false;
+      const slots = Array.from(container.querySelectorAll(".page-content-slot"));
+      const sourceSlot = img.closest(".page-content-slot");
+      if (!slots.length || !sourceSlot) return false;
+      let target = null;
+      for (const s of slots) {
+        const r = s.getBoundingClientRect();
+        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) { target = s; break; }
+      }
+      if (!target) {
+        let best = null, bestDist = Infinity;
+        for (const s of slots) {
+          const r = s.getBoundingClientRect();
+          const dx = Math.max(r.left - clientX, 0, clientX - r.right);
+          const dy = Math.max(r.top - clientY, 0, clientY - r.bottom);
+          const dist = Math.hypot(dx, dy);
+          if (dist < bestDist) { bestDist = dist; best = s; }
+        }
+        if (best && bestDist <= 96) target = best;
+      }
+      if (!target || target === sourceSlot) return false;
+      const ir = img.getBoundingClientRect();
+      const dropCx = ir.left + ir.width / 2, dropCy = ir.top + ir.height / 2;
+      let anchor = null;
+      const stack = document.elementsFromPoint?.(clientX, clientY) || [];
+      for (const el of stack) {
+        if (el === img || el === target || el.closest?.("#imgToolbar,.itb-dropdown-panel,#imgBatchBar,.img-handle,#imgResizeBadge,.visual-align-guide")) continue;
+        if (target.contains(el)) {
+          let block = el;
+          while (block && block.parentElement && block.parentElement !== target) block = block.parentElement;
+          if (block && block.parentElement === target) anchor = block;
+          break;
+        }
+      }
+      let orderBefore = false;
+      if (anchor) {
+        const ar = anchor.getBoundingClientRect();
+        orderBefore = clientY < ar.top + ar.height / 2;
+      }
+      const srcParent = img.parentElement;
+      if (anchor && anchor.parentElement === target) {
+        if (orderBefore) target.insertBefore(img, anchor);
+        else anchor.after(img);
+      } else {
+        target.appendChild(img);
+      }
+      if (srcParent && srcParent !== target && srcParent.matches?.("p") && !srcParent.textContent.trim() && !srcParent.querySelector("img,table,video,audio,iframe,hr,svg")) srcParent.remove();
+      img.setAttribute("data-img-x", "0");
+      img.setAttribute("data-img-y", "0");
+      applyReflow(img);
+      const nr = img.getBoundingClientRect(), scale = imgDragScale(img) || 1;
+      const nx = Math.round((dropCx - (nr.left + nr.width / 2)) / scale);
+      const ny = Math.round((dropCy - (nr.top + nr.height / 2)) / scale);
+      img.setAttribute("data-img-x", String(nx));
+      img.setAttribute("data-img-y", String(ny));
+      paperussVisualTransform(img);
+      return true;
+    }
+    const endImgDrag = (e, cancelled) => {
+      if (pendingDrag && e.pointerId === pendingDrag.pointerId) pendingDrag = null;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const d = drag;
+      drag = null;
+      document.body.classList.remove("img-moving");
+      d.dragCard?.classList.remove("img-drag-source");
+      if (d.raf) { cancelAnimationFrame(d.raf); d.raf = 0; }
+      hideVisualAlignGuides();
+      try { d.img.releasePointerCapture?.(e.pointerId); } catch (_) {}
+      if (!d.moved) return;
+      const cx = Number.isFinite(e.clientX) ? e.clientX : d.pending?.clientX;
+      const cy = Number.isFinite(e.clientY) ? e.clientY : d.pending?.clientY;
+      if (Number.isFinite(cx) && Number.isFinite(cy)) imgDragApply(d, cx, cy);
+      else if (d.pending) imgDragApply(d, d.pending.clientX, d.pending.clientY);
+      if (!d.moved) return;
+      if (!cancelled && Number.isFinite(cx) && Number.isFinite(cy)) imgDragDropOnLeafPage(d, cx, cy);
+      if (!cancelled) armImgDragClickGuard();
+      imageState.suppressSheet = true;
+      try {
+        window._handleBodyInput?.();
+        syncImageChrome();
+      } finally {
+        imageState.suppressSheet = false;
+      }
+    };
+    document.addEventListener("pointerup", e => endImgDrag(e, false));
+    document.addEventListener("pointercancel", e => endImgDrag(e, true));
     refreshIcons();
   }
   const _initResponsiveImagesV4431=initResponsiveImages;
