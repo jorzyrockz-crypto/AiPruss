@@ -11734,12 +11734,100 @@
       }
     }
 
+    const stockResult = await fetchStockImageWithFallback(simplePrompt);
+    if (stockResult) return stockResult;
+
     return { url: await fetchFreeVectorClipUrl(simplePrompt), provider: "clip" };
   }
   async function paperussGenerateAiImage(prompt, options = {}) {
     return (await generateImageResult(prompt, options)).url;
   }
   window.paperussGenerateAiImage = paperussGenerateAiImage;
+
+  // Keyless CC stock photo helpers (adapted from Publisher repo: Openverse + Wikimedia Commons)
+  const _paperussStockCache = new Map();
+  const STOCK_CACHE_TTL_MS = 5 * 60 * 1000;
+  function stockCacheGet(key) {
+    const hit = _paperussStockCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.ts > STOCK_CACHE_TTL_MS) { _paperussStockCache.delete(key); return null; }
+    return hit.val;
+  }
+  function stockCacheSet(key, val) {
+    _paperussStockCache.set(key, { ts: Date.now(), val });
+    return val;
+  }
+  function cleanStockQuery(promptText) {
+    return String(promptText || "")
+      .replace(/^\s*\/(?:stock|image|sticker|transparent)\b[\s:-]*/i, "")
+      .replace(/\b(photorealistic|editorial illustration|warm storybook|cinematic film still|natural lighting|square 1:1 composition|wide 16:9 landscape framing|vertical 3:4 portrait framing|generate|create|draw|make|image|picture|photo|of)\b/gi, " ")
+      .replace(/[^a-z0-9\s-]/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(" ")
+      .slice(0, 5)
+      .join(" ");
+  }
+  async function fetchOpenverseImage(promptText) {
+    const query = cleanStockQuery(promptText);
+    if (!query) return null;
+    const ck = "ov:" + query.toLowerCase();
+    const cached = stockCacheGet(ck);
+    if (cached !== null) return cached;
+    try {
+      const url = "https://api.openverse.org/v1/images/?q=" + encodeURIComponent(query) + "&page_size=5&license_type=commercial,modification";
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const hit = (Array.isArray(data?.results) ? data.results : []).find(r => r && (r.url || r.thumbnail));
+      if (!hit) return stockCacheSet(ck, null);
+      const lic = [hit.license, hit.license_version].filter(Boolean).join(" ").toUpperCase();
+      return stockCacheSet(ck, {
+        url: hit.url || hit.thumbnail,
+        provider: "openverse",
+        attribution: [hit.creator, lic ? "CC " + lic : "CC", "Openverse"].filter(Boolean).join(" · "),
+        landingUrl: hit.foreign_landing_url || ""
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+  async function fetchWikimediaImage(promptText) {
+    const query = cleanStockQuery(promptText);
+    if (!query) return null;
+    const ck = "wm:" + query.toLowerCase();
+    const cached = stockCacheGet(ck);
+    if (cached !== null) return cached;
+    try {
+      const url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=" +
+        encodeURIComponent(query + " filetype:bitmap") +
+        "&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&format=json&origin=*";
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
+      const hit = pages.find(p => p?.imageinfo?.[0]?.thumburl || p?.imageinfo?.[0]?.url);
+      if (!hit) return stockCacheSet(ck, null);
+      const info = hit.imageinfo[0];
+      const meta = info.extmetadata || {};
+      const lic = String(meta.LicenseShortName?.value || "").replace(/<[^>]+>/g, "").trim();
+      const artist = String(meta.Artist?.value || "").replace(/<[^>]+>/g, "").trim().slice(0, 60);
+      return stockCacheSet(ck, {
+        url: info.thumburl || info.url,
+        provider: "wikimedia",
+        attribution: [artist, lic, "Wikimedia Commons"].filter(Boolean).join(" · "),
+        landingUrl: info.descriptionurl || ""
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+  async function fetchStockImageWithFallback(promptText) {
+    const ov = await fetchOpenverseImage(promptText);
+    if (ov) return ov;
+    return await fetchWikimediaImage(promptText);
+  }
+  window._paperussStockArt = { fetchOpenverseImage, fetchWikimediaImage, fetchStockImageWithFallback, cleanStockQuery };
 
   async function fetchFreeVectorClipUrl(promptText) {
     const clean = String(promptText || "sparkles")
@@ -11788,8 +11876,8 @@
   }
 
   function butterflaiImageProviderTag(provider) {
-    const label = provider === "gemini" ? "Gemini" : provider === "cloudflare" ? "Cloudflare" : "Vector Clip";
-    const cls = provider === "gemini" ? "provider-gemini" : provider === "cloudflare" ? "provider-cloudflare" : "provider-pollinations";
+    const label = provider === "gemini" ? "Gemini" : provider === "cloudflare" ? "Cloudflare" : provider === "openverse" ? "Openverse" : provider === "wikimedia" ? "Wikimedia" : "Vector Clip";
+    const cls = provider === "gemini" ? "provider-gemini" : provider === "cloudflare" ? "provider-cloudflare" : provider === "openverse" ? "provider-openverse" : provider === "wikimedia" ? "provider-wikimedia" : "provider-pollinations";
     return `<span class="paperuss-ai-provider-tag ${cls}">${label}</span>`;
   }
 
@@ -12726,7 +12814,46 @@ function submitCurrentPrompt(){
       } else if (text.toLowerCase().startsWith("/sticker")) {
         const subject = text.replace(/^\/sticker/i, "").trim() || "cute decorative sticker";
         text = `Make a die-cut sticker of ${subject} with a white border on a solid white background. Emit one :::image{"prompt":"die-cut sticker of ${subject}, white border, solid white background"}::: card.`;
-      } else if (text.toLowerCase().startsWith("/image")) {
+      } else if (/^\/assets(?:\s|$)/i.test(text)) {
+        if(attachedSkill) clearAttachedSkill();
+        const query = text.replace(/^\/assets/i, "").trim();
+        p.value = "";
+        if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
+        if (typeof window._paperussAssetPacks?.openBrowser === "function") {
+          window._paperussAssetPacks.openBrowser(query);
+        }
+        return;
+      } else if (/^\/stock(?:\s|$)/i.test(text)) {
+        if(attachedSkill) clearAttachedSkill();
+        const query = text.replace(/^\/stock/i, "").trim() || "nature landscape";
+        addMessage("user", "/stock " + query);
+        renderMessages();
+        renderComposer();
+        scrollMessages();
+        p.value = "";
+        if (typeof window.paperussAiResetPromptHeight === "function") window.paperussAiResetPromptHeight(p); else p.style.height = "auto";
+        stagedAttachments = [];
+        renderStagedAttachments();
+        saveCurrentThread();
+        (async () => {
+          const stock = await fetchStockImageWithFallback(query);
+          if (stock && stock.url) {
+            const cardHtml = butterflaiImageCardInnerHtml({
+              src: stock.url,
+              prompt: query + (stock.attribution ? " · " + stock.attribution : ""),
+              provider: stock.provider
+            });
+            addMessage("assistant", cardHtml);
+          } else {
+            const fallbackUrl = await fetchFreeVectorClipUrl(query);
+            addMessage("assistant", butterflaiImageCardInnerHtml({ src: fallbackUrl, prompt: query, provider: "clip" }));
+          }
+          renderMessages();
+          scrollMessages();
+          saveCurrentThread();
+        })();
+        return;
+      } else if (/^\/image(?:\s|$)/i.test(text)) {
         if(attachedSkill) clearAttachedSkill();
         const promptText = text.replace(/^\/image/i, "").trim() || "A beautiful creative illustration";
         addMessage("user", "/image " + promptText);
@@ -15900,6 +16027,8 @@ function submitCurrentPrompt(){
         {cmd:"/sticker",desc:"🎨 Generate custom die-cut sticker / badge",icon:"sticker",prompt:"Generate a die-cut sticker of: ",placeholder:"Sticker subject"},
         {cmd:"/transparent",desc:"Generate transparent PNG graphic / sticker",icon:"wand-sparkles",prompt:"Generate an image with transparent background: ",placeholder:"Image subject"},
         {cmd:"/image",desc:"Generate AI artwork or photo graphic",icon:"image",prompt:"Generate an image of: ",placeholder:"Image subject"},
+        {cmd:"/stock",desc:"🖼️ Search keyless CC photos (Openverse / Wikimedia)",icon:"images",prompt:"/stock ",placeholder:"Search photos…"},
+        {cmd:"/assets",desc:"📦 Browse your 36 Publisher asset packs (869 graphics)",icon:"package",prompt:"/assets ",placeholder:"Search pack or keyword…"},
         {cmd:"/diagram",desc:"Create a flowchart or architecture diagram",icon:"workflow",prompt:"Create a detailed flowchart in one ```mermaid block, using only shapes that Mermaid supports, showing: ",placeholder:"What should the diagram show?"},
         {cmd:"/leaves",desc:"🍃 Generate organized multi-Leaf document tree with widgets",icon:"split",prompt:"Generate an organized 3-leaf document with structured chapters and widgets for: [topic]. Use the headings ### Leaf 1, ### Leaf 2 and ### Leaf 3, and keep each leaf useful on its own. After each heading, emit one :::leaf{\"title\": \"<leaf title>\", \"content\": \"<the leaf text as simple HTML>\"}::: card on its own line, so the reader can create that Leaf in one click.",placeholder:"Document topic"},
         {cmd:"/export",desc:"Export chat to Markdown or Leaf Note",icon:"download",action:"export_md",placeholder:""},
@@ -19744,6 +19873,282 @@ window._paperussQuickCompose = async function paperussQuickCompose({ title = "",
     retrySignal: signal || undefined
   });
 };
+
+// Publisher Asset Packs Browser (36 packs / 869 WebP assets via jsDelivr CDN)
+(function initPublisherAssetPacks() {
+  const INDEX_URL = "https://cdn.jsdelivr.net/gh/jorzyrockz-crypto/Publisher@master/public/asset-packs/index.json";
+  const CACHE_TTL_MS = 10 * 60 * 1000;
+  let indexCache = null;
+  const packCache = new Map();
+
+  function escHtml(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function resolveUrl(rel, base) {
+    try { return new URL(rel, base).href; } catch (_) { return rel; }
+  }
+
+  async function loadIndex() {
+    if (indexCache && Date.now() - indexCache.ts < CACHE_TTL_MS) return indexCache.data;
+    const res = await fetch(INDEX_URL, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("Could not load Publisher asset packs (" + res.status + ")");
+    const data = await res.json();
+    const packs = (Array.isArray(data?.packs) ? data.packs : []).map(p => ({
+      ...p,
+      resolvedManifestUrl: resolveUrl(p.manifestUrl, INDEX_URL),
+      resolvedThumbUrl: resolveUrl(p.previewThumb, INDEX_URL)
+    }));
+    const out = { ...data, packs };
+    indexCache = { ts: Date.now(), data: out };
+    return out;
+  }
+
+  async function loadPack(pack) {
+    const manifestUrl = pack.resolvedManifestUrl || resolveUrl(pack.manifestUrl, INDEX_URL);
+    const hit = packCache.get(manifestUrl);
+    if (hit && Date.now() - hit.ts < CACHE_TTL_MS) return hit.data;
+    const res = await fetch(manifestUrl, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("Could not load pack " + (pack.name || pack.packId));
+    const data = await res.json();
+    const assets = (Array.isArray(data?.assets) ? data.assets : []).map(a => ({
+      ...a,
+      thumbUrl: resolveUrl(a.thumb, manifestUrl),
+      fullUrl: resolveUrl(a.full, manifestUrl)
+    }));
+    const out = { ...data, assets };
+    packCache.set(manifestUrl, { ts: Date.now(), data: out });
+    return out;
+  }
+
+  function insertAssetUrl(url, label, asSlideBg) {
+    const isFoliage = !!(
+      document.querySelector(".foliage-workspace:not([hidden])") ||
+      document.body.classList.contains("foliage-mode") ||
+      document.querySelector(".editor.foliage-mode")
+    );
+    if (asSlideBg && typeof window.insertImageIntoFoliage === "function") {
+      window.insertImageIntoFoliage(url, false, { asBackground: true });
+      if (typeof notify === "function") notify("Set slide background: " + (label || "Asset"));
+      return;
+    }
+    if (isFoliage && typeof window.insertImageIntoFoliage === "function") {
+      window.insertImageIntoFoliage(url, false);
+      if (typeof notify === "function") notify("Inserted into Foliage slide: " + (label || "Asset"));
+      return;
+    }
+    if (typeof window.insertImageIntoActiveLeaf === "function") {
+      window.insertImageIntoActiveLeaf(url).then(ok => {
+        if (ok && typeof notify === "function") notify("Inserted into Leaf: " + (label || "Asset"));
+      });
+      return;
+    }
+    const app = window._paperussCanopyApp;
+    const note = app?.getActiveNote?.();
+    const leaf = note ? app.getActiveLeaf(note) : null;
+    if (note && leaf) {
+      leaf.documentModel = leaf.documentModel || {};
+      leaf.documentModel.bodyHtml = (leaf.documentModel.bodyHtml || "") +
+        '<figure class="leaf-figure"><img src="' + escHtml(url) + '" alt="' + escHtml(label || "Publisher Asset") + '" style="max-width:100%;height:auto;border-radius:12px;" /></figure><p><br></p>';
+      note.updatedAt = Date.now();
+      app.persist?.();
+      app.renderAll?.();
+      if (typeof notify === "function") notify("Inserted into Leaf: " + (label || "Asset"));
+    } else if (typeof notify === "function") {
+      notify("Open a Note or Foliage slide first", true);
+    }
+  }
+
+  function openBrowser(initialQuery = "") {
+    document.querySelector(".ap-packs-overlay")?.remove();
+    const overlay = document.createElement("div");
+    overlay.className = "ap-packs-overlay";
+    const modal = document.createElement("div");
+    modal.className = "ap-packs-modal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "Publisher Asset Packs");
+
+    const head = document.createElement("div");
+    head.className = "ap-packs-head";
+    const titleWrap = document.createElement("div");
+    const h = document.createElement("h3");
+    h.textContent = "Publisher Asset Packs";
+    const sub = document.createElement("p");
+    sub.textContent = "Loading catalog from jsDelivr CDN…";
+    titleWrap.appendChild(h);
+    titleWrap.appendChild(sub);
+
+    const headBtns = document.createElement("div");
+    headBtns.className = "ap-packs-head-btns";
+    const backBtn = document.createElement("button");
+    backBtn.type = "button";
+    backBtn.className = "ap-packs-btn";
+    backBtn.textContent = "← All packs";
+    backBtn.hidden = true;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "ap-packs-btn";
+    closeBtn.textContent = "Close";
+    closeBtn.addEventListener("click", () => overlay.remove());
+    headBtns.appendChild(backBtn);
+    headBtns.appendChild(closeBtn);
+    head.appendChild(titleWrap);
+    head.appendChild(headBtns);
+
+    const controls = document.createElement("div");
+    controls.className = "ap-packs-controls";
+    const searchInp = document.createElement("input");
+    searchInp.type = "search";
+    searchInp.className = "ap-packs-search";
+    searchInp.placeholder = "Search packs or assets…";
+    searchInp.value = String(initialQuery || "");
+    const layersWrap = document.createElement("div");
+    layersWrap.className = "ap-packs-layers";
+    layersWrap.hidden = true;
+    controls.appendChild(searchInp);
+    controls.appendChild(layersWrap);
+
+    const body = document.createElement("div");
+    body.className = "ap-packs-body";
+    body.innerHTML = '<div class="ap-packs-empty">Loading packs…</div>';
+
+    modal.appendChild(head);
+    modal.appendChild(controls);
+    modal.appendChild(body);
+    overlay.appendChild(modal);
+    overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
+    modal.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
+    document.body.appendChild(overlay);
+
+    let allPacks = [];
+    let currentPack = null;
+    let currentAssets = [];
+    let activeLayer = "all";
+
+    function renderPacks() {
+      currentPack = null;
+      backBtn.hidden = true;
+      layersWrap.hidden = true;
+      const q = searchInp.value.trim().toLowerCase();
+      const filtered = q ? allPacks.filter(p => (p.name + " " + p.packId).toLowerCase().includes(q)) : allPacks;
+      sub.textContent = filtered.length + " of " + allPacks.length + " packs available";
+      if (!filtered.length) {
+        body.innerHTML = '<div class="ap-packs-empty">No packs match “' + escHtml(q) + '”.</div>';
+        return;
+      }
+      const grid = document.createElement("div");
+      grid.className = "ap-packs-grid";
+      filtered.forEach(pack => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "ap-pack-card";
+        card.innerHTML =
+          '<div class="ap-pack-thumb"><img src="' + escHtml(pack.resolvedThumbUrl) + '" alt="" loading="lazy" decoding="async"></div>' +
+          '<div class="ap-pack-meta"><strong>' + escHtml(pack.name || pack.packId) + '</strong><span>' + escHtml(String(pack.count || 0)) + ' assets</span></div>';
+        card.addEventListener("click", () => openPack(pack));
+        grid.appendChild(card);
+      });
+      body.innerHTML = "";
+      body.appendChild(grid);
+    }
+
+    function renderAssets() {
+      const q = searchInp.value.trim().toLowerCase();
+      const filtered = currentAssets.filter(a => {
+        if (activeLayer !== "all" && a.layer !== activeLayer) return false;
+        if (!q) return true;
+        return (a.label + " " + a.id + " " + (Array.isArray(a.tags) ? a.tags.join(" ") : "")).toLowerCase().includes(q);
+      });
+      sub.textContent = (currentPack?.name || "Pack") + " · " + filtered.length + " of " + currentAssets.length + " assets";
+      if (!filtered.length) {
+        body.innerHTML = '<div class="ap-packs-empty">No assets match this filter.</div>';
+        return;
+      }
+      const grid = document.createElement("div");
+      grid.className = "ap-packs-grid";
+      filtered.forEach(asset => {
+        const card = document.createElement("div");
+        card.className = "ap-asset-card";
+        card.innerHTML =
+          '<div class="ap-pack-thumb"><img src="' + escHtml(asset.thumbUrl) + '" alt="' + escHtml(asset.label || "") + '" loading="lazy" decoding="async"></div>' +
+          '<div class="ap-pack-meta"><strong>' + escHtml(asset.label || asset.id) + '</strong><span>' + escHtml(asset.layer || "asset") + '</span></div>';
+        const actions = document.createElement("div");
+        actions.className = "ap-asset-actions";
+        const insBtn = document.createElement("button");
+        insBtn.type = "button";
+        insBtn.className = "ap-packs-btn is-primary";
+        insBtn.textContent = "Insert";
+        insBtn.addEventListener("click", () => {
+          insertAssetUrl(asset.fullUrl, asset.label, false);
+          overlay.remove();
+        });
+        actions.appendChild(insBtn);
+        if (asset.layer === "backdrop") {
+          const bgBtn = document.createElement("button");
+          bgBtn.type = "button";
+          bgBtn.className = "ap-packs-btn";
+          bgBtn.textContent = "Slide BG";
+          bgBtn.addEventListener("click", () => {
+            insertAssetUrl(asset.fullUrl, asset.label, true);
+            overlay.remove();
+          });
+          actions.appendChild(bgBtn);
+        }
+        card.appendChild(actions);
+        grid.appendChild(card);
+      });
+      body.innerHTML = "";
+      body.appendChild(grid);
+    }
+
+    async function openPack(pack) {
+      currentPack = pack;
+      activeLayer = "all";
+      searchInp.value = "";
+      backBtn.hidden = false;
+      layersWrap.hidden = false;
+      body.innerHTML = '<div class="ap-packs-empty">Loading ' + escHtml(pack.name || pack.packId) + '…</div>';
+      try {
+        const data = await loadPack(pack);
+        currentAssets = data.assets || [];
+        layersWrap.innerHTML = "";
+        ["all", "backdrop", "frame", "sticker", "badge"].forEach(layer => {
+          const lb = document.createElement("button");
+          lb.type = "button";
+          lb.className = "ap-packs-chip" + (activeLayer === layer ? " is-active" : "");
+          lb.textContent = layer === "all" ? "All" : layer.charAt(0).toUpperCase() + layer.slice(1);
+          lb.addEventListener("click", () => {
+            activeLayer = layer;
+            layersWrap.querySelectorAll("button").forEach(x => x.classList.remove("is-active"));
+            lb.classList.add("is-active");
+            renderAssets();
+          });
+          layersWrap.appendChild(lb);
+        });
+        renderAssets();
+      } catch (err) {
+        body.innerHTML = '<div class="ap-packs-empty">' + escHtml(err.message || "Failed to load pack.") + '</div>';
+      }
+    }
+
+    backBtn.addEventListener("click", () => { searchInp.value = ""; renderPacks(); });
+    searchInp.addEventListener("input", () => { if (currentPack) renderAssets(); else renderPacks(); });
+
+    loadIndex().then(data => {
+      allPacks = data.packs || [];
+      sub.textContent = (data.count || allPacks.length) + " packs · " + (data.totalAssets || 0) + " assets";
+      renderPacks();
+    }).catch(err => {
+      sub.textContent = "Could not load catalog";
+      body.innerHTML = '<div class="ap-packs-empty">' + escHtml(err.message || "Network error loading Publisher packs.") + '</div>';
+    });
+  }
+
+  if (typeof window !== "undefined") {
+    window._paperussAssetPacks = { INDEX_URL, resolveUrl, loadIndex, loadPack, openBrowser };
+  }
+})();
 
 // Top-level context-aware follow-up action buttons for every ButterflAI skill
 (function wireSkillFollowUpButtons() {
