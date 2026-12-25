@@ -19397,54 +19397,289 @@ function submitCurrentPrompt(){
   else start();
 })();
 
-// Add "Load Dev Keys" button to AI Settings dialog header when PAPERUSS_DEV_PROVIDER_KEYS is available
+// Encrypted Cross-Device Key Vault (PBKDF2 + AES-GCM-256) + smart "Load Dev Keys" / "Key Vault" header button
 (function wireLoadDevKeysButton() {
-  function attach() {
+  const VAULT_STORAGE_KEY = "paperuss_key_vault_v1";
+  const PROVIDER_KEY_NAMES = ["gemini", "openrouter", "freeai", "requesty", "cohere", "cloudflare"];
+
+  function toB64(bytes) {
+    let bin = "";
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin);
+  }
+  function fromB64(b64) {
+    const bin = atob(String(b64 || ""));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function deriveAesKey(passphrase, saltBytes) {
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: saltBytes, iterations: 250000, hash: "SHA-256" },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+  async function encryptKeys(keysObj, passphrase) {
+    if (!passphrase || passphrase.length < 4) throw new Error("Passphrase must be at least 4 characters.");
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveAesKey(passphrase, salt);
+    const enc = new TextEncoder();
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify(keysObj || {})));
+    return { v: 1, salt: toB64(salt), iv: toB64(iv), data: toB64(new Uint8Array(ciphertext)), updatedAt: Date.now() };
+  }
+  async function decryptKeys(payload, passphrase) {
+    if (!payload || !payload.salt || !payload.iv || !payload.data) throw new Error("No valid Key Vault found.");
+    const key = await deriveAesKey(passphrase, fromB64(payload.salt));
+    try {
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(payload.iv) }, key, fromB64(payload.data));
+      return JSON.parse(new TextDecoder().decode(plain));
+    } catch (_) {
+      throw new Error("Incorrect passphrase or corrupted vault.");
+    }
+  }
+  async function saveVault(payload) {
+    try { localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
+    try {
+      const fb = window.firebase;
+      const user = fb?.auth?.().currentUser;
+      const db = fb?.firestore?.();
+      if (user && db) {
+        await db.collection("users").doc(user.uid).collection("private").doc("keyVault").set(payload, { merge: true });
+      }
+    } catch (_) {}
+  }
+  async function loadVault() {
+    let localPayload = null;
+    try {
+      const raw = localStorage.getItem(VAULT_STORAGE_KEY);
+      if (raw) localPayload = JSON.parse(raw);
+    } catch (_) {}
+    try {
+      const fb = window.firebase;
+      const user = fb?.auth?.().currentUser;
+      const db = fb?.firestore?.();
+      if (user && db) {
+        const snap = await db.collection("users").doc(user.uid).collection("private").doc("keyVault").get();
+        const remote = snap.exists ? snap.data() : null;
+        if (remote && (!localPayload || (remote.updatedAt || 0) >= (localPayload.updatedAt || 0))) {
+          try { localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(remote)); } catch (_) {}
+          return remote;
+        }
+      }
+    } catch (_) {}
+    return localPayload;
+  }
+
+  function applyKeysToModal(dlg, keysObj) {
+    if (!dlg || !keysObj) return;
+    try {
+      if (typeof state !== "undefined") {
+        state.sessionTokens = state.sessionTokens || {};
+        PROVIDER_KEY_NAMES.forEach(k => {
+          if (keysObj[k]) state.sessionTokens[k] = String(keysObj[k]).trim();
+        });
+        if (keysObj.cloudflareAccount) {
+          state.settings = state.settings || {};
+          state.settings.cloudflareAccountId = String(keysObj.cloudflareAccount).trim();
+        }
+      }
+    } catch (_) {}
+    const activeTile = dlg.querySelector('.paperuss-ai-provider-grid button[aria-pressed="true"]');
+    const activeProv = activeTile?.dataset?.provider || "";
+    if (activeProv && keysObj[activeProv]) {
+      const tok = dlg.querySelector('input[name="token"]');
+      if (tok) { tok.value = keysObj[activeProv]; tok.dispatchEvent(new Event("input", { bubbles: true })); }
+    } else if (keysObj.gemini) {
+      const gemTile = dlg.querySelector('.paperuss-ai-provider-grid button[data-provider="gemini"]');
+      if (gemTile) gemTile.click();
+      const tok = dlg.querySelector('input[name="token"]');
+      if (tok) { tok.value = keysObj.gemini; tok.dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+    if (keysObj.cloudflareAccount) {
+      const acc = dlg.querySelector('input[name="cloudflareAccountId"]');
+      if (acc) { acc.value = keysObj.cloudflareAccount; acc.dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+    if (keysObj.cloudflare) {
+      const cfTok = dlg.querySelector('input[name="cloudflareToken"]');
+      if (cfTok) { cfTok.value = keysObj.cloudflare; cfTok.dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+  }
+
+  function collectCurrentKeys(dlg) {
+    const out = {};
     const dev = typeof window !== "undefined" && window.PAPERUSS_DEV_PROVIDER_KEYS;
-    if (!dev) return;
+    if (dev) {
+      PROVIDER_KEY_NAMES.forEach(k => { if (dev[k]) out[k] = String(dev[k]).trim(); });
+      if (dev.cloudflareAccount) out.cloudflareAccount = String(dev.cloudflareAccount).trim();
+    }
+    try {
+      if (typeof state !== "undefined" && state.sessionTokens) {
+        PROVIDER_KEY_NAMES.forEach(k => { if (state.sessionTokens[k]) out[k] = String(state.sessionTokens[k]).trim(); });
+      }
+      if (typeof state !== "undefined" && state.settings?.cloudflareAccountId) {
+        out.cloudflareAccount = String(state.settings.cloudflareAccountId).trim();
+      }
+    } catch (_) {}
+    if (dlg) {
+      const activeProv = dlg.querySelector('.paperuss-ai-provider-grid button[aria-pressed="true"]')?.dataset?.provider || "";
+      const tok = dlg.querySelector('input[name="token"]')?.value?.trim();
+      if (activeProv && tok) out[activeProv] = tok;
+      const acc = dlg.querySelector('input[name="cloudflareAccountId"]')?.value?.trim();
+      if (acc) out.cloudflareAccount = acc;
+      const cfTok = dlg.querySelector('input[name="cloudflareToken"]')?.value?.trim();
+      if (cfTok) out.cloudflare = cfTok;
+    }
+    return out;
+  }
+
+  function openVaultDialog(dlg) {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:10030;background:rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;padding:16px;";
+    const form = document.createElement("form");
+    form.setAttribute("role", "dialog");
+    form.setAttribute("aria-modal", "true");
+    form.style.cssText = "width:min(420px,100%);background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,0.22);display:grid;gap:12px;";
+    form.innerHTML = `<h3 style="margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:19px;font-weight:400;color:#0f172a;">Key Vault</h3>
+      <p style="margin:0;font-size:12.5px;line-height:1.45;color:#64748b;">AES-GCM-256 encrypted locally with your passphrase. Syncs via Firestore when signed in; never sent to AI providers or GitHub.</p>`;
+    const pass = document.createElement("input");
+    pass.type = "password";
+    pass.placeholder = "Vault passphrase";
+    pass.autocomplete = "off";
+    pass.style.cssText = "height:38px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:13px;color:#0f172a;width:100%;box-sizing:border-box;";
+    const msg = document.createElement("div");
+    msg.style.cssText = "font-size:12px;color:#64748b;min-height:16px;";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;";
+    const fileRow = document.createElement("div");
+    fileRow.style.cssText = "display:flex;gap:6px;";
+    const expBtn = document.createElement("button");
+    expBtn.type = "button";
+    expBtn.className = "btn btn-sm";
+    expBtn.textContent = "Export .vault.json";
+    expBtn.addEventListener("click", async () => {
+      const payload = await loadVault();
+      if (!payload) { msg.textContent = "Save a vault first before exporting."; return; }
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "aipruss-keys.vault.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    });
+    const impBtn = document.createElement("button");
+    impBtn.type = "button";
+    impBtn.className = "btn btn-sm";
+    impBtn.textContent = "Import";
+    impBtn.addEventListener("click", () => {
+      const fi = document.createElement("input");
+      fi.type = "file";
+      fi.accept = ".json,application/json";
+      fi.addEventListener("change", async () => {
+        const f = fi.files?.[0];
+        if (!f) return;
+        try {
+          const parsed = JSON.parse(await f.text());
+          await saveVault(parsed);
+          msg.textContent = "Encrypted vault imported. Enter passphrase to unlock.";
+        } catch (_) {
+          msg.textContent = "Invalid vault file.";
+        }
+      });
+      fi.click();
+    });
+    fileRow.appendChild(expBtn);
+    fileRow.appendChild(impBtn);
+
+    const actionRow = document.createElement("div");
+    actionRow.style.cssText = "display:flex;gap:8px;";
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn btn-sm";
+    saveBtn.textContent = "Save to Vault";
+    saveBtn.addEventListener("click", async () => {
+      try {
+        const keys = collectCurrentKeys(dlg);
+        if (!Object.keys(keys).length) { msg.textContent = "No keys found to save."; return; }
+        const encrypted = await encryptKeys(keys, pass.value);
+        await saveVault(encrypted);
+        msg.style.color = "#2d6a4f";
+        msg.textContent = "Saved encrypted vault (" + Object.keys(keys).length + " keys).";
+        if (typeof notify === "function") notify("Encrypted Key Vault saved");
+      } catch (err) {
+        msg.style.color = "#dc2626";
+        msg.textContent = err.message || "Could not save vault.";
+      }
+    });
+    const unlockBtn = document.createElement("button");
+    unlockBtn.type = "submit";
+    unlockBtn.className = "btn btn-sm";
+    unlockBtn.textContent = "Unlock & Load";
+    unlockBtn.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:0 14px;height:34px;";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn btn-sm";
+    closeBtn.textContent = "Close";
+    closeBtn.addEventListener("click", () => overlay.remove());
+
+    actionRow.appendChild(saveBtn);
+    actionRow.appendChild(unlockBtn);
+    row.appendChild(fileRow);
+    row.appendChild(actionRow);
+    form.appendChild(pass);
+    form.appendChild(msg);
+    form.appendChild(row);
+    form.appendChild(closeBtn);
+    overlay.appendChild(form);
+    overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
+    form.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      try {
+        const payload = await loadVault();
+        const keys = await decryptKeys(payload, pass.value);
+        applyKeysToModal(dlg, keys);
+        if (typeof notify === "function") notify("Vault keys loaded — click Save to apply");
+        overlay.remove();
+      } catch (err) {
+        msg.style.color = "#dc2626";
+        msg.textContent = err.message || "Could not unlock vault.";
+      }
+    });
+    document.body.appendChild(overlay);
+    pass.focus();
+  }
+
+  if (typeof window !== "undefined") {
+    window._paperussKeyVault = { encryptKeys, decryptKeys, saveVault, loadVault, VAULT_STORAGE_KEY };
+  }
+
+  function attach() {
     const header = document.querySelector(".paperuss-ai-settings-dialog > .paperuss-dialog-header");
     if (!header || header.querySelector(".paperuss-ai-load-dev-btn")) return;
+    const dev = typeof window !== "undefined" && window.PAPERUSS_DEV_PROVIDER_KEYS;
     const closeBtn = header.querySelector(".icon-btn");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-sm paperuss-ai-load-dev-btn";
-    btn.textContent = "Load Dev Keys";
-    btn.style.cssText = "height:30px;padding:0 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:500;cursor:pointer;margin-left:auto;";
-    btn.addEventListener("click", () => {
+    btn.textContent = dev ? "Load Dev Keys" : "Key Vault";
+    btn.title = dev ? "Load local dev keys (Shift+click for Key Vault)" : "Unlock or save encrypted Key Vault";
+    btn.style.cssText = "height:30px;padding:0 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:500;cursor:pointer;margin-left:auto;touch-action:manipulation;";
+    btn.addEventListener("click", (ev) => {
       const dlg = header.closest(".paperuss-ai-settings-dialog");
       if (!dlg) return;
-      try {
-        if (typeof state !== "undefined") {
-          state.sessionTokens = state.sessionTokens || {};
-          ["gemini", "openrouter", "freeai", "requesty", "cohere", "cloudflare"].forEach(k => {
-            if (dev[k]) state.sessionTokens[k] = String(dev[k]).trim();
-          });
-          if (dev.cloudflareAccount) {
-            state.settings = state.settings || {};
-            state.settings.cloudflareAccountId = String(dev.cloudflareAccount).trim();
-          }
-        }
-      } catch (_) {}
-      const activeTile = dlg.querySelector('.paperuss-ai-provider-grid button[aria-pressed="true"]');
-      const activeProv = activeTile?.dataset?.provider || "";
-      if (activeProv && dev[activeProv]) {
-        const tok = dlg.querySelector('input[name="token"]');
-        if (tok) { tok.value = dev[activeProv]; tok.dispatchEvent(new Event("input", { bubbles: true })); }
-      } else if (dev.gemini) {
-        const gemTile = dlg.querySelector('.paperuss-ai-provider-grid button[data-provider="gemini"]');
-        if (gemTile) gemTile.click();
-        const tok = dlg.querySelector('input[name="token"]');
-        if (tok) { tok.value = dev.gemini; tok.dispatchEvent(new Event("input", { bubbles: true })); }
+      if (dev && !ev.shiftKey) {
+        applyKeysToModal(dlg, dev);
+        if (typeof notify === "function") notify("All dev keys loaded — click Save to apply (Shift+click for Vault)");
+        return;
       }
-      if (dev.cloudflareAccount) {
-        const acc = dlg.querySelector('input[name="cloudflareAccountId"]');
-        if (acc) { acc.value = dev.cloudflareAccount; acc.dispatchEvent(new Event("input", { bubbles: true })); }
-      }
-      if (dev.cloudflare) {
-        const cfTok = dlg.querySelector('input[name="cloudflareToken"]');
-        if (cfTok) { cfTok.value = dev.cloudflare; cfTok.dispatchEvent(new Event("input", { bubbles: true })); }
-      }
-      if (typeof notify === "function") notify("All dev keys loaded — click Save to apply");
+      openVaultDialog(dlg);
     });
     if (closeBtn) header.insertBefore(btn, closeBtn);
     else header.appendChild(btn);
