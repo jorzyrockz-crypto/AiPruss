@@ -78833,7 +78833,7 @@ function bootstrap(){installLazyGate()}
     if(window._paperussWorkspaceDashboard)return window._paperussWorkspaceDashboard;
     let panel=null,playerSyncTimer=null,musicHidden=false;
     const safe=(v)=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
-    const activeNotes=()=>((window._paperussCanopyApp?.getNotes?.()||[]).filter(n=>n&&!n.archived&&!n.trashedAt).sort((a,b)=>(Number(b.pinned?1:0)-Number(a.pinned?1:0))||(Number(b.updatedAt||0)-Number(a.updatedAt||0))));
+    const activeNotes=()=>((window._paperussCanopyApp?.getNotes?.()||(typeof notes2!=="undefined"?notes2:[])).filter(n=>n&&!n.archived&&!n.trashedAt&&!n.deletedAt).sort((a,b)=>(Number(b.pinned?1:0)-Number(a.pinned?1:0))||(Number(b.updatedAt||0)-Number(a.updatedAt||0))));
     const tasks=()=>{try{return window._paperussTasks?.list?.()||[]}catch(_){return[]}};
     const projects=()=>{try{return window._paperussProjects?.list?.()||[]}catch(_){return[]}};
     const events=()=>Array.isArray(window.calendarEvents)?window.calendarEvents:[];

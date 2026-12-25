@@ -3376,7 +3376,7 @@
   }
   const FAILOVER_PROVIDER_ORDER = ["gemini","openrouter","freeai","requesty","cohere","compatible","bridge"];
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
-  const defaults={provider:"requesty",endpoint:PROVIDER_PRESETS.requesty.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.requesty.model,thinkingLevel:"default",providerConfigs:{},fallbackProviders:[],includeMemory:true,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:"",cloudflareAccountId:""};
+  const defaults={provider:"requesty",endpoint:PROVIDER_PRESETS.requesty.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.requesty.model,thinkingLevel:"default",providerConfigs:{},fallbackProviders:[],smartHarness:true,includeMemory:true,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:"",cloudflareAccountId:""};
   let legacyAiEndpointReset=false;
   const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
@@ -4340,7 +4340,7 @@
       if("allowFreeFallback" in saved){delete saved.allowFreeFallback;migrate=true;}
       saved.providerConfigs=configs;
       if(migrate)try{localStorage.setItem(STORE,JSON.stringify(saved))}catch{}
-      return {...defaults,...saved,thinkingLevel:normalizeThinkingLevel(saved.thinkingLevel),includeMemory:saved.includeMemory!==false,fallbackProviders:Array.isArray(saved.fallbackProviders)?[...new Set(saved.fallbackProviders.filter(id=>["gemini","openrouter","freeai","requesty","cohere","compatible","bridge"].includes(id)))]:[],providerConfigs:configs};
+      return {...defaults,...saved,thinkingLevel:normalizeThinkingLevel(saved.thinkingLevel),smartHarness:saved.smartHarness!==false,includeMemory:saved.includeMemory!==false,fallbackProviders:Array.isArray(saved.fallbackProviders)?[...new Set(saved.fallbackProviders.filter(id=>["gemini","openrouter","freeai","requesty","cohere","compatible","bridge"].includes(id)))]:[],providerConfigs:configs};
     }catch{return {...defaults,providerConfigs:{}}}
   }
   function saveSettings(next){
@@ -6202,10 +6202,90 @@
     if(provider.requiresKey&&!provider.token)return false;
     return true;
   }
-  function buildProviderChain(settings=state.settings,token=state.sessionToken,{singleOnly=false,image=null}={}){
+  const paperussHarnessCooldowns = {};
+  function harnessCooldownMsForError(err) {
+    const msg = String(err?.message || err || "");
+    if (/\b(?:401|403)\b|user not found|invalid api key|unauthorized|forbidden/i.test(msg)) return 300000;
+    const retryMatch = msg.match(/retry[\s-]*(?:after|in)\s*(\d+(?:\.\d+)?)\s*(?:s|sec|seconds?)?/i);
+    if (retryMatch) {
+      const secs = Math.min(300, Math.max(15, Math.ceil(Number(retryMatch[1]) || 60)));
+      return secs * 1000;
+    }
+    if (/\b429\b|rate[\s_-]*limit|too many requests|quota|resource exhausted/i.test(msg)) return 60000;
+    return 30000;
+  }
+  function isHarnessAuthError(err) {
+    return /\b(?:401|403)\b|user not found|invalid api key|unauthorized|forbidden/i.test(String(err?.message || err || ""));
+  }
+  function markProviderCooldown(providerId, ms = 60000) {
+    if (!providerId) return;
+    paperussHarnessCooldowns[providerId] = Date.now() + ms;
+  }
+  function isProviderCoolingDown(providerId) {
+    const until = paperussHarnessCooldowns[providerId] || 0;
+    if (!until) return false;
+    if (Date.now() >= until) { delete paperussHarnessCooldowns[providerId]; return false; }
+    return true;
+  }
+  function classifyHarnessTask(promptText, { image = null } = {}) {
+    if (image) return "vision";
+    const p = String(promptText || "");
+    if (/\b(html|css|javascript|widget|code|debug|refactor|function|script|bug)\b|```/i.test(p)) return "coding";
+    if (/\/deep-research|deep research:|\/thesis:|research problem, questions and hypotheses|theoretical and conceptual framework/i.test(p)) return "research";
+    if (/\/brief\b|\bfoliage\b|\bslide(?:s|\s+deck)?\b/i.test(p)) return "foliage";
+    return "general";
+  }
+  if (typeof window !== "undefined") {
+    window._paperussHarness = {
+      cooldowns: paperussHarnessCooldowns,
+      classify: classifyHarnessTask,
+      isCoolingDown: isProviderCoolingDown,
+      clearCooldowns: () => { Object.keys(paperussHarnessCooldowns).forEach(k => delete paperussHarnessCooldowns[k]); }
+    };
+  }
+  function buildProviderChain(settings=state.settings,token=state.sessionToken,{singleOnly=false,image=null,promptText=""}={}){
     const known=getKnownProviders(settings,token),primary=settings.provider;
     if(primary==="none"||!primary)return [];
     const chosen=known[primary]||{provider:primary,label:primary,endpoint:settings.endpoint,model:settings.model,token:String(token||"").trim(),requiresKey:false};
+    if(!singleOnly&&settings.smartHarness!==false){
+      const task=classifyHarnessTask(promptText,{image});
+      const orderByTask={
+        vision:["gemini","requesty","openrouter"],
+        coding:["freeai","gemini","openrouter","requesty"],
+        research:["gemini","cohere","openrouter","requesty"],
+        foliage:["gemini","freeai","requesty","cohere","openrouter"],
+        general:[primary,"gemini","freeai","requesty","cohere","openrouter"]
+      };
+      const order=orderByTask[task]||[primary];
+      const rawChain=[];
+      const seen=new Set();
+      for(const id of order){
+        if(!id||seen.has(id))continue;
+        seen.add(id);
+        const cand=id===primary?chosen:known[id];
+        if(!cand)continue;
+        if(id!==primary&&!providerConfiguredForFailover(cand))continue;
+        const item={...cand,harnessTask:task,fallbackKind:rawChain.length?"configured":"primary"};
+        if(task==="coding"&&id==="freeai")item.model="auto/coding:free";
+        rawChain.push(item);
+      }
+      if(rawChain.length){
+        rawChain.sort((a,b)=>Number(isProviderCoolingDown(a.provider))-Number(isProviderCoolingDown(b.provider)));
+        rawChain.forEach((it,idx)=>{it.fallbackKind=idx===0?"primary":"configured";});
+        return rawChain;
+      }
+    }
+    if(image&&!singleOnly){
+      const VISION_ORDER=["gemini","requesty","openrouter"];
+      const visionChain=[];
+      if(VISION_ORDER.includes(primary))visionChain.push({...chosen,fallbackKind:"primary"});
+      for(const id of VISION_ORDER){
+        if(id===primary)continue;
+        const candidate=known[id];
+        if(providerConfiguredForFailover(candidate))visionChain.push({...candidate,fallbackKind:visionChain.length?"configured":"primary"});
+      }
+      if(visionChain.length)return visionChain;
+    }
     const chain=[{...chosen,fallbackKind:"primary"}];
     const canFailover=!singleOnly&&!image;
     if(canFailover){
@@ -6804,7 +6884,8 @@
     const token=resolveProviderToken(requestSettings,enteredToken);
     const history=Array.isArray(args.historyMessages)?args.historyMessages:state.messages.slice(0,-2);
     const historyHasImages=requestSettings.conversation&&!args.inlineOnly&&history.some(m=>m?.image);
-    const chain=buildProviderChain(requestSettings,token,{singleOnly:!!args.testMode,image:args.image||historyHasImages});
+    const lastUserText=(Array.isArray(state.messages)?state.messages.slice().reverse().find(m=>m?.role==="user")?.text:"")||"";
+    const chain=buildProviderChain(requestSettings,token,{singleOnly:!!args.testMode,image:args.image||historyHasImages,promptText:args.prompt||args.userPrompt||lastUserText});
     if(!chain.length)throw new Error("ButterflAI is off. Choose a provider in AI settings.");
     // FreeAI (and other providers) can send HTTP 200 with headers and then
     // close the stream before any content arrives. Nothing was shown to the
@@ -6848,8 +6929,15 @@
           console.warn(`[ButterflAI] FreeAI fast model unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
           continue;
         }
-        if(i+1<chain.length&&isProviderFailoverError(err)){
-          console.warn(`[ButterflAI] ${prov.label} hit a rate limit or temporary service failure; trying the next enabled fallback.`);
+        if(prov.provider==="freeai"&&prov.model==="auto/coding:free"&&isFreeAiModelUnavailable(err)){
+          chain.splice(i+1,0,{...prov,model:FREEAI_FALLBACK_MODEL,fallbackKind:"freeai-model"});
+          console.warn(`[ButterflAI] FreeAI coding model unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
+          continue;
+        }
+        const canHarnessFailover=isProviderFailoverError(err)||(requestSettings.smartHarness!==false&&isHarnessAuthError(err));
+        if(canHarnessFailover)markProviderCooldown(prov.provider,harnessCooldownMsForError(err));
+        if(i+1<chain.length&&canHarnessFailover){
+          console.warn(`[ButterflAI] ${prov.label} hit a rate limit, auth error, or temporary failure; trying the next healthy fallback.`);
           continue;
         }
         throw err;
@@ -6865,12 +6953,19 @@
       firstLabel.textContent = customInitialText;
     }
 
-    const statusPhrases = [
-      customInitialText || "ButterflAI is thinking",
-      "Analyzing domain & context",
-      "Structuring slides",
-      "Synthesizing response"
-    ];
+    const lastUserPrompt = (typeof state !== "undefined" && Array.isArray(state.messages))
+      ? (state.messages.slice().reverse().find(m => m.role === "user")?.text || "")
+      : "";
+    let statusPhrases;
+    if (/\/deep-research|deep research:/i.test(lastUserPrompt)) {
+      statusPhrases = [customInitialText || "Decomposing sub-questions", "Checking sources & gaps", "Synthesizing findings"];
+    } else if (/\/brief\b|foliage|slide/i.test(lastUserPrompt)) {
+      statusPhrases = [customInitialText || "Reading active Leaf", "Structuring slides", "Refining bullet points"];
+    } else if (/\/image-prompt|\/image\b/i.test(lastUserPrompt)) {
+      statusPhrases = [customInitialText || "Composing visual prompt", "Selecting framing & light", "Preparing image"];
+    } else {
+      statusPhrases = [customInitialText || "ButterflAI is thinking", "Reading note context", "Drafting response"];
+    }
 
     let phraseIdx = 0;
     window.__thinkingInterval = setInterval(() => {
@@ -6913,6 +7008,471 @@
       if (!trimmedOnly.includes("\n") && /^(here'?s|here (is|are)|sure[:,!]?|certainly[:,!]?|of course[:,!]?|below is|revised (?:text|version)|edited version)[^.\n]*:$/i.test(trimmedOnly)) {
         return "";
       }
+
+      // Add a one-click "Generate image" button to assistant replies
+      (function wireGenerateImageButtons() {
+        function extractImagePromptFromReply(text) {
+          const raw = String(text || "").trim();
+          if (!raw) return "";
+          const cmdMatch = raw.match(/\/image\s+([^\n]+)/i);
+          if (cmdMatch && cmdMatch[1]) return cmdMatch[1].trim();
+          return raw.replace(/\s+/g, " ").slice(0, 220).trim();
+        }
+        function attachButtons() {
+          const container = document.getElementById("paperussAiMessages");
+          if (!container) return;
+          container.querySelectorAll(".paperuss-ai-msg").forEach(msg => {
+            if (msg.classList.contains("user") || msg.dataset.role === "user") return;
+            msg.querySelectorAll("pre").forEach(pre => {
+              if (pre.dataset.previewWired) return;
+              const codeEl = pre.querySelector("code");
+              const rawCode = (codeEl?.innerText || pre.innerText || "").trim();
+              if (!rawCode || !/<[a-z][\s\S]*>/i.test(rawCode)) return;
+              pre.dataset.previewWired = "1";
+              const bar = document.createElement("div");
+              bar.style.cssText = "display:flex;justify-content:flex-end;margin-top:6px;gap:6px;";
+              const prevBtn = document.createElement("button");
+              prevBtn.type = "button";
+              prevBtn.className = "btn btn-sm";
+              prevBtn.textContent = "Preview";
+              prevBtn.addEventListener("click", () => {
+                const existingFrame = pre.nextElementSibling?.classList?.contains("paperuss-ai-code-preview") ? pre.nextElementSibling : null;
+                if (existingFrame) {
+                  existingFrame.remove();
+                  prevBtn.textContent = "Preview";
+                  return;
+                }
+                const frame = document.createElement("iframe");
+                frame.className = "paperuss-ai-code-preview";
+                frame.setAttribute("sandbox", "allow-scripts");
+                frame.style.cssText = "width:100%;height:260px;margin-top:8px;border:1px solid var(--paperuss-ai-line,#e2e8f0);border-radius:10px;background:#fff;";
+                frame.srcdoc = rawCode;
+                pre.insertAdjacentElement("afterend", frame);
+                prevBtn.textContent = "Hide preview";
+              });
+              bar.appendChild(prevBtn);
+
+              const saveWidgetBtn = document.createElement("button");
+              saveWidgetBtn.type = "button";
+              saveWidgetBtn.className = "btn btn-sm";
+              saveWidgetBtn.textContent = "Save Widget";
+              saveWidgetBtn.addEventListener("click", () => {
+                const titleMatch = rawCode.match(/<title>([^<]+)<\/title>/i);
+                const defaultTitle = (titleMatch && titleMatch[1].trim()) || "Custom Widget";
+                const overlay = document.createElement("div");
+                overlay.style.cssText = "position:fixed;inset:0;z-index:10020;background:rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;padding:16px;";
+                const dlg = document.createElement("form");
+                dlg.setAttribute("role", "dialog");
+                dlg.setAttribute("aria-modal", "true");
+                dlg.style.cssText = "width:min(400px,100%);background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,0.2);display:grid;gap:14px;";
+                const h = document.createElement("h3");
+                h.textContent = "Save Widget";
+                h.style.cssText = "margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:19px;font-weight:400;color:#0f172a;";
+                const inp = document.createElement("input");
+                inp.type = "text";
+                inp.value = defaultTitle;
+                inp.placeholder = "Widget name";
+                inp.style.cssText = "height:38px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:13px;color:#0f172a;width:100%;box-sizing:border-box;";
+                const row = document.createElement("div");
+                row.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+                const cancel = document.createElement("button");
+                cancel.type = "button";
+                cancel.className = "btn btn-sm";
+                cancel.textContent = "Cancel";
+                cancel.addEventListener("click", () => overlay.remove());
+                const ok = document.createElement("button");
+                ok.type = "submit";
+                ok.className = "btn btn-sm";
+                ok.textContent = "Save";
+                ok.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:0 14px;height:34px;";
+                row.appendChild(cancel);
+                row.appendChild(ok);
+                dlg.appendChild(h);
+                dlg.appendChild(inp);
+                dlg.appendChild(row);
+                overlay.appendChild(dlg);
+                overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
+                dlg.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
+                dlg.addEventListener("submit", ev => {
+                  ev.preventDefault();
+                  const title = (inp.value || defaultTitle).trim();
+                  try {
+                    const key = "paperuss_custom_widgets";
+                    const list = JSON.parse(localStorage.getItem(key) || "[]");
+                    list.push({ id: "w_" + Date.now(), title, html: rawCode, createdAt: new Date().toISOString() });
+                    localStorage.setItem(key, JSON.stringify(list));
+                    if (typeof window.renderPaperussCustomWidgets === "function") window.renderPaperussCustomWidgets(true);
+                    if (typeof notify === "function") notify("Saved widget: " + title);
+                  } catch (e) {
+                    if (typeof notify === "function") notify("Could not save widget", true);
+                  }
+                  overlay.remove();
+                });
+                document.body.appendChild(overlay);
+                inp.focus();
+                inp.select();
+              });
+              bar.appendChild(saveWidgetBtn);
+              pre.appendChild(bar);
+            });
+            if (msg.querySelector(".paperuss-ai-action-card.image, .butterflai-image-card, .paperuss-ai-gen-img-btn")) return;
+            const actions = msg.querySelector(".paperuss-ai-msg-actions");
+            const body = msg.querySelector(".paperuss-ai-msg-body, .paperuss-ai-bubble");
+            const txt = (body?.innerText || body?.textContent || "").trim();
+            if (!txt || txt.startsWith("Endpoint ")) return;
+
+            // Make inline /thesis:stage code pills clickable and add a Next-Stage button
+            if (body && !msg.dataset.thesisWired) {
+              const THESIS_ORDER = ["/thesis:problem", "/thesis:framework", "/thesis:variables", "/thesis:method", "/thesis:analysis", "/thesis:writing", "/thesis:defence"];
+              const thesisMatches = txt.match(/\/thesis:[a-z]+/gi);
+              let nextCmd = thesisMatches && thesisMatches.length ? thesisMatches[thesisMatches.length - 1] : "";
+              if (!nextCmd) {
+                const prevUser = msg.previousElementSibling;
+                const prevTxt = (prevUser?.innerText || prevUser?.textContent || "").trim();
+                const userThesis = prevTxt.match(/\/thesis:[a-z]+/i);
+                if (userThesis) {
+                  const idx = THESIS_ORDER.indexOf(userThesis[0].toLowerCase());
+                  if (idx >= 0 && idx + 1 < THESIS_ORDER.length) nextCmd = THESIS_ORDER[idx + 1];
+                } else if (/research problem, questions and hypotheses/i.test(prevTxt)) {
+                  nextCmd = "/thesis:framework";
+                } else if (/theoretical framework|theories, their predictions/i.test(prevTxt)) {
+                  nextCmd = "/thesis:variables";
+                } else if (/variables|operationali[sz]ation/i.test(prevTxt)) {
+                  nextCmd = "/thesis:method";
+                } else if (/research design|methodology|sampling/i.test(prevTxt)) {
+                  nextCmd = "/thesis:analysis";
+                } else if (/data analysis|statistical analysis/i.test(prevTxt)) {
+                  nextCmd = "/thesis:writing";
+                } else if (/thesis writing|chapter/i.test(prevTxt)) {
+                  nextCmd = "/thesis:defence";
+                }
+              }
+              if (nextCmd) {
+                msg.dataset.thesisWired = "1";
+                const runThesisCmd = (cmd) => {
+                  const inp = document.getElementById("paperussAiPrompt");
+                  const send = document.getElementById("paperussAiSend");
+                  if (inp) {
+                    inp.value = cmd;
+                    inp.dispatchEvent(new Event("input", { bubbles: true }));
+                    if (send) send.click();
+                  }
+                };
+                body.querySelectorAll("code").forEach(c => {
+                  const val = (c.textContent || "").trim();
+                  if (/^\/thesis:[a-z]+$/i.test(val)) {
+                    c.style.cursor = "pointer";
+                    c.title = "Click to run " + val;
+                    c.addEventListener("click", () => runThesisCmd(val));
+                  }
+                });
+                if (!msg.querySelector(".paperuss-ai-thesis-next")) {
+                  const nextBtn = document.createElement("button");
+                  nextBtn.type = "button";
+                  nextBtn.className = "btn btn-sm paperuss-ai-thesis-next";
+                  nextBtn.textContent = "Continue to " + nextCmd + " →";
+                  nextBtn.style.cssText = "margin-top:8px;background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:5px 12px;font-size:12px;font-weight:500;cursor:pointer;";
+                  nextBtn.addEventListener("click", () => runThesisCmd(nextCmd));
+                  (actions || body).appendChild(nextBtn);
+                }
+              }
+            }
+
+            // Context-aware: hide Generate image on code/HTML app or thesis/research replies unless /image is explicitly present
+            const hasCodeBlock = !!msg.querySelector("pre");
+            if (hasCodeBlock) {
+              msg.querySelectorAll("[data-create-leaves],[data-convert-to-foliage],[data-save-msg-as-leaf]").forEach(el => { el.style.display = "none"; });
+            }
+            const isThesisOrResearch = /\/thesis:|Research questions|Hypotheses|Scoping assumption|Falsified if:/i.test(txt);
+            const isVisualContext = /\/image\s+/i.test(txt) || (
+              !hasCodeBlock &&
+              !isThesisOrResearch &&
+              txt.length >= 60 &&
+              /\b(scene|story|illustration|portrait|landscape|lighting|colors?|shadows?|painting|sketch|style|visual|image|picture|photo|cover|artwork|cozy|sunlight|moonlight|forest|library|character|background|room|sky|city|ocean|mountain)\b/i.test(txt)
+            );
+            if (!isVisualContext) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm paperuss-ai-gen-img-btn";
+            btn.textContent = "Generate image";
+            btn.title = "Generate an image from this reply";
+            btn.addEventListener("click", () => {
+              const existing = msg.querySelector(".paperuss-ai-img-studio");
+              if (existing) { existing.remove(); return; }
+              const basePrompt = extractImagePromptFromReply(getMsgTextFromEv(btn) || txt);
+              if (!basePrompt) return;
+
+              const styles = [
+                { id: "auto", label: "Auto", hint: "" },
+                { id: "editorial", label: "Editorial", hint: "editorial illustration style" },
+                { id: "storybook", label: "Storybook", hint: "warm storybook illustration" },
+                { id: "photo", label: "Photorealistic", hint: "photorealistic, natural lighting" },
+                { id: "minimal", label: "Minimalist", hint: "minimalist clean vector style" },
+                { id: "cinematic", label: "Cinematic", hint: "cinematic film still, dramatic lighting" }
+              ];
+              const sizes = [
+                { id: "square", label: "Square (1:1)", hint: "square 1:1 composition" },
+                { id: "wide", label: "Wide (16:9)", hint: "wide 16:9 landscape framing" },
+                { id: "portrait", label: "Portrait (3:4)", hint: "vertical 3:4 portrait framing" },
+                { id: "cover", label: "Cover", hint: "book cover composition with clean focal point" }
+              ];
+
+              let selectedStyle = styles[0];
+              let selectedSize = sizes[0];
+
+              const studio = document.createElement("div");
+              studio.className = "paperuss-ai-img-studio";
+              studio.style.cssText = "margin-top:10px;padding:12px;border:1px solid var(--paperuss-ai-line,#e2e8f0);border-radius:12px;background:var(--surface-subtle,#f8fafc);display:grid;gap:10px;";
+
+              const buildChips = (title, items, onPick) => {
+                const wrap = document.createElement("div");
+                wrap.style.cssText = "display:grid;gap:6px;";
+                const lbl = document.createElement("div");
+                lbl.textContent = title;
+                lbl.style.cssText = "font-size:11.5px;font-weight:600;color:var(--fg,#0f172a);";
+                const row = document.createElement("div");
+                row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+                items.forEach((item, idx) => {
+                  const chip = document.createElement("button");
+                  chip.type = "button";
+                  chip.textContent = item.label;
+                  chip.style.cssText = "padding:5px 10px;border-radius:8px;font-size:11.5px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;";
+                  if (idx === 0) {
+                    chip.style.borderColor = "#2d6a4f";
+                    chip.style.background = "rgba(45,106,79,0.08)";
+                    chip.style.fontWeight = "600";
+                  }
+                  chip.addEventListener("click", () => {
+                    row.querySelectorAll("button").forEach(b => {
+                      b.style.borderColor = "#cbd5e1";
+                      b.style.background = "#fff";
+                      b.style.fontWeight = "400";
+                    });
+                    chip.style.borderColor = "#2d6a4f";
+                    chip.style.background = "rgba(45,106,79,0.08)";
+                    chip.style.fontWeight = "600";
+                    onPick(item);
+                  });
+                  row.appendChild(chip);
+                });
+                wrap.appendChild(lbl);
+                wrap.appendChild(row);
+                return wrap;
+              };
+
+              const promptInput = document.createElement("textarea");
+              promptInput.rows = 2;
+              promptInput.style.cssText = "width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;font-family:inherit;resize:vertical;background:#fff;color:#0f172a;box-sizing:border-box;";
+              const syncPrompt = () => {
+                const parts = [basePrompt];
+                if (selectedStyle.hint) parts.push(selectedStyle.hint);
+                if (selectedSize.hint) parts.push(selectedSize.hint);
+                promptInput.value = parts.join(", ");
+              };
+              syncPrompt();
+
+              studio.appendChild(buildChips("Art style", styles, item => { selectedStyle = item; syncPrompt(); }));
+              studio.appendChild(buildChips("Size & framing", sizes, item => { selectedSize = item; syncPrompt(); }));
+              studio.appendChild(promptInput);
+
+              const footer = document.createElement("div");
+              footer.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+              const cancelBtn = document.createElement("button");
+              cancelBtn.type = "button";
+              cancelBtn.className = "btn btn-sm";
+              cancelBtn.textContent = "Cancel";
+              cancelBtn.addEventListener("click", () => studio.remove());
+
+              const goBtn = document.createElement("button");
+              goBtn.type = "button";
+              goBtn.className = "btn btn-sm";
+              goBtn.textContent = "Generate";
+              goBtn.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;";
+              goBtn.addEventListener("click", () => {
+                const finalPrompt = promptInput.value.trim();
+                if (!finalPrompt) return;
+                const input = document.getElementById("paperussAiPrompt") || document.getElementById("paperussAiInput");
+                if (!input) return;
+                input.value = "/image " + finalPrompt;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                const sendBtn = document.getElementById("paperussAiSend") || document.querySelector("#paperussAiDrawer button[type='submit']");
+                studio.remove();
+                if (sendBtn) sendBtn.click();
+              });
+
+              footer.appendChild(cancelBtn);
+              footer.appendChild(goBtn);
+              studio.appendChild(footer);
+              (body || msg).appendChild(studio);
+            });
+            if (actions) actions.appendChild(btn);
+            else if (body) body.appendChild(btn);
+          });
+        }
+        const obs = new MutationObserver(() => attachButtons());
+        const start = () => {
+          const container = document.getElementById("paperussAiMessages");
+          if (container) {
+            obs.observe(container, { childList: true, subtree: true });
+            attachButtons();
+          }
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+        else start();
+      })();
+
+      // Workspace Custom Widgets System (persisted in localStorage)
+      (function initPaperussCustomWidgets() {
+        const STORAGE_KEY = "paperuss_custom_widgets";
+        function loadWidgets() {
+          try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (_) { return []; }
+        }
+        function saveWidgets(list) {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+        }
+        function ensureUI() {
+          if (document.getElementById("paperussWidgetsFab")) return;
+          const fab = document.createElement("button");
+          fab.id = "paperussWidgetsFab";
+          fab.type = "button";
+          fab.textContent = "Widgets";
+          const sidebarTarget = document.querySelector("aside nav, .sidebar-nav, #sidebarNav, .sidebar-menu, aside");
+          if (sidebarTarget) {
+            fab.className = "sidebar-item nav-item";
+            fab.style.cssText = "width:100%;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;border:0;background:transparent;color:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left;";
+          } else {
+            fab.style.cssText = "position:fixed;bottom:18px;left:18px;z-index:9990;padding:7px 14px;border-radius:999px;border:1px solid #cbd5e1;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,0.18);";
+          }
+
+          const panel = document.createElement("div");
+          panel.id = "paperussWidgetsPanel";
+          panel.hidden = true;
+          panel.style.cssText = "position:fixed;inset:0;z-index:9995;background:var(--surface-subtle,#f8fafc);overflow-y:auto;padding:28px 32px;box-sizing:border-box;";
+
+          fab.addEventListener("click", () => {
+            panel.hidden = !panel.hidden;
+            if (!panel.hidden) render(false);
+          });
+          (sidebarTarget || document.body).appendChild(fab);
+          document.body.appendChild(panel);
+        }
+        function render(openPanel) {
+          ensureUI();
+          const panel = document.getElementById("paperussWidgetsPanel");
+          const fab = document.getElementById("paperussWidgetsFab");
+          if (!panel || !fab) return;
+          const list = loadWidgets();
+          fab.textContent = list.length ? `Widgets (${list.length})` : "Widgets";
+          if (openPanel) panel.hidden = false;
+          panel.innerHTML = "";
+          const head = document.createElement("div");
+          head.style.cssText = "max-width:1200px;margin:0 auto 24px;display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid #e2e8f0;";
+          head.innerHTML = `<div><h2 style="margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:24px;font-weight:400;color:#0f172a;">Workspace Widgets</h2><p style="margin:4px 0 0;font-size:13px;color:#64748b;">Your saved interactive HTML, CSS, and JS widgets</p></div>`;
+          const closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "btn btn-sm";
+          closeBtn.textContent = "Back to workspace";
+          closeBtn.style.cssText = "height:36px;padding:0 16px;border-radius:10px;background:#0f172a;color:#fff;border-color:#0f172a;font-size:13px;font-weight:500;cursor:pointer;";
+          closeBtn.addEventListener("click", () => { panel.hidden = true; });
+          head.appendChild(closeBtn);
+          panel.appendChild(head);
+
+          const grid = document.createElement("div");
+          grid.style.cssText = "max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-items:start;";
+          panel.appendChild(grid);
+
+          if (!list.length) {
+            const empty = document.createElement("div");
+            empty.textContent = "No saved widgets yet. Click 'Save Widget' on any HTML code block in ButterflAI.";
+            empty.style.cssText = "grid-column:1/-1;padding:40px 24px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:16px;font-size:14px;color:#64748b;";
+            grid.appendChild(empty);
+            return;
+          }
+
+          list.forEach(w => {
+            const card = document.createElement("div");
+            card.style.cssText = "border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,0.05);";
+            const bar = document.createElement("div");
+            bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#fff;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#0f172a;";
+            const titleSpan = document.createElement("span");
+            titleSpan.textContent = w.title || "Widget";
+            const actionsWrap = document.createElement("div");
+            actionsWrap.style.cssText = "display:flex;align-items:center;gap:10px;";
+
+            const floatBtn = document.createElement("button");
+            floatBtn.type = "button";
+            floatBtn.textContent = "Float";
+            floatBtn.style.cssText = "border:1px solid #cbd5e1;background:#f8fafc;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:500;color:#0f172a;cursor:pointer;";
+            floatBtn.addEventListener("click", () => {
+              const existingFloat = document.getElementById("paperuss-float-" + w.id);
+              if (existingFloat) { existingFloat.remove(); return; }
+              const fw = document.createElement("div");
+              fw.id = "paperuss-float-" + w.id;
+              fw.style.cssText = "position:fixed;bottom:72px;right:24px;z-index:9985;width:300px;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,0.18);overflow:hidden;";
+              const fHead = document.createElement("div");
+              fHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:move;user-select:none;";
+              const fTitle = document.createElement("span");
+              fTitle.textContent = w.title || "Widget";
+              const fClose = document.createElement("button");
+              fClose.type = "button";
+              fClose.textContent = "×";
+              fClose.style.cssText = "border:0;background:none;color:#cbd5e1;font-size:16px;cursor:pointer;line-height:1;";
+              fClose.addEventListener("click", () => fw.remove());
+              fHead.appendChild(fTitle);
+              fHead.appendChild(fClose);
+              let drag = null;
+              fHead.addEventListener("pointerdown", ev => {
+                if (ev.target === fClose) return;
+                const rect = fw.getBoundingClientRect();
+                drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+                fHead.setPointerCapture(ev.pointerId);
+              });
+              fHead.addEventListener("pointermove", ev => {
+                if (!drag) return;
+                fw.style.left = Math.max(8, ev.clientX - drag.dx) + "px";
+                fw.style.top = Math.max(8, ev.clientY - drag.dy) + "px";
+                fw.style.right = "auto";
+                fw.style.bottom = "auto";
+              });
+              fHead.addEventListener("pointerup", () => { drag = null; });
+              const fFrame = document.createElement("iframe");
+              fFrame.setAttribute("sandbox", "allow-scripts");
+              fFrame.style.cssText = "width:100%;height:220px;border:0;display:block;background:#fff;";
+              fFrame.srcdoc = w.html;
+              fw.appendChild(fHead);
+              fw.appendChild(fFrame);
+              document.body.appendChild(fw);
+              panel.hidden = true;
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.textContent = "Remove";
+            delBtn.style.cssText = "border:0;background:none;font-size:12px;color:#dc2626;cursor:pointer;";
+            delBtn.addEventListener("click", () => {
+              const fw = document.getElementById("paperuss-float-" + w.id);
+              if (fw) fw.remove();
+              saveWidgets(loadWidgets().filter(x => x.id !== w.id));
+              render(false);
+            });
+            actionsWrap.appendChild(floatBtn);
+            actionsWrap.appendChild(delBtn);
+            bar.appendChild(titleSpan);
+            bar.appendChild(actionsWrap);
+
+            const frame = document.createElement("iframe");
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.style.cssText = "width:100%;height:280px;border:0;display:block;background:#fff;";
+            frame.srcdoc = w.html;
+            card.appendChild(bar);
+            card.appendChild(frame);
+            grid.appendChild(card);
+          });
+        }
+        window.renderPaperussCustomWidgets = render;
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => render(false));
+        else render(false);
+      })();
     }
 
     // 1. Strip common conversational preambles/closings if multi-line
@@ -11659,6 +12219,14 @@
             <span class="paperuss-ai-quick-tile"><i data-lucide="git-fork"></i></span>
             <span class="paperuss-ai-quick-copy"><strong>Variable Matrix</strong><small>From idea to variables</small></span>
           </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/deep-research ">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="search"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Deep Research</strong><small>Multi-angle synthesis with gaps</small></span>
+          </button>
+          <button type="button" class="paperuss-ai-starter-chip" data-starter-prompt="/image-prompt ">
+            <span class="paperuss-ai-quick-tile"><i data-lucide="image"></i></span>
+            <span class="paperuss-ai-quick-copy"><strong>Image Prompt</strong><small>Draft an /image prompt from this note</small></span>
+          </button>
           </div>
           <button type="button" class="paperuss-ai-quick-toggle" data-bf-more-prompts aria-controls="paperussAiQuickMore" aria-expanded="false">
             <span class="paperuss-ai-quick-toggle-label">More prompts</span>
@@ -13563,6 +14131,471 @@ function submitCurrentPrompt(){
         return "";
       }
 
+      // Add a one-click "Generate image" button to assistant replies
+      (function wireGenerateImageButtons() {
+        function extractImagePromptFromReply(text) {
+          const raw = String(text || "").trim();
+          if (!raw) return "";
+          const cmdMatch = raw.match(/\/image\s+([^\n]+)/i);
+          if (cmdMatch && cmdMatch[1]) return cmdMatch[1].trim();
+          return raw.replace(/\s+/g, " ").slice(0, 220).trim();
+        }
+        function attachButtons() {
+          const container = document.getElementById("paperussAiMessages");
+          if (!container) return;
+          container.querySelectorAll(".paperuss-ai-msg").forEach(msg => {
+            if (msg.classList.contains("user") || msg.dataset.role === "user") return;
+            msg.querySelectorAll("pre").forEach(pre => {
+              if (pre.dataset.previewWired) return;
+              const codeEl = pre.querySelector("code");
+              const rawCode = (codeEl?.innerText || pre.innerText || "").trim();
+              if (!rawCode || !/<[a-z][\s\S]*>/i.test(rawCode)) return;
+              pre.dataset.previewWired = "1";
+              const bar = document.createElement("div");
+              bar.style.cssText = "display:flex;justify-content:flex-end;margin-top:6px;gap:6px;";
+              const prevBtn = document.createElement("button");
+              prevBtn.type = "button";
+              prevBtn.className = "btn btn-sm";
+              prevBtn.textContent = "Preview";
+              prevBtn.addEventListener("click", () => {
+                const existingFrame = pre.nextElementSibling?.classList?.contains("paperuss-ai-code-preview") ? pre.nextElementSibling : null;
+                if (existingFrame) {
+                  existingFrame.remove();
+                  prevBtn.textContent = "Preview";
+                  return;
+                }
+                const frame = document.createElement("iframe");
+                frame.className = "paperuss-ai-code-preview";
+                frame.setAttribute("sandbox", "allow-scripts");
+                frame.style.cssText = "width:100%;height:260px;margin-top:8px;border:1px solid var(--paperuss-ai-line,#e2e8f0);border-radius:10px;background:#fff;";
+                frame.srcdoc = rawCode;
+                pre.insertAdjacentElement("afterend", frame);
+                prevBtn.textContent = "Hide preview";
+              });
+              bar.appendChild(prevBtn);
+
+              const saveWidgetBtn = document.createElement("button");
+              saveWidgetBtn.type = "button";
+              saveWidgetBtn.className = "btn btn-sm";
+              saveWidgetBtn.textContent = "Save Widget";
+              saveWidgetBtn.addEventListener("click", () => {
+                const titleMatch = rawCode.match(/<title>([^<]+)<\/title>/i);
+                const defaultTitle = (titleMatch && titleMatch[1].trim()) || "Custom Widget";
+                const overlay = document.createElement("div");
+                overlay.style.cssText = "position:fixed;inset:0;z-index:10020;background:rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;padding:16px;";
+                const dlg = document.createElement("form");
+                dlg.setAttribute("role", "dialog");
+                dlg.setAttribute("aria-modal", "true");
+                dlg.style.cssText = "width:min(400px,100%);background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,0.2);display:grid;gap:14px;";
+                const h = document.createElement("h3");
+                h.textContent = "Save Widget";
+                h.style.cssText = "margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:19px;font-weight:400;color:#0f172a;";
+                const inp = document.createElement("input");
+                inp.type = "text";
+                inp.value = defaultTitle;
+                inp.placeholder = "Widget name";
+                inp.style.cssText = "height:38px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:13px;color:#0f172a;width:100%;box-sizing:border-box;";
+                const row = document.createElement("div");
+                row.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+                const cancel = document.createElement("button");
+                cancel.type = "button";
+                cancel.className = "btn btn-sm";
+                cancel.textContent = "Cancel";
+                cancel.addEventListener("click", () => overlay.remove());
+                const ok = document.createElement("button");
+                ok.type = "submit";
+                ok.className = "btn btn-sm";
+                ok.textContent = "Save";
+                ok.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:0 14px;height:34px;";
+                row.appendChild(cancel);
+                row.appendChild(ok);
+                dlg.appendChild(h);
+                dlg.appendChild(inp);
+                dlg.appendChild(row);
+                overlay.appendChild(dlg);
+                overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
+                dlg.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
+                dlg.addEventListener("submit", ev => {
+                  ev.preventDefault();
+                  const title = (inp.value || defaultTitle).trim();
+                  try {
+                    const key = "paperuss_custom_widgets";
+                    const list = JSON.parse(localStorage.getItem(key) || "[]");
+                    list.push({ id: "w_" + Date.now(), title, html: rawCode, createdAt: new Date().toISOString() });
+                    localStorage.setItem(key, JSON.stringify(list));
+                    if (typeof window.renderPaperussCustomWidgets === "function") window.renderPaperussCustomWidgets(true);
+                    if (typeof notify === "function") notify("Saved widget: " + title);
+                  } catch (e) {
+                    if (typeof notify === "function") notify("Could not save widget", true);
+                  }
+                  overlay.remove();
+                });
+                document.body.appendChild(overlay);
+                inp.focus();
+                inp.select();
+              });
+              bar.appendChild(saveWidgetBtn);
+              pre.appendChild(bar);
+            });
+            if (msg.querySelector(".paperuss-ai-action-card.image, .butterflai-image-card, .paperuss-ai-gen-img-btn")) return;
+            const actions = msg.querySelector(".paperuss-ai-msg-actions");
+            const body = msg.querySelector(".paperuss-ai-msg-body, .paperuss-ai-bubble");
+            const txt = (body?.innerText || body?.textContent || "").trim();
+            if (!txt || txt.startsWith("Endpoint ")) return;
+
+            // Make inline /thesis:stage code pills clickable and add a Next-Stage button
+            if (body && !msg.dataset.thesisWired) {
+              const THESIS_ORDER = ["/thesis:problem", "/thesis:framework", "/thesis:variables", "/thesis:method", "/thesis:analysis", "/thesis:writing", "/thesis:defence"];
+              const thesisMatches = txt.match(/\/thesis:[a-z]+/gi);
+              let nextCmd = thesisMatches && thesisMatches.length ? thesisMatches[thesisMatches.length - 1] : "";
+              if (!nextCmd) {
+                const prevUser = msg.previousElementSibling;
+                const prevTxt = (prevUser?.innerText || prevUser?.textContent || "").trim();
+                const userThesis = prevTxt.match(/\/thesis:[a-z]+/i);
+                if (userThesis) {
+                  const idx = THESIS_ORDER.indexOf(userThesis[0].toLowerCase());
+                  if (idx >= 0 && idx + 1 < THESIS_ORDER.length) nextCmd = THESIS_ORDER[idx + 1];
+                } else if (/research problem, questions and hypotheses/i.test(prevTxt)) {
+                  nextCmd = "/thesis:framework";
+                } else if (/theoretical framework|theories, their predictions/i.test(prevTxt)) {
+                  nextCmd = "/thesis:variables";
+                } else if (/variables|operationali[sz]ation/i.test(prevTxt)) {
+                  nextCmd = "/thesis:method";
+                } else if (/research design|methodology|sampling/i.test(prevTxt)) {
+                  nextCmd = "/thesis:analysis";
+                } else if (/data analysis|statistical analysis/i.test(prevTxt)) {
+                  nextCmd = "/thesis:writing";
+                } else if (/thesis writing|chapter/i.test(prevTxt)) {
+                  nextCmd = "/thesis:defence";
+                }
+              }
+              if (nextCmd) {
+                msg.dataset.thesisWired = "1";
+                const runThesisCmd = (cmd) => {
+                  const inp = document.getElementById("paperussAiPrompt");
+                  const send = document.getElementById("paperussAiSend");
+                  if (inp) {
+                    inp.value = cmd;
+                    inp.dispatchEvent(new Event("input", { bubbles: true }));
+                    if (send) send.click();
+                  }
+                };
+                body.querySelectorAll("code").forEach(c => {
+                  const val = (c.textContent || "").trim();
+                  if (/^\/thesis:[a-z]+$/i.test(val)) {
+                    c.style.cursor = "pointer";
+                    c.title = "Click to run " + val;
+                    c.addEventListener("click", () => runThesisCmd(val));
+                  }
+                });
+                if (!msg.querySelector(".paperuss-ai-thesis-next")) {
+                  const nextBtn = document.createElement("button");
+                  nextBtn.type = "button";
+                  nextBtn.className = "btn btn-sm paperuss-ai-thesis-next";
+                  nextBtn.textContent = "Continue to " + nextCmd + " →";
+                  nextBtn.style.cssText = "margin-top:8px;background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:5px 12px;font-size:12px;font-weight:500;cursor:pointer;";
+                  nextBtn.addEventListener("click", () => runThesisCmd(nextCmd));
+                  (actions || body).appendChild(nextBtn);
+                }
+              }
+            }
+
+            // Context-aware: hide Generate image on code/HTML app or thesis/research replies unless /image is explicitly present
+            const hasCodeBlock = !!msg.querySelector("pre");
+            if (hasCodeBlock) {
+              msg.querySelectorAll("[data-create-leaves],[data-convert-to-foliage],[data-save-msg-as-leaf]").forEach(el => { el.style.display = "none"; });
+            }
+            const isThesisOrResearch = /\/thesis:|Research questions|Hypotheses|Scoping assumption|Falsified if:/i.test(txt);
+            const isVisualContext = /\/image\s+/i.test(txt) || (
+              !hasCodeBlock &&
+              !isThesisOrResearch &&
+              txt.length >= 60 &&
+              /\b(scene|story|illustration|portrait|landscape|lighting|colors?|shadows?|painting|sketch|style|visual|image|picture|photo|cover|artwork|cozy|sunlight|moonlight|forest|library|character|background|room|sky|city|ocean|mountain)\b/i.test(txt)
+            );
+            if (!isVisualContext) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm paperuss-ai-gen-img-btn";
+            btn.textContent = "Generate image";
+            btn.title = "Generate an image from this reply";
+            btn.addEventListener("click", () => {
+              const existing = msg.querySelector(".paperuss-ai-img-studio");
+              if (existing) { existing.remove(); return; }
+              const basePrompt = extractImagePromptFromReply(getMsgTextFromEv(btn) || txt);
+              if (!basePrompt) return;
+
+              const styles = [
+                { id: "auto", label: "Auto", hint: "" },
+                { id: "editorial", label: "Editorial", hint: "editorial illustration style" },
+                { id: "storybook", label: "Storybook", hint: "warm storybook illustration" },
+                { id: "photo", label: "Photorealistic", hint: "photorealistic, natural lighting" },
+                { id: "minimal", label: "Minimalist", hint: "minimalist clean vector style" },
+                { id: "cinematic", label: "Cinematic", hint: "cinematic film still, dramatic lighting" }
+              ];
+              const sizes = [
+                { id: "square", label: "Square (1:1)", hint: "square 1:1 composition" },
+                { id: "wide", label: "Wide (16:9)", hint: "wide 16:9 landscape framing" },
+                { id: "portrait", label: "Portrait (3:4)", hint: "vertical 3:4 portrait framing" },
+                { id: "cover", label: "Cover", hint: "book cover composition with clean focal point" }
+              ];
+
+              let selectedStyle = styles[0];
+              let selectedSize = sizes[0];
+
+              const studio = document.createElement("div");
+              studio.className = "paperuss-ai-img-studio";
+              studio.style.cssText = "margin-top:10px;padding:12px;border:1px solid var(--paperuss-ai-line,#e2e8f0);border-radius:12px;background:var(--surface-subtle,#f8fafc);display:grid;gap:10px;";
+
+              const buildChips = (title, items, onPick) => {
+                const wrap = document.createElement("div");
+                wrap.style.cssText = "display:grid;gap:6px;";
+                const lbl = document.createElement("div");
+                lbl.textContent = title;
+                lbl.style.cssText = "font-size:11.5px;font-weight:600;color:var(--fg,#0f172a);";
+                const row = document.createElement("div");
+                row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+                items.forEach((item, idx) => {
+                  const chip = document.createElement("button");
+                  chip.type = "button";
+                  chip.textContent = item.label;
+                  chip.style.cssText = "padding:5px 10px;border-radius:8px;font-size:11.5px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;";
+                  if (idx === 0) {
+                    chip.style.borderColor = "#2d6a4f";
+                    chip.style.background = "rgba(45,106,79,0.08)";
+                    chip.style.fontWeight = "600";
+                  }
+                  chip.addEventListener("click", () => {
+                    row.querySelectorAll("button").forEach(b => {
+                      b.style.borderColor = "#cbd5e1";
+                      b.style.background = "#fff";
+                      b.style.fontWeight = "400";
+                    });
+                    chip.style.borderColor = "#2d6a4f";
+                    chip.style.background = "rgba(45,106,79,0.08)";
+                    chip.style.fontWeight = "600";
+                    onPick(item);
+                  });
+                  row.appendChild(chip);
+                });
+                wrap.appendChild(lbl);
+                wrap.appendChild(row);
+                return wrap;
+              };
+
+              const promptInput = document.createElement("textarea");
+              promptInput.rows = 2;
+              promptInput.style.cssText = "width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;font-family:inherit;resize:vertical;background:#fff;color:#0f172a;box-sizing:border-box;";
+              const syncPrompt = () => {
+                const parts = [basePrompt];
+                if (selectedStyle.hint) parts.push(selectedStyle.hint);
+                if (selectedSize.hint) parts.push(selectedSize.hint);
+                promptInput.value = parts.join(", ");
+              };
+              syncPrompt();
+
+              studio.appendChild(buildChips("Art style", styles, item => { selectedStyle = item; syncPrompt(); }));
+              studio.appendChild(buildChips("Size & framing", sizes, item => { selectedSize = item; syncPrompt(); }));
+              studio.appendChild(promptInput);
+
+              const footer = document.createElement("div");
+              footer.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+              const cancelBtn = document.createElement("button");
+              cancelBtn.type = "button";
+              cancelBtn.className = "btn btn-sm";
+              cancelBtn.textContent = "Cancel";
+              cancelBtn.addEventListener("click", () => studio.remove());
+
+              const goBtn = document.createElement("button");
+              goBtn.type = "button";
+              goBtn.className = "btn btn-sm";
+              goBtn.textContent = "Generate";
+              goBtn.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;";
+              goBtn.addEventListener("click", () => {
+                const finalPrompt = promptInput.value.trim();
+                if (!finalPrompt) return;
+                const input = document.getElementById("paperussAiPrompt") || document.getElementById("paperussAiInput");
+                if (!input) return;
+                input.value = "/image " + finalPrompt;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                const sendBtn = document.getElementById("paperussAiSend") || document.querySelector("#paperussAiDrawer button[type='submit']");
+                studio.remove();
+                if (sendBtn) sendBtn.click();
+              });
+
+              footer.appendChild(cancelBtn);
+              footer.appendChild(goBtn);
+              studio.appendChild(footer);
+              (body || msg).appendChild(studio);
+            });
+            if (actions) actions.appendChild(btn);
+            else if (body) body.appendChild(btn);
+          });
+        }
+        const obs = new MutationObserver(() => attachButtons());
+        const start = () => {
+          const container = document.getElementById("paperussAiMessages");
+          if (container) {
+            obs.observe(container, { childList: true, subtree: true });
+            attachButtons();
+          }
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+        else start();
+      })();
+
+      // Workspace Custom Widgets System (persisted in localStorage)
+      (function initPaperussCustomWidgets() {
+        const STORAGE_KEY = "paperuss_custom_widgets";
+        function loadWidgets() {
+          try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (_) { return []; }
+        }
+        function saveWidgets(list) {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+        }
+        function ensureUI() {
+          if (document.getElementById("paperussWidgetsFab")) return;
+          const fab = document.createElement("button");
+          fab.id = "paperussWidgetsFab";
+          fab.type = "button";
+          fab.textContent = "Widgets";
+          const sidebarTarget = document.querySelector("aside nav, .sidebar-nav, #sidebarNav, .sidebar-menu, aside");
+          if (sidebarTarget) {
+            fab.className = "sidebar-item nav-item";
+            fab.style.cssText = "width:100%;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;border:0;background:transparent;color:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left;";
+          } else {
+            fab.style.cssText = "position:fixed;bottom:18px;left:18px;z-index:9990;padding:7px 14px;border-radius:999px;border:1px solid #cbd5e1;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,0.18);";
+          }
+
+          const panel = document.createElement("div");
+          panel.id = "paperussWidgetsPanel";
+          panel.hidden = true;
+          panel.style.cssText = "position:fixed;inset:0;z-index:9995;background:var(--surface-subtle,#f8fafc);overflow-y:auto;padding:28px 32px;box-sizing:border-box;";
+
+          fab.addEventListener("click", () => {
+            panel.hidden = !panel.hidden;
+            if (!panel.hidden) render(false);
+          });
+          (sidebarTarget || document.body).appendChild(fab);
+          document.body.appendChild(panel);
+        }
+        function render(openPanel) {
+          ensureUI();
+          const panel = document.getElementById("paperussWidgetsPanel");
+          const fab = document.getElementById("paperussWidgetsFab");
+          if (!panel || !fab) return;
+          const list = loadWidgets();
+          fab.textContent = list.length ? `Widgets (${list.length})` : "Widgets";
+          if (openPanel) panel.hidden = false;
+          panel.innerHTML = "";
+          const head = document.createElement("div");
+          head.style.cssText = "max-width:1200px;margin:0 auto 24px;display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid #e2e8f0;";
+          head.innerHTML = `<div><h2 style="margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:24px;font-weight:400;color:#0f172a;">Workspace Widgets</h2><p style="margin:4px 0 0;font-size:13px;color:#64748b;">Your saved interactive HTML, CSS, and JS widgets</p></div>`;
+          const closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "btn btn-sm";
+          closeBtn.textContent = "Back to workspace";
+          closeBtn.style.cssText = "height:36px;padding:0 16px;border-radius:10px;background:#0f172a;color:#fff;border-color:#0f172a;font-size:13px;font-weight:500;cursor:pointer;";
+          closeBtn.addEventListener("click", () => { panel.hidden = true; });
+          head.appendChild(closeBtn);
+          panel.appendChild(head);
+
+          const grid = document.createElement("div");
+          grid.style.cssText = "max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-items:start;";
+          panel.appendChild(grid);
+
+          if (!list.length) {
+            const empty = document.createElement("div");
+            empty.textContent = "No saved widgets yet. Click 'Save Widget' on any HTML code block in ButterflAI.";
+            empty.style.cssText = "grid-column:1/-1;padding:40px 24px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:16px;font-size:14px;color:#64748b;";
+            grid.appendChild(empty);
+            return;
+          }
+
+          list.forEach(w => {
+            const card = document.createElement("div");
+            card.style.cssText = "border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,0.05);";
+            const bar = document.createElement("div");
+            bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#fff;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#0f172a;";
+            const titleSpan = document.createElement("span");
+            titleSpan.textContent = w.title || "Widget";
+            const actionsWrap = document.createElement("div");
+            actionsWrap.style.cssText = "display:flex;align-items:center;gap:10px;";
+
+            const floatBtn = document.createElement("button");
+            floatBtn.type = "button";
+            floatBtn.textContent = "Float";
+            floatBtn.style.cssText = "border:1px solid #cbd5e1;background:#f8fafc;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:500;color:#0f172a;cursor:pointer;";
+            floatBtn.addEventListener("click", () => {
+              const existingFloat = document.getElementById("paperuss-float-" + w.id);
+              if (existingFloat) { existingFloat.remove(); return; }
+              const fw = document.createElement("div");
+              fw.id = "paperuss-float-" + w.id;
+              fw.style.cssText = "position:fixed;bottom:72px;right:24px;z-index:9985;width:300px;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,0.18);overflow:hidden;";
+              const fHead = document.createElement("div");
+              fHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:move;user-select:none;";
+              const fTitle = document.createElement("span");
+              fTitle.textContent = w.title || "Widget";
+              const fClose = document.createElement("button");
+              fClose.type = "button";
+              fClose.textContent = "×";
+              fClose.style.cssText = "border:0;background:none;color:#cbd5e1;font-size:16px;cursor:pointer;line-height:1;";
+              fClose.addEventListener("click", () => fw.remove());
+              fHead.appendChild(fTitle);
+              fHead.appendChild(fClose);
+              let drag = null;
+              fHead.addEventListener("pointerdown", ev => {
+                if (ev.target === fClose) return;
+                const rect = fw.getBoundingClientRect();
+                drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+                fHead.setPointerCapture(ev.pointerId);
+              });
+              fHead.addEventListener("pointermove", ev => {
+                if (!drag) return;
+                fw.style.left = Math.max(8, ev.clientX - drag.dx) + "px";
+                fw.style.top = Math.max(8, ev.clientY - drag.dy) + "px";
+                fw.style.right = "auto";
+                fw.style.bottom = "auto";
+              });
+              fHead.addEventListener("pointerup", () => { drag = null; });
+              const fFrame = document.createElement("iframe");
+              fFrame.setAttribute("sandbox", "allow-scripts");
+              fFrame.style.cssText = "width:100%;height:220px;border:0;display:block;background:#fff;";
+              fFrame.srcdoc = w.html;
+              fw.appendChild(fHead);
+              fw.appendChild(fFrame);
+              document.body.appendChild(fw);
+              panel.hidden = true;
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.textContent = "Remove";
+            delBtn.style.cssText = "border:0;background:none;font-size:12px;color:#dc2626;cursor:pointer;";
+            delBtn.addEventListener("click", () => {
+              const fw = document.getElementById("paperuss-float-" + w.id);
+              if (fw) fw.remove();
+              saveWidgets(loadWidgets().filter(x => x.id !== w.id));
+              render(false);
+            });
+            actionsWrap.appendChild(floatBtn);
+            actionsWrap.appendChild(delBtn);
+            bar.appendChild(titleSpan);
+            bar.appendChild(actionsWrap);
+
+            const frame = document.createElement("iframe");
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.style.cssText = "width:100%;height:280px;border:0;display:block;background:#fff;";
+            frame.srcdoc = w.html;
+            card.appendChild(bar);
+            card.appendChild(frame);
+            grid.appendChild(card);
+          });
+        }
+        window.renderPaperussCustomWidgets = render;
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => render(false));
+        else render(false);
+      })();
+
       // ── Modernized Grill-Me / Socratic Alignment Click Delegation ──────────
       const grillSelectBtn = e.target.closest(".socratic-tile, .socratic-choice-btn, [data-grill-select], .socratic-choice, .socratic-choice-card");
       if (grillSelectBtn) {
@@ -14314,13 +15347,27 @@ function submitCurrentPrompt(){
             notify('Open or create a Note first to add slides', true);
           }
         });
+      } else if (typeof insertImageIntoActiveLeaf === 'function') {
+        insertImageIntoActiveLeaf(url).then(ok => {
+          if (ok) {
+            notify(isSticker ? '🏷️ Inserted sticker into Leaf!' : '✨ Inserted image into Leaf!');
+            if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
+          } else {
+            const stickerStyle = isSticker ? 'filter:' + STICKER_SHADOW + ';' : '';
+            const filterStyle = (activeFilter && activeFilter !== 'none') ? ('filter:' + activeFilter + ';') : '';
+            const combinedStyle = stickerStyle || filterStyle;
+            const imgHtml = '<figure class="leaf-figure"><img src="' + esc(url) + '" alt="AI Graphic" style="max-width:100%;height:auto;border-radius:12px;' + combinedStyle + '" /></figure><p><br></p>';
+            insertAIContentToDocument(imgHtml);
+            notify(isSticker ? '🏷️ Inserted sticker into document!' : '✨ Inserted image into document!');
+          }
+        });
       } else {
         const stickerStyle = isSticker ? 'filter:' + STICKER_SHADOW + ';' : '';
         const filterStyle = (activeFilter && activeFilter !== 'none') ? ('filter:' + activeFilter + ';') : '';
         const combinedStyle = stickerStyle || filterStyle;
         const imgHtml = '<figure class="leaf-figure"><img src="' + esc(url) + '" alt="AI Graphic" style="max-width:100%;height:auto;border-radius:12px;' + combinedStyle + '" /></figure><p><br></p>';
         insertAIContentToDocument(imgHtml);
-        notify(isSticker ? '🏷️ Inserted sticker into Canopy document!' : '✨ Inserted image into Canopy document!');
+        notify(isSticker ? '🏷️ Inserted sticker into document!' : '✨ Inserted image into document!');
         if (typeof playOrganicChime === 'function') try { playOrganicChime('pop'); } catch(_) {}
       }
       return;
@@ -15457,6 +16504,471 @@ function submitCurrentPrompt(){
         console.error("Failed to parse :::grill JSON:", err);
         return "";
       }
+
+      // Add a one-click "Generate image" button to assistant replies
+      (function wireGenerateImageButtons() {
+        function extractImagePromptFromReply(text) {
+          const raw = String(text || "").trim();
+          if (!raw) return "";
+          const cmdMatch = raw.match(/\/image\s+([^\n]+)/i);
+          if (cmdMatch && cmdMatch[1]) return cmdMatch[1].trim();
+          return raw.replace(/\s+/g, " ").slice(0, 220).trim();
+        }
+        function attachButtons() {
+          const container = document.getElementById("paperussAiMessages");
+          if (!container) return;
+          container.querySelectorAll(".paperuss-ai-msg").forEach(msg => {
+            if (msg.classList.contains("user") || msg.dataset.role === "user") return;
+            msg.querySelectorAll("pre").forEach(pre => {
+              if (pre.dataset.previewWired) return;
+              const codeEl = pre.querySelector("code");
+              const rawCode = (codeEl?.innerText || pre.innerText || "").trim();
+              if (!rawCode || !/<[a-z][\s\S]*>/i.test(rawCode)) return;
+              pre.dataset.previewWired = "1";
+              const bar = document.createElement("div");
+              bar.style.cssText = "display:flex;justify-content:flex-end;margin-top:6px;gap:6px;";
+              const prevBtn = document.createElement("button");
+              prevBtn.type = "button";
+              prevBtn.className = "btn btn-sm";
+              prevBtn.textContent = "Preview";
+              prevBtn.addEventListener("click", () => {
+                const existingFrame = pre.nextElementSibling?.classList?.contains("paperuss-ai-code-preview") ? pre.nextElementSibling : null;
+                if (existingFrame) {
+                  existingFrame.remove();
+                  prevBtn.textContent = "Preview";
+                  return;
+                }
+                const frame = document.createElement("iframe");
+                frame.className = "paperuss-ai-code-preview";
+                frame.setAttribute("sandbox", "allow-scripts");
+                frame.style.cssText = "width:100%;height:260px;margin-top:8px;border:1px solid var(--paperuss-ai-line,#e2e8f0);border-radius:10px;background:#fff;";
+                frame.srcdoc = rawCode;
+                pre.insertAdjacentElement("afterend", frame);
+                prevBtn.textContent = "Hide preview";
+              });
+              bar.appendChild(prevBtn);
+
+              const saveWidgetBtn = document.createElement("button");
+              saveWidgetBtn.type = "button";
+              saveWidgetBtn.className = "btn btn-sm";
+              saveWidgetBtn.textContent = "Save Widget";
+              saveWidgetBtn.addEventListener("click", () => {
+                const titleMatch = rawCode.match(/<title>([^<]+)<\/title>/i);
+                const defaultTitle = (titleMatch && titleMatch[1].trim()) || "Custom Widget";
+                const overlay = document.createElement("div");
+                overlay.style.cssText = "position:fixed;inset:0;z-index:10020;background:rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;padding:16px;";
+                const dlg = document.createElement("form");
+                dlg.setAttribute("role", "dialog");
+                dlg.setAttribute("aria-modal", "true");
+                dlg.style.cssText = "width:min(400px,100%);background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,0.2);display:grid;gap:14px;";
+                const h = document.createElement("h3");
+                h.textContent = "Save Widget";
+                h.style.cssText = "margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:19px;font-weight:400;color:#0f172a;";
+                const inp = document.createElement("input");
+                inp.type = "text";
+                inp.value = defaultTitle;
+                inp.placeholder = "Widget name";
+                inp.style.cssText = "height:38px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:13px;color:#0f172a;width:100%;box-sizing:border-box;";
+                const row = document.createElement("div");
+                row.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+                const cancel = document.createElement("button");
+                cancel.type = "button";
+                cancel.className = "btn btn-sm";
+                cancel.textContent = "Cancel";
+                cancel.addEventListener("click", () => overlay.remove());
+                const ok = document.createElement("button");
+                ok.type = "submit";
+                ok.className = "btn btn-sm";
+                ok.textContent = "Save";
+                ok.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:0 14px;height:34px;";
+                row.appendChild(cancel);
+                row.appendChild(ok);
+                dlg.appendChild(h);
+                dlg.appendChild(inp);
+                dlg.appendChild(row);
+                overlay.appendChild(dlg);
+                overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
+                dlg.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
+                dlg.addEventListener("submit", ev => {
+                  ev.preventDefault();
+                  const title = (inp.value || defaultTitle).trim();
+                  try {
+                    const key = "paperuss_custom_widgets";
+                    const list = JSON.parse(localStorage.getItem(key) || "[]");
+                    list.push({ id: "w_" + Date.now(), title, html: rawCode, createdAt: new Date().toISOString() });
+                    localStorage.setItem(key, JSON.stringify(list));
+                    if (typeof window.renderPaperussCustomWidgets === "function") window.renderPaperussCustomWidgets(true);
+                    if (typeof notify === "function") notify("Saved widget: " + title);
+                  } catch (e) {
+                    if (typeof notify === "function") notify("Could not save widget", true);
+                  }
+                  overlay.remove();
+                });
+                document.body.appendChild(overlay);
+                inp.focus();
+                inp.select();
+              });
+              bar.appendChild(saveWidgetBtn);
+              pre.appendChild(bar);
+            });
+            if (msg.querySelector(".paperuss-ai-action-card.image, .butterflai-image-card, .paperuss-ai-gen-img-btn")) return;
+            const actions = msg.querySelector(".paperuss-ai-msg-actions");
+            const body = msg.querySelector(".paperuss-ai-msg-body, .paperuss-ai-bubble");
+            const txt = (body?.innerText || body?.textContent || "").trim();
+            if (!txt || txt.startsWith("Endpoint ")) return;
+
+            // Make inline /thesis:stage code pills clickable and add a Next-Stage button
+            if (body && !msg.dataset.thesisWired) {
+              const THESIS_ORDER = ["/thesis:problem", "/thesis:framework", "/thesis:variables", "/thesis:method", "/thesis:analysis", "/thesis:writing", "/thesis:defence"];
+              const thesisMatches = txt.match(/\/thesis:[a-z]+/gi);
+              let nextCmd = thesisMatches && thesisMatches.length ? thesisMatches[thesisMatches.length - 1] : "";
+              if (!nextCmd) {
+                const prevUser = msg.previousElementSibling;
+                const prevTxt = (prevUser?.innerText || prevUser?.textContent || "").trim();
+                const userThesis = prevTxt.match(/\/thesis:[a-z]+/i);
+                if (userThesis) {
+                  const idx = THESIS_ORDER.indexOf(userThesis[0].toLowerCase());
+                  if (idx >= 0 && idx + 1 < THESIS_ORDER.length) nextCmd = THESIS_ORDER[idx + 1];
+                } else if (/research problem, questions and hypotheses/i.test(prevTxt)) {
+                  nextCmd = "/thesis:framework";
+                } else if (/theoretical framework|theories, their predictions/i.test(prevTxt)) {
+                  nextCmd = "/thesis:variables";
+                } else if (/variables|operationali[sz]ation/i.test(prevTxt)) {
+                  nextCmd = "/thesis:method";
+                } else if (/research design|methodology|sampling/i.test(prevTxt)) {
+                  nextCmd = "/thesis:analysis";
+                } else if (/data analysis|statistical analysis/i.test(prevTxt)) {
+                  nextCmd = "/thesis:writing";
+                } else if (/thesis writing|chapter/i.test(prevTxt)) {
+                  nextCmd = "/thesis:defence";
+                }
+              }
+              if (nextCmd) {
+                msg.dataset.thesisWired = "1";
+                const runThesisCmd = (cmd) => {
+                  const inp = document.getElementById("paperussAiPrompt");
+                  const send = document.getElementById("paperussAiSend");
+                  if (inp) {
+                    inp.value = cmd;
+                    inp.dispatchEvent(new Event("input", { bubbles: true }));
+                    if (send) send.click();
+                  }
+                };
+                body.querySelectorAll("code").forEach(c => {
+                  const val = (c.textContent || "").trim();
+                  if (/^\/thesis:[a-z]+$/i.test(val)) {
+                    c.style.cursor = "pointer";
+                    c.title = "Click to run " + val;
+                    c.addEventListener("click", () => runThesisCmd(val));
+                  }
+                });
+                if (!msg.querySelector(".paperuss-ai-thesis-next")) {
+                  const nextBtn = document.createElement("button");
+                  nextBtn.type = "button";
+                  nextBtn.className = "btn btn-sm paperuss-ai-thesis-next";
+                  nextBtn.textContent = "Continue to " + nextCmd + " →";
+                  nextBtn.style.cssText = "margin-top:8px;background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:5px 12px;font-size:12px;font-weight:500;cursor:pointer;";
+                  nextBtn.addEventListener("click", () => runThesisCmd(nextCmd));
+                  (actions || body).appendChild(nextBtn);
+                }
+              }
+            }
+
+            // Context-aware: hide Generate image on code/HTML app or thesis/research replies unless /image is explicitly present
+            const hasCodeBlock = !!msg.querySelector("pre");
+            if (hasCodeBlock) {
+              msg.querySelectorAll("[data-create-leaves],[data-convert-to-foliage],[data-save-msg-as-leaf]").forEach(el => { el.style.display = "none"; });
+            }
+            const isThesisOrResearch = /\/thesis:|Research questions|Hypotheses|Scoping assumption|Falsified if:/i.test(txt);
+            const isVisualContext = /\/image\s+/i.test(txt) || (
+              !hasCodeBlock &&
+              !isThesisOrResearch &&
+              txt.length >= 60 &&
+              /\b(scene|story|illustration|portrait|landscape|lighting|colors?|shadows?|painting|sketch|style|visual|image|picture|photo|cover|artwork|cozy|sunlight|moonlight|forest|library|character|background|room|sky|city|ocean|mountain)\b/i.test(txt)
+            );
+            if (!isVisualContext) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm paperuss-ai-gen-img-btn";
+            btn.textContent = "Generate image";
+            btn.title = "Generate an image from this reply";
+            btn.addEventListener("click", () => {
+              const existing = msg.querySelector(".paperuss-ai-img-studio");
+              if (existing) { existing.remove(); return; }
+              const basePrompt = extractImagePromptFromReply(getMsgTextFromEv(btn) || txt);
+              if (!basePrompt) return;
+
+              const styles = [
+                { id: "auto", label: "Auto", hint: "" },
+                { id: "editorial", label: "Editorial", hint: "editorial illustration style" },
+                { id: "storybook", label: "Storybook", hint: "warm storybook illustration" },
+                { id: "photo", label: "Photorealistic", hint: "photorealistic, natural lighting" },
+                { id: "minimal", label: "Minimalist", hint: "minimalist clean vector style" },
+                { id: "cinematic", label: "Cinematic", hint: "cinematic film still, dramatic lighting" }
+              ];
+              const sizes = [
+                { id: "square", label: "Square (1:1)", hint: "square 1:1 composition" },
+                { id: "wide", label: "Wide (16:9)", hint: "wide 16:9 landscape framing" },
+                { id: "portrait", label: "Portrait (3:4)", hint: "vertical 3:4 portrait framing" },
+                { id: "cover", label: "Cover", hint: "book cover composition with clean focal point" }
+              ];
+
+              let selectedStyle = styles[0];
+              let selectedSize = sizes[0];
+
+              const studio = document.createElement("div");
+              studio.className = "paperuss-ai-img-studio";
+              studio.style.cssText = "margin-top:10px;padding:12px;border:1px solid var(--paperuss-ai-line,#e2e8f0);border-radius:12px;background:var(--surface-subtle,#f8fafc);display:grid;gap:10px;";
+
+              const buildChips = (title, items, onPick) => {
+                const wrap = document.createElement("div");
+                wrap.style.cssText = "display:grid;gap:6px;";
+                const lbl = document.createElement("div");
+                lbl.textContent = title;
+                lbl.style.cssText = "font-size:11.5px;font-weight:600;color:var(--fg,#0f172a);";
+                const row = document.createElement("div");
+                row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+                items.forEach((item, idx) => {
+                  const chip = document.createElement("button");
+                  chip.type = "button";
+                  chip.textContent = item.label;
+                  chip.style.cssText = "padding:5px 10px;border-radius:8px;font-size:11.5px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;cursor:pointer;";
+                  if (idx === 0) {
+                    chip.style.borderColor = "#2d6a4f";
+                    chip.style.background = "rgba(45,106,79,0.08)";
+                    chip.style.fontWeight = "600";
+                  }
+                  chip.addEventListener("click", () => {
+                    row.querySelectorAll("button").forEach(b => {
+                      b.style.borderColor = "#cbd5e1";
+                      b.style.background = "#fff";
+                      b.style.fontWeight = "400";
+                    });
+                    chip.style.borderColor = "#2d6a4f";
+                    chip.style.background = "rgba(45,106,79,0.08)";
+                    chip.style.fontWeight = "600";
+                    onPick(item);
+                  });
+                  row.appendChild(chip);
+                });
+                wrap.appendChild(lbl);
+                wrap.appendChild(row);
+                return wrap;
+              };
+
+              const promptInput = document.createElement("textarea");
+              promptInput.rows = 2;
+              promptInput.style.cssText = "width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;font-family:inherit;resize:vertical;background:#fff;color:#0f172a;box-sizing:border-box;";
+              const syncPrompt = () => {
+                const parts = [basePrompt];
+                if (selectedStyle.hint) parts.push(selectedStyle.hint);
+                if (selectedSize.hint) parts.push(selectedSize.hint);
+                promptInput.value = parts.join(", ");
+              };
+              syncPrompt();
+
+              studio.appendChild(buildChips("Art style", styles, item => { selectedStyle = item; syncPrompt(); }));
+              studio.appendChild(buildChips("Size & framing", sizes, item => { selectedSize = item; syncPrompt(); }));
+              studio.appendChild(promptInput);
+
+              const footer = document.createElement("div");
+              footer.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+              const cancelBtn = document.createElement("button");
+              cancelBtn.type = "button";
+              cancelBtn.className = "btn btn-sm";
+              cancelBtn.textContent = "Cancel";
+              cancelBtn.addEventListener("click", () => studio.remove());
+
+              const goBtn = document.createElement("button");
+              goBtn.type = "button";
+              goBtn.className = "btn btn-sm";
+              goBtn.textContent = "Generate";
+              goBtn.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;";
+              goBtn.addEventListener("click", () => {
+                const finalPrompt = promptInput.value.trim();
+                if (!finalPrompt) return;
+                const input = document.getElementById("paperussAiPrompt") || document.getElementById("paperussAiInput");
+                if (!input) return;
+                input.value = "/image " + finalPrompt;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                const sendBtn = document.getElementById("paperussAiSend") || document.querySelector("#paperussAiDrawer button[type='submit']");
+                studio.remove();
+                if (sendBtn) sendBtn.click();
+              });
+
+              footer.appendChild(cancelBtn);
+              footer.appendChild(goBtn);
+              studio.appendChild(footer);
+              (body || msg).appendChild(studio);
+            });
+            if (actions) actions.appendChild(btn);
+            else if (body) body.appendChild(btn);
+          });
+        }
+        const obs = new MutationObserver(() => attachButtons());
+        const start = () => {
+          const container = document.getElementById("paperussAiMessages");
+          if (container) {
+            obs.observe(container, { childList: true, subtree: true });
+            attachButtons();
+          }
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+        else start();
+      })();
+
+      // Workspace Custom Widgets System (persisted in localStorage)
+      (function initPaperussCustomWidgets() {
+        const STORAGE_KEY = "paperuss_custom_widgets";
+        function loadWidgets() {
+          try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (_) { return []; }
+        }
+        function saveWidgets(list) {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+        }
+        function ensureUI() {
+          if (document.getElementById("paperussWidgetsFab")) return;
+          const fab = document.createElement("button");
+          fab.id = "paperussWidgetsFab";
+          fab.type = "button";
+          fab.textContent = "Widgets";
+          const sidebarTarget = document.querySelector("aside nav, .sidebar-nav, #sidebarNav, .sidebar-menu, aside");
+          if (sidebarTarget) {
+            fab.className = "sidebar-item nav-item";
+            fab.style.cssText = "width:100%;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;border:0;background:transparent;color:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left;";
+          } else {
+            fab.style.cssText = "position:fixed;bottom:18px;left:18px;z-index:9990;padding:7px 14px;border-radius:999px;border:1px solid #cbd5e1;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,0.18);";
+          }
+
+          const panel = document.createElement("div");
+          panel.id = "paperussWidgetsPanel";
+          panel.hidden = true;
+          panel.style.cssText = "position:fixed;inset:0;z-index:9995;background:var(--surface-subtle,#f8fafc);overflow-y:auto;padding:28px 32px;box-sizing:border-box;";
+
+          fab.addEventListener("click", () => {
+            panel.hidden = !panel.hidden;
+            if (!panel.hidden) render(false);
+          });
+          (sidebarTarget || document.body).appendChild(fab);
+          document.body.appendChild(panel);
+        }
+        function render(openPanel) {
+          ensureUI();
+          const panel = document.getElementById("paperussWidgetsPanel");
+          const fab = document.getElementById("paperussWidgetsFab");
+          if (!panel || !fab) return;
+          const list = loadWidgets();
+          fab.textContent = list.length ? `Widgets (${list.length})` : "Widgets";
+          if (openPanel) panel.hidden = false;
+          panel.innerHTML = "";
+          const head = document.createElement("div");
+          head.style.cssText = "max-width:1200px;margin:0 auto 24px;display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid #e2e8f0;";
+          head.innerHTML = `<div><h2 style="margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:24px;font-weight:400;color:#0f172a;">Workspace Widgets</h2><p style="margin:4px 0 0;font-size:13px;color:#64748b;">Your saved interactive HTML, CSS, and JS widgets</p></div>`;
+          const closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "btn btn-sm";
+          closeBtn.textContent = "Back to workspace";
+          closeBtn.style.cssText = "height:36px;padding:0 16px;border-radius:10px;background:#0f172a;color:#fff;border-color:#0f172a;font-size:13px;font-weight:500;cursor:pointer;";
+          closeBtn.addEventListener("click", () => { panel.hidden = true; });
+          head.appendChild(closeBtn);
+          panel.appendChild(head);
+
+          const grid = document.createElement("div");
+          grid.style.cssText = "max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-items:start;";
+          panel.appendChild(grid);
+
+          if (!list.length) {
+            const empty = document.createElement("div");
+            empty.textContent = "No saved widgets yet. Click 'Save Widget' on any HTML code block in ButterflAI.";
+            empty.style.cssText = "grid-column:1/-1;padding:40px 24px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:16px;font-size:14px;color:#64748b;";
+            grid.appendChild(empty);
+            return;
+          }
+
+          list.forEach(w => {
+            const card = document.createElement("div");
+            card.style.cssText = "border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,0.05);";
+            const bar = document.createElement("div");
+            bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#fff;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#0f172a;";
+            const titleSpan = document.createElement("span");
+            titleSpan.textContent = w.title || "Widget";
+            const actionsWrap = document.createElement("div");
+            actionsWrap.style.cssText = "display:flex;align-items:center;gap:10px;";
+
+            const floatBtn = document.createElement("button");
+            floatBtn.type = "button";
+            floatBtn.textContent = "Float";
+            floatBtn.style.cssText = "border:1px solid #cbd5e1;background:#f8fafc;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:500;color:#0f172a;cursor:pointer;";
+            floatBtn.addEventListener("click", () => {
+              const existingFloat = document.getElementById("paperuss-float-" + w.id);
+              if (existingFloat) { existingFloat.remove(); return; }
+              const fw = document.createElement("div");
+              fw.id = "paperuss-float-" + w.id;
+              fw.style.cssText = "position:fixed;bottom:72px;right:24px;z-index:9985;width:300px;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,0.18);overflow:hidden;";
+              const fHead = document.createElement("div");
+              fHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:move;user-select:none;";
+              const fTitle = document.createElement("span");
+              fTitle.textContent = w.title || "Widget";
+              const fClose = document.createElement("button");
+              fClose.type = "button";
+              fClose.textContent = "×";
+              fClose.style.cssText = "border:0;background:none;color:#cbd5e1;font-size:16px;cursor:pointer;line-height:1;";
+              fClose.addEventListener("click", () => fw.remove());
+              fHead.appendChild(fTitle);
+              fHead.appendChild(fClose);
+              let drag = null;
+              fHead.addEventListener("pointerdown", ev => {
+                if (ev.target === fClose) return;
+                const rect = fw.getBoundingClientRect();
+                drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+                fHead.setPointerCapture(ev.pointerId);
+              });
+              fHead.addEventListener("pointermove", ev => {
+                if (!drag) return;
+                fw.style.left = Math.max(8, ev.clientX - drag.dx) + "px";
+                fw.style.top = Math.max(8, ev.clientY - drag.dy) + "px";
+                fw.style.right = "auto";
+                fw.style.bottom = "auto";
+              });
+              fHead.addEventListener("pointerup", () => { drag = null; });
+              const fFrame = document.createElement("iframe");
+              fFrame.setAttribute("sandbox", "allow-scripts");
+              fFrame.style.cssText = "width:100%;height:220px;border:0;display:block;background:#fff;";
+              fFrame.srcdoc = w.html;
+              fw.appendChild(fHead);
+              fw.appendChild(fFrame);
+              document.body.appendChild(fw);
+              panel.hidden = true;
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.textContent = "Remove";
+            delBtn.style.cssText = "border:0;background:none;font-size:12px;color:#dc2626;cursor:pointer;";
+            delBtn.addEventListener("click", () => {
+              const fw = document.getElementById("paperuss-float-" + w.id);
+              if (fw) fw.remove();
+              saveWidgets(loadWidgets().filter(x => x.id !== w.id));
+              render(false);
+            });
+            actionsWrap.appendChild(floatBtn);
+            actionsWrap.appendChild(delBtn);
+            bar.appendChild(titleSpan);
+            bar.appendChild(actionsWrap);
+
+            const frame = document.createElement("iframe");
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.style.cssText = "width:100%;height:280px;border:0;display:block;background:#fff;";
+            frame.srcdoc = w.html;
+            card.appendChild(bar);
+            card.appendChild(frame);
+            grid.appendChild(card);
+          });
+        }
+        window.renderPaperussCustomWidgets = render;
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => render(false));
+        else render(false);
+      })();
     });
   }
   window.renderButterflaiMessageWithGrill = renderButterflaiMessageWithGrill;
@@ -16731,6 +18243,8 @@ function submitCurrentPrompt(){
 
             <label><span><strong>Include Memory Leaf &amp; Skill Bank</strong><small>Sends saved rules and skills to the selected provider; turn off to keep them out of requests.</small></span><input name="includeMemory" type="checkbox" ${s.includeMemory!==false?"checked":""}></label>
 
+            <label><span><strong>Smart Harness (Auto-route)</strong><small>Automatically pick the best healthy provider for coding, research, vision, and Foliage, with rate-limit cooldowns.</small></span><input name="smartHarness" type="checkbox" ${s.smartHarness!==false?"checked":""}></label>
+
             <div class="pai-failover-options"><strong>Other provider backups</strong><small>Only try checked providers, in this order, on rate limits or temporary outages. Each receives the prompt and context and may use quota or incur charges. Uses its own saved/included key, never the primary provider's key.</small>${FAILOVER_PROVIDER_ORDER.filter(id=>id!==s.provider).map(id=>`<label><span>${esc(PROVIDER_PRESETS[id].label)}</span><input type="checkbox" name="fallbackProviders" value="${id}" ${(s.fallbackProviders||[]).includes(id)?"checked":""}></label>`).join("")}</div>
 
             <label class="paperuss-ai-limit"><span><strong>Maximum context</strong><small>Characters sent per request.</small></span><select name="contextLimit"><option value="8000" ${s.contextLimit==8000?"selected":""}>8k</option><option value="18000" ${s.contextLimit==18000?"selected":""}>18k</option><option value="40000" ${s.contextLimit==40000?"selected":""}>40k</option><option value="80000" ${s.contextLimit==80000?"selected":""}>80k</option></select></label>
@@ -16759,7 +18273,7 @@ function submitCurrentPrompt(){
     return {...base,provider:[...form.querySelectorAll("[data-provider]")].find(b=>b.getAttribute("aria-pressed")==="true")?.dataset.provider||base.provider,
       endpoint:form.elements.endpoint?.value?.trim()||"",model:form.elements.model?.value?.trim()||"",thinkingLevel:normalizeThinkingLevel(form.elements.thinkingLevel?.value),
       includeNotes:!!form.elements.includeNotes?.checked,maskPersonal:!!form.elements.maskPersonal?.checked,
-      conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
+      conversation:!!form.elements.conversation?.checked,includeMemory:!!form.elements.includeMemory?.checked,smartHarness:!!form.elements.smartHarness?.checked,fallbackProviders:[...form.querySelectorAll("[name=\"fallbackProviders\"]:checked")].map(el=>el.value),
       contextLimit:Number(form.elements.contextLimit?.value)||18000,customInstructions:form.elements.customInstructions?.value?.trim()||"",voiceSample:String(form.elements.voiceSample?.value||"").trim().slice(0,12000),cloudflareAccountId:String(form.elements.cloudflareAccountId?.value||"").trim()};
   }
   function openSettings(){
@@ -17515,4 +19029,571 @@ function submitCurrentPrompt(){
     if (label) label.textContent = open ? "Fewer prompts" : "More prompts";
     if (typeof refreshIcons === "function") refreshIcons();
   });
+})();
+
+// Top-level Workspace Custom Widgets initializer (mounts into #sidebar .nav-section)
+(function mountPaperussWidgetsInSidebar() {
+  const STORAGE_KEY = "paperuss_custom_widgets";
+  function loadWidgets() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (_) { return []; }
+  }
+  function saveWidgets(list) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+  }
+  function ensureUI() {
+    if (document.getElementById("paperussWidgetsFab")) return;
+    const navSection = document.querySelector("#sidebar .nav-section");
+    if (!navSection) return;
+    const navBtns = Array.from(navSection.querySelectorAll("button.nav-btn"));
+    const settingsBtn = navBtns.find(b => /Settings/i.test(b.textContent || ""));
+    const sampleBtn = navBtns.find(b => /Todos/i.test(b.textContent || "")) || navBtns[0];
+    const btn = document.createElement("button");
+    btn.id = "paperussWidgetsFab";
+    btn.type = "button";
+    btn.className = "nav-btn";
+    btn.title = "Workspace Widgets";
+    const countClass = sampleBtn?.querySelector("[class*='count']")?.className || "nav-count";
+    btn.innerHTML = `<i data-lucide="layout-grid" aria-hidden="true"></i><span class="nav-label">Widgets</span><span class="${countClass}" id="countWidgets">0</span>`;
+    if (settingsBtn) navSection.insertBefore(btn, settingsBtn);
+    else navSection.appendChild(btn);
+    if (typeof refreshIcons === "function") refreshIcons();
+
+    let panel = document.getElementById("paperussWidgetsPanel");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "paperussWidgetsPanel";
+      panel.hidden = true;
+      panel.style.cssText = "position:fixed;inset:0;z-index:9995;background:var(--surface-subtle,#f8fafc);overflow-y:auto;padding:28px 32px;box-sizing:border-box;";
+      document.body.appendChild(panel);
+    }
+    btn.addEventListener("click", () => {
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) render(false);
+    });
+  }
+  function render(openPanel) {
+    ensureUI();
+    const panel = document.getElementById("paperussWidgetsPanel");
+    const btn = document.getElementById("paperussWidgetsFab");
+    if (!panel || !btn) return;
+    const list = loadWidgets();
+    const cnt = document.getElementById("countWidgets");
+    if (cnt) cnt.textContent = String(list.length);
+    if (openPanel) panel.hidden = false;
+    panel.innerHTML = "";
+    const head = document.createElement("div");
+    head.style.cssText = "max-width:1200px;margin:0 auto 24px;display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid #e2e8f0;";
+    head.innerHTML = `<div><h2 style="margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:24px;font-weight:400;color:#0f172a;">Workspace Widgets</h2><p style="margin:4px 0 0;font-size:13px;color:#64748b;">Your saved interactive HTML, CSS, and JS widgets</p></div>`;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn btn-sm";
+    closeBtn.textContent = "Back to workspace";
+    closeBtn.style.cssText = "height:36px;padding:0 16px;border-radius:10px;background:#0f172a;color:#fff;border-color:#0f172a;font-size:13px;font-weight:500;cursor:pointer;";
+    closeBtn.addEventListener("click", () => { panel.hidden = true; });
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+
+    const grid = document.createElement("div");
+    grid.style.cssText = "max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-items:start;";
+    panel.appendChild(grid);
+
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.textContent = "No saved widgets yet. Click 'Save Widget' on any HTML code block in ButterflAI.";
+      empty.style.cssText = "grid-column:1/-1;padding:40px 24px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:16px;font-size:14px;color:#64748b;";
+      grid.appendChild(empty);
+      return;
+    }
+
+    list.forEach(w => {
+      const card = document.createElement("div");
+      card.style.cssText = "border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,0.05);";
+      const bar = document.createElement("div");
+      bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#fff;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#0f172a;";
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = w.title || "Widget";
+      const actionsWrap = document.createElement("div");
+      actionsWrap.style.cssText = "display:flex;align-items:center;gap:10px;";
+
+      const floatBtn = document.createElement("button");
+      floatBtn.type = "button";
+      floatBtn.textContent = "Float";
+      floatBtn.style.cssText = "border:1px solid #cbd5e1;background:#f8fafc;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:500;color:#0f172a;cursor:pointer;";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.textContent = "Edit";
+      editBtn.style.cssText = "border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:500;color:#0f172a;cursor:pointer;";
+      editBtn.addEventListener("click", () => {
+        const overlay = document.createElement("div");
+        overlay.style.cssText = "position:fixed;inset:0;z-index:10025;background:rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;padding:16px;";
+        const dlg = document.createElement("form");
+        dlg.setAttribute("role", "dialog");
+        dlg.setAttribute("aria-modal", "true");
+        dlg.style.cssText = "width:min(640px,100%);background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,0.2);display:grid;gap:12px;";
+        const h = document.createElement("h3");
+        h.textContent = "Edit Widget";
+        h.style.cssText = "margin:0;font-family:Georgia,'Iowan Old Style',serif;font-size:19px;font-weight:400;color:#0f172a;";
+        const titleInp = document.createElement("input");
+        titleInp.type = "text";
+        titleInp.value = w.title || "Widget";
+        titleInp.placeholder = "Widget name";
+        titleInp.style.cssText = "height:38px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:13px;color:#0f172a;width:100%;box-sizing:border-box;";
+        const codeInp = document.createElement("textarea");
+        codeInp.rows = 12;
+        codeInp.value = w.html || "";
+        codeInp.style.cssText = "width:100%;padding:10px 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.45;color:#0f172a;resize:vertical;box-sizing:border-box;";
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;";
+        const aiBtn = document.createElement("button");
+        aiBtn.type = "button";
+        aiBtn.className = "btn btn-sm";
+        aiBtn.textContent = "Ask ButterflAI to edit";
+        aiBtn.addEventListener("click", () => {
+          const input = document.getElementById("paperussAiPrompt");
+          if (input) {
+            input.value = "Edit this HTML widget (" + (titleInp.value || "Widget") + ") to:\n\n```html\n" + codeInp.value + "\n```";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            overlay.remove();
+            panel.hidden = true;
+            const drawer = document.getElementById("paperussAiDrawer");
+            if (drawer && drawer.hasAttribute("hidden")) drawer.removeAttribute("hidden");
+            input.focus();
+          }
+        });
+        const rightBtns = document.createElement("div");
+        rightBtns.style.cssText = "display:flex;gap:8px;";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "btn btn-sm";
+        cancel.textContent = "Cancel";
+        cancel.addEventListener("click", () => overlay.remove());
+        const ok = document.createElement("button");
+        ok.type = "submit";
+        ok.className = "btn btn-sm";
+        ok.textContent = "Save";
+        ok.style.cssText = "background:#0f172a;color:#fff;border-color:#0f172a;border-radius:9px;padding:0 14px;height:34px;";
+        rightBtns.appendChild(cancel);
+        rightBtns.appendChild(ok);
+        row.appendChild(aiBtn);
+        row.appendChild(rightBtns);
+        dlg.appendChild(h);
+        dlg.appendChild(titleInp);
+        dlg.appendChild(codeInp);
+        dlg.appendChild(row);
+        overlay.appendChild(dlg);
+        overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
+        dlg.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
+        dlg.addEventListener("submit", ev => {
+          ev.preventDefault();
+          const newTitle = (titleInp.value || "Widget").trim();
+          const newHtml = codeInp.value;
+          const updated = loadWidgets().map(x => x.id === w.id ? { ...x, title: newTitle, html: newHtml } : x);
+          saveWidgets(updated);
+          const fw = document.getElementById("paperuss-float-" + w.id);
+          if (fw) {
+            const fTitle = fw.querySelector("span");
+            if (fTitle) fTitle.textContent = newTitle;
+            const fFrame = fw.querySelector("iframe");
+            if (fFrame) fFrame.srcdoc = newHtml;
+          }
+          overlay.remove();
+          render(false);
+          if (typeof notify === "function") notify("Updated widget: " + newTitle);
+        });
+        document.body.appendChild(overlay);
+      });
+      floatBtn.addEventListener("click", () => {
+        const existingFloat = document.getElementById("paperuss-float-" + w.id);
+        if (existingFloat) { existingFloat.remove(); return; }
+        const fw = document.createElement("div");
+        fw.id = "paperuss-float-" + w.id;
+        fw.style.cssText = "position:fixed;bottom:72px;right:24px;z-index:9985;width:300px;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,0.18);overflow:hidden;";
+        const fHead = document.createElement("div");
+        fHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:move;user-select:none;";
+        const fTitle = document.createElement("span");
+        fTitle.textContent = w.title || "Widget";
+        const fClose = document.createElement("button");
+        fClose.type = "button";
+        fClose.textContent = "×";
+        fClose.style.cssText = "border:0;background:none;color:#cbd5e1;font-size:16px;cursor:pointer;line-height:1;";
+        fClose.addEventListener("click", () => fw.remove());
+        fHead.appendChild(fTitle);
+        fHead.appendChild(fClose);
+        let drag = null;
+        fHead.addEventListener("pointerdown", ev => {
+          if (ev.target === fClose) return;
+          const rect = fw.getBoundingClientRect();
+          drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+          fHead.setPointerCapture(ev.pointerId);
+        });
+        fHead.addEventListener("pointermove", ev => {
+          if (!drag) return;
+          fw.style.left = Math.max(8, ev.clientX - drag.dx) + "px";
+          fw.style.top = Math.max(8, ev.clientY - drag.dy) + "px";
+          fw.style.right = "auto";
+          fw.style.bottom = "auto";
+        });
+        fHead.addEventListener("pointerup", () => { drag = null; });
+        const fFrame = document.createElement("iframe");
+        fFrame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+        fFrame.setAttribute("scrolling", "no");
+        fFrame.style.cssText = "width:100%;height:220px;border:0;display:block;background:#fff;overflow:hidden;";
+        fFrame.addEventListener("load", () => {
+          try {
+            const doc = fFrame.contentDocument;
+            if (!doc) return;
+            const wPx = Math.min(Math.max(doc.documentElement.scrollWidth || 300, 240), Math.floor(window.innerWidth * 0.85));
+            const hPx = Math.min(Math.max(doc.documentElement.scrollHeight || 220, 120), Math.floor(window.innerHeight * 0.78));
+            fw.style.width = wPx + "px";
+            fFrame.style.height = hPx + "px";
+          } catch (_) {}
+        });
+        fFrame.srcdoc = w.html;
+        fw.appendChild(fHead);
+        fw.appendChild(fFrame);
+        document.body.appendChild(fw);
+        panel.hidden = true;
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.textContent = "Remove";
+      delBtn.style.cssText = "border:0;background:none;font-size:12px;color:#dc2626;cursor:pointer;";
+      delBtn.addEventListener("click", () => {
+        const fw = document.getElementById("paperuss-float-" + w.id);
+        if (fw) fw.remove();
+        saveWidgets(loadWidgets().filter(x => x.id !== w.id));
+        render(false);
+      });
+      actionsWrap.appendChild(editBtn);
+      actionsWrap.appendChild(floatBtn);
+      actionsWrap.appendChild(delBtn);
+      bar.appendChild(titleSpan);
+      bar.appendChild(actionsWrap);
+
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.style.cssText = "width:100%;height:280px;border:0;display:block;background:#fff;";
+      frame.srcdoc = w.html;
+      card.appendChild(bar);
+      card.appendChild(frame);
+      grid.appendChild(card);
+    });
+  }
+  window.renderPaperussCustomWidgets = render;
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => render(false));
+  else render(false);
+})();
+
+// Live thinking elapsed timer + Stop button on .butterflai-thinking-indicator
+(function wireButterflaiThinkingTimer() {
+  let startTs = 0;
+  let timerId = null;
+  function getEl() {
+    return document.querySelector("#paperussAiMessages .butterflai-thinking-indicator, #paperussAiMessages .paperuss-ai-msg.thinking .butterflai-thinking-indicator");
+  }
+  function tick() {
+    const el = getEl();
+    if (!el) {
+      if (timerId) { clearInterval(timerId); timerId = null; }
+      startTs = 0;
+      return;
+    }
+    if (!startTs) startTs = Date.now();
+    const sec = ((Date.now() - startTs) / 1000).toFixed(1);
+    let badge = el.querySelector(".paperuss-ai-think-timer");
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "paperuss-ai-think-timer";
+      el.appendChild(badge);
+    }
+    badge.textContent = sec + "s";
+
+    if (!el.querySelector(".paperuss-ai-think-stop")) {
+      const stopBtn = document.getElementById("paperussAiStop");
+      if (stopBtn && !stopBtn.hidden) {
+        const s = document.createElement("button");
+        s.type = "button";
+        s.className = "paperuss-ai-think-stop";
+        s.textContent = "Stop";
+        s.addEventListener("click", () => stopBtn.click());
+        el.appendChild(s);
+      }
+    }
+  }
+  const obs = new MutationObserver(() => {
+    const active = getEl();
+    if (active && !timerId) {
+      startTs = Date.now();
+      tick();
+      timerId = setInterval(tick, 250);
+    } else if (!active && timerId) {
+      clearInterval(timerId);
+      timerId = null;
+      startTs = 0;
+    }
+  });
+  const init = () => {
+    const msgs = document.getElementById("paperussAiMessages") || document.getElementById("paperussAiDrawer") || document.body;
+    obs.observe(msgs, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
+// Add "AI Enhance with ButterflAI" next to "Generate Foliage from Active Leaf"
+(function wireAiFoliageButton() {
+  function attach() {
+    document.querySelectorAll("button").forEach(btn => {
+      if (btn.dataset.aiFoliageWired) return;
+      if (!btn.textContent || !btn.textContent.includes("Generate Foliage from Active Leaf")) return;
+      btn.dataset.aiFoliageWired = "1";
+      const aiBtn = document.createElement("button");
+      aiBtn.type = "button";
+      aiBtn.className = btn.className || "btn";
+      aiBtn.style.cssText = "margin-top:10px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-radius:14px;border:1px solid color-mix(in srgb,#2d6a4f 35%,#e2e8f0);background:color-mix(in srgb,#2d6a4f 6%,#ffffff);color:#0f172a;text-align:left;cursor:pointer;transition:border-color 140ms ease,background-color 140ms ease;";
+      aiBtn.innerHTML = '<div style="display:flex;align-items:center;gap:12px;min-width:0;"><span style="width:34px;height:34px;border-radius:10px;background:rgba(45,106,79,0.12);color:#2d6a4f;display:grid;place-items:center;flex:none;font-size:16px;">✨</span><div style="min-width:0;"><div style="font-size:14px;font-weight:600;line-height:1.3;color:#0f172a;">AI Enhance Foliage with ButterflAI</div><div style="font-size:12.5px;line-height:1.4;color:#64748b;margin-top:2px;">Restructure the active Leaf into crisp slide titles and concise bullets.</div></div></div><span style="font-size:16px;color:#0f172a;flex:none;">→</span>';
+      aiBtn.addEventListener("click", () => {
+        const drawer = document.getElementById("paperussAiDrawer");
+        if (drawer && drawer.hasAttribute("hidden")) drawer.removeAttribute("hidden");
+        const input = document.getElementById("paperussAiPrompt");
+        const sendBtn = document.getElementById("paperussAiSend");
+        const msgs = document.getElementById("paperussAiMessages");
+        const prevCount = msgs ? msgs.querySelectorAll("[data-convert-to-foliage]").length : 0;
+        if (input) {
+          input.value = "/brief Structure the active Leaf into a concise slide-by-slide Foliage presentation with clear slide titles and 3-4 short bullet points per slide.";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          if (sendBtn) sendBtn.click();
+          if (msgs) {
+            const autoObs = new MutationObserver(() => {
+              const btns = msgs.querySelectorAll("[data-convert-to-foliage]");
+              if (btns.length > prevCount) {
+                autoObs.disconnect();
+                btns[btns.length - 1].click();
+              }
+            });
+            autoObs.observe(msgs, { childList: true, subtree: true });
+            setTimeout(() => autoObs.disconnect(), 45000);
+          }
+        }
+      });
+      btn.insertAdjacentElement("afterend", aiBtn);
+    });
+  }
+  let foliageDebounce = null;
+  const obs = new MutationObserver(() => {
+    clearTimeout(foliageDebounce);
+    foliageDebounce = setTimeout(attach, 250);
+  });
+  const start = () => {
+    const root = document.getElementById("editor") || document.getElementById("app") || document.body;
+    obs.observe(root, { childList: true, subtree: true });
+    attach();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+
+// Add "Load Dev Keys" button to AI Settings dialog header when PAPERUSS_DEV_PROVIDER_KEYS is available
+(function wireLoadDevKeysButton() {
+  function attach() {
+    const dev = typeof window !== "undefined" && window.PAPERUSS_DEV_PROVIDER_KEYS;
+    if (!dev) return;
+    const header = document.querySelector(".paperuss-ai-settings-dialog > .paperuss-dialog-header");
+    if (!header || header.querySelector(".paperuss-ai-load-dev-btn")) return;
+    const closeBtn = header.querySelector(".icon-btn");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm paperuss-ai-load-dev-btn";
+    btn.textContent = "Load Dev Keys";
+    btn.style.cssText = "height:30px;padding:0 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:500;cursor:pointer;margin-left:auto;";
+    btn.addEventListener("click", () => {
+      const dlg = header.closest(".paperuss-ai-settings-dialog");
+      if (!dlg) return;
+      try {
+        if (typeof state !== "undefined") {
+          state.sessionTokens = state.sessionTokens || {};
+          ["gemini", "openrouter", "freeai", "requesty", "cohere", "cloudflare"].forEach(k => {
+            if (dev[k]) state.sessionTokens[k] = String(dev[k]).trim();
+          });
+          if (dev.cloudflareAccount) {
+            state.settings = state.settings || {};
+            state.settings.cloudflareAccountId = String(dev.cloudflareAccount).trim();
+          }
+        }
+      } catch (_) {}
+      const activeTile = dlg.querySelector('.paperuss-ai-provider-grid button[aria-pressed="true"]');
+      const activeProv = activeTile?.dataset?.provider || "";
+      if (activeProv && dev[activeProv]) {
+        const tok = dlg.querySelector('input[name="token"]');
+        if (tok) { tok.value = dev[activeProv]; tok.dispatchEvent(new Event("input", { bubbles: true })); }
+      } else if (dev.gemini) {
+        const gemTile = dlg.querySelector('.paperuss-ai-provider-grid button[data-provider="gemini"]');
+        if (gemTile) gemTile.click();
+        const tok = dlg.querySelector('input[name="token"]');
+        if (tok) { tok.value = dev.gemini; tok.dispatchEvent(new Event("input", { bubbles: true })); }
+      }
+      if (dev.cloudflareAccount) {
+        const acc = dlg.querySelector('input[name="cloudflareAccountId"]');
+        if (acc) { acc.value = dev.cloudflareAccount; acc.dispatchEvent(new Event("input", { bubbles: true })); }
+      }
+      if (dev.cloudflare) {
+        const cfTok = dlg.querySelector('input[name="cloudflareToken"]');
+        if (cfTok) { cfTok.value = dev.cloudflare; cfTok.dispatchEvent(new Event("input", { bubbles: true })); }
+      }
+      if (typeof notify === "function") notify("All dev keys loaded — click Save to apply");
+    });
+    if (closeBtn) header.insertBefore(btn, closeBtn);
+    else header.appendChild(btn);
+  }
+  let devKeyDebounce = null;
+  const obs = new MutationObserver(() => {
+    clearTimeout(devKeyDebounce);
+    devKeyDebounce = setTimeout(attach, 150);
+  });
+  const start = () => {
+    const modalRoot = document.getElementById("modalRoot") || document.body;
+    obs.observe(modalRoot, { childList: true, subtree: false });
+    attach();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+
+// Top-level context-aware follow-up action buttons for every ButterflAI skill
+(function wireSkillFollowUpButtons() {
+  const THESIS_ORDER = [
+    "/thesis:problem",
+    "/thesis:framework",
+    "/thesis:variables",
+    "/thesis:method",
+    "/thesis:analysis",
+    "/thesis:writing",
+    "/thesis:defence"
+  ];
+
+  function sendPrompt(promptText, autoSend = true) {
+    const inp = document.getElementById("paperussAiPrompt");
+    const send = document.getElementById("paperussAiSend");
+    if (!inp) return;
+    inp.value = promptText;
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    if (autoSend && send) send.click();
+    else inp.focus();
+  }
+
+  function detectSkillFollowUps(msg, bodyTxt, prevUserTxt) {
+    const actions = [];
+    const combinedUser = String(prevUserTxt || "");
+    const reply = String(bodyTxt || "");
+    const hasCodeBlock = !!msg.querySelector("pre");
+
+    // 1. Thesis workflow: avoid duplicating existing .paperuss-ai-thesis-next button
+    if (!msg.querySelector(".paperuss-ai-thesis-next")) {
+      const replyThesis = reply.match(/\/thesis:[a-z]+/gi);
+      const userThesis = combinedUser.match(/\/thesis:[a-z]+/i);
+      let nextCmd = replyThesis && replyThesis.length ? replyThesis[replyThesis.length - 1] : "";
+      if (!nextCmd && userThesis) {
+        const idx = THESIS_ORDER.indexOf(userThesis[0].toLowerCase());
+        if (idx >= 0 && idx + 1 < THESIS_ORDER.length) nextCmd = THESIS_ORDER[idx + 1];
+      }
+      if (!nextCmd && /research problem, questions and hypotheses/i.test(combinedUser)) nextCmd = "/thesis:framework";
+      else if (!nextCmd && /theoretical and conceptual framework|theories, their predictions/i.test(combinedUser)) nextCmd = "/thesis:variables";
+      if (nextCmd) {
+        actions.push({ label: "Continue to " + nextCmd + " →", prompt: nextCmd, autoSend: true, primary: true });
+      }
+    }
+
+    // 2. Deep Research follow-ups
+    if (/\/deep-research|deep research:/i.test(combinedUser) || /Unresolved\s*\/\s*Gaps/i.test(reply)) {
+      actions.push({ label: "Dig deeper on gaps", prompt: "Investigate the unresolved gaps and conflicting points above with concrete evidence.", autoSend: true, primary: true });
+      actions.push({ label: "Turn into slides", prompt: "/brief Convert the research summary above into a concise Foliage slide deck.", autoSend: true });
+    }
+
+    // 3. Literature Review Matrix follow-ups
+    else if (/\/matrix\b/i.test(combinedUser)) {
+      actions.push({ label: "Find research gaps", prompt: "Analyze the literature matrix above and identify the 3 strongest research gaps.", autoSend: true, primary: true });
+      actions.push({ label: "Start /thesis:problem", prompt: "/thesis:problem ", autoSend: false });
+    }
+
+    // 4. Story Generator follow-ups
+    else if (/\/story\b/i.test(combinedUser)) {
+      actions.push({ label: "Continue story", prompt: "Continue the story from where it left off, raising the tension and advancing the scene.", autoSend: true, primary: true });
+      actions.push({ label: "Illustrate scene", prompt: "/image-prompt Illustrate the most vivid scene from the story above.", autoSend: true });
+    }
+
+    // 5. Study Protocol follow-ups
+    else if (/\/study\b/i.test(combinedUser)) {
+      actions.push({ label: "Quiz me (5 Qs)", prompt: "Create a 5-question quick quiz based on the study plan above to test my understanding.", autoSend: true, primary: true });
+      actions.push({ label: "Key takeaways", prompt: "Distill the study plan above into a 5-bullet cheat sheet.", autoSend: true });
+    }
+
+    // 6. Brief / Foliage slide deck follow-ups
+    else if (/\/brief\b/i.test(combinedUser)) {
+      actions.push({ label: "Cover image prompt", prompt: "/image-prompt Create a clean slide cover image prompt for the presentation above.", autoSend: true });
+      actions.push({ label: "Speaker notes", prompt: "Write concise speaker notes for each slide above.", autoSend: true });
+    }
+
+    // 7. Variable Matrix follow-ups
+    else if (/\/variables\b/i.test(combinedUser)) {
+      actions.push({ label: "Next: /thesis:method →", prompt: "/thesis:method", autoSend: true, primary: true });
+    }
+
+    // 8. Code / HTML Widget follow-up
+    else if (hasCodeBlock) {
+      actions.push({ label: "Refine code", prompt: "Refine the code above to improve ", autoSend: false });
+    }
+
+    return actions;
+  }
+
+  function attachFollowUps() {
+    const container = document.getElementById("paperussAiMessages");
+    if (!container) return;
+    // Do not attach while a response is still actively streaming
+    if (container.querySelector(".butterflai-thinking-indicator")) return;
+
+    const msgs = container.querySelectorAll(".paperuss-ai-msg.assistant, .paperuss-ai-msg:not(.user):not(.thinking):not(.error)");
+    msgs.forEach(msg => {
+      if (msg.classList.contains("user") || msg.classList.contains("thinking") || msg.classList.contains("error")) return;
+      if (msg.dataset.skillFollowupWired === "1") return;
+      if (msg.querySelector(".paperuss-ai-action-card.image, .butterflai-image-card")) return;
+      const body = msg.querySelector(".paperuss-ai-msg-body, .paperuss-ai-bubble");
+      if (!body) return;
+      const bodyTxt = (body.innerText || body.textContent || "").trim();
+      if (!bodyTxt || bodyTxt.length < 40 || bodyTxt.startsWith("Endpoint ")) return;
+
+      const prev = msg.previousElementSibling;
+      const prevUserTxt = (prev && prev.classList.contains("user")) ? (prev.innerText || prev.textContent || "").trim() : "";
+      const items = detectSkillFollowUps(msg, bodyTxt, prevUserTxt);
+      if (!items.length) return;
+
+      msg.dataset.skillFollowupWired = "1";
+      const wrap = document.createElement("div");
+      wrap.className = "paperuss-ai-followup-row";
+      items.forEach(item => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "paperuss-ai-followup-btn" + (item.primary ? " is-primary" : "");
+        b.textContent = item.label;
+        b.addEventListener("click", () => sendPrompt(item.prompt, item.autoSend));
+        wrap.appendChild(b);
+      });
+      body.appendChild(wrap);
+    });
+  }
+
+  let debounce = null;
+  const obs = new MutationObserver(() => {
+    clearTimeout(debounce);
+    debounce = setTimeout(attachFollowUps, 250);
+  });
+  const start = () => {
+    const msgs = document.getElementById("paperussAiMessages") || document.body;
+    obs.observe(msgs, { childList: true, subtree: true });
+    attachFollowUps();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();
