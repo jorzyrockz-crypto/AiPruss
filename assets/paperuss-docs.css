@@ -52128,6 +52128,17 @@ body.img-moving img[data-media-id].img-selected,
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* Companion skins: same 8 x 5 grid and keyframes, only the colours change. */
+#paperussButterflaiCompanion[data-bf-skin="teal"] .bf-sprite {
+  background-image: url("butterflai-skin-teal.webp");
+}
+#paperussButterflaiCompanion[data-bf-skin="orange"] .bf-sprite {
+  background-image: url("butterflai-skin-orange.webp");
+}
+#paperussButterflaiCompanion[data-bf-skin="violet"] .bf-sprite {
+  background-image: url("butterflai-skin-violet.webp");
+}
 #paperussButterflaiCompanion.bf-sprite-on .bf-sprite {
   display: block;
   animation: bfSpriteIdle 0.6667s steps(1, end) infinite;

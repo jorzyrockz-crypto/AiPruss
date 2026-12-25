@@ -9927,6 +9927,21 @@
     if (comp) comp.dataset.bfSize = px <= 56 ? "sm" : px >= 88 ? "lg" : "md";
     return px;
   }
+
+  function companionSkinKey() {
+    try {
+      const saved = localStorage.getItem("paperuss.butterflai.skin");
+      if (COMPANION_SKINS[saved]) return saved;
+    } catch (_) {}
+    return "pink";
+  }
+
+  function applyCompanionSkin() {
+    const skin = companionSkinKey();
+    const comp = document.getElementById("paperussButterflaiCompanion");
+    if (comp) comp.dataset.bfSkin = skin;
+    return skin;
+  }
   // One mascot, one art source. Every *static* ButterflAI mark — drawer header,
   // empty-state hero, loading skeletons — renders through this function so the
   // character never drifts between surfaces. The living, expressive companion
@@ -10692,6 +10707,9 @@
       try { localStorage.setItem("paperuss.butterflai.size", COMPANION_SIZES[key] ? key : "md"); } catch (_) {}
       return applyCompanionSize();
     },
+    skin: companionSkinKey,
+    applySkin: applyCompanionSkin,
+    setSkin(key) { return CompanionSprite.setSkin(key); },
     setSpeech(on) { return CompanionVoice.setEnabled(on !== false); },
     celebrate(opts) { return CompanionMotion.celebrate(opts); },
   };
@@ -10864,14 +10882,22 @@
   })();
   window.butterflaiCompanionMotion = CompanionMotion;
   // ---------------------------------------------------------------------
-  // COMPANION SPRITE: a fixed spritesheet replaces the drawn butterfly.
-  // assets/butterflai-companion-sheet.webp is an 8 x 5 grid of square
-  // frames: row 0 idle, row 1 hover, row 2 drag, row 3 celebrate,
-  // row 4 rest. CSS picks the row. This code swaps the art only after
-  // the sheet loads, so a missing file leaves the built-in SVG in place.
+  // COMPANION SPRITE: fixed spritesheets replace the drawn butterfly.
+  // Each sheet is an 8 x 5 grid of square frames: row 0 idle, row 1 hover,
+  // row 2 drag, row 3 celebrate, row 4 rest. CSS picks the row. A skin
+  // changes only the sheet file (same grid, same keyframes). This code
+  // swaps the art only after the sheet loads, so a missing file leaves
+  // the built-in SVG in place.
   // ---------------------------------------------------------------------
+  const COMPANION_SKINS = {
+    pink: { label: "Pink", src: "assets/butterflai-companion-sheet.webp" },
+    teal: { label: "Teal", src: "assets/butterflai-skin-teal.webp" },
+    orange: { label: "Orange", src: "assets/butterflai-skin-orange.webp" },
+    violet: { label: "Violet", src: "assets/butterflai-skin-violet.webp" },
+  };
+  const COMPANION_SKIN_KEY = "paperuss.butterflai.skin";
   const COMPANION_SPRITE = {
-    src: "assets/butterflai-companion-sheet.webp",
+    src: COMPANION_SKINS.pink.src,
     columns: 8,
     rows: 5,
     fps: 12,
@@ -10879,17 +10905,43 @@
   };
   const CompanionSprite = (() => {
     let state = "idle"; // idle | loading | ready | failed
-    function sync() {
-      const host = document.getElementById("paperussButterflaiCompanion");
-      if (host) host.classList.toggle("bf-sprite-on", state === "ready");
+    let skin = companionSkinKey();
+    let seq = 0; // newest sheet request; older answers are ignored
+    function paint(host) {
+      if (!host) return;
+      host.dataset.bfSkin = skin;
+      host.classList.toggle("bf-sprite-on", state === "ready");
     }
-    function preload() {
-      if (state !== "idle" || typeof Image !== "function") return;
-      state = "loading";
+    function sync() {
+      paint(document.getElementById("paperussButterflaiCompanion"));
+    }
+    function load(key, keepCurrent) {
+      const next = COMPANION_SKINS[key] ? key : "pink";
+      const mine = ++seq;
+      if (!keepCurrent) state = "loading";
+      if (typeof Image !== "function") {
+        if (!keepCurrent) { skin = next; state = "failed"; sync(); }
+        return;
+      }
       const img = new Image();
-      img.onload = () => { state = "ready"; sync(); };
-      img.onerror = () => { state = "failed"; sync(); };
-      img.src = COMPANION_SPRITE.src;
+      img.onload = () => {
+        if (mine !== seq) return;
+        skin = next;
+        state = "ready";
+        sync();
+      };
+      img.onerror = () => {
+        if (mine !== seq) return;
+        if (keepCurrent) {
+          // Keep the art already on screen and remember it for the next load.
+          try { localStorage.setItem(COMPANION_SKIN_KEY, skin); } catch (_) {}
+          return;
+        }
+        skin = next;
+        state = "failed";
+        sync();
+      };
+      img.src = COMPANION_SKINS[next].src;
     }
     function ensure(comp) {
       const host = comp || document.getElementById("paperussButterflaiCompanion");
@@ -10902,8 +10954,8 @@
           const svg = body.querySelector("svg.butterflai-icon");
           body.insertBefore(layer, svg || body.firstChild);
         }
-        if (state === "idle") preload();
-        host.classList.toggle("bf-sprite-on", state === "ready");
+        if (state === "idle") load(skin, false);
+        paint(host);
       }
       return state;
     }
@@ -10911,10 +10963,21 @@
       const comp = document.getElementById("paperussButterflaiCompanion");
       return comp ? ensure(comp) : state;
     }
+    function setSkin(key) {
+      const next = COMPANION_SKINS[key] ? key : "pink";
+      try { localStorage.setItem(COMPANION_SKIN_KEY, next); } catch (_) {}
+      if (next === skin && (state === "ready" || state === "loading")) return skin;
+      // Keep the old art on screen until the new sheet is ready.
+      load(next, state === "ready" || state === "loading");
+      return next;
+    }
     return {
       mount,
       ensure,
+      setSkin,
+      skins: COMPANION_SKINS,
       config: COMPANION_SPRITE,
+      get skin() { return skin; },
       get state() { return state; },
       get ready() { return state === "ready"; },
     };

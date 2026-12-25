@@ -4257,6 +4257,18 @@
       </div>
       <div class="settings-row">
         <div class="settings-label">
+          <span>🦋 Companion skin</span>
+          <small>Butterfly colours. Every skin keeps the same flight and expressions.</small>
+        </div>
+        <select id="setCompanionSkin" class="settings-control">
+          <option value="pink">Pink</option>
+          <option value="teal">Teal</option>
+          <option value="orange">Orange</option>
+          <option value="violet">Violet</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <div class="settings-label">
           <span>🦋 Companion speech</span>
           <small>Short lines before and after AI work. Turn it off to keep the alert badge only.</small>
         </div>
@@ -12918,6 +12930,16 @@ const companionSizeEl = document.getElementById("setCompanionSize");
         if (window.ButterflaiCompanion?.setSize) window.ButterflaiCompanion.setSize(key);
         else localStorage.setItem("paperuss.butterflai.size", key);
         toast?.(`🦋 Companion size: ${e.target.options[e.target.selectedIndex]?.text || key}`);
+      };
+    }
+    const companionSkinEl = document.getElementById("setCompanionSkin");
+    if (companionSkinEl) {
+      companionSkinEl.value = window.ButterflaiCompanion?.skin?.() || "pink";
+      companionSkinEl.onchange = (e) => {
+        const key = ["pink", "teal", "orange", "violet"].includes(e.target.value) ? e.target.value : "pink";
+        if (window.ButterflaiCompanion?.setSkin) window.ButterflaiCompanion.setSkin(key);
+        else localStorage.setItem("paperuss.butterflai.skin", key);
+        toast?.(`🦋 Companion skin: ${e.target.options[e.target.selectedIndex]?.text || key}`);
       };
     }
     const companionSpeechEl = document.getElementById("setCompanionSpeech");
