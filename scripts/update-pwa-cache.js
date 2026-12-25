@@ -27,8 +27,8 @@ function shellRevision(worker = fs.readFileSync(workerPath, "utf8")) {
     const localPath = path.resolve(root, "." + decodeURIComponent(url.pathname));
     if (!localPath.startsWith(root + path.sep)) throw new Error(`Shell path escapes the repository: ${asset}`);
     let bytes = fs.readFileSync(localPath);
-    // Hash text consistently across LF/CRLF checkouts; PNG bytes remain exact.
-    if (!localPath.toLowerCase().endsWith(".png")) {
+    // Hash text consistently across LF/CRLF checkouts; image bytes remain exact.
+    if (!/\.(png|webp)$/i.test(localPath)) {
       bytes = Buffer.from(bytes.toString("utf8").replace(/\r/g, ""), "utf8");
     }
     hash.update(asset).update("\0").update(bytes).update("\0");

@@ -26,6 +26,7 @@ function mime(url) {
   if (name.endsWith(".css")) return "text/css";
   if (name.endsWith(".webmanifest")) return "application/manifest+json";
   if (name.endsWith(".png")) return "image/png";
+  if (name.endsWith(".webp")) return "image/webp";
   throw Error(`No mock MIME type for ${url}`);
 }
 

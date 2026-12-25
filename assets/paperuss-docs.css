@@ -52115,6 +52115,9 @@ body.img-moving img[data-media-id].img-selected,
   position: relative;
   width: min(var(--bf-companion-size), 100%);
   height: min(var(--bf-companion-size), 100%);
+  /* 15% larger than the old drawn butterfly, so the art reads clearly. */
+  transform: scale(1.15);
+  transform-origin: 50% 50%;
   margin: 0 auto;
   flex: none;
   background-image: url("butterflai-companion-sheet.webp");
@@ -52195,3 +52198,12 @@ body.img-moving img[data-media-id].img-selected,
     will-change: auto !important;
   }
 }
+/* The butterfly floats on its own, so it has no orb and no box. The older
+   flight-hover and drag-over rules draw a border and a square ring around the
+   flight body. They beat the 3.2 reset on specificity, so clear them here. */
+#paperussButterflaiCompanion.is-flying.is-hovering .butterflai-flight-body,
+#paperussButterflaiCompanion.drag-over .butterflai-flight-body {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+

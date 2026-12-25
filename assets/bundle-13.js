@@ -10213,6 +10213,7 @@
       const badge = body.querySelector(".butterflai-pulse-badge");
       const badgeHtml = badge ? badge.outerHTML : '<span class="butterflai-pulse-badge hidden">0</span>';
       body.innerHTML = butterflaiLivingSvg(44, emotion) + badgeHtml;
+      try { CompanionSprite.ensure(comp); } catch (_) {}
 
       if (durationMs > 0) {
         this.timer = setTimeout(() => {
@@ -10862,10 +10863,67 @@
     };
   })();
   window.butterflaiCompanionMotion = CompanionMotion;
+  // ---------------------------------------------------------------------
+  // COMPANION SPRITE: a fixed spritesheet replaces the drawn butterfly.
+  // assets/butterflai-companion-sheet.webp is an 8 x 5 grid of square
+  // frames: row 0 idle, row 1 hover, row 2 drag, row 3 celebrate,
+  // row 4 rest. CSS picks the row. This code swaps the art only after
+  // the sheet loads, so a missing file leaves the built-in SVG in place.
+  // ---------------------------------------------------------------------
+  const COMPANION_SPRITE = {
+    src: "assets/butterflai-companion-sheet.webp",
+    columns: 8,
+    rows: 5,
+    fps: 12,
+    rowByState: { idle: 0, hover: 1, drag: 2, celebrate: 3, rest: 4 },
+  };
+  const CompanionSprite = (() => {
+    let state = "idle"; // idle | loading | ready | failed
+    function sync() {
+      const host = document.getElementById("paperussButterflaiCompanion");
+      if (host) host.classList.toggle("bf-sprite-on", state === "ready");
+    }
+    function preload() {
+      if (state !== "idle" || typeof Image !== "function") return;
+      state = "loading";
+      const img = new Image();
+      img.onload = () => { state = "ready"; sync(); };
+      img.onerror = () => { state = "failed"; sync(); };
+      img.src = COMPANION_SPRITE.src;
+    }
+    function ensure(comp) {
+      const host = comp || document.getElementById("paperussButterflaiCompanion");
+      if (host) {
+        const body = host.querySelector(".butterflai-flight-body");
+        if (body && !body.querySelector(".bf-sprite")) {
+          const layer = document.createElement("span");
+          layer.className = "bf-sprite";
+          layer.setAttribute("aria-hidden", "true");
+          const svg = body.querySelector("svg.butterflai-icon");
+          body.insertBefore(layer, svg || body.firstChild);
+        }
+        if (state === "idle") preload();
+        host.classList.toggle("bf-sprite-on", state === "ready");
+      }
+      return state;
+    }
+    function mount() {
+      const comp = document.getElementById("paperussButterflaiCompanion");
+      return comp ? ensure(comp) : state;
+    }
+    return {
+      mount,
+      ensure,
+      config: COMPANION_SPRITE,
+      get state() { return state; },
+      get ready() { return state === "ready"; },
+    };
+  })();
+  window.butterflaiCompanionSprite = CompanionSprite;
   function ensureCompanion(){
     applyCompanionSize();
     let comp=document.getElementById("paperussButterflaiCompanion");
-    if(comp)return comp;
+    if(comp){ try { CompanionSprite.mount(); } catch (_) {} return comp; }
     comp=document.createElement("div");
     comp.id="paperussButterflaiCompanion";
     comp.setAttribute("title","ButterflAI Living Companion 3.0 (Click or press Enter to open chat)");
@@ -10898,6 +10956,7 @@
       </div>
     `;
     document.body.appendChild(comp);
+    try { CompanionSprite.mount(); } catch (_) {}
     refreshIcons(comp);
 
     // v61.9.0 · Keyboard access and edge-aware popovers.
