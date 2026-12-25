@@ -3376,7 +3376,7 @@
   }
   const FAILOVER_PROVIDER_ORDER = ["gemini","openrouter","freeai","requesty","cohere","compatible","bridge"];
   const AI_SESSION_KEYS="paperuss.ai.sessionKeys.v1";
-  const defaults={provider:"requesty",endpoint:PROVIDER_PRESETS.requesty.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.requesty.model,thinkingLevel:"default",providerConfigs:{},fallbackProviders:[],smartHarness:true,includeMemory:true,contextLimit:18000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:"",cloudflareAccountId:""};
+  const defaults={provider:"requesty",endpoint:PROVIDER_PRESETS.requesty.endpoint,protocol:"openai-compatible",model:PROVIDER_PRESETS.requesty.model,thinkingLevel:"default",providerConfigs:{},fallbackProviders:[],smartHarness:true,includeMemory:true,contextLimit:40000,includeNotes:true,maskPersonal:false,conversation:true,customInstructions:"",voiceSample:"",cloudflareAccountId:""};
   let legacyAiEndpointReset=false;
   const state={open:false,pdfCoverage:null,pdfText:"",settings:loadSettings(),sessionTokens:loadSessionTokens(),sessionToken:"",messages:[],context:null,scope:"",selectionRange:null,lastFlyChart:null,lastResult:null,abort:null,busy:false,contextDirty:true,lastContextAt:0,builtin:{availability:"unknown",progress:0,bases:new Map()}};
   // Preserve older shared settings. Map a recognizable key to its own provider
@@ -6230,6 +6230,8 @@
   function classifyHarnessTask(promptText, { image = null } = {}) {
     if (image) return "vision";
     const p = String(promptText || "");
+    const isCodeTopic = /\b(html|css|javascript|widget|code|debug|refactor|function|script|bug|api|component|app)\b|```/i.test(p);
+    if (isCodeTopic && /\b(plan|architect|architecture|design|review|audit|explain|outline|spec|trade-?off|compare)\b/i.test(p) && !/\b(write|build|create|generate|fix|implement)\b/i.test(p)) return "code_plan";
     if (/\b(html|css|javascript|widget|code|debug|refactor|function|script|bug)\b|```/i.test(p)) return "coding";
     if (/\/deep-research|deep research:|\/thesis:|research problem, questions and hypotheses|theoretical and conceptual framework/i.test(p)) return "research";
     if (/\/brief\b|\bfoliage\b|\bslide(?:s|\s+deck)?\b/i.test(p)) return "foliage";
@@ -6251,10 +6253,11 @@
       const task=classifyHarnessTask(promptText,{image});
       const orderByTask={
         vision:["gemini","requesty","openrouter"],
+        code_plan:["gemini","cohere","freeai","openrouter","requesty"],
         coding:["freeai","gemini","openrouter","requesty"],
         research:["gemini","cohere","openrouter","requesty"],
         foliage:["gemini","freeai","requesty","cohere","openrouter"],
-        general:[primary,"gemini","freeai","requesty","cohere","openrouter"]
+        general:["gemini","freeai","requesty","cohere","openrouter"]
       };
       const order=orderByTask[task]||[primary];
       const rawChain=[];
@@ -6267,6 +6270,7 @@
         if(id!==primary&&!providerConfiguredForFailover(cand))continue;
         const item={...cand,harnessTask:task,fallbackKind:rawChain.length?"configured":"primary"};
         if(task==="coding"&&id==="freeai")item.model="auto/coding:free";
+        else if(task==="code_plan"&&id==="freeai")item.model="auto/reasoning:free";
         rawChain.push(item);
       }
       if(rawChain.length){
@@ -6929,9 +6933,9 @@
           console.warn(`[ButterflAI] FreeAI fast model unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
           continue;
         }
-        if(prov.provider==="freeai"&&prov.model==="auto/coding:free"&&isFreeAiModelUnavailable(err)){
+        if(prov.provider==="freeai"&&(prov.model==="auto/coding:free"||prov.model==="auto/reasoning:free")&&isFreeAiModelUnavailable(err)){
           chain.splice(i+1,0,{...prov,model:FREEAI_FALLBACK_MODEL,fallbackKind:"freeai-model"});
-          console.warn(`[ButterflAI] FreeAI coding model unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
+          console.warn(`[ButterflAI] FreeAI ${prov.model} unavailable; trying ${FREEAI_FALLBACK_MODEL}.`);
           continue;
         }
         const canHarnessFailover=isProviderFailoverError(err)||(requestSettings.smartHarness!==false&&isHarnessAuthError(err));
