@@ -3421,6 +3421,9 @@
         <button class="tool-btn" id="directImageBtn" data-media="image" title="Insert Image" aria-label="Insert Image">
           <i data-lucide="image" class="w-4 h-4"></i>
         </button>
+        <button class="tool-btn" id="assetPacksBtn" type="button" title="Browse Publisher asset packs" aria-label="Browse Publisher asset packs" aria-haspopup="dialog">
+          <i data-lucide="package" class="w-4 h-4"></i><span style="font-size:11px;font-weight:600">Packs</span>
+        </button>
         <div class="tbl-picker" id="tablePicker" style="position:relative;display:inline-flex">
           <button class="tool-btn" id="tableBtn" title="Insert Table / CalcuBugs" aria-label="Insert Table / CalcuBugs">
             <i data-lucide="table" class="w-4 h-4"></i>
@@ -31083,6 +31086,13 @@ ${bodyText}
           listsTrigger.setAttribute("aria-expanded", document.getElementById("listsDropdown")?.classList.contains("show") ? "true" : "false");
           return;
         }
+        const packsTrigger = e.target.closest("#assetPacksBtn");
+        if (packsTrigger) {
+          e.preventDefault();
+          document.getElementById("insertDropdown")?.classList.remove("show");
+          window._paperussAssetPacks?.openBrowser?.("");
+          return;
+        }
         const media = e.target.closest("[data-media]");
         if (media) {
           e.preventDefault();

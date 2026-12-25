@@ -18231,12 +18231,12 @@ function submitCurrentPrompt(){
     return`<div class="modal-overlay"><form class="modal paperuss-ai-settings-dialog">
 
       <div class="paperuss-dialog-header">
-        <span class="paperuss-dialog-icon ai">${butterflaiIconSvg(22)}</span>
+        <div class="butterflai-header-avatar">${butterflaiIconSvg(22, "butterflai-avatar-icon")}</div>
 
         <div class="paperuss-dialog-heading">
-          <h3>PapeRuss AI</h3>
+          <h3>ButterflAI</h3>
 
-          <p>Pick a provider. PapeRuss works without one.</p>
+          <p>Pick a provider. ButterflAI works without one.</p>
         </div>
 
         <span class="cap-section-badge">Optional</span>
@@ -19818,7 +19818,7 @@ function submitCurrentPrompt(){
     btn.className = "btn btn-sm paperuss-ai-load-dev-btn";
     btn.textContent = dev ? "Load Dev Keys" : "Key Vault";
     btn.title = dev ? "Load local dev keys (Shift+click for Key Vault)" : "Unlock or save encrypted Key Vault";
-    btn.style.cssText = "height:30px;padding:0 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:500;cursor:pointer;margin-left:auto;touch-action:manipulation;";
+    btn.style.cssText = "height:30px;padding:0 11px;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer;margin-left:auto;touch-action:manipulation;";
     btn.addEventListener("click", (ev) => {
       const dlg = header.closest(".paperuss-ai-settings-dialog");
       if (!dlg) return;
@@ -19960,81 +19960,172 @@ window._paperussQuickCompose = async function paperussQuickCompose({ title = "",
   }
 
   function openBrowser(initialQuery = "") {
-    document.querySelector(".ap-packs-overlay")?.remove();
+    const existing = document.querySelector(".ap-packs-overlay");
+    if (existing) existing.remove();
+    const prevOverflow = document.body.style.overflow;
+    const prevFocus = document.activeElement;
+    document.body.style.overflow = "hidden";
+
+    const ICON_SEARCH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>';
+    const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+    const ICON_BACK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
+    const ICON_CLEAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+    const ICON_PACK = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>';
+    const ICON_EMPTY = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>';
+    const ICON_ERROR = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>';
+
+    const LAYERS = [
+      { id: "backdrop", label: "Backdrops", singular: "Backdrop" },
+      { id: "frame", label: "Frames", singular: "Frame" },
+      { id: "sticker", label: "Stickers", singular: "Sticker" },
+      { id: "badge", label: "Badges", singular: "Badge" }
+    ];
+    const layerName = id => (LAYERS.find(l => l.id === id)?.singular || id || "Graphic");
+    const plural = (n, word) => Number(n) + " " + word + (Number(n) === 1 ? "" : "s");
+
     const overlay = document.createElement("div");
     overlay.className = "ap-packs-overlay";
+
     const modal = document.createElement("div");
     modal.className = "ap-packs-modal";
     modal.setAttribute("role", "dialog");
     modal.setAttribute("aria-modal", "true");
-    modal.setAttribute("aria-label", "Publisher Asset Packs");
+    modal.setAttribute("aria-labelledby", "apPacksTitle");
+    modal.tabIndex = -1;
 
     const head = document.createElement("div");
     head.className = "ap-packs-head";
     const titleWrap = document.createElement("div");
+    titleWrap.className = "ap-packs-title-wrap";
+    const mark = document.createElement("span");
+    mark.className = "ap-packs-mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.innerHTML = ICON_PACK;
+    const heading = document.createElement("div");
+    heading.className = "ap-packs-heading";
     const h = document.createElement("h3");
-    h.textContent = "Publisher Asset Packs";
+    h.id = "apPacksTitle";
+    h.textContent = "Publisher asset packs";
     const sub = document.createElement("p");
-    sub.textContent = "Loading catalog from jsDelivr CDN…";
-    titleWrap.appendChild(h);
-    titleWrap.appendChild(sub);
+    sub.setAttribute("role", "status");
+    sub.setAttribute("aria-live", "polite");
+    sub.textContent = "Loading packs…";
+    heading.append(h, sub);
+    titleWrap.append(mark, heading);
 
     const headBtns = document.createElement("div");
     headBtns.className = "ap-packs-head-btns";
     const backBtn = document.createElement("button");
     backBtn.type = "button";
-    backBtn.className = "ap-packs-btn";
-    backBtn.textContent = "← All packs";
+    backBtn.className = "ap-packs-btn ap-packs-back";
+    backBtn.setAttribute("aria-label", "Back to all packs");
+    backBtn.innerHTML = ICON_BACK + "<span>All packs</span>";
     backBtn.hidden = true;
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
-    closeBtn.className = "ap-packs-btn";
-    closeBtn.textContent = "Close";
-    closeBtn.addEventListener("click", () => overlay.remove());
-    headBtns.appendChild(backBtn);
-    headBtns.appendChild(closeBtn);
-    head.appendChild(titleWrap);
-    head.appendChild(headBtns);
+    closeBtn.className = "ap-packs-icon-btn";
+    closeBtn.setAttribute("aria-label", "Close asset packs");
+    closeBtn.title = "Close (Esc)";
+    closeBtn.innerHTML = ICON_CLOSE;
+    headBtns.append(backBtn, closeBtn);
+    head.append(titleWrap, headBtns);
 
     const controls = document.createElement("div");
     controls.className = "ap-packs-controls";
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "ap-packs-search-wrap";
+    searchWrap.innerHTML = ICON_SEARCH;
     const searchInp = document.createElement("input");
     searchInp.type = "search";
     searchInp.className = "ap-packs-search";
-    searchInp.placeholder = "Search packs or assets…";
+    searchInp.placeholder = "Search packs…";
+    searchInp.setAttribute("aria-label", "Search packs");
+    searchInp.autocomplete = "off";
     searchInp.value = String(initialQuery || "");
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "ap-packs-clear";
+    clearBtn.setAttribute("aria-label", "Clear search");
+    clearBtn.innerHTML = ICON_CLEAR;
+    clearBtn.hidden = !searchInp.value;
+    searchWrap.append(searchInp, clearBtn);
     const layersWrap = document.createElement("div");
     layersWrap.className = "ap-packs-layers";
+    layersWrap.setAttribute("role", "group");
+    layersWrap.setAttribute("aria-label", "Filter by layer");
     layersWrap.hidden = true;
-    controls.appendChild(searchInp);
-    controls.appendChild(layersWrap);
+    controls.append(searchWrap, layersWrap);
 
     const body = document.createElement("div");
     body.className = "ap-packs-body";
-    body.innerHTML = '<div class="ap-packs-empty">Loading packs…</div>';
+    body.setAttribute("aria-busy", "true");
 
-    modal.appendChild(head);
-    modal.appendChild(controls);
-    modal.appendChild(body);
+    modal.append(head, controls, body);
     overlay.appendChild(modal);
-    overlay.addEventListener("click", ev => { if (ev.target === overlay) overlay.remove(); });
-    modal.addEventListener("keydown", ev => { if (ev.key === "Escape") overlay.remove(); });
-    document.body.appendChild(overlay);
 
     let allPacks = [];
+    let catalogTotal = 0;
     let currentPack = null;
     let currentAssets = [];
     let activeLayer = "all";
 
+    function skeletonCards(count) {
+      return '<div class="ap-packs-grid" aria-hidden="true">' + Array.from({ length: count }, () =>
+        '<div class="ap-pack-card ap-skeleton"><div class="ap-pack-thumb"></div><div class="ap-pack-meta"><span class="ap-skel-line w-70"></span><span class="ap-skel-line w-40"></span></div></div>'
+      ).join("") + "</div>";
+    }
+
+    function wireThumbFallback(thumb) {
+      const img = thumb.querySelector("img");
+      if (!img) return;
+      const markBroken = () => thumb.classList.add("is-broken");
+      img.addEventListener("error", markBroken, { once: true });
+      if (img.complete && img.naturalWidth === 0) markBroken();
+    }
+
+    function syncClear() {
+      clearBtn.hidden = !searchInp.value;
+    }
+
+    function showState(icon, title, text, actionLabel, action) {
+      body.innerHTML = "";
+      const state = document.createElement("div");
+      state.className = "ap-packs-state";
+      state.innerHTML = icon + "<strong>" + escHtml(title) + "</strong><p>" + escHtml(text) + "</p>";
+      if (actionLabel && action) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ap-packs-btn";
+        btn.textContent = actionLabel;
+        btn.addEventListener("click", action);
+        state.appendChild(btn);
+      }
+      body.appendChild(state);
+    }
+
     function renderPacks() {
       currentPack = null;
+      activeLayer = "all";
       backBtn.hidden = true;
       layersWrap.hidden = true;
-      const q = searchInp.value.trim().toLowerCase();
-      const filtered = q ? allPacks.filter(p => (p.name + " " + p.packId).toLowerCase().includes(q)) : allPacks;
-      sub.textContent = filtered.length + " of " + allPacks.length + " packs available";
+      layersWrap.innerHTML = "";
+      h.textContent = "Publisher asset packs";
+      const q = searchInp.value.trim();
+      const lower = q.toLowerCase();
+      const filtered = lower
+        ? allPacks.filter(p => ((p.name || "") + " " + (p.packId || "")).toLowerCase().includes(lower))
+        : allPacks;
+      sub.textContent = q
+        ? filtered.length + " of " + plural(allPacks.length, "pack")
+        : plural(allPacks.length, "pack") + " · " + plural(catalogTotal, "graphic");
+      body.setAttribute("aria-busy", "false");
       if (!filtered.length) {
-        body.innerHTML = '<div class="ap-packs-empty">No packs match “' + escHtml(q) + '”.</div>';
+        showState(ICON_EMPTY, "No packs found", "No pack matches your search. Try a shorter word.", "Clear search", () => {
+          searchInp.value = "";
+          syncClear();
+          renderPacks();
+          searchInp.focus();
+        });
         return;
       }
       const grid = document.createElement("div");
@@ -20043,14 +20134,56 @@ window._paperussQuickCompose = async function paperussQuickCompose({ title = "",
         const card = document.createElement("button");
         card.type = "button";
         card.className = "ap-pack-card";
-        card.innerHTML =
-          '<div class="ap-pack-thumb"><img src="' + escHtml(pack.resolvedThumbUrl) + '" alt="" loading="lazy" decoding="async"></div>' +
-          '<div class="ap-pack-meta"><strong>' + escHtml(pack.name || pack.packId) + '</strong><span>' + escHtml(String(pack.count || 0)) + ' assets</span></div>';
+        card.setAttribute("aria-label", "Open " + (pack.name || pack.packId) + ", " + plural(pack.count || 0, "graphic"));
+        const thumb = document.createElement("div");
+        thumb.className = "ap-pack-thumb";
+        const img = document.createElement("img");
+        img.src = pack.resolvedThumbUrl;
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        thumb.appendChild(img);
+        wireThumbFallback(thumb);
+        const meta = document.createElement("div");
+        meta.className = "ap-pack-meta";
+        const strong = document.createElement("strong");
+        strong.textContent = pack.name || pack.packId;
+        const span = document.createElement("span");
+        span.textContent = plural(pack.count || 0, "graphic");
+        meta.append(strong, span);
+        card.append(thumb, meta);
         card.addEventListener("click", () => openPack(pack));
         grid.appendChild(card);
       });
       body.innerHTML = "";
       body.appendChild(grid);
+      body.scrollTop = 0;
+    }
+
+    function renderLayerFilters() {
+      layersWrap.innerHTML = "";
+      const counts = {};
+      currentAssets.forEach(a => { counts[a.layer] = (counts[a.layer] || 0) + 1; });
+      const items = [{ id: "all", label: "All", count: currentAssets.length }]
+        .concat(LAYERS.filter(l => counts[l.id]).map(l => ({ id: l.id, label: l.label, count: counts[l.id] })));
+      items.forEach(item => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "ap-packs-chip" + (activeLayer === item.id ? " is-active" : "");
+        chip.setAttribute("aria-pressed", activeLayer === item.id ? "true" : "false");
+        chip.innerHTML = "<span>" + escHtml(item.label) + "</span><span class=\"ap-chip-count\">" + item.count + "</span>";
+        chip.addEventListener("click", () => {
+          activeLayer = item.id;
+          layersWrap.querySelectorAll(".ap-packs-chip").forEach(x => {
+            x.classList.remove("is-active");
+            x.setAttribute("aria-pressed", "false");
+          });
+          chip.classList.add("is-active");
+          chip.setAttribute("aria-pressed", "true");
+          renderAssets();
+        });
+        layersWrap.appendChild(chip);
+      });
     }
 
     function renderAssets() {
@@ -20058,91 +20191,198 @@ window._paperussQuickCompose = async function paperussQuickCompose({ title = "",
       const filtered = currentAssets.filter(a => {
         if (activeLayer !== "all" && a.layer !== activeLayer) return false;
         if (!q) return true;
-        return (a.label + " " + a.id + " " + (Array.isArray(a.tags) ? a.tags.join(" ") : "")).toLowerCase().includes(q);
+        return ((a.label || "") + " " + (a.id || "") + " " + (Array.isArray(a.tags) ? a.tags.join(" ") : "")).toLowerCase().includes(q);
       });
-      sub.textContent = (currentPack?.name || "Pack") + " · " + filtered.length + " of " + currentAssets.length + " assets";
+      h.textContent = currentPack?.name || currentPack?.packId || "Pack";
+      sub.textContent = filtered.length === currentAssets.length
+        ? plural(currentAssets.length, "graphic")
+        : filtered.length + " of " + plural(currentAssets.length, "graphic");
+      body.setAttribute("aria-busy", "false");
       if (!filtered.length) {
-        body.innerHTML = '<div class="ap-packs-empty">No assets match this filter.</div>';
+        showState(ICON_EMPTY, "No graphics found", "Nothing in this pack matches the current search or layer filter.", "Reset filters", () => {
+          searchInp.value = "";
+          activeLayer = "all";
+          syncClear();
+          renderLayerFilters();
+          renderAssets();
+          searchInp.focus();
+        });
         return;
       }
       const grid = document.createElement("div");
       grid.className = "ap-packs-grid";
       filtered.forEach(asset => {
-        const card = document.createElement("div");
+        const card = document.createElement("article");
         card.className = "ap-asset-card";
-        card.innerHTML =
-          '<div class="ap-pack-thumb"><img src="' + escHtml(asset.thumbUrl) + '" alt="' + escHtml(asset.label || "") + '" loading="lazy" decoding="async"></div>' +
-          '<div class="ap-pack-meta"><strong>' + escHtml(asset.label || asset.id) + '</strong><span>' + escHtml(asset.layer || "asset") + '</span></div>';
+        const thumb = document.createElement("div");
+        thumb.className = "ap-pack-thumb";
+        const img = document.createElement("img");
+        img.src = asset.thumbUrl;
+        img.alt = asset.label || "Asset preview";
+        img.loading = "lazy";
+        img.decoding = "async";
+        thumb.appendChild(img);
+        wireThumbFallback(thumb);
+        const meta = document.createElement("div");
+        meta.className = "ap-pack-meta";
+        const strong = document.createElement("strong");
+        strong.textContent = asset.label || asset.id;
+        strong.title = asset.label || asset.id || "";
+        const span = document.createElement("span");
+        const bits = [layerName(asset.layer)];
+        if (asset.width && asset.height) bits.push(asset.width + " × " + asset.height);
+        span.textContent = bits.join(" · ");
+        meta.append(strong, span);
         const actions = document.createElement("div");
         actions.className = "ap-asset-actions";
         const insBtn = document.createElement("button");
         insBtn.type = "button";
         insBtn.className = "ap-packs-btn is-primary";
         insBtn.textContent = "Insert";
+        insBtn.setAttribute("aria-label", "Insert " + (asset.label || "graphic") + " into document");
         insBtn.addEventListener("click", () => {
           insertAssetUrl(asset.fullUrl, asset.label, false);
-          overlay.remove();
+          close();
         });
         actions.appendChild(insBtn);
         if (asset.layer === "backdrop") {
           const bgBtn = document.createElement("button");
           bgBtn.type = "button";
           bgBtn.className = "ap-packs-btn";
-          bgBtn.textContent = "Slide BG";
+          bgBtn.textContent = "Background";
+          bgBtn.title = "Set as slide background";
+          bgBtn.setAttribute("aria-label", "Set " + (asset.label || "graphic") + " as slide background");
           bgBtn.addEventListener("click", () => {
             insertAssetUrl(asset.fullUrl, asset.label, true);
-            overlay.remove();
+            close();
           });
           actions.appendChild(bgBtn);
         }
-        card.appendChild(actions);
+        card.append(thumb, meta, actions);
         grid.appendChild(card);
       });
       body.innerHTML = "";
       body.appendChild(grid);
+      body.scrollTop = 0;
     }
 
     async function openPack(pack) {
       currentPack = pack;
       activeLayer = "all";
       searchInp.value = "";
+      searchInp.placeholder = "Search in this pack…";
+      syncClear();
       backBtn.hidden = false;
-      layersWrap.hidden = false;
-      body.innerHTML = '<div class="ap-packs-empty">Loading ' + escHtml(pack.name || pack.packId) + '…</div>';
+      layersWrap.hidden = true;
+      layersWrap.innerHTML = "";
+      h.textContent = pack.name || pack.packId;
+      sub.textContent = "Loading " + plural(pack.count || 0, "graphic") + "…";
+      body.setAttribute("aria-busy", "true");
+      body.innerHTML = skeletonCards(8);
+      body.scrollTop = 0;
       try {
         const data = await loadPack(pack);
+        if (currentPack !== pack || !overlay.isConnected) return;
         currentAssets = data.assets || [];
-        layersWrap.innerHTML = "";
-        ["all", "backdrop", "frame", "sticker", "badge"].forEach(layer => {
-          const lb = document.createElement("button");
-          lb.type = "button";
-          lb.className = "ap-packs-chip" + (activeLayer === layer ? " is-active" : "");
-          lb.textContent = layer === "all" ? "All" : layer.charAt(0).toUpperCase() + layer.slice(1);
-          lb.addEventListener("click", () => {
-            activeLayer = layer;
-            layersWrap.querySelectorAll("button").forEach(x => x.classList.remove("is-active"));
-            lb.classList.add("is-active");
-            renderAssets();
-          });
-          layersWrap.appendChild(lb);
-        });
+        renderLayerFilters();
+        layersWrap.hidden = false;
         renderAssets();
+        try { searchInp.focus({ preventScroll: true }); } catch (_) {}
       } catch (err) {
-        body.innerHTML = '<div class="ap-packs-empty">' + escHtml(err.message || "Failed to load pack.") + '</div>';
+        if (currentPack !== pack) return;
+        body.setAttribute("aria-busy", "false");
+        sub.textContent = "Pack could not load";
+        showState(ICON_ERROR, "Could not load this pack", err?.message || "Check your connection and try again.", "Try again", () => openPack(pack));
       }
     }
 
-    backBtn.addEventListener("click", () => { searchInp.value = ""; renderPacks(); });
-    searchInp.addEventListener("input", () => { if (currentPack) renderAssets(); else renderPacks(); });
+    function close() {
+      if (!overlay.isConnected) return;
+      overlay.remove();
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.body.style.overflow = prevOverflow;
+      if (prevFocus && typeof prevFocus.focus === "function" && prevFocus.isConnected) {
+        try { prevFocus.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
 
-    loadIndex().then(data => {
-      allPacks = data.packs || [];
-      sub.textContent = (data.count || allPacks.length) + " packs · " + (data.totalAssets || 0) + " assets";
+    function onKeyDown(ev) {
+      if (!overlay.isConnected) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close();
+        return;
+      }
+      if (ev.key === "Tab") {
+        const focusables = Array.from(modal.querySelectorAll('button:not([hidden]):not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'))
+          .filter(el => el.offsetParent !== null);
+        if (!focusables.length) {
+          ev.preventDefault();
+          modal.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (ev.shiftKey && (document.activeElement === first || document.activeElement === modal)) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    overlay.addEventListener("click", ev => { if (ev.target === overlay) close(); });
+    closeBtn.addEventListener("click", close);
+    backBtn.addEventListener("click", () => {
+      searchInp.value = "";
+      searchInp.placeholder = "Search packs…";
+      syncClear();
       renderPacks();
-    }).catch(err => {
-      sub.textContent = "Could not load catalog";
-      body.innerHTML = '<div class="ap-packs-empty">' + escHtml(err.message || "Network error loading Publisher packs.") + '</div>';
     });
+    searchInp.addEventListener("input", () => {
+      syncClear();
+      if (currentPack) renderAssets();
+      else renderPacks();
+    });
+    clearBtn.addEventListener("click", () => {
+      searchInp.value = "";
+      syncClear();
+      if (currentPack) renderAssets();
+      else renderPacks();
+      searchInp.focus();
+    });
+    document.addEventListener("keydown", onKeyDown, true);
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => {
+      try { searchInp.focus({ preventScroll: true }); } catch (_) {}
+    });
+
+    function loadCatalog() {
+      currentPack = null;
+      allPacks = [];
+      backBtn.hidden = true;
+      layersWrap.hidden = true;
+      layersWrap.innerHTML = "";
+      h.textContent = "Publisher asset packs";
+      sub.textContent = "Loading packs…";
+      body.setAttribute("aria-busy", "true");
+      body.innerHTML = skeletonCards(8);
+      loadIndex().then(data => {
+        if (!overlay.isConnected) return;
+        allPacks = data.packs || [];
+        catalogTotal = Number(data.totalAssets || allPacks.reduce((n, p) => n + Number(p.count || 0), 0));
+        renderPacks();
+      }).catch(err => {
+        if (!overlay.isConnected) return;
+        body.setAttribute("aria-busy", "false");
+        sub.textContent = "Could not load catalog";
+        showState(ICON_ERROR, "Could not load the catalog", err?.message || "Check your connection and try again.", "Try again", loadCatalog);
+      });
+    }
+    loadCatalog();
   }
 
   if (typeof window !== "undefined") {
