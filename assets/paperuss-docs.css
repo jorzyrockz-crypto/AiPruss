@@ -51777,3 +51777,13 @@ html[data-theme] body #apWorkspaceDashboard.ap-dashboard .ap-dash-composer {
   .ap-packs-overlay .ap-packs-chip { height: 32px; padding: 0 10px; }
   .ap-packs-overlay .ap-asset-actions .ap-packs-btn { flex: 1 1 100%; height: 38px; font-size: 13px; }
 }
+
+/* PapeRuss — smooth image move & resize */
+.img-handle{touch-action:none;user-select:none;-webkit-user-select:none}
+body.img-resizing,
+body.img-resizing *{user-select:none!important;-webkit-user-select:none!important}
+body.img-resizing img[data-media-id],
+body.img-resizing .note-editor img,
+body.img-resizing .page-content-slot img{transition:none!important}
+body.img-resizing img[data-media-id]{will-change:width}
+.note-editor img[data-img-wrap="free"],.page-content-slot img[data-img-wrap="free"]{will-change:transform;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
