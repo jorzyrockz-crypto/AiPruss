@@ -1,2 +1,6 @@
 /freebuff-sites-build/
 assets/dev-keys.local.js
+.agent/
+.agents/
+.codex/
+.gemini/
