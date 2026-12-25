@@ -20114,7 +20114,7 @@ window._paperussQuickCompose = async function paperussQuickCompose({ title = "",
     if (note && leaf) {
       leaf.documentModel = leaf.documentModel || {};
       leaf.documentModel.bodyHtml = (leaf.documentModel.bodyHtml || "") +
-        '<figure class="leaf-figure"><img src="' + escHtml(url) + '" alt="' + escHtml(label || "Publisher Asset") + '" style="max-width:100%;height:auto;border-radius:12px;" /></figure><p><br></p>';
+        '<figure class="leaf-figure"><img data-media-id="pack_' + Date.now().toString(36) + '" src="' + escHtml(url) + '" alt="' + escHtml(label || "Publisher Asset") + '" style="max-width:100%;height:auto;border-radius:12px;" /></figure><p><br></p>';
       note.updatedAt = Date.now();
       app.persist?.();
       app.renderAll?.();

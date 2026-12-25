@@ -8898,6 +8898,13 @@
   function setImageWrapMode(img, wrapMode) {
     if (!img) return;
     img.setAttribute("data-img-wrap", wrapMode);
+    if (!["free", "in-front", "behind-text"].includes(wrapMode)) {
+      img.removeAttribute("data-img-x");
+      img.removeAttribute("data-img-y");
+      if (wrapMode === "wrap-left") img.setAttribute("data-img-align", "left");
+      else if (wrapMode === "wrap-right") img.setAttribute("data-img-align", "right");
+      if (typeof paperussVisualTransform === "function") paperussVisualTransform(img);
+    }
     applyReflow(img);
     syncImageChrome();
     haptic(15);
@@ -39808,7 +39815,7 @@ function v46TasksOpen() { v46Tasks.open(null); }
   };
   function setVisualObjectPosition(img,align){
     if(!img)return;align=["left","center","right"].includes(align)?align:"center";
-    img.setAttribute("data-img-align",align);img.setAttribute("data-img-wrap","break-text");img.removeAttribute("data-img-x");img.removeAttribute("data-img-y");applyReflow(img);syncImageChrome();haptic(12);toast(`Object position: ${align[0].toUpperCase()+align.slice(1)}`);window._handleBodyInput?.();
+    const curWrap=img.getAttribute("data-img-wrap")||"break-text";img.setAttribute("data-img-align",align);if(curWrap==="wrap-left"||curWrap==="wrap-right"){img.setAttribute("data-img-wrap",align==="left"?"wrap-left":align==="right"?"wrap-right":"break-text");img.removeAttribute("data-img-x");img.removeAttribute("data-img-y");}else if(curWrap==="free"||curWrap==="in-front"||curWrap==="behind-text"){img.setAttribute("data-img-x","0");}else{img.removeAttribute("data-img-x");img.removeAttribute("data-img-y");}if(typeof paperussVisualTransform==="function")paperussVisualTransform(img);applyReflow(img);syncImageChrome();haptic(12);toast(`Object position: ${align[0].toUpperCase()+align.slice(1)}`);window._handleBodyInput?.();
   }
   function setVisualObjectOpacity(img,value){
     if(!img)return;const n=Math.max(.1,Math.min(1,Number(value)||1));img.setAttribute("data-img-opacity",String(n));applyReflow(img);syncImageChrome();window._handleBodyInput?.();
@@ -39903,6 +39910,8 @@ function v46TasksOpen() { v46Tasks.open(null); }
     document.addEventListener("pointerdown", e => {
       const sheetEl = document.getElementById("imgSheet");
       const sheetOpen = sheetEl?.classList.contains("show");
+      const anyImg = e.target.closest?.("#noteBody img, .note-editor img, .page-content-slot img");
+      if (anyImg && !anyImg.hasAttribute("data-media-id") && !anyImg.closest(".page-furniture-section")) anyImg.setAttribute("data-media-id", "img_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6));
       const bodyImg = e.target.closest("img[data-media-id]");
       if (sheetOpen && !e.target.closest("#imgSheet")) {
         const isSelImg = !!(bodyImg && bodyImg === imageState.selectedImg && !bodyImg.closest(".page-furniture-section"));
@@ -39985,6 +39994,7 @@ function v46TasksOpen() { v46Tasks.open(null); }
           img.classList.add("img-selected");
         }
         closeImageSheet();
+        if (d.origWrap === undefined) d.origWrap = img.getAttribute("data-img-wrap") || "break-text";
         if (img.getAttribute("data-img-wrap") !== "free") {
           img.setAttribute("data-img-wrap", "free");
           if (!img.hasAttribute("data-img-x")) img.setAttribute("data-img-x", "0");
@@ -40087,7 +40097,8 @@ function v46TasksOpen() { v46Tasks.open(null); }
         }
         if (best && bestDist <= 96) target = best;
       }
-      if (!target || target === sourceSlot) return false;
+      const isFlowDrop = !!(d.origWrap && !["free", "in-front", "behind-text"].includes(d.origWrap));
+      if (!target || (!isFlowDrop && target === sourceSlot)) return false;
       const ir = img.getBoundingClientRect();
       const dropCx = ir.left + ir.width / 2, dropCy = ir.top + ir.height / 2;
       let anchor = null;
@@ -40113,16 +40124,25 @@ function v46TasksOpen() { v46Tasks.open(null); }
       } else {
         target.appendChild(img);
       }
-      if (srcParent && srcParent !== target && srcParent.matches?.("p") && !srcParent.textContent.trim() && !srcParent.querySelector("img,table,video,audio,iframe,hr,svg")) srcParent.remove();
+      if (srcParent && srcParent !== target && srcParent.matches?.("p,figure") && !srcParent.textContent.trim() && !srcParent.querySelector("img,table,video,audio,iframe,hr,svg")) srcParent.remove();
       img.setAttribute("data-img-x", "0");
-      img.setAttribute("data-img-y", "0");
+      img.setAttribute("data-img-y", "0");
+      paperussVisualTransform(img);
       applyReflow(img);
       const nr = img.getBoundingClientRect(), scale = imgDragScale(img) || 1;
       const nx = Math.round((dropCx - (nr.left + nr.width / 2)) / scale);
       const ny = Math.round((dropCy - (nr.top + nr.height / 2)) / scale);
-      img.setAttribute("data-img-x", String(nx));
+      if (isFlowDrop) {
+        img.setAttribute("data-img-wrap", d.origWrap);
+        img.setAttribute("data-img-x", "0");
+        img.setAttribute("data-img-y", "0");
+        paperussVisualTransform(img);
+        applyReflow(img);
+      } else {
+        img.setAttribute("data-img-x", String(nx));
       img.setAttribute("data-img-y", String(ny));
-      paperussVisualTransform(img);
+      paperussVisualTransform(img);
+      }
       return true;
     }
     const endImgDrag = (e, cancelled) => {

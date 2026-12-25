@@ -50761,10 +50761,9 @@ body.paperuss-tablet-mode .leaf-row .leaf-row-delete-btn {
   margin-top: 16px !important;
   margin-bottom: 18px !important;
   border-radius: 16px !important;
-  border: 1.5px solid color-mix(in srgb, var(--bf-accent, #2d6a4f) 28%, #cbd5e1) !important;
-  border-top: 3px solid var(--bf-accent, #2d6a4f) !important;
+  border: 1px solid color-mix(in srgb, var(--bf-accent, #2d6a4f) 22%, #cbd5e1) !important;
   background: var(--surface, #ffffff) !important;
-  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.07) !important;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.06) !important;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
@@ -50860,8 +50859,8 @@ body.paperuss-tablet-mode .leaf-row .leaf-row-delete-btn {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--paperuss-ai-line, #e2e8f0);
+  padding-top: 6px;
+  border-top: 0 !important;
 }
 
 .ap-dash-composer-left,
@@ -50942,7 +50941,7 @@ body.paperuss-tablet-mode .leaf-row .leaf-row-delete-btn {
 .ap-packs-overlay {
   position: fixed;
   inset: 0;
-  z-index: 10040;
+  z-index: 10080 !important;
   background: rgba(15, 23, 42, 0.48);
   display: flex;
   align-items: center;
